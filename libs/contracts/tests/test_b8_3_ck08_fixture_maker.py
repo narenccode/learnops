@@ -697,3 +697,67 @@ def test_the_released_b8_1_backup_is_accepted_as_it_is(
     report = json.loads(Path(f"{out}.report.json").read_text("utf-8"))
     assert report["input_sha256"] == REAL_B8_1_SHA256
     assert report["fixture"] == "synthetic"
+
+
+class _FullDisk:
+    """A file object that accepts a few bytes and then fails, like a full disk."""
+
+    def __init__(self, real: object) -> None:
+        self._real = real
+
+    def write(self, data: bytes) -> int:
+        self._real.write(data[:5])  # type: ignore[attr-defined]
+        raise OSError("disk full (simulated)")
+
+    def __enter__(self) -> "_FullDisk":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._real.close()  # type: ignore[attr-defined]
+
+
+def test_partial_output_is_removed_when_writing_the_archive_fails(
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Review finding: a write that fails half way must not leave a partial .synthetic.mbz behind."""
+    out = tmp_path / "ck-08.synthetic.mbz"
+    real_open = builtins.open
+
+    def full_disk_open(file: object, *args: object, **kwargs: object) -> object:
+        handle = real_open(file, *args, **kwargs)  # type: ignore[call-overload]
+        return _FullDisk(handle) if str(file) == str(out) else handle
+
+    monkeypatch.setattr(builtins, "open", full_disk_open)
+    code = _run(
+        "--input", str(source), "--output", str(out), "--target-idnumber", "wk-01-task"
+    )
+    monkeypatch.undo()
+    assert code == 1
+    assert (
+        "disk full (simulated)" in capsys.readouterr().err
+    )  # a message, not a traceback
+    assert not out.exists()
+    assert not Path(f"{out}.report.json").exists()
+
+
+def test_a_failed_run_never_deletes_a_file_it_did_not_create(
+    source: Path, tmp_path: Path
+) -> None:
+    """The cleanup applies only to the file this run created: an existing output is refused and kept."""
+    out = tmp_path / "ck-08.synthetic.mbz"
+    out.write_bytes(b"someone else's file")
+    assert (
+        _run(
+            "--input",
+            str(source),
+            "--output",
+            str(out),
+            "--target-idnumber",
+            "wk-01-task",
+        )
+        == 1
+    )
+    assert out.read_bytes() == b"someone else's file"

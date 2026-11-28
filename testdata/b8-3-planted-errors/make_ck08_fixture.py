@@ -282,8 +282,15 @@ def write_archive(archive: Archive, data: dict[str, bytes], path: Path) -> None:
                     tar.addfile(info, io.BytesIO(data[name]))
                 else:
                     tar.addfile(info)
-    with open(path, "xb") as handle:
-        handle.write(buffer.getvalue())
+    # "xb" creates the file or raises if it exists, so a file that was already there is never touched.
+    # Once this run has created it, any failure while writing removes the partial file again.
+    handle = open(path, "xb")
+    try:
+        with handle:
+            handle.write(buffer.getvalue())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def build(
