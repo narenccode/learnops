@@ -5,7 +5,7 @@ are in `docs/releases/`.
 
 ## Release 0 (in preparation; NOT frozen, tagged or accepted)
 
-Written 28 November 2026 from the contents of `main` (`c29f250`). "On main" means merged, not accepted: the
+Written 28 November 2026 from the contents of `main` (`8ac213e`). "On main" means merged, not accepted: the
 state of each item, and what is still missing, is in `docs/releases/r0.md` and
 `docs/release-0/freeze-readiness-checklist.md`. Only the guide freezes and tags (PRD D2).
 
@@ -13,14 +13,13 @@ state of each item, and what is still missing, is in `docs/releases/r0.md` and
 
 - **Contracts (PRD Part B), as files on `main`:** B1 course package, B2 course model, B3 LTI 1.3 launch,
   B4 Moodle web services, B5 model interface, B6 lesson manifest with slides, cues and chapters, B7 H5P
-  practice. Each has a schema, examples and tests under `contracts/` and `libs/contracts/tests/`. None is
-  declared frozen yet. B4 freezes separately (decision 0018).
+  practice. Each has a schema, examples and tests under `contracts/` and `libs/contracts/tests/`. None is recorded as frozen: the guide freezes at the Release 0 gate. B4 freezes on its own (decision 0018): the guide said it freezes when #251 merges (#251 merged on 28 November), but its contract file still says `Draft`, so its freeze is not recorded here.
 - **`libs/contracts`:** validators for B1 course packages and course-level rules, and the repository-wide
   contract example validator with its CI step (EXT-09).
 - **`libs/media_paths`:** B6 media path templates (Release 0 library, PRD D1).
 - **Test data (B8):** folders for B8.1 template course, B8.2 sample course, B8.3 planted errors, B8.4
   synthetic submissions, B8.5 lecture videos and B8.6 model comparison. B8.3 holds 14 variants mapped to the
-  rules; 4 are packages, and the 10 `.mbz` variants are not built (they need the Moodle 5.3 lab).
+  rules; 4 are packages, and the 10 `.mbz` variants are not built (they need the Moodle 5.3 lab). The scripted CK-08 fixture maker is merged (#262).
 - **Design documents:** studio, grading and video are `Approved`; checker is `Draft`.
 - **Decision records:** `docs/decisions/0001` to `0019`.
 - **Repository standards:** CI (tests, lint, types, secret scan, dependency audit), pre-commit, code owners, the
