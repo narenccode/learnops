@@ -190,10 +190,11 @@ section has only the README heading and fence vectors.
 | The open points are written down, not decided: B1.5 says "Not defined in v1", this section lists each open decision with who decides it, and no vector covers one (no carriage return, empty label value, HTML entity (including `&nbsp;`), link or element other than `<p>` and `<br>` (element names in any letter case, so `<DIV>` is caught and `<P>` is allowed), no-break space in a report file, or trailing whitespace; URLs only on `example.org`) | B1.5 | `test_prd_b15_says_what_v1_does_not_define`, `test_traceability_lists_the_open_decisions_and_who_decides_them`, `test_case_does_not_decide_an_open_point` (every case), `test_the_open_point_check_catches_what_it_exists_for` (one negative control for each kind of open point listed, including `<DIV>` in capitals), `test_the_open_point_check_allows_p_and_br_in_capitals` |
 | **B1.5 rule 5 on Moodle 5.3** (decided by the guide on #186, 2026-11-26, after decision 0019 check 7; Student 1 through `/contract-change`, Harshitha approves as the M3 owner): `<p>` and `<br>` / `<br />` each end a line; a no-break space in online text counts as a space for rules 1 and 2 and `word_count`; pasted text that becomes one paragraph is not repaired (rule 6), and rule 9 says to put each label on its own line. Moodle 4.5 is out of scope (decision 0017) | B1.5 | `test_case_has_the_required_shape_and_consistent_expected_values` and `test_case_does_not_decide_an_open_point` (for `labels-in-html`, `html-br-line-breaks`, `html-no-break-spaces`, `plain-no-break-spaces`, `html-pasted-one-paragraph`), `test_prd_b15_has_nine_numbered_rules_and_both_reason_codes`, `test_the_stand_in_reader_gives_the_expected_parts_of_every_submission_vector` |
 
-**Not enforced (no reader exists).** The marking-table parser (Module 2, `libs/contracts`, used first
-by CK-09) and the submission extractor (Module 3, Release 4) are not written; the extractor must
-pass these vectors, and B8.4 (PR #31) must use the same vectors. The held rules
-`marking_table_not_checked` and `check_vocabulary_not_checked` stay held. The HTML expected results
+**Not enforced (no submission reader exists).** The submission extractor (Module 3, Release 4) is not
+written; it must pass these vectors, and B8.4 (PR #31) must use the same vectors. The marking-table
+parser exists (`libs/contracts/marking_table.py`, see "B1.3 marking-table parser" below) but is not
+wired into the validator, so the held rules `marking_table_not_checked` and
+`check_vocabulary_not_checked` stay held (CK-09, Release 1). The HTML expected results
 follow the Moodle 5.3 lab result (decision 0019, check 7). Every expected result is
 `derived`: the rules are the guide's, but each example and its result still need a reviewer's
 confirmation. The "should" rule for task text (B1.5 rule 9) is guidance and is not validated.
@@ -203,8 +204,8 @@ confirmation. The "should" rule for task text (B1.5 rule 9) is guidance and is n
 Files: the PRD text (B1.3 "Check formats"), `contracts/test-vectors/check-cells.v1.json` and
 `libs/contracts/tests/test_check_cell_vectors_v1.py`. The rules were decided by the guide on PR #87
 (2026-11-15). No schema, example package, validator or library code changes. The tests check the
-data and the text only: the marking-table parser (Module 2, CK-09) does not exist yet and must pass
-these vectors; there is no test-only parser.
+data and the text only. The marking-table parser (`libs/contracts/marking_table.py`) passes these
+vectors in its own tests (next section); there is no test-only parser.
 
 | What is checked | PRD | Test(s) |
 |---|---|---|
@@ -215,9 +216,54 @@ these vectors; there is no test-only parser.
 | The shape check and the duplicate-id check catch the mistakes they exist for (a missing key, an unknown status, rule or result kind, a name that is not in the cell, checks in the wrong order, an argument with a space at its end or for a check with no colon, a `none` result for a cell that is not blank or the em dash, a blank cell read as an empty check, a cell of only spaces, a wrong rule, a check that is not in the cell or only part of a name, and each decided failure read as a valid check: a trailing `;`, an empty list, name or field, a capital letter in a name, `word_count:0`) | B1.3 | `test_the_shape_check_catches_what_it_exists_for` (one negative control for each), `test_the_duplicate_id_check_catches_a_repeated_id` |
 | The PRD names the vectors file next to the check formats; the open decisions are listed with who decides each | B1.3 | `test_the_prd_names_the_vectors_file_next_to_the_check_formats`, `test_traceability_lists_the_check_cell_open_decisions` |
 
-**Not enforced (no parser exists).** That a parser gives these results is not tested: the parser is
-not written. Every expected result is `derived` (or `extends-stated-rule` for two cases): the rules
+**Enforced by the parser's own tests.** That a parser gives these results is tested in
+`libs/contracts/tests/test_check_cell_parser.py` (next section). Every expected result is `derived` (or `extends-stated-rule` for two cases): the rules
 are the guide's, but each cell and its result still need M2's confirmation.
+
+#### B1.3 marking-table parser (`libs/contracts/marking_table.py`)
+
+Files: `libs/contracts/marking_table.py` (user-facing text in `messages.py`),
+`libs/contracts/tests/test_check_cell_parser.py` and `libs/contracts/tests/test_marking_table.py`
+(105 test cases). PRD B1.3 and EXT-09 ("one shared library per cross-cutting concern"); first used by
+CK-09 (Release 1), then by grading (FR-G-01, Release 4). Foundation work in a shared library (root
+`CLAUDE.md` §6a). It reads text and returns data; it is **not wired into `validate_package`**, so the held
+rules `marking_table_not_checked` and `check_vocabulary_not_checked` stay held. Not here: criterion keys
+(slugs), a table hash, the HTML form (`data-marking-table="v1"`, Studio, Release 2), and the counting and
+matching rules of `word_count` and `readme_sections`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every one of the 23 shared vectors gives its result: the kind (`checks`, `none`, `invalid`), each check's name and argument in cell order, and for `invalid` the rule `CK-09` and the failing check's name (empty for an empty check) | B1.3 | `test_the_parser_gives_the_result_of_every_shared_vector` (every case), `test_the_vectors_file_has_the_agreed_twenty_three_cases` |
+| The six known check names are those of the PRD, read from the PRD text | C3.5 | `test_the_known_names_are_the_six_names_of_the_prd` |
+| Every problem says what happened and what to do, with its placeholders filled in; an empty check is reported as an empty check, not as an unknown name; checks and a problem never come together | UI-05 | `test_every_problem_says_what_happened_and_what_to_do`, `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name`, `test_the_parser_never_returns_checks_and_a_problem_together` |
+| The choices B1.3 leaves open (listed below) are each pinned by a test | B1.3 | `test_the_first_failing_check_in_cell_order_is_the_one_reported`, `test_the_em_dash_mixed_with_other_checks_is_an_unknown_name`, `test_a_cell_of_only_spaces_or_tabs_is_blank`, `test_a_no_break_space_is_not_a_space`, `test_a_space_before_the_colon_makes_the_name_unknown`, `test_arguments_b1_3_does_not_define_are_not_validated`, `test_a_check_that_needs_an_argument_fails_without_one` |
+| The four B8.2 task tables read, each worth 25 points like its assignment, with only known checks; the planted CK-09 variant reads as 20 points for a 25-point task; the example table printed in PRD B1.3 reads as printed | B1.3, B8.2, B8.3 | `test_every_b8_2_task_reads_and_its_points_add_up_to_the_assignment_points`, `test_every_check_in_the_b8_2_tables_is_a_known_check`, `test_week_2_has_the_four_criteria_the_task_shows`, `test_the_planted_ck_09_variant_reads_as_20_points_for_a_25_point_task`, `test_the_example_table_printed_in_prd_b1_3_reads_as_printed` |
+| A table outside the exact form is refused with a reason, a fix hint and the row, never repaired (27 cases: markers, header, separator, row shape, points, empty criterion, text between rows, an invalid `Check` cell keeps the cell's problem); a body with no markers has no table | B1.3 | `test_a_table_outside_the_exact_form_is_refused_with_a_reason` (every case), `test_a_refusal_names_the_row_it_stopped_at`, `test_a_bad_check_cell_makes_the_table_unreadable_and_keeps_the_cell_problem`, `test_a_body_without_the_markers_has_no_table` |
+| LF, CRLF and CR end a line and nothing else does; spaces and tabs around cells are ignored; zero points, an empty full-marks text and duplicate names are allowed; results are immutable; the module imports only the standard library | B1.3 | `test_lf_crlf_and_cr_line_ends_give_the_same_table`, `test_the_reader_does_not_split_on_other_unicode_line_separators`, `test_spaces_and_tabs_around_cells_and_markers_are_ignored_but_nothing_else_changes`, `test_zero_points_and_an_empty_full_marks_text_are_allowed`, `test_duplicate_criterion_names_are_not_judged_here`, `test_the_result_objects_are_immutable`, `test_the_reader_is_pure_text_in_and_data_out` |
+
+The tests were checked by a mutation run on 29 November 2026 (not a CI test): 14 one-line changes to the
+parser (an empty check not detected, Unicode digits accepted, `word_count:0` accepted, another `http_ok`
+field accepted, a check name forgotten, an end marker before the start accepted, a no-break space read as
+a space, short rows accepted, every Unicode line separator treated as a line end, the last failing check
+reported, alignment colons accepted, the points total off by one, an empty criterion accepted, text between
+rows accepted); each was caught by at least one test. The first run let one survive (an empty check read as
+an unknown name); `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name` was added for it.
+
+**Open points: choices this parser makes where B1.3 is silent.** They are not decisions. Each is one place
+in `marking_table.py` and one test, so a decision changes one line.
+
+| Choice in the parser for now | Who decides |
+|---|---|
+| When a cell has several failing pieces, the first in cell order is reported (Shraddha, review comment on #110) | The guide, with Shraddha (M2) |
+| A cell that mixes the em dash with other checks: the em dash is an unknown name | The guide, with Shraddha (M2) |
+| A `Check` cell of only spaces or tabs is blank; a no-break space is not a space | The guide, with Shraddha (M2) |
+| The name is the text before the first `:` and is not trimmed, so `word_count :200` is an unknown name | The guide |
+| The arguments of `repo_file`, `command` and `repo_clone` are not validated; `word_count`, `http_ok` and `readme_sections` fail without an argument | The guide; Student 3 for `repo_file` and `command` (design §4.3b) |
+| `Points` is a whole number written with the digits 0 to 9; a decimal, a sign or another script is refused | The guide, with Akshita (B1 owner) |
+| A row is split on `\|` into exactly four cells; a `\|` inside a cell cannot be escaped in v1 | The guide, with Akshita |
+| The header is exactly `Criterion`, `Points`, `Full marks when`, `Check` (case-sensitive); the separator has cells of three or more `-` and no alignment colons; blank lines and text between the markers are refused | The guide, with Akshita |
+| Every marker pair counts, also inside a fenced code block, so a second pair is refused; one table per body | The guide, with Akshita |
+| LF, CRLF and CR end a line (as for the README rules of B1.3) | The guide |
 
 #### Open decisions (B1 submission content)
 

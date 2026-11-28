@@ -9,7 +9,9 @@ Public API: `validate_package` with `DirectorySource` (a package folder; `Packag
 `validate_chapters`, `validate_slides`, `validate_cues`, `readable_cues`, `cue_is_required` and
 `check_within_duration`. For the B2 course model: `validate_course_model` (a parsed model: schema
 plus time zone), `site_timezone` (reads SITE_TIMEZONE from a mapping), `timezone_issues` and
-`is_known_timezone`.
+`is_known_timezone`. For the B1.3 marking table: `parse_check_cell` (one `Check` cell) and
+`read_marking_table` (a strict reader of the exact table form), with `Check`, `CheckCell`,
+`CheckProblem`, `Criterion`, `MarkingTable`, `TableProblem` and `KNOWN_CHECKS`.
 """
 
 from .config import ConfigError, ValidationConfig
@@ -21,23 +23,43 @@ from .lesson_files import (
     validate_cues,
     validate_slides,
 )
+from .marking_table import (
+    KNOWN_CHECKS,
+    Check,
+    CheckCell,
+    CheckProblem,
+    Criterion,
+    MarkingTable,
+    TableProblem,
+    parse_check_cell,
+    read_marking_table,
+)
 from .report import Issue, ValidationReport
 from .source import DirectorySource, FileState, PackageSource
 from .timezones import is_known_timezone, site_timezone, timezone_issues
 from .validate import validate_course_document, validate_course_model, validate_package
 
 __all__ = [
+    "KNOWN_CHECKS",
+    "Check",
+    "CheckCell",
+    "CheckProblem",
     "ConfigError",
+    "Criterion",
     "DirectorySource",
     "FileState",
     "Issue",
+    "MarkingTable",
     "PackageSource",
+    "TableProblem",
     "ValidationConfig",
     "ValidationReport",
     "check_within_duration",
     "cue_is_required",
     "is_known_timezone",
+    "parse_check_cell",
     "readable_cues",
+    "read_marking_table",
     "site_timezone",
     "timezone_issues",
     "validate_chapters",
