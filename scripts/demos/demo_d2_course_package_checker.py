@@ -271,11 +271,21 @@ def format_text(report: Doc) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="checker",
-        description="D2 demo: the B1 course package validator as `checker check`.",
+        description=(
+            "D2 demo: the B1 course package validator as `checker check`. "
+            "The options and the --config file are decision 0020: "
+            "docs/decisions/0020-cli-config-file-and-precedence.md"
+        ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser(
-        "check", help="validate a course package folder with the B1 validator"
+        "check",
+        help="validate a course package folder with the B1 validator",
+        description=(
+            "Validate a course package folder with the B1 validator. The options, the "
+            "--config file and the order of settings are decision 0020: "
+            "docs/decisions/0020-cli-config-file-and-precedence.md"
+        ),
     )
     check.add_argument(
         "package",
@@ -297,7 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--config",
         type=Path,
-        help="YAML file whose keys are option names: package, json, dry-run, check",
+        help="YAML file whose keys are option names: package, json, dry-run, check (decision 0020)",
     )
     return parser
 

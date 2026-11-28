@@ -271,6 +271,18 @@ def test_unknown_command_and_option_are_exit_code_2() -> None:
     assert _run().returncode == 2
 
 
+def test_help_points_to_the_decision_record() -> None:
+    """The guide asked for the decision record to be named in the script's own help (PR #118, answer 3)."""
+    for args in (["--help"], ["check", "--help"]):
+        done = _run(*args)
+        assert done.returncode == 0
+        # argparse wraps lines, also inside a hyphenated path: compare with all white space removed
+        text = "".join(done.stdout.split())
+        assert "decision0020" in text
+        assert "docs/decisions/0020-cli-config-file-and-precedence.md" in text
+    assert (ROOT / "docs/decisions/0020-cli-config-file-and-precedence.md").is_file()
+
+
 def test_an_empty_folder_is_an_error_finding_not_a_crash(tmp_path: Path) -> None:
     code, report = _check(tmp_path)
     assert code == 1
