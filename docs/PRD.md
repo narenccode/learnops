@@ -524,7 +524,8 @@ includes `file`, may have uploaded files. The online text carries labelled lines
    (spaces before a label), rule 2 (the spaces removed from a value) and `word_count` (§B1.3); the
    Moodle 5.3 editor adds no-break spaces by itself, for example at the end of a line. *Checked on
    the lab Moodle 5.3 site (decision 0019, check 7; decided by the guide on #186, 26 November
-   2026). Moodle 4.5 is out of scope (decision 0017).*
+   2026, [comment 7176861189](https://github.com/narenccode/learnops/issues/186#issuecomment-7176861189),
+   points 1 to 3 under "B1.5 rule 5"). Moodle 4.5 is out of scope (decision 0017).*
 6. **Nothing is repaired.** Text that does not match rule 1, such as a misspelled label or a label
    that is not at the start of a line, is not a label.
 7. **Missing and repeated labels.** The labels `Repository:` and `Demo:` must appear before
