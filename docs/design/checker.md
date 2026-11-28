@@ -544,7 +544,7 @@ two pins changed together. No LTI dependency is added or changed by this documen
 (PR #262) is a trusted, offline test-data tool: a person runs it once on a copy of the approved B8.1 +
 B8.2 backup, and it is never part of the checker or a web request. It uses the standard-library XML
 parser and, so that this choice stays safe, refuses any XML that contains a DOCTYPE or ENTITY
-declaration, refuses unsafe archive paths, links and duplicate or oversized entries, and is meant to refuse to overwrite an existing output file (the first review found that its report file could still be overwritten; the fix is in the PR #262 branch and is not merged yet). This is **not** a pattern for ingesting an uploaded `.mbz`: the checker reads
+declaration, refuses unsafe archive paths, links and duplicate or oversized entries, and refuses to overwrite an existing output or report file and removes a partial output if writing fails (PR #262, merged 28 November 2026). This is **not** a pattern for ingesting an uploaded `.mbz`: the checker reads
 untrusted backups with `defusedxml` and the limits of §9.2, as the table above says.
 
 All licences are allowed by PRD C-11 (MIT, BSD, Apache-2.0, PSF-2.0). Playwright downloads browser
