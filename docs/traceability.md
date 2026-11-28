@@ -356,7 +356,7 @@ Not claimed:
 
 Files: `contracts/moodle-ws.v1.md` (normative rules), `contracts/moodle-ws.v1.schema.json`,
 `contracts/examples/moodle-ws.v1.functions.json` (allow-list), `libs/contracts/tests/test_moodle_ws_v1.py`.
-**Contract work only, draft. The lab checks were run on Moodle 5.3 and accepted by the guide on 26 Nov 2026 (decision 0019); Moodle 4.5 is out of scope (decision 0017).** Guide's decisions on Q1, Q24 and
+**Contract work only. The lab checks were run on Moodle 5.3 and accepted by the guide on 26 Nov 2026 (decision 0019); Moodle 4.5 is out of scope (decision 0017).** Guide's decisions on Q1, Q24 and
 Q37: PR #27. Guide's B4 findings (set_user_flags removed, save_grade parameters, read-back,
 capabilities, course identification): rules §2 to §4, with Moodle source evidence in rules §7.
 Guide's decisions on the eleven B4 questions (PR #64, 2026-11-12): rules §3a (R1 to R11), §3b and
@@ -383,7 +383,7 @@ Test names are in `test_moodle_ws_v1.py`.
 | `mod_assign_set_user_flags` is in neither the allow-list, the PRD B4 tables nor the rules table | B4 (guide's findings) | `test_set_user_flags_is_allowed_nowhere` |
 | The read-back sends `assignid` and `userid`, and the rule (`lastattempt.gradingstatus` exactly `readyforrelease`, otherwise not verified) is stated in the rules and the PRD | B4 draft rule | `test_the_status_read_back_sends_assignment_and_learner`, `test_the_read_back_field_is_stated_in_the_rules_and_the_prd` |
 | A write counts as done only when both the state and the grade value are confirmed; the state alone is never enough | B4 draft rule | `test_success_needs_both_the_state_and_the_grade_value` |
-| The write rules are exactly R1 to R18 (guide's decisions on PR #64, for R12 to R14 PR #72, for R16 to R18 #112 of 2026-11-26; rules §3a) | B4 draft rule | `test_the_write_rules_are_exactly_r1_to_r18` |
+| The write rules are exactly R1 to R18 (guide's decisions on PR #64, for R12 to R14 PR #72 (closed; names accepted by the guide, #112, 27 Nov 2026), for R16 to R18 #112 of 2026-11-26; rules §3a) | B4 draft rule | `test_the_write_rules_are_exactly_r1_to_r18` |
 | R1: `mod_assign_get_grades` is the stored-grade read-back, in the allow-list, rules §2 and the PRD tables (always sent: `assignmentids`), with the §3b matching rule | B4 draft rule | `test_r1_get_grades_is_the_stored_grade_read_back` |
 | R2: `attemptnumber` is the explicit attempt, never `-1`; the read-back matches it | B4 draft rule | `test_r2_attempt_number_is_explicit_never_minus_one` |
 | R3: a write is refused before sending when the state is already `readyforrelease` or `released`, and is still read back; the 4.5 / 5.3 difference is recorded for the lab; R3's pre-write check holds on 5.3 and is best effort on 4.5, named in the release notes (guide, 15 Nov); its post-write clause does not catch a write over `released`, so R16 is the safeguard (guide, #112, 26 Nov); a state that ends `released` after the write is `NOT_VERIFIED` and a normal `readyforrelease` write stays verified (guide, 22 Nov) | B4 draft rule | `test_r3_locked_states_are_refused_before_sending_and_still_verified` |
@@ -421,15 +421,15 @@ Test names are in `test_moodle_ws_v1.py`.
 | One service account per site, with a token restricted to those functions and the capabilities in rules §4 (the lists are tested; that they are enough is lab check 9) | B4, SEC-03 |
 | The token is stored only in the environment | SEC-03, C-06 |
 | A grade write uses workflow state `readyforrelease`, never `released`, and counts as done only when both the state and the grade value are confirmed; the grade value is read with `mod_assign_get_grades` (R1); `libs/moodle_ws` enforces the write rules in `write_draft_grade`, the only grade-write path (see the `libs/moodle_ws` section below); only approved drafts are written | B4, C-09 |
-| Each function exists and behaves as expected with the parameters used on Moodle 4.5 and 5.3 (all lab checks in rules §5 are still open) | B4, App-C 1 |
+| Each function exists and behaves as expected with the parameters used on Moodle 5.3 (lab checks run on 25 Nov 2026 and accepted by the guide on 26 Nov, decision 0019; Moodle 4.5 is out of scope, decision 0017) | B4, App-C 1 |
 
 Open: when the lab Moodle sites are available (all checks in `moodle-ws.v1.md` §5 wait for
 them; B4 cannot be frozen until they pass), and the field for feedback comments inside `plugindata` on
 `mod_assign_save_grade` (lab check 6). Q1, Q24 and Q37 are decided (PR #27); the eleven B4
 questions are decided (PR #64), and so are the three that followed: the state that cannot be read before
-a write, marking workflow off, and a lost answer with a matching read-back (R12 to R14, PR #72).
+a write, marking workflow off, and a lost answer with a matching read-back (R12 to R14, PR #72, closed; names accepted by the guide, #112, 27 Nov 2026).
 
-## `libs/moodle_ws` skeleton, Release 0 foundation
+## `libs/moodle_ws` skeleton, built early for Release 1
 
 Files: `libs/moodle_ws/`. The library has no requirement ID of its own (design Q7, Q43, open), so no
 row in the table above maps to it. Interim, per design §2: read side under FR-G-01, write side under
@@ -666,7 +666,7 @@ agreement criterion (G-5), which belongs to Release 4 work that does not exist y
 ### Not met yet, and not tested
 
 - The reference grades are by a student acting as mentor (O3), a recorded deviation from PRD B8.4 and G-5; whether they are a fair judgement is not tested, and a second grader on at least 10 is for Release 4. The guide decides at the Release 0 gate whether B8.4 counts as complete. The sealed test split (Q47) is not written: every submission is by the same author.
-- Editor HTML as online text (B1.5 rule 5 is unverified until the lab check on Moodle 4.5 and 5.3), and a reader that is not the stand-in: Module 3's extractor does not exist yet.
+- Editor HTML as online text (B1.5 rule 5 is unverified until the lab check on Moodle 5.3, PR #248; Moodle 4.5 is out of scope, decision 0017), and a reader that is not the stand-in: Module 3's extractor does not exist yet.
 - Word-count and heading-matching rules are provisional (Q39). See the open decisions in
   `testdata/b8-4-synthetic-submissions/README.md`.
 
@@ -1126,7 +1126,7 @@ implemented, so no row in the table above maps to it.
 | The grading-draft item gd-001 is ready (the B8.4 reference grades exist, 33 of 33, #221) but not reviewed, never copies B8.4 and cannot point outside it; a grading-draft item can be `ready` only when the reference grades exist, one per submission, which `test_a_grading_draft_item_is_ready_only_when_the_reference_grades_exist` checks; the b8-4 input path is checked when B8.4 is in the tree (skipped, with the reason, when B8.4 is not in the tree) | PRD B8; B8.4 | `test_the_grading_draft_item_points_at_b8_4_and_never_copies_it`, `test_a_grading_draft_item_is_ready_only_when_the_reference_grades_exist`, `test_the_b8_4_input_exists_when_the_set_is_present`, `test_a_b8_4_path_cannot_leave_the_b8_4_set` |
 | The practice item pr-001 is a valid review-card draft (question, correct answer, at least two distractors, explanation, source), uses one H5P content type, never interactive video, short answer or the branching scenario, and every source range sits on transcript segment boundaries | PRD FR-S-12, B7 (PR #54 defines no draft format); proposed by Student 1 on PR #33, approved by Akshita under PRD B.0 rule 3 (issue #186: the guide's rule is item 3 of his comment 7088877318; Akshita's approval is comment 7096886192); design Q12 | `test_expected_practice_is_valid_and_fits_the_input`, `test_practice_rules_catch_a_bad_draft` |
 | Two PROPOSED mentor review forms (grade-draft review and output review): valid schemas, invented examples validate, output-review levels equal the rubric's, a draft id never names a provider, the grade-draft example is consistent (differences, totals, band), no real review is claimed | Proposed format (set README, O2 to O5); design 11.2, Q48 | `test_review_schema_is_a_valid_draft_2020_12_schema`, `test_the_invented_review_examples_validate`, `test_output_review_levels_equal_the_rubric_levels`, `test_a_draft_id_never_names_a_provider`, `test_the_grade_draft_example_is_consistent`, `test_review_forms_reject_missing_blind_and_extra_fields`, `test_no_real_reviews_are_claimed` |
-| Transcript input has the B5.4 shape and consistent times | PRD B5.4 | `test_transcript_has_the_prd_b5_4_shape_and_consistent_times`, `test_time_checks_catch_bad_transcripts`, `test_transcript_validates_against_the_b5_contract` (skipped until B5 is on `main`) |
+| Transcript input has the B5.4 shape and consistent times | PRD B5.4 | `test_transcript_has_the_prd_b5_4_shape_and_consistent_times`, `test_time_checks_catch_bad_transcripts`, `test_transcript_validates_against_the_b5_contract` (skipped only if `contracts/model-interface.v1.schema.json` is missing; B5 is on `main`) |
 | Expected chapters use the B6.2 shape and fit the transcript | PRD B6.2 | `test_expected_chapters_are_valid_and_fit_the_transcript`, `test_chapter_checks_catch_overlap_through_the_b62_validator`, `test_chapter_checks_catch_what_only_the_transcript_knows` |
 | The four FR-M-03 measures are in the rubric | PRD FR-M-03 | `test_rubric_covers_the_measures_and_tasks` |
 | Provisional and not-reviewed labelling; no results claimed | Set README | `test_status_rules`, `test_reviewed_needs_a_reviewer`, `test_expected_summary_is_labelled_until_reviewed`, `test_no_results_are_claimed` |
