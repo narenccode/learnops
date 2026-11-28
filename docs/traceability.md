@@ -356,11 +356,13 @@ Not claimed:
 
 Files: `contracts/moodle-ws.v1.md` (normative rules), `contracts/moodle-ws.v1.schema.json`,
 `contracts/examples/moodle-ws.v1.functions.json` (allow-list), `libs/contracts/tests/test_moodle_ws_v1.py`.
-**Contract work only, draft, not verified on any Moodle site.** Guide's decisions on Q1, Q24 and
+**Contract work only, draft. The lab checks were run on Moodle 5.3 and accepted by the guide on 26 Nov 2026 (decision 0019); Moodle 4.5 is out of scope (decision 0017).** Guide's decisions on Q1, Q24 and
 Q37: PR #27. Guide's B4 findings (set_user_flags removed, save_grade parameters, read-back,
 capabilities, course identification): rules §2 to §4, with Moodle source evidence in rules §7.
 Guide's decisions on the eleven B4 questions (PR #64, 2026-11-12): rules §3a (R1 to R11), §3b and
 §4, the PRD B4 tables and draft rule, and lab checks 13 to 16.
+Guide's acceptance of the 5.3 run and his four answers (#112, 2026-11-26): rules R16 to R18, §2, §4, §5 and
+§5a, and the PRD B4 text.
 
 FR-G-01 ("Fetch assignments, the marking table and submissions … through B4") and FR-G-06 ("Write
 only approved drafts to Moodle via B4"), both Release 4, are deliberately not in the table above. They
@@ -381,13 +383,13 @@ Test names are in `test_moodle_ws_v1.py`.
 | `mod_assign_set_user_flags` is in neither the allow-list, the PRD B4 tables nor the rules table | B4 (guide's findings) | `test_set_user_flags_is_allowed_nowhere` |
 | The read-back sends `assignid` and `userid`, and the rule (`lastattempt.gradingstatus` exactly `readyforrelease`, otherwise not verified) is stated in the rules and the PRD | B4 draft rule | `test_the_status_read_back_sends_assignment_and_learner`, `test_the_read_back_field_is_stated_in_the_rules_and_the_prd` |
 | A write counts as done only when both the state and the grade value are confirmed; the state alone is never enough | B4 draft rule | `test_success_needs_both_the_state_and_the_grade_value` |
-| The write rules are exactly R1 to R15 (guide's decisions on PR #64 and, for R12 to R14, PR #72; rules §3a) | B4 draft rule | `test_the_write_rules_are_exactly_r1_to_r15` |
+| The write rules are exactly R1 to R18 (guide's decisions on PR #64, for R12 to R14 PR #72, for R16 to R18 #112 of 2026-11-26; rules §3a) | B4 draft rule | `test_the_write_rules_are_exactly_r1_to_r18` |
 | R1: `mod_assign_get_grades` is the stored-grade read-back, in the allow-list, rules §2 and the PRD tables (always sent: `assignmentids`), with the §3b matching rule | B4 draft rule | `test_r1_get_grades_is_the_stored_grade_read_back` |
 | R2: `attemptnumber` is the explicit attempt, never `-1`; the read-back matches it | B4 draft rule | `test_r2_attempt_number_is_explicit_never_minus_one` |
-| R3: a write is refused before sending when the state is already `readyforrelease` or `released`, and is still read back; the 4.5 / 5.3 difference is recorded for the lab; R3 holds on 5.3 and is best effort on 4.5, named in the release notes (guide, 15 Nov); a state that ends `released` after the write is `NOT_VERIFIED` and a normal `readyforrelease` write stays verified (guide, 22 Nov) | B4 draft rule | `test_r3_locked_states_are_refused_before_sending_and_still_verified` |
+| R3: a write is refused before sending when the state is already `readyforrelease` or `released`, and is still read back; the 4.5 / 5.3 difference is recorded for the lab; R3's pre-write check holds on 5.3 and is best effort on 4.5, named in the release notes (guide, 15 Nov); its post-write clause does not catch a write over `released`, so R16 is the safeguard (guide, #112, 26 Nov); a state that ends `released` after the write is `NOT_VERIFIED` and a normal `readyforrelease` write stays verified (guide, 22 Nov) | B4 draft rule | `test_r3_locked_states_are_refused_before_sending_and_still_verified` |
 | R4: `viewhiddencourses`, `viewhiddendetails` and `useremail` are not granted | B4, SEC-03 | `test_r4_declared_capabilities_are_not_granted` |
 | R5: suspended learners are skipped and reported as skipped; `viewsuspendedusers` is not granted | B4 | `test_r5_suspended_learners_are_skipped_and_reported` |
-| R6: `viewownsubmissionsummary` stays lab check 12 | B4, App-C 1 | `test_r6_view_own_submission_summary_stays_a_lab_check` |
+| R6: `viewownsubmissionsummary` was confirmed on 5.3 (lab check 12, decision 0019); a course can change it | B4, App-C 1 | `test_r6_view_own_submission_summary_was_confirmed_on_5_3` |
 | R7: `mod/assign:reviewgrades` is granted on both versions | B4, SEC-03 | `test_r7_review_grades_is_granted_on_both_versions` |
 | R8: a failed read-back is `NOT_VERIFIED` and the write is never repeated | B4 draft rule | `test_r8_failed_read_back_is_not_verified_and_never_rewrites` |
 | R9: exact numeric match after parsing, no tolerance; range checked before writing | B4 draft rule | `test_r9_exact_numeric_match_and_range_check_before_writing` |
@@ -397,11 +399,15 @@ Test names are in `test_moodle_ws_v1.py`.
 | R13: marking workflow off (`graded` / `notgraded`) is refused before anything is sent (`REFUSED_WORKFLOW_OFF`); lab check 4 stays open | B4 §3a (guide, PR #72), PRD C-09 | `test_r13_marking_workflow_off_is_refused_before_sending` |
 | R14: a matching read-back after a lost answer is not done until the mentor confirms it (`NEEDS_MENTOR_CONFIRMATION`) | B4 §3a (guide, PR #72) | `test_r14_a_matching_read_back_after_a_lost_answer_needs_the_mentor` |
 | R15: `applytoall=0` and `addattempt=0` are always sent; any other value is refused before anything is sent | B4 §3a (guide, PR #64, 2026-11-16) | `test_r15_applytoall_and_addattempt_are_pinned_to_zero` |
+| R16: before writing, `mod_assign_get_grades` is read and a learner who already has a grade is refused before anything is sent (`REFUSED_ALREADY_GRADED`, name accepted by the guide, [#112 comment 7196769553](https://github.com/narenccode/learnops/issues/112#issuecomment-7196769553), item 4); a grade of 0 or more is a grade, and no row, an empty or null value or a negative value means no grade (guide, #112, 26 Nov); the two read cases were run on 26 Nov (no row; empty string; `-1.00000`; decision 0019 addendum); the second-pre-write-read sentence is gone from the PRD | B4 §3a (guide, #112, 26 Nov), FR-G-06 | `test_r16_reads_before_writing_and_refuses_an_already_graded_learner` |
+| R17 and R18: feedback comments off, and a separate-groups course, are refused with their own outcomes (`REFUSED_COMMENTS_OFF`, `REFUSED_GROUP_MODE`, names accepted by the guide, [#112 comment 7196769553](https://github.com/narenccode/learnops/issues/112#issuecomment-7196769553), item 4) | B4 §3a (guide, #112, 26 Nov), FR-G-06 | `test_r17_and_r18_are_refusals_with_their_own_outcome` |
+| The run's text changes are stated: `plugindata[assignfeedbackcomments_editor]`, no `idnumber` returned and `cmid` with a stored mapping, the System role, the check 11 answer | B4, App-C 1, SEC-03 | `test_the_results_that_change_the_text_are_stated_in_the_contract_and_the_prd` |
+| The untested areas are listed with a reason, and none is a condition for freezing B4 | B4, decision 0018 | `test_the_untested_areas_are_listed_with_a_reason_and_do_not_hold_up_the_freeze` |
 | The three former open questions are rules now; each refusal is its own outcome; §6 keeps the lab-access row | B4 §3a, §6 | `test_the_three_proposals_are_rules_now_and_no_longer_open` |
 | Course lookup sends `field` and `value`, by course id or shortname, never idnumber | B4 course identification | `test_course_lookup_does_not_rely_on_idnumber` |
 | The capability lists (needed, never granted) are the guide's and do not overlap; a custom role is required | B4, SEC-03 | `test_the_capability_lists_are_the_guides_and_do_not_overlap`, `test_the_custom_role_rule_is_stated` |
-| Every lab check in rules §5 (1 to 18) is still open on both versions, with no decision record; checks 13 to 16 name the rule they cover; checks 17 and 18 ask whether `core_course_get_contents` and `mod_assign_get_assignments` return the `idnumber` fields (guide, 15 Nov; reviewer on PR #64, 16 Nov) | App-C 1 | `test_every_lab_check_is_still_open`, `test_the_decision_lab_checks_name_their_rules` |
-| The rules stay a draft (Status line `Draft`, not approved), no §2 function is marked verified, and the draft rule never allows `released`; each test fails if that text is changed | B4 draft rule, C-09, App-C 1 | `test_the_contract_is_still_a_draft_and_not_approved`, `test_no_function_is_marked_verified`, `test_a_grade_write_never_sends_released` |
+| Every lab check in rules §5 (1 to 18) says "run" on 5.3 (check 5 half covered, check 18 closed) with record 0019, and 4.5 is out of scope; checks 13 to 16 name the rule they cover; checks 17 and 18 ask whether `core_course_get_contents` and `mod_assign_get_assignments` return the `idnumber` fields (guide, 15 Nov; reviewer on PR #64, 16 Nov) | App-C 1 | `test_every_lab_check_has_a_5_3_result_and_4_5_is_out_of_scope`, `test_the_decision_lab_checks_name_their_rules` |
+| The rules stay a draft (Status line `Draft`, not approved), every §2 function says "yes (0019)" on 5.3, and the draft rule never allows `released`; each test fails if that text is changed | B4 draft rule, C-09, App-C 1 | `test_the_contract_is_still_a_draft_and_not_approved`, `test_every_function_is_marked_with_its_5_3_run`, `test_a_grade_write_never_sends_released` |
 | A replacement name for a Moodle version also appears in the PRD B4 text | B4 ("replacements recorded here") | `test_a_replacement_name_is_also_in_the_prd` |
 | No verification state is stored in the schema or example | Guide, Q1 | `test_invalid_document_is_rejected_at_the_expected_place` (three verified-flag cases) |
 | Schema is valid; example validates; invalid documents fail at the expected place; unknown fields are accepted | B.0 rule 1, rule 2 | `test_schema_is_a_valid_draft_2020_12_schema`, `test_example_is_valid`, `test_invalid_document_is_rejected_at_the_expected_place`, `test_unknown_fields_are_accepted` |
@@ -627,6 +633,7 @@ PRD G-2 and C2.7 (FR-C-03, rules CK-01 to CK-13), which is made in Release 1.
 | Package variants, each a B8.2 copy with exactly one changed file, valid under B1. Built: CK-02, CK-03, CK-09, CK-12 | B8.3, FR-C-03 | `test_built_variant_changes_exactly_the_declared_file`, `test_built_variant_is_a_valid_b1_package`, `test_ck_02_change_is_the_one_declared`, `test_ck_03_change_is_the_one_declared`, `test_ck_09_change_is_the_one_declared`, `test_ck_12_url_is_in_the_source_file_only` (source text only; the media_refs path is not tested, see §12 item 19) (in `libs/contracts/tests/test_b8_3_planted_errors.py`) |
 | `expected-findings.yaml` (**design-owner confirmed**: all 14 mappings approved by Shraddha on 2026-11-26; [approval in PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768); confirmation recorded in the YAML and enforced by `test_mapping_is_confirmed_by_design_owner`; CK-08 and CK-12 remain `assertable: false` for their separate fixture/extractor prerequisites): one entry per planted error with a valid CK rule, element, severity and reason; every CK-01 to CK-13 has a variant | B8.3, C2.3 | `test_entry_is_complete_and_valid`, `test_every_ck_rule_has_at_least_one_variant`, `test_ids_are_unique`, `test_every_variant_folder_has_an_entry_and_back`, `test_mapping_is_confirmed_by_design_owner`, `test_ck_01_is_not_a_separate_finding_when_another_rule_explains_the_item`, `test_ck_01_fires_on_its_own_when_nothing_explains_the_item`, `test_ck_12_is_not_asserted_because_the_shared_extractor_is_not_implemented`, `test_ck_08_is_not_asserted_until_the_scripted_edit_is_built_and_checked_against_ck_07` |
 | B8.2 is unchanged (SHA-256 of every file) and B8.3 holds no secrets or email addresses | B8.2, C-07 | `test_b82_is_unchanged`, `test_no_secrets_or_learner_data` |
+| Scripted CK-08 fixture maker (`testdata/b8-3-planted-errors/make_ck08_fixture.py`): discovers activity ids, changes one criterion to an unused id, keeps the activity, adds no idnumber, records SHA-256 before and after, labels the output synthetic; `--dry-run`, `--check`, undo = delete the outputs; refuses unsafe archives and DTD/entity XML; reads `completion.xml` at the archive root and updates its size line in `.ARCHIVE_INDEX`; never overwrites a file and removes a partial output if writing fails. Tested on synthetic backups and, when it has been downloaded, on the released B8.1 backup alone (layout checked 2026-11-28); that does **not** cover the merged B8.2 + B8.1 backup, whether Moodle checks `.ARCHIVE_INDEX` on restore, or CK-07 non-triggering, which stay PENDING (CK-08 stays `assertable: false`, the variant `pending-lab`) | B8.3, C2.3, rules A7-9 | `libs/contracts/tests/test_b8_3_ck08_fixture_maker.py` (35 test cases; 3 of them run only when the released B8.1 backup is downloaded) |
 | Nine `.mbz` variants (CK-01, 04, 05, 06 twice, 07, 08, 10, 11, 13) from a real lab backup | C-03 | None yet: PENDING MOODLE LAB; built on Moodle 5.3 only for Release 0 (the guide, issue #112, item 22; see [0014](decisions/0014-b8-3-mbz-variants-moodle-5-3.md) and the [register](decisions/README.md)) |
 | D2 demo: `checker check <package> --json` runs the B1 validator on a package; four B1-level planted packages (`missing-body`, `duplicate-id`, `protected-id`, `invalid-mode`, a subset of B8.3) each give exactly one error, listed in `answer.yaml` with `layer: B1`. No CK rule runs; no requirement ID is implemented (interim demo, issue #107) | B8.3, C2.3; OPS-05, C-05 (CLI options) | `libs/contracts/tests/test_b8_3_planted_errors.py` (folders listed as B1 variants) and `scripts/demos/tests/test_demo_d2_course_package_checker.py` (37 tests) |
 | The Checker design text agrees with itself and with the decisions it cites (Moodle 5.3 only; CK-02 as a proposed explaining rule, pending the guide, §12 item 24; the CK-07/CK-08 boundary as a design rule derived from decision 0003 #4, #9, #18 and #21, with its unsettled points listed in §12 item 25; CK-08 judging only references that are present, with three criterion examples valid against the B2 schema; one `not checked` state with an item in every JSON entry; the B4 boundary), and the CK-08 expected reason keeps `also_expected: []`. Text consistency only: no checker exists. Approval of the design is the guide's decision and no test enforces it | C2.3, C2.7, C-03; FR-C-03, FR-C-04 (design, Release 1) | `test_moodle_5_3_only_no_second_site`, `test_json_example_summary_matches_its_entries`, `test_report_never_says_clean`, `test_ck_02_is_in_every_explained_by_list`, `test_ck_02_is_everywhere_described_as_a_proposal`, `test_ck_07_and_ck_08_boundary_is_written_down`, `test_ck_08_examples_are_the_three_required_cases_and_agree_with_the_rule`, `test_ck_08_examples_are_valid_b2_criteria`, `test_b4_is_not_claimed_to_supply_idnumbers`, `test_ck_08_expected_reason_keeps_also_expected_empty`, `test_ck_02_variant_does_not_claim_an_explained_item`, `test_pending_guide_items_are_marked_pending_not_decided` (in `libs/contracts/tests/test_checker_design_consistency.py`) |
@@ -859,8 +866,8 @@ Wording only. These changes carry no new tests, because no code implements the r
 Files: `contracts/model-interface.v1.schema.json`, `contracts/examples/model-interface.v1.*.json`
 (flat, one file per case), `libs/contracts/tests/test_model_interface_v1.py`. Guide decisions: `docs/decisions/0001-b5-model-interface-v1.md`.
 
-FR-M-01 ("Shared model interface library (B5.1–B5.3)", R0) and FR-M-02 ("Speech interface library
-(B5.4)", R0) are deliberately not in the table above. This work covers the data shapes and two
+FR-M-01 ("Shared model interface library (B5.1–B5.3)", R3) and FR-M-02 ("Speech interface library
+(B5.4)", R3) are deliberately not in the table above. This work covers the data shapes and two
 rules the libraries must follow. It does not implement FR-M-01 or FR-M-02, which still need the
 `model.run` call, the providers themselves, one retry, versioned prompts, logging, and
 `speech.transcribe`. FR-M-01 and FR-M-02 get their rows in the pull request that completes them.
@@ -916,7 +923,7 @@ No code checks these yet. The schema's `$comment` lists them too.
 | Times count from the start of the original audio after chunking (the schema sees only numbers) | B5.4 |
 | A word ends at or after its start; segments are in time order | Not in the PRD; not decided |
 
-## FR-M-01 shared model interface library (skeleton, partial), Release 0 foundation
+## FR-M-01 shared model interface library (skeleton, partial), built early for Release 3
 
 Files: `libs/model_interface/` (`runner.py`, `registry.py`, `prompts.py`, `prompts/example_echo/v1.md`
 (test-only), `providers/`, `call_log.py`, `errors.py`, `messages.py`), tests in
@@ -925,7 +932,7 @@ Files: `libs/model_interface/` (`runner.py`, `registry.py`, `prompts.py`, `promp
 `libs/model_interface/README.md`.
 Builds on the B5 contract section above (PR #25). It does not change `config.py`; it adds the word-time check to `transcript.py`.
 
-FR-M-01 ("Shared model interface library (B5.1–B5.3)", R0) is still deliberately not in the table
+FR-M-01 ("Shared model interface library (B5.1–B5.3)", R3) is still deliberately not in the table
 at the top: this skeleton does not complete it. Missing: the real local transport (the lab
 endpoint's protocol, design Q19), the real hosted transport (Q19), and logging `meta` to
 `shared.model_calls` (migration tool and shared schema, Q36). FR-M-01 gets its row in the pull
@@ -1080,9 +1087,9 @@ reported by `pytest -rs`, when ffmpeg or ffprobe is not installed.
 | FR-V-03 (R3) | **In part** | Always converts the upload to `720p.mp4` (H.264/AAC, 720 lines high; it does not check whether the source already qualifies) and extracts `poster.jpg` from 10 % into the video. It checks the result is H.264, 720 lines, AAC when the source has audio, and within 2 s of the source length. **Not implemented:** the optional `360p.mp4` copy and its feature flag, and "when needed" (no skip when the source is already 720p H.264/AAC). | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned` |
 | FR-V-08 (R3) | **In part** | Writes `lesson.json` last, in a temporary folder, only when `720p.mp4`, `poster.jpg`, `captions.en.vtt`, `transcript.en.json` and `chapters.json` exist and the manifest validates against the B6.3 schema; then moves the folder into place with one rename. A failed run leaves no lesson folder. **Not met in full:** three of the required files are empty placeholders, `slides`, `cues` and `summary` are not produced, and the step is not a retryable job. | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned`, `test_manifest_without_required_field_is_rejected`, `test_list_lessons_ignores_unfinished_folder`, `test_second_lesson_does_not_overwrite_first` |
 
-## FR-M-02 speech interface library (skeleton, partial), Release 0 foundation
+## FR-M-02 speech interface library (skeleton, partial), built early for Release 3
 
-FR-M-02 ("Speech interface library (B5.4)", R0) is partial: the call, the provider rules and the
+FR-M-02 ("Speech interface library (B5.4)", R3) is partial: the call, the provider rules and the
 checks exist and are mock-tested; no real speech service is called. It is not in the top table
 until it is complete.
 
