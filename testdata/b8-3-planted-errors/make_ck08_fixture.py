@@ -14,11 +14,15 @@ course. No `idnumber` is added to the criterion. The size of `completion.xml` is
 unchanged, and the archive is written deterministically, so the same input gives the same output
 SHA-256 every time.
 
-    make_ck08_fixture.py --input merged.mbz --target-idnumber wk-01-task \\
+    make_ck08_fixture.py --input merged.mbz --target-idnumber course-feedback \\
         --output ck-08.synthetic.mbz               # write the fixture and its report
     make_ck08_fixture.py ... --dry-run             # do all the work, write nothing
     make_ck08_fixture.py --input merged.mbz --output ck-08.synthetic.mbz --check
                                                    # read-only: verify an existing fixture
+
+The target must be an activity that has a course-completion criterion. In the B8.1 template and in the
+merged B8.2 + B8.1 course only the protected activities (`final-project`, `course-feedback`) have one;
+the B8.2 tasks do not join course completion, so a task idnumber is refused ("found 0").
 
 Undo: delete the two files it wrote (`<output>` and `<output>.report.json`). The input is never
 modified, so there is nothing else to restore.
@@ -43,6 +47,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 SUFFIX = ".synthetic.mbz"
+MOODLE_NULL = "$@NULL@$"  # how Moodle writes an empty field in backup XML
 COMPLETION_PATH = "completion.xml"  # archive root, as in the released B8.1 backup
 INDEX_PATH = ".ARCHIVE_INDEX"  # lines: <path> TAB f|d TAB <size> TAB <mtime>
 MAX_MEMBERS = 50_000
@@ -164,7 +169,8 @@ def discover_activities(archive: Archive) -> dict[int, dict[str, str]]:
             for other, payload in archive.data.items()
             if other.startswith(folder + "/") and other.endswith(".xml")
             for node in parse_xml(payload, other).iter()
-            if _local(node.tag) == "idnumber" and (node.text or "").strip()
+            if _local(node.tag) == "idnumber"
+            and (node.text or "").strip() not in ("", MOODLE_NULL)
         }
         if len(idnumbers) > 1:
             raise FixtureError(

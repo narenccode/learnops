@@ -761,3 +761,85 @@ def test_a_failed_run_never_deletes_a_file_it_did_not_create(
         == 1
     )
     assert out.read_bytes() == b"someone else's file"
+
+
+def test_a_file_that_appears_during_the_run_is_not_deleted(
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Cleanup only for a file THIS run created: if another file appears after the up-front check,
+    "xb" raises FileExistsError and that file must stay."""
+    out = tmp_path / "ck-08.synthetic.mbz"
+    real_open = builtins.open
+
+    def racing_open(file: object, *args: object, **kwargs: object) -> object:
+        if str(file) == str(out) and args and args[0] == "xb":
+            with real_open(file, "wb") as other:  # type: ignore[call-overload]
+                other.write(b"appeared meanwhile")
+            raise FileExistsError(str(file))
+        return real_open(file, *args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(builtins, "open", racing_open)
+    code = _run(
+        "--input", str(source), "--output", str(out), "--target-idnumber", "wk-01-task"
+    )
+    monkeypatch.undo()
+    assert code == 1
+    assert out.read_bytes() == b"appeared meanwhile"
+    assert not Path(f"{out}.report.json").exists()
+    assert "error:" in capsys.readouterr().err
+
+
+def test_moodles_null_marker_is_not_listed_as_an_idnumber(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Moodle writes $@NULL@$ for an empty field; it must not appear as an activity idnumber."""
+    members = _members()
+    members["activities/forum_13/module.xml"] = _module_xml(13, "forum", "$@NULL@$")
+    members[".ARCHIVE_INDEX"] = _index(members)
+    src = _make_mbz(tmp_path / "m.mbz", members)
+    assert (
+        _run(
+            "--input",
+            str(src),
+            "--output",
+            str(tmp_path / "x.synthetic.mbz"),
+            "--target-idnumber",
+            "nope",
+        )
+        == 1
+    )
+    err = capsys.readouterr().err
+    assert "$@NULL@$" not in err
+    assert "wk-01-task" in err and "wk-01-guide" in err
+
+
+@pytest.mark.skipif(
+    not REAL_B8_1.exists(),
+    reason="the released B8.1 backup is not downloaded (testdata/b8-1-template-course/download.py)",
+)
+def test_a_task_idnumber_is_refused_on_the_released_b8_1_backup(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only the protected activities have course-completion criteria (also true of the merged
+    course: the B8.2 tasks do not join course completion), so a task idnumber must be refused."""
+    out = tmp_path / "candidate.synthetic.mbz"
+    code = _run(
+        "--input",
+        str(REAL_B8_1),
+        "--output",
+        str(out),
+        "--target-idnumber",
+        "wk-01-task",
+        "--dry-run",
+    )
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "found 0" in err
+    assert (
+        "$@NULL@$" not in err
+    )  # the Announcements forum has no idnumber, not a "NULL" one
+    assert "final-project" in err and "course-feedback" in err
+    assert not out.exists()
