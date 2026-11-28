@@ -13,7 +13,7 @@ state of each item, and what is still missing, is in `docs/releases/r0.md` and
 
 - **Contracts (PRD Part B), as files on `main`:** B1 course package, B2 course model, B3 LTI 1.3 launch,
   B4 Moodle web services, B5 model interface, B6 lesson manifest with slides, cues and chapters, B7 H5P
-  practice. Each has a schema, examples and tests under `contracts/` and `libs/contracts/tests/`. B1 to B3 and B5 to B8 are frozen by the guide at the Release 0 gate, not yet. B4 froze on its own when #251 merged on 28 November, by the guide's statement (decision 0018; #112, comment 7221502371, item 2); that statement is the only record, and its contract file still says `Draft`.
+  practice. Each has a schema, examples and tests under `contracts/` and `libs/contracts/tests/`. B1 to B3 and B5 to B8 are not yet frozen; the guide freezes them at the Release 0 gate. B4 froze on its own when #251 merged on 28 November, by the guide's statement (decision 0018; #112, comment 7221502371, item 2); that statement is the only record, and its contract file still says `Draft`.
 - **`libs/contracts`:** validators for B1 course packages and course-level rules, and the repository-wide
   contract example validator with its CI step (EXT-09).
 - **`libs/media_paths`:** B6 media path templates (Release 0 library, PRD D1).
