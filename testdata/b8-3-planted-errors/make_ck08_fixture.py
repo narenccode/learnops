@@ -9,7 +9,8 @@ not reuse it for uploaded backups (the checker uses defusedxml); do not weaken t
 
 What it does, and nothing else: in `completion.xml`, ONE criterion's `<moduleinstance>` is set to
 an activity id (cmid) that no activity in the backup has. The original activity stays in the
-course. No `idnumber` is added to the criterion. Every other byte of every other file is copied
+course. No `idnumber` is added to the criterion. The size of `completion.xml` is updated in
+`.ARCHIVE_INDEX` (Moodle's file index). Every other byte of every other file is copied
 unchanged, and the archive is written deterministically, so the same input gives the same output
 SHA-256 every time.
 
@@ -42,6 +43,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 SUFFIX = ".synthetic.mbz"
+COMPLETION_PATH = "completion.xml"  # archive root, as in the released B8.1 backup
+INDEX_PATH = ".ARCHIVE_INDEX"  # lines: <path> TAB f|d TAB <size> TAB <mtime>
 MAX_MEMBERS = 50_000
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
@@ -176,12 +179,15 @@ def discover_activities(archive: Archive) -> dict[int, dict[str, str]]:
 
 
 def completion_path(archive: Archive) -> str:
-    """The course-level completion file. Section and activity completion files are not touched."""
-    if "course/completion.xml" not in archive.data:
+    """The course completion file, at the archive root (checked on the released B8.1 backup).
+
+    `course/completiondefaults.xml` is a different file and is never touched.
+    """
+    if COMPLETION_PATH not in archive.data:
         raise FixtureError(
-            "course/completion.xml is missing. Is this a full course backup?"
+            "completion.xml is missing at the archive root. Is this a full course backup?"
         )
-    return "course/completion.xml"
+    return COMPLETION_PATH
 
 
 def criterion_refs(root: ET.Element) -> list[tuple[ET.Element, ET.Element]]:
@@ -237,6 +243,33 @@ def _replace_kth(raw: bytes, k: int, new_value: int) -> bytes:
     return raw[: span.start()] + replaced + raw[span.end() :]
 
 
+def update_index(index: bytes, old_size: int, new_size: int) -> bytes:
+    """The input's `.ARCHIVE_INDEX` with only the `completion.xml` size field changed.
+
+    The index is Moodle's own list of the archive's files. Its `completion.xml` line must exist once and
+    must carry the file's real size, otherwise the backup is not the one this tool was checked on.
+    """
+    lines = index.split(b"\n")
+    hits = [
+        i
+        for i, line in enumerate(lines)
+        if line.startswith(COMPLETION_PATH.encode() + b"\t")
+    ]
+    if len(hits) != 1:
+        raise FixtureError(
+            f"{INDEX_PATH} must list completion.xml exactly once; it lists it {len(hits)} times."
+        )
+    fields = lines[hits[0]].split(b"\t")
+    if len(fields) != 4 or fields[1] != b"f" or fields[2] != str(old_size).encode():
+        raise FixtureError(
+            f"The completion.xml line in {INDEX_PATH} does not match the file ({old_size} bytes). "
+            "Use an unmodified backup."
+        )
+    fields[2] = str(new_size).encode()
+    lines[hits[0]] = b"\t".join(fields)
+    return b"\n".join(lines)
+
+
 def write_archive(archive: Archive, data: dict[str, bytes], path: Path) -> None:
     """Same members, same order and metadata; gzip header time fixed so the output is repeatable."""
     buffer = io.BytesIO()
@@ -273,6 +306,11 @@ def build(
     edited = _replace_kth(raw, index, new_cmid)
     data = dict(archive.data)
     data[name] = edited
+    if INDEX_PATH not in archive.data:
+        raise FixtureError(
+            f"{INDEX_PATH} is missing. Moodle always writes it; use an unmodified backup."
+        )
+    data[INDEX_PATH] = update_index(archive.data[INDEX_PATH], len(raw), len(edited))
     report = {
         "fixture": "synthetic",
         "purpose": "B8.3 CK-08: one completion criterion refers to an activity id that does not exist",
@@ -281,6 +319,9 @@ def build(
         "completion_xml": name,
         "completion_xml_sha256_before": sha256(raw),
         "completion_xml_sha256_after": sha256(edited),
+        "completion_xml_size_before": len(raw),
+        "completion_xml_size_after": len(edited),
+        "archive_index_size_line_updated": len(raw) != len(edited),
         "target_activity_idnumber": idnumber,
         "target_activity_module": inventory[old_cmid]["module"],
         "old_cmid": old_cmid,
@@ -305,14 +346,16 @@ def check_fixture(input_path: Path, output_path: Path) -> list[str]:
     changed = [
         n for n in before.data if n in after.data and before.data[n] != after.data[n]
     ]
-    if changed != [completion_path(before)]:
+    comp = completion_path(before)
+    if comp not in changed or not set(changed) <= {comp, INDEX_PATH}:
         problems.append(
-            f"Expected only completion.xml to differ; changed: {changed or 'nothing'}."
+            "Expected only completion.xml and its .ARCHIVE_INDEX size to differ; "
+            f"changed: {changed or 'nothing'}."
         )
         return problems
     inventory = discover_activities(after)
-    old = criterion_refs(parse_xml(before.data[changed[0]], "input completion.xml"))
-    new = criterion_refs(parse_xml(after.data[changed[0]], "output completion.xml"))
+    old = criterion_refs(parse_xml(before.data[comp], "input completion.xml"))
+    new = criterion_refs(parse_xml(after.data[comp], "output completion.xml"))
     if len(old) != len(new):
         return [*problems, "The number of criteria changed."]
     differing = [
@@ -350,11 +393,21 @@ def check_fixture(input_path: Path, output_path: Path) -> list[str]:
     if value.isdigit():
         # Exact check: rebuild the expected completion.xml from the input and compare every byte, so a
         # change anywhere else in the file (another criterion, whitespace, an added element) is caught.
-        expected = _replace_kth(before.data[changed[0]], differing[0], int(value))
-        if after.data[changed[0]] != expected:
+        expected = _replace_kth(before.data[comp], differing[0], int(value))
+        if after.data[comp] != expected:
             problems.append(
                 "completion.xml differs from the input by more than the one moduleinstance value."
             )
+        elif INDEX_PATH not in before.data:
+            problems.append(f"The input has no {INDEX_PATH}.")
+        else:
+            expected_index = update_index(
+                before.data[INDEX_PATH], len(before.data[comp]), len(expected)
+            )
+            if after.data.get(INDEX_PATH) != expected_index:
+                problems.append(
+                    f"{INDEX_PATH} is not the input's index with only the completion.xml size updated."
+                )
     return problems
 
 

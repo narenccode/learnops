@@ -63,15 +63,25 @@ def _module_xml(cmid: int, name: str, idnumber: str) -> bytes:
     ).encode()
 
 
+def _index(members: dict[str, bytes]) -> bytes:
+    """Moodle's `.ARCHIVE_INDEX` layout, as read from the released B8.1 backup."""
+    lines = [f"Moodle archive file index. Count: {len(members)}"]
+    lines += [f"{n}\tf\t{len(p)}\t1795507382" for n, p in members.items()]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def _members(completion: bytes = COMPLETION) -> dict[str, bytes]:
     # Ids deliberately differ from the B8.1 reference ids: the tool must discover them.
-    return {
+    # Layout as in the real backup: completion.xml at the archive root, plus .ARCHIVE_INDEX.
+    members = {
         "moodle_backup.xml": b"<moodle_backup/>",
-        "course/completion.xml": completion,
+        "completion.xml": completion,
         "activities/assign_11/module.xml": _module_xml(11, "assign", "wk-01-task"),
         "activities/page_12/module.xml": _module_xml(12, "page", "wk-01-guide"),
         "activities/page_12/page.xml": b"<activity><page><name>Guide</name></page></activity>",
     }
+    members[".ARCHIVE_INDEX"] = _index(members)
+    return members
 
 
 def _make_mbz(
@@ -126,21 +136,16 @@ def test_one_criterion_gets_an_unused_id_and_nothing_else_changes(
         == 0
     )
     before, after = _read(source), _read(out)
-    assert [n for n in before if before[n] != after[n]] == ["course/completion.xml"]
+    assert [n for n in before if before[n] != after[n]] == ["completion.xml"]
     assert (
-        b"<moduleinstance>13</moduleinstance>" in after["course/completion.xml"]
+        b"<moduleinstance>13</moduleinstance>" in after["completion.xml"]
     )  # max(11, 12) + 1
     assert (
-        b"<moduleinstance>12</moduleinstance>" in after["course/completion.xml"]
+        b"<moduleinstance>12</moduleinstance>" in after["completion.xml"]
     )  # the other is intact
-    assert (
-        before["course/completion.xml"].replace(b">11<", b">13<")
-        == after["course/completion.xml"]
-    )
+    assert before["completion.xml"].replace(b">11<", b">13<") == after["completion.xml"]
     assert "activities/assign_11/module.xml" in after  # the original activity is kept
-    assert (
-        b"idnumber" not in after["course/completion.xml"]
-    )  # none is added to the criterion
+    assert b"idnumber" not in after["completion.xml"]  # none is added to the criterion
 
 
 def test_ids_come_from_the_backup_not_from_fixed_reference_values(
@@ -166,9 +171,7 @@ def test_ids_come_from_the_backup_not_from_fixed_reference_values(
         )
         == 0
     )
-    assert (
-        b"<moduleinstance>503</moduleinstance>" in _read(out)["course/completion.xml"]
-    )
+    assert b"<moduleinstance>503</moduleinstance>" in _read(out)["completion.xml"]
 
 
 def test_report_records_both_hashes_and_the_synthetic_label(
@@ -478,7 +481,7 @@ def test_check_rejects_a_change_elsewhere_in_completion_xml(
     _build(source, out)
     assert _run("--input", str(source), "--output", str(out), "--check") == 0
     members = _read(out)
-    members["course/completion.xml"] = members["course/completion.xml"].replace(
+    members["completion.xml"] = members["completion.xml"].replace(
         b"<id>2</id>", b"<id>2 </id>"
     )
     tampered = _make_mbz(tmp_path / "tampered.synthetic.mbz", members)
@@ -535,3 +538,162 @@ def test_failed_report_write_removes_the_output(
     monkeypatch.undo()
     assert not out.exists()
     assert not Path(f"{out}.report.json").exists()
+
+
+def _index_line(members: dict[str, bytes], name: str) -> list[str]:
+    for line in members[".ARCHIVE_INDEX"].decode().split("\n"):
+        if line.startswith(name + "\t"):
+            return line.split("\t")
+    raise AssertionError(f"{name} not in the index")
+
+
+def test_completion_xml_is_read_from_the_archive_root_not_from_course(
+    tmp_path: Path,
+) -> None:
+    """Review finding: the real B8.1 backup has completion.xml at the root, not course/completion.xml."""
+    members = _members()
+    assert "course/completion.xml" not in members
+    src = _make_mbz(tmp_path / "root.mbz", members)
+    assert (
+        _run(
+            "--input",
+            str(src),
+            "--output",
+            str(tmp_path / "x.synthetic.mbz"),
+            "--target-idnumber",
+            "wk-01-task",
+        )
+        == 0
+    )
+    # a backup that only has the old, wrong path is refused with a message
+    wrong = {k: v for k, v in members.items() if k != "completion.xml"}
+    wrong["course/completion.xml"] = COMPLETION
+    src2 = _make_mbz(tmp_path / "wrong.mbz", wrong)
+    assert (
+        _run(
+            "--input",
+            str(src2),
+            "--output",
+            str(tmp_path / "y.synthetic.mbz"),
+            "--target-idnumber",
+            "wk-01-task",
+        )
+        == 1
+    )
+
+
+def test_archive_index_size_follows_a_change_in_digits(tmp_path: Path) -> None:
+    """98 and 99 -> new id 100: completion.xml grows by one byte, so the index line must follow."""
+    members = _members(COMPLETION.replace(b">11<", b">98<").replace(b">12<", b">99<"))
+    members["activities/assign_98/module.xml"] = members.pop(
+        "activities/assign_11/module.xml"
+    ).replace(b'id="11"', b'id="98"')
+    members["activities/page_99/module.xml"] = members.pop(
+        "activities/page_12/module.xml"
+    ).replace(b'id="12"', b'id="99"')
+    members["activities/page_99/page.xml"] = members.pop("activities/page_12/page.xml")
+    members[".ARCHIVE_INDEX"] = _index(members)
+    src, out = _make_mbz(tmp_path / "m.mbz", members), tmp_path / "x.synthetic.mbz"
+    args = ("--input", str(src), "--output", str(out))
+    assert _run(*args, "--target-idnumber", "wk-01-task") == 0
+    after = _read(out)
+    assert b"<moduleinstance>100</moduleinstance>" in after["completion.xml"]
+    assert len(after["completion.xml"]) == len(members["completion.xml"]) + 1
+    old_line = _index_line(members, "completion.xml")
+    new_line = _index_line(after, "completion.xml")
+    assert new_line[2] == str(len(after["completion.xml"])) and new_line != old_line
+    assert new_line[:2] == old_line[:2] and new_line[3] == old_line[3]
+    with tarfile.open(
+        out, "r:gz"
+    ) as tar:  # the tar header size matches the new file too
+        assert tar.getmember("completion.xml").size == len(after["completion.xml"])
+    assert sorted(n for n in members if members[n] != after[n]) == [
+        ".ARCHIVE_INDEX",
+        "completion.xml",
+    ]
+    assert _run(*args, "--check") == 0
+
+
+def test_check_rejects_a_wrong_or_untouched_archive_index(
+    tmp_path: Path,
+) -> None:
+    members = _members(COMPLETION.replace(b">11<", b">98<").replace(b">12<", b">99<"))
+    members["activities/assign_98/module.xml"] = members.pop(
+        "activities/assign_11/module.xml"
+    ).replace(b'id="11"', b'id="98"')
+    members["activities/page_99/module.xml"] = members.pop(
+        "activities/page_12/module.xml"
+    ).replace(b'id="12"', b'id="99"')
+    members["activities/page_99/page.xml"] = members.pop("activities/page_12/page.xml")
+    members[".ARCHIVE_INDEX"] = _index(members)
+    src, out = _make_mbz(tmp_path / "m.mbz", members), tmp_path / "x.synthetic.mbz"
+    assert (
+        _run(
+            "--input", str(src), "--output", str(out), "--target-idnumber", "wk-01-task"
+        )
+        == 0
+    )
+    good = _read(out)
+    stale = {**good, ".ARCHIVE_INDEX": members[".ARCHIVE_INDEX"]}  # index not updated
+    bad_index = _make_mbz(tmp_path / "stale.synthetic.mbz", stale)
+    assert _run("--input", str(src), "--output", str(bad_index), "--check") == 1
+    other = {
+        **good,
+        ".ARCHIVE_INDEX": good[".ARCHIVE_INDEX"].replace(
+            b"moodle_backup.xml\tf\t16", b"moodle_backup.xml\tf\t17"
+        ),
+    }
+    bad_other = _make_mbz(tmp_path / "other.synthetic.mbz", other)
+    assert _run("--input", str(src), "--output", str(bad_other), "--check") == 1
+
+
+def test_missing_or_inconsistent_archive_index_is_refused(tmp_path: Path) -> None:
+    members = _members()
+    out = tmp_path / "x.synthetic.mbz"
+    args = ("--output", str(out), "--target-idnumber", "wk-01-task")
+    no_index = {k: v for k, v in members.items() if k != ".ARCHIVE_INDEX"}
+    assert _run("--input", str(_make_mbz(tmp_path / "a.mbz", no_index)), *args) == 1
+    lying = {
+        **members,
+        ".ARCHIVE_INDEX": members[".ARCHIVE_INDEX"].replace(
+            b"completion.xml\tf\t", b"completion.xml\tf\t9"
+        ),
+    }
+    assert _run("--input", str(_make_mbz(tmp_path / "b.mbz", lying)), *args) == 1
+    twice = {
+        **members,
+        ".ARCHIVE_INDEX": members[".ARCHIVE_INDEX"] + b"completion.xml\tf\t1\t0\n",
+    }
+    assert _run("--input", str(_make_mbz(tmp_path / "c.mbz", twice)), *args) == 1
+    assert not out.exists()
+
+
+REAL_B8_1 = ROOT / "testdata" / "b8-1-template-course" / "b8-1-template-course.v1.mbz"
+REAL_B8_1_SHA256 = "d8869a012a39ae869c54f744d6c391387534bdab2389d8a8aecfd5b481c5585d"
+
+
+@pytest.mark.skipif(
+    not REAL_B8_1.exists(),
+    reason="the released B8.1 backup is not downloaded (testdata/b8-1-template-course/download.py)",
+)
+@pytest.mark.parametrize("target", ["final-project", "course-feedback"])
+def test_the_released_b8_1_backup_is_accepted_as_it_is(
+    tmp_path: Path, target: str
+) -> None:
+    """The layout facts of this tool, tested on the real file (B8.1 alone: NOT the merged baseline)."""
+    assert hashlib.sha256(REAL_B8_1.read_bytes()).hexdigest() == REAL_B8_1_SHA256
+    out = tmp_path / "candidate.synthetic.mbz"
+    args = ("--input", str(REAL_B8_1), "--output", str(out))
+    assert _run(*args, "--target-idnumber", target, "--dry-run") == 0
+    assert _run(*args, "--target-idnumber", target) == 0
+    assert _run(*args, "--check") == 0
+    before, after = _read(REAL_B8_1), _read(out)
+    # highest cmid 30 + 1 = 31 has the same number of digits as 28 or 29, so completion.xml keeps its
+    # 1862 bytes and the index line is already right: only completion.xml differs
+    assert sorted(n for n in before if before[n] != after[n]) == ["completion.xml"]
+    assert len(after["completion.xml"]) == len(before["completion.xml"]) == 1862
+    assert _index_line(after, "completion.xml")[2] == "1862"
+    assert b"<moduleinstance>31</moduleinstance>" in after["completion.xml"]
+    report = json.loads(Path(f"{out}.report.json").read_text("utf-8"))
+    assert report["input_sha256"] == REAL_B8_1_SHA256
+    assert report["fixture"] == "synthetic"

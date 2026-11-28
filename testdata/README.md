@@ -69,22 +69,30 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
 ```
 
 - It finds the activity ids in the backup itself (`activities/<module>_<cmid>/`); it does not assume
-  the B8.1 reference ids. One criterion in `course/completion.xml` gets an id no activity has
-  (highest id + 1). The activity stays. No `idnumber` is added. Every other file is copied byte for
-  byte and the archive is written deterministically, so the same input gives the same SHA-256.
+  the B8.1 reference ids. One criterion in `completion.xml` (at the archive root) gets an id no
+  activity has (highest id + 1). The activity stays. No `idnumber` is added. The `completion.xml`
+  line in `.ARCHIVE_INDEX` (Moodle's file index, `path TAB f TAB size TAB mtime`) gets the new
+  size. Every other file is copied byte for byte and the archive is written deterministically, so
+  the same input gives the same SHA-256. `--check` rebuilds both changed files from the input and
+  requires them to match byte for byte.
 - The report records the SHA-256 of the input, of `completion.xml` before and after, and of the
   output, and says `fixture: synthetic`. The output name must end in `.synthetic.mbz`.
 - It refuses unsafe archive paths, links, duplicates, oversized members and XML with a DOCTYPE or
-  ENTITY. It never overwrites a file. **Undo:** delete `<output>` and `<output>.report.json`; the
+  ENTITY (found by a byte search, so it covers ASCII and UTF-8 XML only; UTF-16 XML is not
+  detected). It never overwrites a file. **Undo:** delete `<output>` and `<output>.report.json`; the
   input is never modified.
 - **Not done here (needs the approved merged backup and a Moodle lab):** running it on the real
   B8.2 + B8.1 backup, and confirming that the result does not also fire CK-07 (by the design §3.4
   boundary it should not: the criterion does not resolve, so it is CK-08's alone and `also_expected`
   stays `[]`). Until then CK-08 stays `assertable: false` and the variant `pending-lab`. The
   tests (`libs/contracts/tests/test_b8_3_ck08_fixture_maker.py`) use a synthetic backup built in a
-  temporary folder and say nothing about the real one. The backup layout they assume (course-level
-  `course/completion.xml`, `moduleinstance` holding the cmid, `module.xml` with the cmid as `id`)
-  must be confirmed on the real B8.1 backup.
+  temporary folder and say nothing about the real one, except one test that runs on the released
+  B8.1 backup when it has been downloaded. **Checked on the released B8.1 backup (28 Nov 2026,
+  read-only, SHA-256 `d8869a01…585d`, 107 members):** `completion.xml` is at the archive root (there
+  is no `course/completion.xml`), `moduleinstance` holds the cmid, `module.xml` has the cmid as `id`,
+  and `.ARCHIVE_INDEX` lists `completion.xml` once with its real size (1862). **Not verified:**
+  whether Moodle checks `.ARCHIVE_INDEX` when it restores; the lab must restore a fixture to find out.
+  The checks cover only the B8.1 backup, not the merged B8.2 + B8.1 one.
 - **A trusted, offline tool, not a model for the checker.** A person runs it once on a copy of the
   approved backup. It uses the standard-library XML parser, which is acceptable only because it also
   refuses any XML with a DOCTYPE or ENTITY declaration and refuses unsafe archive paths, links,
