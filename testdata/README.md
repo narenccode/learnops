@@ -58,6 +58,67 @@ B8.2 is never changed. The folders `missing-body`, `duplicate-id`, `protected-id
 | `ck-12-full-url-media` | CK-12 | package | built (finding not asserted) | image at `https://example.invalid/diagram.png`; the v1 media scope is decided (issue #232, point 6), but the shared extractor (FR-C-01) is not implemented, so the finding is not asserted |
 | `ck-13-unlock-without-completion` | CK-13 | mbz | pending-lab | unlocking task has completion tracking off |
 
+**CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
+by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
+B8.2 + B8.1 backup and never touches Moodle:
+
+```bash
+python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
+    --target-idnumber course-feedback --output ck-08.synthetic.mbz   # writes it and <output>.report.json
+# add --dry-run to write nothing; run again with --check (no --target-idnumber) to verify the result
+```
+
+- It finds the activity ids in the backup itself (`activities/<module>_<cmid>/`); it does not assume
+  the B8.1 reference ids. One criterion in `completion.xml` (at the archive root) gets an id no
+  activity has (highest id + 1). The activity stays. No `idnumber` is added. The `completion.xml`
+  line in `.ARCHIVE_INDEX` (Moodle's file index, `path TAB f TAB size TAB mtime`) gets the new
+  size. Every other file is copied byte for byte and the archive is written deterministically, so
+  the same input gives the same SHA-256. `--check` rebuilds both changed files from the input and
+  requires them to match byte for byte.
+- The report records the SHA-256 of the input, of `completion.xml` before and after, and of the
+  output, and says `fixture: synthetic`. The output name must end in `.synthetic.mbz`.
+- **Which activity is the target.** The target must have a course-completion criterion. In the B8.1
+  template and in the merged B8.2 + B8.1 course only the two protected activities do, `final-project`
+  and `course-feedback` (the B8.2 tasks do not join course completion, B1.4 and decision 0009), so
+  the tool refuses a task idnumber such as `wk-01-task` ("found 0"; a test checks this on the
+  released B8.1 backup). **This fixture uses `course-feedback`.** Reason: the CK-07 variant changes
+  `final-project`, so the CK-08 variant edits the other protected item and the two variants stay
+  about different items. This is the B8.3 owner's proposal: the guide's approval (issue #232, point 4)
+  says "one completion criterion" and does not name it. Either protected activity works with
+  `--target-idnumber`; whichever is used is a protected item's criterion, so the CK-07 check below
+  still applies.
+- It refuses unsafe archive paths, links, duplicates, oversized members and XML with a DOCTYPE or
+  ENTITY (found by a byte search, so it covers ASCII and UTF-8 XML only; UTF-16 XML is not
+  detected). It never overwrites a file. **Undo:** delete `<output>` and `<output>.report.json`; the
+  input is never modified.
+- **Not done here (needs the approved merged backup and a Moodle lab):** running it on the real
+  B8.2 + B8.1 backup, and confirming that the result does not also fire CK-07 (by the design §3.4
+  boundary it should not: the criterion does not resolve, so it is CK-08's alone and `also_expected`
+  stays `[]`). That is the design's reading, not a settled decision: design §12 item 25 still lists as
+  unresolved (a) that an unresolved criterion is left to CK-08 and never also reported by CK-07, and
+  (c) how a reference criterion is paired with a current one; both are settled when CK-07 and CK-08
+  are built. Until then CK-08 stays `assertable: false` and the variant `pending-lab`. The
+  tests (`libs/contracts/tests/test_b8_3_ck08_fixture_maker.py`) use a synthetic backup built in a
+  temporary folder and say nothing about the real one, except one test that runs on the released
+  B8.1 backup when it has been downloaded. **Checked on the released B8.1 backup (28 Nov 2026,
+  read-only, SHA-256 `d8869a01…585d`, 107 members):** `completion.xml` is at the archive root (there
+  is no `course/completion.xml`), `moduleinstance` holds the cmid, `module.xml` has the cmid as `id`,
+  and `.ARCHIVE_INDEX` lists `completion.xml` once with its real size (1862). **Not verified:**
+  whether Moodle checks `.ARCHIVE_INDEX` when it restores, and how Moodle remaps each
+  `moduleinstance` to a new course-module id on restore (a criterion whose id has no mapping may be
+  dropped or changed); the lab must restore a fixture to find out. **The checker reads the
+  `.synthetic.mbz` file itself**, so a restored course tests Moodle's restore behaviour, not what the
+  checker reads. The checks cover only the B8.1 backup, not the merged B8.2 + B8.1 one.
+- **A trusted, offline tool, not a model for the checker.** A person runs it once on a copy of the
+  approved backup. It uses the standard-library XML parser, which is acceptable only because it also
+  refuses any XML with a DOCTYPE or ENTITY declaration and refuses unsafe archive paths, links,
+  duplicates and oversized entries. Do not copy this approach to read an uploaded `.mbz`: the checker
+  uses `defusedxml` and the limits of the design (`docs/design/checker.md` §8, §9.2). These
+  restrictions must not be weakened.
+- The generated `.mbz` and its report are not committed. When the real fixture is made, its SHA-256
+  values (input, `completion.xml` before and after, output) are recorded in this B8.3 section and in the
+  notes of the `testdata-b8-3-v1` release, not only in the uncommitted `<output>.report.json`.
+
 **The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. CK-08 remains `assertable: false` until its scripted fixture is created and verified not to trigger CK-07. CK-12 remains `assertable: false` until the shared extractor is implemented and tested.
 
 
