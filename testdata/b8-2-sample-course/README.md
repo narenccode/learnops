@@ -1,7 +1,9 @@
 # B8.2 Sample Course
 
-> **Status.** The package is written and passes the shared validator and a dataset test. No `.mbz`
-> exists and nothing has been restored on Moodle or run through the checker. Labels: **PRD** = stated by
+> **Status.** The package is written and passes the shared validator and a dataset test. Studio's own
+> `.mbz` does not exist yet (Release 2). A **temporary** course was built by hand from this package on the
+> Moodle 5.3 lab, for the B8.3 variants only (guide, #256): it restores and merges into the B8.1 template
+> (section 5a). Nothing has been run through the checker. Labels: **PRD** = stated by
 > the PRD. **Confirmed** = decided by the guide on PR #61 (2026-11-11, 2026-11-16). **Owner** = confirmed by
 > the project owner on a GitHub issue (here #55 and #65, 2026-11-12). **Proposal** = the B8.2 owner's choice
 > where the PRD is silent, or a value the owner marked a proposal; not a contract value. **PENDING GUIDE
@@ -61,9 +63,9 @@ body explains the submission format (A12); the marking tables follow the check f
 | A1 | Weeks 1 to 4 are sections **4 to 7** (week 1 is section 4) | Owner (Issue #55, 2026-11-12): generated sections for the merge test are numbered after the template's last section (3). Using exactly 4 to 7 is the B8.2 owner's choice within that rule. The PRD's B1.1 example numbers its weeks from 1; that is an example, not a rule |
 | A2 | The protected section is the B8.1 template's **section 3** (`Final project`, holding the two protected items), and B8.2 uses sections 4 to 7. It is **not** a field of `course.yaml`, and the contract and validator never hard-code it (PRD B1.4: configurable, no default). The dataset test names it in one place (`PROTECTED_SECTION`); the template's last section, which sets where the weeks start, is a separate constant (`TEMPLATE_LAST_SECTION`), because A4 (whether the built template has a later section) is still open | **Confirmed** (guide, PR #61, 2026-11-16, answer A2). The title and contents of section 3: Owner (Issue #55, 2026-11-12) |
 | A3 | B8.1's README (PR #57, merged 2026-11-13) records the template's layout: section 1 `Orientation` (Page `Welcome`), section 2 `Sample week` (Page `Sample guide`, Assignment `Sample task`), section 3 `Final project` (the two protected items). The weeks are now sections 4 to 7, so they do not overlap sections 1 to 3. This resolves the earlier mismatch with B8.1 | Owner (Issue #55, 2026-11-12), as recorded in PR #57 (merged 2026-11-13) |
-| A4 | What the template holds beyond section 3. The owner's rule is that generated sections are numbered after the template's last section, and the owner gives the last section as 3 ("numbers after 3"). No later template section is stated, and the template has not been built | Sections 1 to 3: Owner (2026-11-12). Whether the built template has any later section: PENDING MOODLE LAB |
+| A4 | What the template holds beyond section 3. The owner's rule is that generated sections are numbered after the template's last section, and the owner gives the last section as 3 ("numbers after 3"). No later template section is stated | Sections 1 to 3: Owner (2026-11-12). **No later section:** the built B8.1 template has sections 1 to 3 only (decision 0009), and the weeks merged into sections 4 to 7 on Moodle 5.3 (section 5a, 2026-11-29) |
 | A5 | Each weekly task is 25 points, total 100 | Confirmed (guide, PR #61, 2026-11-16, answer A8) |
-| A6 | **Course totals.** B8.2 alone declares its own total: `total_points: 100` (4 tasks of 25). The restored merged course declares an independent total of **200** (B8.1's 100-point `Final project` plus B8.2's 100). That target is supplied to the model builder and written to `course.total_points`; CK-03 never derives it from the computed activity or gradebook total. Which test uses which: **100** is used by `test_course_is_full_mode_with_a_total_of_100` and `test_each_task_is_worth_25_and_the_tasks_add_up_to_the_total` (this package alone); **200** is declared here and is used by no test in this pull request: it is the target the builder is given for the restored merged course, so the checker's CK-03 on that course and the lab merge test use it later. The merged total on Moodle has not been run | **Confirmed** (guide, PR #61, 2026-11-16, answer A6). B8.1's points: Proposal (Owner, Issue #55, 2026-11-12). The merged total on Moodle: PENDING MOODLE LAB |
+| A6 | **Course totals.** B8.2 alone declares its own total: `total_points: 100` (4 tasks of 25). The restored merged course declares an independent total of **200** (B8.1's 100-point `Final project` plus B8.2's 100). That target is supplied to the model builder and written to `course.total_points`; CK-03 never derives it from the computed activity or gradebook total. Which test uses which: **100** is used by `test_course_is_full_mode_with_a_total_of_100` and `test_each_task_is_worth_25_and_the_tasks_add_up_to_the_total` (this package alone); **200** is declared here and is used by no test in this pull request: it is the target the builder is given for the restored merged course, so the checker's CK-03 on that course and the lab merge test use it later. On Moodle 5.3 the merged course's gradebook total is 200 (section 5a, 2026-11-29) | **Confirmed** (guide, PR #61, 2026-11-16, answer A6). B8.1's points: Proposal (Owner, Issue #55, 2026-11-12). The merged total on Moodle 5.3: 200 (section 5a) |
 | A7 | `full` mode never contains the protected items (PRD B1.4), so a restored B8.2 has no final project, feedback, completion criteria or badge. On this package alone **CK-07 and CK-08 are not applied** (there is no template to compare): they are reported as not applied, not as a pass and not as errors. On the restored merged course they apply, and the checklist's "0 errors" line means the merged course | **Confirmed** (guide, PR #61, 2026-11-16, answer A7) |
 | A8 | Fictional theme, titles and shortname `SAMPLE-DOC-101` | **Confirmed** (guide, PR #61, 2026-11-16, answer A8) |
 | A9 | No `command:` checks (the PRD reads them from "the course's check config", which B1 does not define) | Confirmed (PR #61) |
@@ -79,19 +81,89 @@ The sections-only variant (the four weeks, as sections 4 to 7) is merged into a 
 template, whose sections are 1 to 3 (A1 to A4). Afterwards the final project, course feedback, completion
 criteria and badge must be unchanged: same `idnumber`s, same count, criteria intact (PRD §C1.7). The expected
 list, the merge-test procedure and the clean-up are B8.1's (its README §7, PR #57; the owner's sequence of
-2026-11-13). Nothing below has been run.
+2026-11-13). It was run on Moodle 5.3 on 2026-11-29 with the temporary course of section 5a.
 
-**Expected result after the merge (a plan, not a result).** Sections 1 to 3 are the template's,
+**Expected result after the merge (the plan; the results are in the table and section 5a).** Sections 1 to 3 are the template's,
 unchanged. Sections 4 to 7 are the four B8.2 weeks, added beside them. The protected items are
 unchanged. The course total is 200 (A6): a declared target, B8.1's 100 plus B8.2's 100.
 
 | Item | Status |
 |---|---|
-| Studio builds the sections-only variant (FR-S-07, Release 2); how it is made in Release 0 | PENDING GUIDE CONFIRMATION |
-| Protected items unchanged after the merge, on Moodle 5.3 (4.5: not tested, A14) | PENDING MOODLE LAB |
-| Sections 4 to 7 added beside the template's sections 1 to 3, which stay unchanged (A1 to A4): the numbers do not overlap | Expected from the owner's numbering rule; PENDING MOODLE LAB (PRD App-C item 2) |
-| Course total 200 after the merge (A6) | PENDING MOODLE LAB |
+| Studio builds the sections-only variant (FR-S-07, Release 2); how it is made in Release 0 | **By hand on the Moodle 5.3 lab, temporary**, for the B8.3 variants only (guide, [#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872), 2026-11-27). Replaced by Studio's own `.mbz` in Release 2 (section 5a) |
+| Protected items unchanged after the merge, on Moodle 5.3 (4.5: not tested, A14) | **PASS** on Moodle 5.3, 2026-11-29: Final project, Course feedback, course completion and badge equal before and after (section 5a) |
+| Sections 4 to 7 added beside the template's sections 1 to 3, which stay unchanged (A1 to A4): the numbers do not overlap | **PASS** on Moodle 5.3, 2026-11-29 (section 5a; PRD App-C item 2) |
+| Course total 200 after the merge (A6) | **PASS** on Moodle 5.3, 2026-11-29 (section 5a) |
 | The target total the checker uses for the merged course (CK-03) | 200, declared independently and never derived from the activities (A6); CK-07 and CK-08 apply to the merged course (A7) |
+
+## 5a. Temporary Release 0 baseline (hand-built on Moodle 5.3)
+
+**Decision.** The guide, on [#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872)
+(2026-11-27, point 1): for Release 0, a temporary B8.2 course is built by hand on Moodle 5.3 from this
+package, **for the B8.3 variants only**. The B8.2 owner builds it, and the B8.3 owner reviews it against
+the package. It is fictional test data, and Studio's own `.mbz` replaces it in Release 2. It is **not** the
+`.mbz` of PRD C1.7 or FR-S-06, and it is not used for anything else.
+
+**How it was made (2026-11-29, Moodle 5.3 lab site, Akshita, Student 1).** Moodle's own screens and its
+Backup and Restore pages were used, and nothing on the site was changed outside the three test courses.
+- **Course 14 (course A):** created from `package/`. It has short name `SAMPLE-DOC-101`, format Custom sections,
+  completion tracking on and no end date. Sections 1 to 3 are empty and untitled, and sections 4 to 7 hold weeks 1 to 4.
+  - **Each week:** a Page `Week N guide` (`wk-0N-guide`, no completion) and an Assignment `Week N task`
+    (`wk-0N-task`). Each task takes online text and file submissions, is graded Point with a maximum of 25,
+    has no dates, and has completion "Make a submission" only.
+  - **Unlock rules:** weeks 2 to 4 are restricted by "Activity completion: Week N−1 task must be marked complete".
+  - **Bodies:** pasted from the rendered Markdown on GitHub. Each marking table arrived as an HTML table.
+  - **Not created:** completion criteria, badge, final project, feedback or users.
+- **Section `idnumber`s are not stored.** The section records in both backups have no `idnumber` field, so
+  `wk-01` to `wk-04` are not in Moodle (they are optional in B1, #101). Activity `idnumber`s are stored.
+- **Full backup:** of course 14 (users, role assignments, comments, user completion, logs and grade
+  history off). It is restored as a new course (course 15). **PASS:** weeks 1 to 4 in sections 4 to 7, 8 activities with
+  their `idnumber`s, 25 points each, the unlock rules, total 100.
+- **Sections-only backup:** of course 14, holding sections 4 to 7 and their 8 activities only. General (section 0)
+  and sections 1 to 3 are left out, and users and badges are off.
+- **Merge:** a fresh restore of `testdata-b8-1-v1` (course 16; course 7 untouched). The sections-only file was
+  merged in with "Merge the backup course into this course". **PASS, every check:**
+  - Final project (`final-project`, 100 points, "Receive a grade" only) and Course feedback (`course-feedback`,
+    "Submit feedback" only) are unchanged;
+  - course completion is still Final project and Course feedback, ALL, with no week task added;
+  - the badge `Template course badge` is still not available;
+  - sections 1 to 3 are unchanged and weeks 1 to 4 are in sections 4 to 7;
+  - there is one `Announcements` forum, and the total is 200.
+- **Merged backup:** of course 16 (as the full backup, plus badges). It was read without restoring:
+  - 8 sections and 14 activities;
+  - no `users.xml`;
+  - the badge present, status not available;
+  - the course completion criteria refer only to the cmids of `final-project` and `course-feedback`;
+  - grade maximum 200.
+
+  The CK-08 fixture maker (#262) accepts it in `--dry-run` for `final-project` and `course-feedback` and
+  refuses `wk-01-task` (no criterion).
+- **First attempts, replaced:** the first full-backup download was never saved, so the backup was taken
+  again. The first merged backup was taken before the merge (no weeks in it), was deleted from the laptop
+  and is not used. The files below are the only ones handed over.
+
+| File | What it is | Size (bytes) | SHA-256 |
+|---|---|---|---|
+| `b8-2-sample-course.temporary.mbz` | Temporary B8.2 baseline (full course, course 14) | 14,980 | `1e9e840461b661c9c0035c0cd72365b520e435c7f60393fb0bffc34e3adabfd9` |
+| `b8-2-sections-only.temporary.mbz` | Sections 4 to 7 only, the file that was merged | 13,823 | `619997e6a90cc6d4f0623b0ca7a93cc5dce7a0dccd6b92bb110dda6a0e579687` |
+| `b8-2-merged-with-b8-1.temporary.mbz` | Merged B8.2 + B8.1 baseline for CK-07 and CK-08 (course 16) | 23,931 | `8da093862398566a4b239c640d3013908c35bddeda330995a5b6626a1b8b449f` |
+
+**Where the files are.** They are not committed (`*.mbz` is ignored). They were handed to the B8.3 owner on
+[#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7252039773) (2026-11-29) for the
+release `testdata-b8-3-v1` (guide, #256 point 3). Like the B8.1 file, they carry the private lab address and
+nothing else about the lab. The address is not written anywhere in the repository.
+
+**Not done or not verified.**
+- The B8.3 owner's review of course 14 against the package is pending.
+- Role tests and the 15-minute loading time are not run.
+- Moodle 4.5 is out of scope (decision 0017).
+- The checker does not exist yet (Release 1).
+- Screenshots and notes stay local and are not committed.
+
+**Clean-up.** Courses 14, 15 and 16 stay on the lab site until the B8.3 owner has finished the variants.
+Then they are deleted one by one, each id checked first. Course 7 stays.
+
+**Undo.** Delete the three courses as above and remove the files from the B8.3 release. No file in the
+repository depends on them.
 
 ## 6. What is verified
 
@@ -100,8 +172,8 @@ unchanged. The course total is 200 (A6): a declared target, B8.1's 100 plus B8.2
 | Shared validator (`libs/contracts`): schema, unique and non-protected `idnumber`s, body files exist | Passes (test `test_the_shared_validator_accepts_the_package`) |
 | Rules the validator lists as not checked: one Page and one Assignment per week, unlock chain, points total, marking tables and check names, weeks numbered 4 to 7 after the template's last section (3) and no collision with the protected section (3) | Passes in the dataset test only; the shared rules do not exist yet |
 | Each task body explains the submission format (A12) | Passes in the dataset test (`test_task_explains_the_confirmed_submission_format`) |
-| `.mbz` built from this package (FR-S-06) | PENDING: Studio, Release 2 |
-| Restored on fresh Moodle 5.3; Moodle 4.5: not tested (A14) | PENDING MOODLE LAB |
+| `.mbz` built from this package (FR-S-06) | PENDING: Studio, Release 2. A temporary hand-built `.mbz` exists for B8.3 only (section 5a) |
+| Restored on fresh Moodle 5.3; Moodle 4.5: not tested (A14) | **PASS** for the temporary hand-built `.mbz`, 2026-11-29 (section 5a). Studio's `.mbz`: PENDING, Release 2 |
 | Checker reports 0 errors on the restored **merged** course (PRD §C1.7, §C2.7; A7); on this package alone CK-07 and CK-08 are not applied | PENDING: checker, Release 1, and the lab |
 | Role tests on the restored course; loading time ≤ 15 minutes | PENDING MOODLE LAB |
 

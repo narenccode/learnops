@@ -27,6 +27,9 @@ The `.mbz` variants are made by restoring the B8.2 sample course and changing on
 variant is made from the merged course with the B8.1 template. In Release 0, B8.1 and the B8.2 restore
 and merge tests exist on Moodle 5.3 only (decisions 0009 and 0010), so there is nothing to restore on 4.5.
 
+The B8.2 course the variants start from is a temporary, hand-built baseline (guide, #256, 2026-11-27);
+see decision 0010, "Temporary Release 0 baseline".
+
 ## Cost
 
 On Moodle 4.5 the variants are a **rebuild, not a restore**: decision 0009 records that a 5.3 backup is
