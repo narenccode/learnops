@@ -1367,3 +1367,141 @@ PRD App-C asks that Release 0 verification results are recorded in `docs/decisio
 | V7 to V10 Moodle compatibility | **Not done.** No Moodle compatibility is claimed. Results belong in the release harness report (PRD E2) | None |
 
 Update this table when each check runs, with the date, the person, the command or method, and the evidence.
+
+### C.1 Resolved Python 3.12 install and licences (29 November 2026; Student 2; condition 1 of section 0)
+
+The guide wrote ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5) that condition 1 is done once this ADR records the resolved Python 3.12 install and the licences. **Source:** a new Python 3.12.16 virtual environment, made for this record, with `pip install -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` on `main` `d3dccde`. The licences are each package's own metadata (`importlib.metadata`), read the same way as `docs/release-0/security-review.md` (the draft Release 0 release pull request #272; linked here once it has merged). This is the whole resolved set of the three manifests that CI audits, not only the LTI pins; the LTI pins are `PyJWT==2.15.1` and `cryptography==50.0.2`.
+
+| Check | Result |
+|---|---|
+| `pip check` | No broken requirements found. |
+| `pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` | No known vulnerabilities found |
+| GPL, AGPL, LGPL | none installed (`certifi` is MPL-2.0, unmodified, and comes in through `httpx` and `requests`) |
+
+`pip freeze` (58 packages):
+
+```text
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+boolean.py==5.0
+CacheControl==0.15.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cryptography==50.0.2
+cyclonedx-python-lib==11.13.0
+defusedxml==0.7.1
+fastapi==0.163.2
+filelock==4.3.2
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+iniconfig==2.3.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+license-expression==30.4.4
+markdown-it-py==4.3.0
+mdurl==0.1.2
+msgpack==1.2.4
+opentelemetry-api==1.45.2
+packageurl-python==0.17.6
+packaging==26.4
+pip-requirements-parser==32.0.1
+pip_api==0.0.35
+pip_audit==2.10.1
+platformdirs==4.14.9
+pluggy==1.7.0
+py-serializable==2.2.0
+pycparser==3.12
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+PyJWT==2.15.1
+pyparsing==3.3.3
+pytest==9.1.1
+PyYAML==6.0.3
+referencing==0.37.0
+requests==2.34.2
+rich==15.0.0
+rpds-py==2026.9.1
+sortedcontainers==2.4.0
+starlette==1.3.1
+tomli==2.5.0
+tomli_w==1.2.0
+types-jsonschema==4.26.0.20261006
+types-PyYAML==6.0.12.20260906
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+uvicorn==0.34.0
+```
+
+Licences (58 distributions, as the packages declare them; no legal review):
+
+| Package | Licence |
+|---|---|
+| annotated-doc 0.0.7 | MIT |
+| annotated-types 0.8.0 | MIT |
+| anyio 4.16.0 | MIT |
+| attrs 26.1.0 | MIT |
+| boolean.py 5.0 | BSD-2-Clause |
+| CacheControl 0.15.0 | Apache-2.0 |
+| certifi 2026.11.20 | MPL-2.0 |
+| cffi 2.1.1 | MIT-0 |
+| charset-normalizer 3.5.3 | MIT |
+| click 8.5.1 | BSD-3-Clause |
+| cryptography 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| cyclonedx-python-lib 11.13.0 | Apache-2.0 |
+| defusedxml 0.7.1 | PSFL |
+| fastapi 0.163.2 | MIT |
+| filelock 4.3.2 | MIT |
+| h11 0.16.0 | MIT |
+| httpcore 1.0.9 | BSD-3-Clause |
+| httpx 0.28.1 | BSD-3-Clause |
+| idna 3.20 | BSD-3-Clause |
+| iniconfig 2.3.1 | MIT |
+| jsonschema 4.26.0 | MIT |
+| jsonschema-specifications 2025.9.1 | MIT |
+| license-expression 30.4.4 | Apache-2.0 |
+| markdown-it-py 4.3.0 | MIT License |
+| mdurl 0.1.2 | MIT License |
+| msgpack 1.2.4 | Apache-2.0 |
+| opentelemetry-api 1.45.2 | Apache-2.0 |
+| packageurl-python 0.17.6 | MIT |
+| packaging 26.4 | Apache-2.0 OR BSD-2-Clause |
+| pip-requirements-parser 32.0.1 | MIT |
+| pip_api 0.0.35 | Apache Software License |
+| pip_audit 2.10.1 | Apache Software License |
+| platformdirs 4.14.9 | MIT |
+| pluggy 1.7.0 | MIT |
+| py-serializable 2.2.0 | Apache-2.0 |
+| pycparser 3.12 | BSD-3-Clause |
+| pydantic 2.14.4 | MIT |
+| pydantic_core 2.50.5 | MIT |
+| Pygments 2.21.0 | BSD-2-Clause |
+| PyJWT 2.15.1 | MIT |
+| pyparsing 3.3.3 | MIT |
+| pytest 9.1.1 | MIT |
+| PyYAML 6.0.3 | MIT |
+| referencing 0.37.0 | MIT |
+| requests 2.34.2 | Apache-2.0 |
+| rich 15.0.0 | MIT |
+| rpds-py 2026.9.1 | MIT |
+| sortedcontainers 2.4.0 | Apache 2.0 |
+| starlette 1.3.1 | BSD-3-Clause |
+| tomli 2.5.0 | MIT |
+| tomli_w 1.2.0 | MIT License |
+| types-jsonschema 4.26.0.20261006 | Apache-2.0 |
+| types-PyYAML 6.0.12.20260906 | Apache-2.0 |
+| typing-inspection 0.4.5 | MIT |
+| typing_extensions 4.16.0 | PSF-2.0 |
+| tzdata 2026.6 | Apache-2.0 |
+| urllib3 2.8.0 | MIT |
+| uvicorn 0.34.0 | BSD-3-Clause |
+
+**Condition 2 (not done).** The guide proposed @vnaags (Nagashree) as the independent reviewer of `launch.py` ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5), because Akshita wrote it and Nagashree has no commits there. Student 2, owner of B3, accepted on 29 November 2026. Nagashree's own acceptance and her review are not recorded yet. The ADR stays not `Approved`, and the implementation stays not approved until condition 2 and the lab check (HTTPS and an LTI registration, Release 1). The boxes of section 19 (OI-26 and the reviewer line) are for the reviewers and the guide to tick; this record does not tick them.

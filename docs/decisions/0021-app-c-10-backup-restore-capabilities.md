@@ -1,7 +1,7 @@
 # App-C item 10: who can back up and restore on Moodle 5.3 (lab result)
 
 **Date:** 2026-11-28 (role definitions inspected 2026-11-27)
-**Status:** the rule is the guide's answer ([issue #256, item 5](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872)); the lab observations are the Student 2 (checker and integration) owner's; the guide has not yet accepted this record
+**Status:** accepted by the guide ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 7). The rule is the guide's answer ([issue #256, item 5](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872)); the lab observations are the Student 2 (checker and integration) owner's. Its open points stay open (see "Still open")
 **Owner:** Student 2
 **Requirement:** PRD App-C item 10; the PRD rule that restores stay administrator-only (A5)
 **Contracts touched:** none
