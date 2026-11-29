@@ -306,3 +306,69 @@ def test_the_reader_is_pure_text_in_and_data_out() -> None:
     assert imports <= {"__future__", "re", "dataclasses", "typing", "messages", "."} | {
         "collections.abc"
     }, imports
+
+
+# --- review (Harshitha, #271): a huge Points value must be refused, never crash ----------------
+
+
+def test_a_very_long_points_value_is_refused_not_a_crash() -> None:
+    """int() of more than 4300 digits raises ValueError in Python; the reader must refuse instead."""
+    table = mt.read_marking_table(_table("| A | " + "9" * 5000 + " | x | \u2014 |"))
+    assert table.kind == "unreadable" and table.points_total is None
+    assert table.problem is not None and table.problem.code == "bad_points"
+    assert table.problem.row == 1
+    assert "5000" in table.problem.message and "{" not in table.problem.fix_hint
+
+
+@pytest.mark.parametrize("digits", [10, 11, 4300, 4301, 100000])
+def test_points_longer_than_the_limit_are_refused(digits: int) -> None:
+    table = mt.read_marking_table(_table("| A | " + "1" * digits + " | x | \u2014 |"))
+    assert table.kind == "unreadable"
+    assert table.problem is not None and table.problem.code == "bad_points"
+
+
+def test_the_longest_allowed_points_value_is_read() -> None:
+    assert mt.MAX_POINTS_DIGITS == 9
+    table = mt.read_marking_table(
+        _table("| A | 999999999 | x | \u2014 |", "| B | 1 | y | \u2014 |")
+    )
+    assert table.kind == "table" and table.points_total == 1_000_000_000
+
+
+def test_leading_zeros_count_as_digits_for_the_limit() -> None:
+    """A value is judged by what is written: 0000000001 is ten digits, so it is refused."""
+    table = mt.read_marking_table(_table("| A | 0000000001 | x | \u2014 |"))
+    assert table.kind == "unreadable" and table.problem is not None
+    assert table.problem.code == "bad_points"
+
+
+_TOKENS = [
+    "|", "-", ";", ":", ",", " ", "\t", "\n", "\r", "\r\n", "\u2014", "\u00a0", "\u2028", "0", "9", "a", "z",
+    "\u0663", "word_count", "http_ok", "readme_sections", "repo_clone", "repo_file", "command", "demo_url",
+    START, END, HEADER, SEPARATOR, "| A | 1 | x | \u2014 |", "| B | 22 | y | word_count:5 |",
+    "9" * 50, "9" * 5000, "<!--", "-->", "`", "\\|",
+]  # fmt: skip
+
+
+def test_random_text_never_raises() -> None:
+    """Whatever text comes in, both functions return a result: a crash would break a whole run."""
+    import random
+
+    rng = random.Random(20261129)
+    for _ in range(4000):
+        text = "".join(rng.choice(_TOKENS) for _ in range(rng.randint(0, 14)))
+        cell = mt.parse_check_cell(text)
+        assert cell.kind in ("checks", "none", "invalid")
+        assert (cell.kind == "invalid") == (cell.problem is not None)
+        table = mt.read_marking_table(text)
+        assert table.kind in ("none", "table", "unreadable")
+        if table.kind == "table":
+            assert isinstance(table.points_total, int) and table.criteria
+        else:
+            assert table.points_total is None and table.criteria == ()
+        assert (table.kind == "unreadable") == (table.problem is not None)
+        if table.problem is not None:
+            assert table.problem.message.strip() and table.problem.fix_hint.strip()
+            assert (
+                "{" not in table.problem.message and "{" not in table.problem.fix_hint
+            )

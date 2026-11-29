@@ -21,7 +21,7 @@ B1.3 leaves some details open. This module makes one choice for each and says so
 * the name is the text before the first `:` and is not trimmed, so `word_count :200` is an unknown name;
 * the arguments of `repo_file`, `command` and `repo_clone` are not validated (B1.3 does not define them);
 * a table row has four cells split on `|`, with no escape for a `|` inside a cell;
-* `Points` is a whole number written with the digits 0 to 9;
+* `Points` is a whole number written with the digits 0 to 9, at most 9 digits (a longer value is refused);
 * LF, CRLF and CR end a line, as for the README rules of B1.3;
 * every marker pair counts, also one inside a fenced code block, so a second pair is refused.
 
@@ -63,6 +63,9 @@ _SPACES = (
 )
 _LINE_END = re.compile(r"\r\n|\n|\r")
 _ASCII_DIGITS = re.compile(r"[0-9]+")
+MAX_POINTS_DIGITS = (
+    9  # a longer value is refused: int() of thousands of digits raises in Python
+)
 _SEPARATOR_CELL = re.compile(r"-{3,}")
 
 
@@ -293,6 +296,14 @@ def read_marking_table(text: str) -> MarkingTable:
             return _refused("empty_criterion", messages.TABLE_EMPTY_CRITERION, row)
         if not _ASCII_DIGITS.fullmatch(points):
             return _refused("bad_points", messages.TABLE_BAD_POINTS, row, points=points)
+        if len(points) > MAX_POINTS_DIGITS:
+            return _refused(
+                "bad_points",
+                messages.TABLE_POINTS_TOO_LONG,
+                row,
+                digits=len(points),
+                limit=MAX_POINTS_DIGITS,
+            )
         parsed = parse_check_cell(check_cell)
         if parsed.problem is not None:
             message, hint = messages.TABLE_INVALID_CHECK

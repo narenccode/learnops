@@ -224,7 +224,7 @@ are the guide's, but each cell and its result still need M2's confirmation.
 
 Files: `libs/contracts/marking_table.py` (user-facing text in `messages.py`),
 `libs/contracts/tests/test_check_cell_parser.py` and `libs/contracts/tests/test_marking_table.py`
-(105 test cases). PRD B1.3 and EXT-09 ("one shared library per cross-cutting concern"); first used by
+(114 test cases). PRD B1.3 and EXT-09 ("one shared library per cross-cutting concern"); first used by
 CK-09 (Release 1), then by grading (FR-G-01, Release 4). Foundation work in a shared library (root
 `CLAUDE.md` §6a). It reads text and returns data; it is **not wired into `validate_package`**, so the held
 rules `marking_table_not_checked` and `check_vocabulary_not_checked` stay held. Not here: criterion keys
@@ -238,15 +238,15 @@ matching rules of `word_count` and `readme_sections`.
 | Every problem says what happened and what to do, with its placeholders filled in; an empty check is reported as an empty check, not as an unknown name; checks and a problem never come together | UI-05 | `test_every_problem_says_what_happened_and_what_to_do`, `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name`, `test_the_parser_never_returns_checks_and_a_problem_together` |
 | The choices B1.3 leaves open (listed below) are each pinned by a test | B1.3 | `test_the_first_failing_check_in_cell_order_is_the_one_reported`, `test_the_em_dash_mixed_with_other_checks_is_an_unknown_name`, `test_a_cell_of_only_spaces_or_tabs_is_blank`, `test_a_no_break_space_is_not_a_space`, `test_a_space_before_the_colon_makes_the_name_unknown`, `test_arguments_b1_3_does_not_define_are_not_validated`, `test_a_check_that_needs_an_argument_fails_without_one` |
 | The four B8.2 task tables read, each worth 25 points like its assignment, with only known checks; the planted CK-09 variant reads as 20 points for a 25-point task; the example table printed in PRD B1.3 reads as printed | B1.3, B8.2, B8.3 | `test_every_b8_2_task_reads_and_its_points_add_up_to_the_assignment_points`, `test_every_check_in_the_b8_2_tables_is_a_known_check`, `test_week_2_has_the_four_criteria_the_task_shows`, `test_the_planted_ck_09_variant_reads_as_20_points_for_a_25_point_task`, `test_the_example_table_printed_in_prd_b1_3_reads_as_printed` |
-| A table outside the exact form is refused with a reason, a fix hint and the row, never repaired (27 cases: markers, header, separator, row shape, points, empty criterion, text between rows, an invalid `Check` cell keeps the cell's problem); a body with no markers has no table | B1.3 | `test_a_table_outside_the_exact_form_is_refused_with_a_reason` (every case), `test_a_refusal_names_the_row_it_stopped_at`, `test_a_bad_check_cell_makes_the_table_unreadable_and_keeps_the_cell_problem`, `test_a_body_without_the_markers_has_no_table` |
+| A table outside the exact form is refused with a reason, a fix hint and the row, never repaired (27 cases: markers, header, separator, row shape, points, empty criterion, text between rows, an invalid `Check` cell keeps the cell's problem); a body with no markers has no table | B1.3 | `test_a_table_outside_the_exact_form_is_refused_with_a_reason` (every case), `test_a_refusal_names_the_row_it_stopped_at`, `test_a_bad_check_cell_makes_the_table_unreadable_and_keeps_the_cell_problem`, `test_a_body_without_the_markers_has_no_table`, `test_a_very_long_points_value_is_refused_not_a_crash`, `test_points_longer_than_the_limit_are_refused`, `test_the_longest_allowed_points_value_is_read`, `test_leading_zeros_count_as_digits_for_the_limit` |
 | LF, CRLF and CR end a line and nothing else does; spaces and tabs around cells are ignored; zero points, an empty full-marks text and duplicate names are allowed; results are immutable; the module imports only the standard library | B1.3 | `test_lf_crlf_and_cr_line_ends_give_the_same_table`, `test_the_reader_does_not_split_on_other_unicode_line_separators`, `test_spaces_and_tabs_around_cells_and_markers_are_ignored_but_nothing_else_changes`, `test_zero_points_and_an_empty_full_marks_text_are_allowed`, `test_duplicate_criterion_names_are_not_judged_here`, `test_the_result_objects_are_immutable`, `test_the_reader_is_pure_text_in_and_data_out` |
 
-The tests were checked by a mutation run on 29 November 2026 (not a CI test): 14 one-line changes to the
+The tests were checked by a mutation run on 29 November 2026 (not a CI test): 15 one-line changes to the
 parser (an empty check not detected, Unicode digits accepted, `word_count:0` accepted, another `http_ok`
 field accepted, a check name forgotten, an end marker before the start accepted, a no-break space read as
 a space, short rows accepted, every Unicode line separator treated as a line end, the last failing check
 reported, alignment colons accepted, the points total off by one, an empty criterion accepted, text between
-rows accepted); each was caught by at least one test. The first run let one survive (an empty check read as
+rows accepted, a `Points` value longer than 9 digits accepted); each was caught by at least one test. A later review (Harshitha, #271) found a crash on a 5,000-digit `Points` value; it is fixed and tested, and `test_random_text_never_raises` runs 4000 seeded random inputs through both functions. The first run let one survive (an empty check read as
 an unknown name); `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name` was added for it.
 
 **Open points: choices this parser makes where B1.3 is silent.** They are not decisions. Each is one place
@@ -259,7 +259,7 @@ in `marking_table.py` and one test, so a decision changes one line.
 | A `Check` cell of only spaces or tabs is blank; a no-break space is not a space | The guide, with Shraddha (M2) |
 | The name is the text before the first `:` and is not trimmed, so `word_count :200` is an unknown name | The guide |
 | The arguments of `repo_file`, `command` and `repo_clone` are not validated; `word_count`, `http_ok` and `readme_sections` fail without an argument | The guide; Student 3 for `repo_file` and `command` (design §4.3b) |
-| `Points` is a whole number written with the digits 0 to 9; a decimal, a sign or another script is refused | The guide, with Akshita (B1 owner) |
+| `Points` is a whole number written with the digits 0 to 9, at most 9 digits; a decimal, a sign, another script or a longer value is refused (a very long value would make `int()` raise) | The guide, with Akshita (B1 owner) |
 | A row is split on `\|` into exactly four cells; a `\|` inside a cell cannot be escaped in v1 | The guide, with Akshita |
 | The header is exactly `Criterion`, `Points`, `Full marks when`, `Check` (case-sensitive); the separator has cells of three or more `-` and no alignment colons; blank lines and text between the markers are refused | The guide, with Akshita |
 | Every marker pair counts, also inside a fenced code block, so a second pair is refused; one table per body | The guide, with Akshita |

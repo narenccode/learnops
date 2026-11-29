@@ -541,6 +541,10 @@ TABLE_BAD_POINTS = (
     "Criterion row {row} has the points {points!r}, which is not a whole number written with the digits 0 to 9.",
     "Write the points as a whole number such as 4 (no sign, decimal point or space inside).",
 )
+TABLE_POINTS_TOO_LONG = (
+    "Criterion row {row} has {digits} digits of points; v1 allows at most {limit} digits.",
+    "Write the points as a whole number of at most {limit} digits, such as 4.",
+)
 TABLE_INVALID_CHECK = (
     "Criterion row {row}: {detail}",
     "{hint}",
