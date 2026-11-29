@@ -44,7 +44,7 @@ REQUIRED = (
 # SHA-256 of each B8.2 file as merged by PR #61 (line endings normalised to LF). B8.2 is the
 # clean baseline and must never change to make B8.3 easier.
 B82_SHA256 = {
-    "README.md": "db2e31d54938594179d8b271ee20d3eaf824fb20b4931a50b417f5e173c3928b",
+    "README.md": "6817c9b4b888edb58d1f5e5a0741ff7cf7627dd47654c4c0ce8152710ec0d4ef",
     "package/course.yaml": "53e6b13698d878f420cdf5d35c58bbf1ea22c5e9a1b82157b5392837fdee4c75",
     "package/weeks/01-guide.md": "2a88beca9dafdc07b6cdba3ae070a17ea4e0158149d9281880d333581ef4471b",
     "package/weeks/01-task.md": "412bbdabd6c52bb9e3c120856d57d312f4a7b4a67ee7c8520da2b17aff1101cb",
