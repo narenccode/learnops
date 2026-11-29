@@ -1,14 +1,14 @@
 # App-C item 10: who can back up and restore on Moodle 5.3 (lab result)
 
 **Date:** 2026-11-28 (role definitions inspected 2026-11-27)
-**Status:** result recorded by the Student 2 (checker and integration) owner; the guide has not yet accepted this record
+**Status:** the rule is the guide's answer ([issue #256, item 5](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872)); the lab observations are the Student 2 (checker and integration) owner's; the guide has not yet accepted this record
 **Owner:** Student 2
 **Requirement:** PRD App-C item 10; the PRD rule that restores stay administrator-only (A5)
 **Contracts touched:** none
 **Numbering:** 0021, the next free number when this was written (`main` has 0001 to 0020). It is taken again at
 merge if another record has merged first.
 
-## Decision (the guide's answer on issue #256)
+## Decision (the guide's answer on [issue #256, item 5](https://github.com/narenccode/learnops/issues/256#issuecomment-7221502872))
 
 Moodle 5.3's own defaults (`public/lib/db/access.php`) allow the editing teacher and the manager roles
 `moodle/restore:restorecourse`, `moodle/restore:restoreactivity` and `moodle/backup:backupcourse`. "Restores remain
@@ -38,6 +38,12 @@ Moodle 5.3.1+ (Build 20261124), read only, all through the shared Admin account 
 A mentor with the Teacher role can restore a course in Moodle on this site. LearnOps must therefore enforce "a mentor
 cannot restore" in its own authorisation and workflow, and must not assume that Moodle refuses it. Changing the Teacher
 or Manager role on the site is the administrator's and the guide's decision, not this record's.
+
+## Still open (checked again in the first release that relies on this)
+
+- `restoreactivity` is "not recorded" for every role definition in the table above.
+- The Teacher and Student results come from "Check permissions" run through the shared Admin account; no individual account exists yet.
+- The Manager's effective permission and a course-level Administrator were not checked (no user holds the role).
 
 ## Not decided here
 
