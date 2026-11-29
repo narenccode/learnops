@@ -67,6 +67,9 @@ python libs/contracts/validate_examples.py
 # Demo: the B1 course package validator on the B8.2 sample course
 python scripts/demos/demo_d5_course_input.py --check
 
+# Demo: the same validator as `checker check` (--json, --dry-run, --check, --config; decision 0020)
+python scripts/demos/demo_d2_course_package_checker.py check testdata/b8-2-sample-course/package --check
+
 # Demo: media paths and the lesson manifest (no media, no network)
 PYTHONPATH=libs python -B modules/video/demo/paths_demo.py
 

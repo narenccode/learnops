@@ -2,7 +2,7 @@
 
 **Status: prepared by the Release 0 release owner (Student 2, integration lead) for review. This is not a
 guide approval and does not freeze Release 0.** Only the guide freezes and tags a release
-(`docs/RELEASING.md` steps 5 and 6). Written 28 November 2026 against `main` `7ea0550`; the three requirements files are unchanged on `main` `8ac213e`.
+(`docs/RELEASING.md` steps 5 and 6). Written 28 November 2026 against `main` `7ea0550`, and the checks in section 2 re-run on 29 November 2026 on `main` `4b982b0`; the three requirements files are unchanged between the two.
 
 PRD §D2 item 6 asks that "security items for the release are reviewed (A13), dependency scan clean". Release 0
 has **no running service** (no web application, database or compose file), so most §A13 items describe
@@ -39,12 +39,12 @@ repository), on `main` `7ea0550`, with network access to PyPI:
 | Install | `pip install -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` | succeeded (58 distributions, direct and transitive) |
 | Consistency | `pip check` | "No broken requirements found." |
 | Known vulnerabilities | `pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` (the CI command) | "No known vulnerabilities found" |
-| Types | `mypy libs` | no issues in 119 source files |
+| Types | `mypy libs` | no issues in 120 source files |
 | Contract examples | `python libs/contracts/validate_examples.py` | 26 examples, 10 schemas: 26 passed, 0 failed |
-| Tests | `pytest -q` | 5645 passed, 2 warnings (the warnings were not investigated); `.github/scripts/tests`: 88 passed |
+| Tests | `pytest -q` | 5743 passed, 3 skipped, 2 warnings (not investigated); `.github/scripts/tests`: 88 passed |
 | Format, lint, secrets | `pre-commit run --all-files` (as the CI runs it, `gitleaks` skipped locally) | all hooks passed |
 
-CI on `main` was green for `7ea0550` (workflow `ci`, 28 November 2026).
+CI on `main` was green for `7ea0550` (28 November 2026) and for `4b982b0` (29 November 2026), workflow `ci`.
 
 ### Licences (root `CLAUDE.md` §2 rule 10 and PRD C-11)
 
