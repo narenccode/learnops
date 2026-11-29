@@ -1,6 +1,6 @@
 """B1.3 `Check` cell: the shared test vectors and their link to the PRD text.
 
-AUTOMATED here (data and text only; the marking-table parser does not exist yet):
+AUTOMATED here (data and text only; the parser's own tests are in test_check_cell_parser.py):
   * `contracts/test-vectors/check-cells.v1.json` has the twenty-three cases, each with the exact
     shape, the closed vocabularies (status, result, rule, covers) and an expected result that fits
     its cell (an `invalid` result names a check that the cell contains, by its whole name, or the
@@ -11,9 +11,9 @@ AUTOMATED here (data and text only; the marking-table parser does not exist yet)
   * the PRD names the vectors file, and `docs/traceability.md` lists the open decisions;
   * the shape and open-point checks catch the mistakes they exist for (negative controls).
 
-NOT automated here, so NOT claimed: that any parser splits a cell correctly. The marking-table
-parser (Module 2, `libs/contracts`, first used by CK-09) does not exist; it must pass these
-vectors. There is no test-only parser, on purpose (the guide's decision on PR #87).
+NOT automated here, so NOT claimed: that any parser splits a cell correctly. That is tested where the
+parser is: `libs/contracts/marking_table.py` (Module 2, first used by CK-09) passes these vectors in
+test_check_cell_parser.py. There is no test-only parser, on purpose (the guide's decision on PR #87).
 """
 
 from __future__ import annotations
