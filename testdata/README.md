@@ -58,6 +58,23 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 | `ck-12-full-url-media` | CK-12 | package | built (finding not asserted) | image at `https://example.invalid/diagram.png`; the v1 media scope is decided (issue #232, point 6), but the shared extractor (FR-C-01) is not implemented, so the finding is not asserted |
 | `ck-13-unlock-without-completion` | CK-13 | mbz | pending-lab | unlocking task has completion tracking off |
 
+**CK-06 duplicate-idnumber fixture maker** (`b8-3-planted-errors/make_ck06_duplicate_fixture.py`, PRD B8.3,
+C2.3; the guide's answer 6 on issue #256). Moodle refuses a second activity with an idnumber that is already in the
+course ("This ID number is already taken", lab probe of 29 November 2026), so `ck-06-duplicate-idnumber` is made
+by a scripted edit of a **copy** of the B8.2 backup. It never touches Moodle. The output is labelled synthetic:
+
+```bash
+python testdata/b8-3-planted-errors/make_ck06_duplicate_fixture.py --input b8-2.mbz \
+    --source-idnumber wk-01-guide --duplicate-of wk-01-task --output ck-06-duplicate-idnumber.synthetic.mbz
+# add --dry-run to write nothing; add --check to verify an existing output; undo = delete the two files it wrote
+```
+
+It gives the activity `--source-idnumber` the idnumber of `--duplicate-of` in its `module.xml` (and its grade
+item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE_INDEX`, copies every other byte
+unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
+idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup; the
+fixture is **not** built yet (the approved baseline is pending) and no checker has been run on it.
+
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
 by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
 B8.2 + B8.1 backup and never touches Moodle:
