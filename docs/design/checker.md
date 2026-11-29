@@ -4,7 +4,7 @@
 **Module:** checker
 **Owner:** @shraddha0103 · **Peer reviewer:** @Harshithamanjunatha (independent review; this version was drafted by @Akshita21-09 for the owner, PR #148)
 **Release(s):** Release 1 (core); harness extended each later release
-**Status:** Draft (second-pass peer review by Harshitha on 29 November 2026: the first-pass findings are confirmed as addressed and four stale statements are fixed here; her check of the original 12 recommendations is still open; not approved; only the guide sets `Approved`)
+**Status:** Draft (second-pass peer review by Harshitha on 29 November 2026: the first-pass findings are confirmed as addressed and four stale statements are fixed here; A1 to A11 of her first-pass review are answered as Proposals here and wait for her check; not approved; only the guide sets `Approved`)
 **Contract decisions:** B2 decision record `docs/decisions/0003-b2-course-model.md`, item 21 (CK-07 reference model; see risk 11 in section 12). Moodle 5.3 only: [decision 0017](../decisions/0017-moodle-5-3-only.md). Guide answers: [issue #112, 2026-11-23](https://github.com/narenccode/learnops/issues/112#issuecomment-7095842207) and [issue #232, 2026-11-26](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868); B4 lab results: [decision 0019](../decisions/0019-b4-lab-results-moodle-5-3.md); LTI library: [ADR 0001 §0](../decisions/0001-lti-library.md); schema: [`contracts/course-model.v1.schema.json`](../../contracts/course-model.v1.schema.json).
 
 ## 1. Purpose and scope
@@ -64,13 +64,13 @@ flowchart TD
 
 ### 3.2 Component responsibilities
 
-- **Course-model builder:** Reads a Course Studio package or parses a Moodle backup and produces the B2 normalised course model. For package models, it copies the package's declared `total_points` into `course.total_points`. For an `.mbz` model, including a merged course, it receives the independently declared target as a separate input and writes that value to `course.total_points`; it never derives the target from the gradebook items. A merged course remains `source.kind = mbz`.
+- **Course-model builder:** Reads a Course Studio package or parses a Moodle backup and produces the B2 normalised course model. For package models, it copies the package's declared `total_points` into `course.total_points`. For an `.mbz` model, including a merged course, it receives the independently declared target as a separate input and writes that value to `course.total_points`; it never derives the target from the gradebook items. A merged course remains `source.kind = mbz`. It also runs the shared media extractor that fills `media_refs` (CK-12 scope: §3.4a): one implementation, reused by Course Studio, not yet implemented.
 - **Rule engine:** Applies the defined validation rules to the course model. Each finding includes a rule ID, severity, message and fix hint.
 - **Availability evaluator:** Evaluates Moodle availability and completion rules and simulates whether a learner can reach each section and activity.
 - **Course-model diff:** Compares two course models for structural, rule and point differences.
 - **CLI:** Supports course checking, model comparison and integration-test execution.
 - **Mentor web interface:** Accepts supported course inputs and displays findings grouped by severity, with links to the affected item and suggested fixes.
-- **Role-test runner:** Uses Playwright, fixed test accounts and YAML expectations to test permitted and prohibited access.
+- **Role-test runner:** Uses Playwright, fixed test accounts and YAML expectations (§6.5) to test permitted and prohibited access. The fixed test accounts are made once by the setup script (§6.3), not by the runner.
 - **Integration harness:** Coordinates sample-course generation, checking, restoration, role tests and available module smoke tests.
 
 #### CK-03: independent grading target
@@ -82,7 +82,7 @@ CK-03 compares the sum of graded activity points with an independent course targ
 - **No independent target:** if an `.mbz` model has no independently supplied target, `course.total_points` remains absent or null and CK-03 reports `not checked`. Do not apply the package default of 100 and do not infer a target from gradebook items.
 - **Calculation:** sum `grade_item.max_grade` across graded activities and exclude ungraded activities. Compare that sum with the independent target. A matching sum is `pass`; a mismatch is `finding`.
 - **Report:** include the target, calculated sum, difference and the grade items counted.
-- **Open (not decided):** how to compare when points are not integers (exact, rounded to a precision or within a tolerance) is not specified and no rule is implemented. Earlier text said `cannot judge`; there is one report state, `not checked` (guide, [issue #232, comment 7176861868](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868), point 3 (§12 item 20)). See decision 0003, section 3.
+- **Proposal for the guide (review A1; §12 item 27):** Moodle returns grades with five decimal places (for example `100.00000`), so comparing floating-point numbers would report differences that are not there. Compare `max_grade`, `total_points` and the sum as exact decimal numbers (Python `Decimal`, built from the stored text and never from a float), with **no tolerance**: equal means equal. The guide is asked to confirm exact comparison or to name a tolerance. Until he does, no rule is implemented. There is one report state, `not checked` (guide, [issue #232, comment 7176861868](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868), point 3; §12 item 20). See decision 0003, section 3. The explanation is kept here only; §3.4 and §3.7 point to it.
 
 For a merged course, the final project is part of the course and counts in the graded sum. The intended merged total must be declared independently before the test when the merged package adds graded points. The builder's exact API/input mechanism remains an implementation detail to be specified when FR-C-01 is designed; this document does not invent a CLI flag or another source for the target.
 
@@ -130,8 +130,14 @@ number.
 | **CK-09** Assignment without a valid marking table, or marking-table points ≠ assignment points | An `assignment` has `marking_table.present` false, or `marking_table.points_total` differs from `grade_item.max_grade` (decision 15). One shared B1.3 parser serves package and `.mbz` models. `points_total` is null when no table exists or parsing fails; for an `.mbz` the table is the HTML table marked `data-marking-table="v1"` (PRD B1.3). Already settled: #67 point 4 and `contracts/course-model.v1.schema.json`, cited in the guide's comment 7176861868 (§12 item 15) | Package and `.mbz` (the builder fills `marking_table`) | "{title} ({idnumber}) has {no marking table / a marking table worth {table} points but is graded out of {points}}." | "Add a marking table to the task description (PRD B1.3), with rows that add up to the assignment's points." |
 | **CK-10** Assignment without marking workflow | An `assignment` has `marking_workflow` false. Null is `not checked` (decision 7; package models, §12 item 16) | `.mbz`; package models keep `marking_workflow: null` and CK-10 reports `not checked` (guide point 5 on issue #232, comment 7176861868; §12 item 16) | "{title} ({idnumber}) does not use marking workflow, so a saved grade can reach learners before a mentor releases it." | "Turn on 'Use marking workflow' in the assignment's grade settings (PRD B1.2 rule 4, C-09)." |
 | **CK-11** Practice (H5P) activity with a grade item | An activity of `type` `h5p` has a non-null `grade_item` | Package and `.mbz` | "The practice activity {title} ({idnumber}) has a grade item; practice must stay ungraded." | "Remove the grade from the H5P activity (set its grade type to none). Practice is never graded (PRD B7)." |
-| **CK-12** Media referenced by a full fixed URL instead of a relative path | **Scope decided by the guide ([issue #232](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868), point 6; B2 `media_refs` description, decision 0003 #16):** the embedded-media scope listed below is the v1 definition; `data:` URIs are not flagged; Moodle `@@PLUGINFILE@@/...` references pass; ordinary links (including PDF links) and `iframe` embeds are not checked in v1; one shared extractor in the FR-C-01 model builder, reused by Course Studio. **Extraction and flagging are two steps.** *Extraction, as confirmed by Akshita as the affected M1 owner ([issue #232 comment](https://github.com/narenccode/learnops/issues/232#issuecomment-7183976351)):* `media_refs` lists every in-scope embedded-media reference as written, including relative paths, `@@PLUGINFILE@@/...` references and `data:` URIs, and each URL of an `srcset` is its own entry. The guide's decision does not state this listing in so many words. *Flagging, as in the guide's list:* CK-12 flags a listed reference only when it is `http://`, `https://` or a protocol-relative reference beginning `//host/`. Relative paths, `@@PLUGINFILE@@/...` references and `data:` URIs are listed but not flagged. Other URI schemes are an open decision (decision 0003, section 3); this row adds no rule for them. If `media_refs` is absent, `not checked` (decision 16). The v1 scope covers Markdown images (including reference-style images); HTML `img` (`src`, `srcset`), `video` (`src`, `poster`), `audio` (`src`), `source` (`src`, `srcset`) and `track` (`src`) elements in activity bodies, including raw HTML inside a Markdown body, including HTML bodies from `.mbz` backups. Ordinary links (including PDF links) and `iframe` embeds are not in scope: they are not listed and not checked in v1. The extractor (one implementation in the FR-C-01 model builder, reused by Course Studio) is not implemented. The shared test vectors (24 cases) are in `contracts/test-vectors/media-refs.v1.json`, checked by `libs/contracts/tests/test_media_refs_vectors_v1.py`; the extractor and CK-12 must pass them. They keep the two steps apart: extraction lists every in-scope reference as written (Akshita's listing interpretation), and flagging is limited to the decided forms. One point is left open: whether CK-12 flags a URI scheme other than `http:`, `https:` and `data:` (decision 0003, section 3). Akshita's formal approval of the B2 `/contract-change` is given on the pull request. | Package and `.mbz` when the builder fills `media_refs` | "{title} ({idnumber}) refers to media by a full address: {url}." | "Store the media file with the course and refer to it by a relative path, for example media/week-01/diagram.png (PRD C-08)." |
+| **CK-12** Media referenced by a full fixed URL instead of a relative path | A listed in-scope embedded-media reference in `media_refs` is an `http://` or `https://` address, or a protocol-relative reference beginning `//host/`. Relative paths, `@@PLUGINFILE@@/...` references and `data:` URIs are listed but not flagged. If `media_refs` is absent, `not checked` (decision 16). Scope, extraction and the open point on other URI schemes: §3.4a | Package and `.mbz` when the builder fills `media_refs` | "{title} ({idnumber}) refers to media by a full address: {url}." | "Store the media file with the course and refer to it by a relative path, for example media/week-01/diagram.png (PRD C-08)." |
 | **CK-13** Activity used in an unlock rule without completion tracking | An activity is named by an availability completion condition with an explicit `cm`, and its `completion.tracking` is `none`. **Null:** B2 requires `completion.tracking` on every activity (`none`, `manual` or `automatic`), so it is never null in a valid model; a source the builder cannot read gives no model (§10), not a CK-13 result. **Unsupported activity types:** CK-13 reads only `completion.tracking`, which every activity has whatever its type, so it applies to types outside the B1 mapping too (decision 0003: "not checked" covers type-specific rules only). **`cm = -1`:** not CK-13, because it skips untracked activities by definition (decision 5); an unresolved `-1` is CK-04 | Package and `.mbz` (a package cannot plant it, §11.3) | "{title} ({idnumber}) unlocks {dependants} but has no completion tracking, so it can never count as complete." | "Turn on completion tracking for {title} (PRD B1.2 rule 5)." |
+
+#### 3.4a CK-12 scope and decision history (moved from the rule row, review A6)
+
+The CK-12 row above keeps only the rule. Its scope, who decided it and what stays open are here, unchanged in meaning:
+
+**Scope decided by the guide ([issue #232](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868), point 6; B2 `media_refs` description, decision 0003 #16):** the embedded-media scope listed below is the v1 definition; `data:` URIs are not flagged; Moodle `@@PLUGINFILE@@/...` references pass; ordinary links (including PDF links) and `iframe` embeds are not checked in v1; one shared extractor in the FR-C-01 model builder, reused by Course Studio. **Extraction and flagging are two steps.** *Extraction, as confirmed by Akshita as the affected M1 owner ([issue #232 comment](https://github.com/narenccode/learnops/issues/232#issuecomment-7183976351)):* `media_refs` lists every in-scope embedded-media reference as written, including relative paths, `@@PLUGINFILE@@/...` references and `data:` URIs, and each URL of an `srcset` is its own entry. The guide's decision does not state this listing in so many words. *Flagging, as in the guide's list:* CK-12 flags a listed reference only when it is `http://`, `https://` or a protocol-relative reference beginning `//host/`. Relative paths, `@@PLUGINFILE@@/...` references and `data:` URIs are listed but not flagged. Other URI schemes are an open decision (decision 0003, section 3); this row adds no rule for them. If `media_refs` is absent, `not checked` (decision 16). The v1 scope covers Markdown images (including reference-style images); HTML `img` (`src`, `srcset`), `video` (`src`, `poster`), `audio` (`src`), `source` (`src`, `srcset`) and `track` (`src`) elements in activity bodies, including raw HTML inside a Markdown body, including HTML bodies from `.mbz` backups. Ordinary links (including PDF links) and `iframe` embeds are not in scope: they are not listed and not checked in v1. The extractor (one implementation in the FR-C-01 model builder, reused by Course Studio) is not implemented. The shared test vectors (24 cases) are in `contracts/test-vectors/media-refs.v1.json`, checked by `libs/contracts/tests/test_media_refs_vectors_v1.py`; the extractor and CK-12 must pass them. They keep the two steps apart: extraction lists every in-scope reference as written (Akshita's listing interpretation), and flagging is limited to the decided forms. One point is left open: whether CK-12 flags a URI scheme other than `http:`, `https:` and `data:` (decision 0003, section 3). Akshita's formal approval of the B2 `/contract-change` is given on the pull request.
 
 **Small examples that trigger each rule** (B2 fragments; only the fields that matter; `cm` values are
 the `cmid` of another activity in the same model):
@@ -242,9 +248,11 @@ becomes a finding:
   - Any other combination the simulator cannot settle this way (for example dates inside a negated group,
     or a date window mixed with conditions that can only be met before it closes) is `unknown`, never
     `false`.
+  - **Run date (Proposal, review A2; §12 item 28).** A date condition can change from `true` to `false` as time passes, so the date the run used must be known. Every run records it (`run_date`, a calendar date in the site time zone) in the report header and in `input.run_date` of the JSON, and `checker check --as-of <YYYY-MM-DD>` sets it, so a result can be reproduced on another day. Without `--as-of` it is today's date.
 - **Activity completion** (including `cm = -1`, decision 5): `true` once the named activity is
   *completed* in the simulation; `false` when it can never be completed (below); `unknown` when its
   completion is unknown. A `cm` that names no activity is `false` (and CK-04).
+  - **The `e` value (Proposal, review A3; §12 item 29; to be confirmed on the Moodle 5.3 lab).** Moodle writes `e` as `0` (the activity must be incomplete), `1` (complete), `2` (complete with a pass grade) or `3` (complete with a fail grade). `1` is read as above. `0` is `true` while the named activity has not been completed, and a learner starts with nothing completed. `2` and `3` are `unknown`, because a mentor gives the grade. Any other value is `unknown`, never `false`.
 - **Any other condition type** (grade, group, grouping, user profile, a negated group `!&` or `!|`, or a
   type the builder does not recognise): `unknown`. Grade conditions stay `unknown` because the simulated
   learner has no grades (§12 item 18).
@@ -254,6 +262,7 @@ becomes a finding:
   unreachable, and an unsupported condition never makes an item unreachable by itself.
 - **`visible`:** `false` keeps the item closed to learners on purpose. That is not CK-01, because the
   author chose it. `null` makes the item `unknown` (decision 7).
+  - **Hidden items and what depends on them (Proposal, review A4; §12 item 29).** An item with `visible: false` is never opened by the simulated learner, so its completion is `unknown`, not "never": every condition that waits for it is `unknown`, and an item behind such a condition is `not checked`, never CK-01. An activity inside a hidden section inherits the hidden state of the section.
 
 **Completion is simulated only when its conditions can really be met** by a learner with no help from a
 mentor:
@@ -287,7 +296,7 @@ in `unreachable_explained` (field name a Proposal, §12 item 19).
 ```json
 {
   "checker_version": "0.1.0",
-  "input": {"kind": "package", "name": "sample-course"},
+  "input": {"kind": "package", "name": "sample-course", "run_date": "2026-11-29"},
   "summary": {"errors": 1, "warnings": 0, "not_checked": 2},
   "findings": [
     {"rule": "CK-03", "severity": "error",
@@ -298,9 +307,9 @@ in `unreachable_explained` (field name a Proposal, §12 item 19).
   "unreachable_explained": [],
   "not_checked": [
     {"rule": "CK-08", "item": {"section": null, "idnumber": null, "title": null},
-     "reason": "The package model has no course completion or badge data."},
+     "reason_code": "package_model_lacks_data", "reason": "The package model has no course completion or badge data."},
     {"rule": "CK-10", "item": {"section": 2, "idnumber": "wk-02-task", "title": "Week 2 task"},
-     "reason": "A package model does not say whether the assignment uses marking workflow."}
+     "reason_code": "package_model_lacks_data", "reason": "A package model does not say whether the assignment uses marking workflow."}
   ]
 }
 ```
@@ -323,6 +332,10 @@ With a CK-04 finding on week 3, `unreachable_explained` holds one entry instead 
 {"item": {"section": 3, "idnumber": "wk-03", "title": "Week 3"}, "explained_by": ["CK-04"]}
 ```
 
+**Why items are `not checked` (Proposal, review A5; §12 item 19).** Every `not_checked` entry carries a `reason_code` besides its text reason. The codes are a Proposal: `grade_condition`, `grade_based_completion`, `hidden_item`, `unsupported_condition`, `null_value` and `package_model_lacks_data`. The CLI and web summary lines show how many items are `not checked` for each code, for example "2 not checked: 1 grade_based_completion, 1 package_model_lacks_data". **Known limitation:** on a real course whose completion is graded (`use_grade`, `pass_grade`), a mentor gives the grade, so the simulation cannot judge it and CK-01 reports less there; the count per code makes that visible instead of hiding it.
+
+**The run date** used by the availability evaluator is in the report header and in `input.run_date` (§3.5, §6.2).
+
 The JSON never contains file contents, tokens or personal data (§9.3).
 
 **Exit codes (OPS-05):** `0` = no error finding; `1` = at least one error finding; `2` = the checker
@@ -333,6 +346,17 @@ report shows both the error count and the not-checked count, and never describes
 [issue #232, comment 7176861868](https://github.com/narenccode/learnops/issues/232#issuecomment-7176861868), point 3; §12 item 20). No checker code exists yet, so there is no implementation to
 compare with this rule; decision 0003 #17 and #25 still say `cannot judge` for CK-03 and are stale against it
 (decision 0003 section 3 records the decision), a separate record clean-up this design does not make.
+
+### 3.7 Course-model comparison (FR-C-05) (Proposal, review A9; §12 item 30)
+
+Module 1's reverse-import test builds a course, checks it, imports it back and compares the two models, so the comparison needs a definition. All of it is a Proposal until FR-C-05's pull request.
+
+- **Input:** two B2 course models (JSON, validated against the schema first).
+- **Matching:** sections and activities are matched by `idnumber`, never by `cmid` or by position (decision 0003 #4). An item with no `idnumber` in a model cannot be matched: it is listed under `unmatched` for that model, and the comparison never guesses a match.
+- **Compared:** type, title, `visible`, the `idnumber` of the section that holds the item, `availability` and `completion` (each `cm` turned into an `idnumber` inside its own model), `grade_item` (`max_grade` and grading type), `marking_workflow`, `marking_table` (`present`, `points_total`), `course.total_points`, the protected-item flag, and the course-completion and badge criteria (by `{type, idnumber}`). The sequence of `idnumber` values in a section is compared too, and a change of order is reported as `moved`.
+- **Ignored:** `cmid` and every other numeric id, timestamps, and `source` (kind, file name, hash). Points are compared as exact decimals (§3.2, §12 item 27).
+- **Output:** a text report and JSON: `{"differences": [{"kind": "added|removed|changed|moved", "item": {"section": 2, "idnumber": "wk-02-task", "title": "Week 2 task"}, "field": "grade_item.max_grade", "a": 25, "b": 20}], "unmatched": {"a": [], "b": []}, "summary": {"differences": 1, "unmatched": 0}}`.
+- **Exit code (OPS-05):** `0` when there is no difference and nothing is unmatched, `1` when there is any difference or any unmatched item, `2` when the comparison could not run (an unreadable or invalid model).
 
 ## 4. Contracts
 
@@ -364,7 +388,10 @@ Records an individual course-checking or comparison run.
 | input | JSON | Input type and safe reference to the source package or backup |
 | version | String | Checker version used |
 | results | JSON | Findings, rule IDs, severity, messages and fix hints |
-| status | String | Run state, including success or failure |
+| lti_context | String, nullable | The LTI context id (B3) of the course the run belongs to (review A7). Set for a web run, null for a CLI run. A web request may read a run only when this equals the context of its LTI session (SEC-02) |
+| started_by_sub | String, nullable | The LTI `sub` of the mentor who started a web run (pseudonymous; no name or email, B3 §10.1); null for a CLI run |
+| run_date | Date | The run date the availability evaluator used (`--as-of`, §3.5) |
+| status | String | One of `queued`, `running`, `succeeded`, `failed`, `cancelled`. `succeeded` means the checker ran, whatever it found: findings are results, not failures. `failed` means it could not run (exit code `2`) |
 | created_at | Timestamp | Run creation time |
 
 ### 5.2 `checker.role_run`
@@ -376,7 +403,7 @@ Records a role-test run and its results matrix.
 | id | UUID | Unique role-run identifier |
 | matrix | JSON | Results by role and screen profile; the Moodle site (5.3) is recorded with the run |
 | artefacts | JSON | References to failure screenshots and other test artefacts |
-| status | String | Overall test-run state |
+| status | String | One of `queued`, `running`, `succeeded`, `failed`, `cancelled`; `succeeded` means the tests ran, whatever they found |
 | created_at | Timestamp | Run creation time |
 
 These field definitions are a proposed starting point, not a claim that the database schema already exists. Confirm types and mandatory fields during implementation.
@@ -414,6 +441,8 @@ The interface must:
 - Display role-test results as a matrix of role and screen profile (Moodle 5.3), including screenshots for failures.
 - Restrict access to the course context associated with the authenticated LTI session.
 
+**How a Course Studio package reaches the checker (Proposal, review A11; §12 item 32).** The design assumes that the mentor **uploads** the package (a zip of the package folder) through the same path as a `.mbz`: `CHECKER_UPLOAD_DIR`, the size limit, the content checks of §9.2, and deletion after the check (SEC-05). The alternatives are retrieval from shared storage or a call to Course Studio; B1 defines the package but not its transport, so neither is assumed and no contract is invented. CK-07 needs a reference model (`--reference-model`, §6.4); how the web interface obtains one is not decided, so CK-07's comparison is `not checked` there until it is.
+
 Exact HTTP route names and request/response schemas will be recorded after the shared application routing conventions are confirmed. They must not be invented independently of the repository's existing contracts.
 
 ### 6.2 CLI
@@ -421,7 +450,7 @@ Exact HTTP route names and request/response schemas will be recorded after the s
 Proposed command structure:
 
 ```text
-checker check <input> [--reference-model <path>] [--config <file>]
+checker check <input> [--reference-model <path>] [--as-of <date>] [--config <file>]
 checker diff <model-a> <model-b> [--config <file>]
 checker roles [--config <file>]
 checker integration [--config <file>]
@@ -429,7 +458,7 @@ checker integration --undo <run-id> [--config <file>]
 checker runs delete <run-id> [--config <file>]
 ```
 
-`checker integration --undo` and `checker runs delete` are the undo commands of §6.3 (Proposal).
+`checker integration --undo` and `checker runs delete` are the undo commands of §6.3 (Proposal). The test-account setup script (§6.3) is a CLI too: it supports the three common options, and its undo is `--remove` (review A8).
 
 Every command supports the three common options of PRD OPS-05 (they are required of every CLI, not
 optional for some commands):
@@ -446,17 +475,20 @@ Expected behaviour:
 - `--check` (PRD OPS-05: read-only status; exit `0` = OK, `1` = problems found, `2` = error): changes
   nothing. `checker check` and `checker diff` are already read-only, so `--check`
   adds **no separate exit-code contract**: the normal result applies. For `check`, the exit code is `1`
-  when at least one **error** finding exists, `0` otherwise, and `2` for an execution error. What
-  counts as "problems found" for `diff` (a difference is not an error finding) is not specified in
-  the PRD and is a **Proposal** to settle in FR-C-05's pull request. In a `check` run, a rule reported `not checked` does not change the exit code; the report
+  when at least one **error** finding exists, `0` otherwise, and `2` for an execution error. For
+  `diff`, **any difference gives exit `1`** and no difference gives `0` (Proposal, §3.7, review A9): a difference
+  is not an error finding, but for a comparison "problems found" means the models are not equal. In a `check` run, a rule reported `not checked` does not change the exit code; the report
   still shows the error count and the not-checked count (§3.6, §12 item 20; OPS-05). For `roles` and
   `integration`, which do act on a lab site, `--check` is the read-only status form: it makes no
-  change and uses the same `0` / `1` / `2` codes. What exactly it reports there (for example whether
-  recorded runs or restored courses are still present, as §6.3 specifies for `checker runs delete` and
-  `checker integration --undo`) is a **Proposal**, fixed in the pull request that implements those
-  commands.
+  change and uses the same `0` / `1` / `2` codes. **Proposal (review A8):** `checker roles --check` reports whether the lab site answers and every fixed test
+  account exists, opens no browser, and exits `0` when all are ready and `1` when something is missing;
+  `checker integration --check` reports whether the lab site answers and whether any course recorded by an
+  earlier integration run is still present, and exits `1` when one is. With `--undo`, and for
+  `checker runs delete`, `--check` exits `1` if anything recorded is still present (§6.3). The pull request
+  that implements those commands may refine this.
 - `--config` (PRD OPS-05: supported by every CLI, so optional in the synopsis): read configuration
   from the file; environment variables (§6.4) remain the other source.
+- `--as-of <YYYY-MM-DD>` (`checker check` only; Proposal, review A2): the calendar date the availability evaluator treats as the run date. Default: today's date in the site time zone (`SITE_TIMEZONE`, B2). The date used is recorded in the report (§3.5, §3.6).
 - `--reference-model <path>` (`checker check` only): supplies the B2 course model of the B8.1 template course, built from its `.mbz` backup. CK-07 uses it to compare protected items field by field (decision 0003 #21). If it is absent, CK-07 reports `not checked` for that run, not a fault, and the report says the protected items were not compared (decision 0003 #21; §12 item 11). CK-08 does not use the reference model. Planned, not implemented.
 - Normal execution: Perform the requested operation and save the results.
 
@@ -503,6 +535,27 @@ that first reads it). Names use the `CHECKER_` prefix, so nothing collides with 
 `--reference-model <path>`; there is **no default**. Without the option, CK-07's comparison is `not
 checked` for that run (risk 11). There is no default through `CHECKER_TEMPLATE_MODEL` (guide, issue #232, §12 item 21; §12 item 21). Secrets stay outside version control: the test-account
 passwords are in the file that `CHECKER_TEST_ACCOUNTS_FILE` names, never in `.env.example`.
+
+### 6.5 Role expectations (FR-C-07) (Proposal, review A10; §12 item 31)
+
+Role expectations are data: one YAML file per course says what each role must see and must **not** see (PRD FR-C-07). The file is untrusted input (§9.2): it is read with `safe_load` only, checked against a schema, and an unknown key or a wrong type is refused with the file and the field named (§10).
+
+```yaml
+schema: learnops.role-expectations/v1
+course: sample-course          # the course shortname the file belongs to
+expectations:
+  - role: learner              # visitor | non_member | learner | mentor | administrator (PRD A5)
+    screens: [phone, laptop, half-screen]   # optional; default: all three profiles (UI-02)
+    must_see: ["Week 1 guide", "Week 1 task"]
+    must_not_see: ["Grade settings", "Backup"]
+  - role: visitor
+    must_see: ["Log in"]
+    must_not_see: ["Week 1 task"]
+```
+
+- Every role has at least one `must_not_see` entry: negative checks are mandatory (PRD FR-C-07, C2.7).
+- An entry is the visible text or accessible name of an element; how it is matched is decided with the Playwright runner.
+- **Schema location (Proposal):** `modules/checker/schemas/role-expectations.v1.schema.json`, in the module and not in `contracts/`, because only Module 2 reads the file. If another module ever needs it, it becomes a contract through `/contract-change`.
 
 ## 7. Key decisions and alternatives
 
@@ -723,6 +776,12 @@ B8.3 variant-specific restriction.
 | 24 | **CK-02 as an explaining rule** (review finding 2). An item that waits for an activity whose completion rule can never be met would get both CK-01 and a CK-02 finding on the activity it waits for. The guide's item 13 answer names CK-04, CK-05 and CK-13 only | No | **Proposal, pending guide confirmation.** §3.4 adds CK-02 as a fourth cause that explains a waiting item, with the reasoning from §3.5 (a completion rule that can never be met makes the completion "never"). No detection rule changes and no B8.3 variant is affected. If the guide does not confirm, the item is reported as CK-01 as well, and §3.4, §3.5, §3.6, §11 and `expected-findings.yaml` revert to the three-cause list |
 | 25 | **CK-07 and CK-08 boundary** (review finding 3). CK-07 judges identity and configuration of protected items; CK-08 judges criterion references that are present but unresolved; no `cmid` is compared between two models | No | **Design rule, derived from recorded decisions; not itself a recorded guide decision.** What the records support: decision 0003 #4 (a `cmid` has meaning only inside its own model and is never compared between models; `idnumber` is the stable identity), #9 and #21 (CK-07 compares protected items field by field against a reference model of the template, supplied per run, with no fingerprints), and #18 with §4 item 3 (the criterion shape `{type, cmid, idnumber}` for a course-completion criterion that refers to an activity; the badge criteria of the published 5.3 B8.1 backup refer to the course and carry `type` only, with `cmid` and `idnumber` null). The schema's `criterion` description says CK-08 reports a criterion that refers to a missing item. **Not settled by those records, so unresolved:** (a) that an unresolved criterion is left to CK-08 and never also reported by CK-07 (the design's reading of #4 and the schema text); (b) that deleting a protected activity gives a CK-07 *missing* finding and a separate CK-08 finding; (c) how a reference criterion is paired with a current one; (d) whether a criterion whose `cmid` and `idnumber` name two different activities is a finding; (e) badge criteria that refer to an activity (none verified). (a) and (b) are applied here as the design's rule and are listed for the guide with the rest of the design; (c) to (e) are settled when CK-07, CK-08 and FR-C-05 are built |
 | 26 | **PRD C2.7, second bullet** says "5 roles × 3 profiles × 2 Moodle versions", but PRD C-03 and FR-C-06 say Moodle 5.3 only, and decision 0017 supersedes 4.5 | No | **Decided by the guide on 27 November** ([issue #112, comment 7221502371](https://github.com/narenccode/learnops/issues/112#issuecomment-7221502371), item 10: correct the bullet to Moodle 5.3 only, in a small PRD pull request, and make the same change in this design; he approves the PRD text). **The PRD edit was made in pull request #259, merged on 28 November 2026; this design does not change the PRD.** PRD C2.7 now reads: "Role tests: 5 roles × 3 profiles on Moodle 5.3, all passing on the restored sample course; at least one negative check per role." The same discrepancy was raised for the guide on [issue #112, comment 7212885598](https://github.com/narenccode/learnops/issues/112#issuecomment-7212885598) (27 November, item 10, from the review of this design) |
+| 27 | **CK-03 with decimals** (review A1). Moodle returns grades with five decimal places | No | **Proposal, for the guide:** exact decimal comparison (`Decimal`), no tolerance (§3.2). The guide is asked to confirm or to name a tolerance. Decision 0003 section 3 records the same open point |
+| 28 | **Run date** (review A2). A date condition can change with the day the checker runs | No | **Proposal:** record `run_date` in every report and accept `checker check --as-of <date>` (§3.5, §6.2). Field names follow item 19 |
+| 29 | **The `e` value of a completion condition, and hidden items** (review A3, A4) | Yes, for `e` | **Proposal** (§3.5): `e` = 1 as completed, `e` = 0 true until completed, `e` = 2 or 3 `unknown`, any other value `unknown`; dependants of a hidden item `unknown`, an activity in a hidden section inherits its state. The `e` values are checked on the Moodle 5.3 lab before the evaluator is built |
+| 30 | **Model comparison** (review A9, FR-C-05) | No | **Proposal** (§3.7): match by `idnumber`, ignore ids, timestamps and `source`, JSON output, exit `1` on any difference. Student 1 confirms it serves the reverse-import test |
+| 31 | **Role-expectations YAML** (review A10, FR-C-07) | No | **Proposal** (§6.5): the shape and the module-private schema location |
+| 32 | **Package handoff and the web reference model** (review A11, FR-C-09) | No | **Proposal** (§6.1): the mentor uploads the package; retrieval from shared storage or a Studio call needs an interface that does not exist. Student 1 and the guide decide; how the web interface gets a reference model for CK-07 is open |
 
 **Compared with PRD Appendix D (project risks).** "Undocumented Moodle backup format changes between
 versions" is item 1 here. "Browser tests brittle across Moodle versions" is item 5, with the App-D
@@ -761,6 +820,6 @@ The PRD places the core Course Checker requirements in Release 1 and extends the
 
 The document remains in `Draft` until the guide approves it. Feature implementation must follow the repository's approval process.
 
-**Review status (29 November 2026).** Not approved. The guide has not approved this document, and none of the three boxes above is ticked. Harshitha's second-pass peer review ([comment on #255](https://github.com/narenccode/learnops/pull/255#issuecomment-7250762405)) confirmed the five first-pass findings as addressed and found four statements that went stale when #251, #259 and #262 merged on 28 November; they are corrected in this revision (§4, §8, §10, §11.1, §12 item 26 and this section), and `checker runs delete` is now in the §6.2 command list. **Her check of the original 12 recommendations is still open:** the numbered list is not in the repository or on any issue or pull request that she or the author could read, so the 12 are **unconfirmed, not passed**, and nothing here says they are addressed. The status stays `Draft` until the owner moves it to `In review`. Items still waiting for the guide: §12 item 24 (CK-02 as an explaining rule), the JSON field names (item 19), and the guide's view of the CK-07/CK-08 rule, which the recorded decisions support only in part (item 25). Nothing in this document claims that the checker, the media extractor, the CK-08 fixture or the 100 % detection target is implemented or achieved.
+**Review status (29 November 2026).** Not approved. The guide has not approved this document, and none of the three boxes above is ticked. Harshitha's second-pass peer review ([comment on #255](https://github.com/narenccode/learnops/pull/255#issuecomment-7250762405)) confirmed the five first-pass findings as addressed and found four statements that went stale when #251, #259 and #262 merged on 28 November; they are corrected in this revision (§4, §8, §10, §11.1, §12 item 26 and this section), and `checker runs delete` is now in the §6.2 command list. **The first-pass review** (26 November 2026) has five blocking findings (B1 to B5, confirmed as addressed in her second pass) and **11 advice items (A1 to A11)**. Earlier text said 12 recommendations; that was a counting error and is corrected here. The recovered list is on [#255](https://github.com/narenccode/learnops/pull/255#issuecomment-7251872476). This revision answers A2 to A11 as **Proposals** (marked "review A#" in the text and listed in §12 items 27 to 32), and A1 is a question for the guide (item 27). Harshitha has not yet checked these answers, so none is claimed as accepted. The status stays `Draft` until the owner moves it to `In review`. Items still waiting for the guide: §12 item 24 (CK-02 as an explaining rule), the JSON field names (item 19), and the guide's view of the CK-07/CK-08 rule, which the recorded decisions support only in part (item 25). Nothing in this document claims that the checker, the media extractor, the CK-08 fixture or the 100 % detection target is implemented or achieved.
 
 **Self-review (27 November 2026, not a human review).** The repository's first-pass `/review-design checker` found no blocking item and six advice items. Four are addressed in this revision: `--check` and `--config` in §6.2 (PRD OPS-05), the dependency status and the trusted-tool parser note in §8 (re-checked on PyPI on 2026-11-27, no vulnerability scan run), and row 6a of §13 (outside the Student 2 Release 0 completion count). One waits for the guide: CK-02 as an explaining rule (item 24). The PRD C2.7 wording (item 26) was decided by the guide (issue #112, comment 7221502371, item 10) and the PRD correction merged in pull request #259 on 28 November 2026. Items not verifiable offline (Moodle 5.3 behaviour, role capabilities) stay in §12. Status remains `Draft`.
