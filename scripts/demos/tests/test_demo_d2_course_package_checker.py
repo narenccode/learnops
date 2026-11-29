@@ -148,18 +148,82 @@ def test_planted_package_gives_exactly_the_one_expected_error(
     assert actual["layer"] == case["layer"] == "B1"
 
 
+def _compare(left: Path, right: Path) -> tuple[list[str], list[str], list[str]]:
+    """Files that changed, files only on the left and files only on the right, by CONTENT.
+
+    `filecmp.dircmp` compares size and modification time only, so two files of the same size that
+    were written in the same instant look equal even when their text differs. A fast checkout can do
+    that (the `duplicate-id` variant renames an idnumber to one of the same length), which made this
+    test fail in CI on some runs.
+    """
+
+    def files(root: Path) -> dict[str, Path]:
+        return {
+            p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()
+        }
+
+    a, b = files(left), files(right)
+    changed = sorted(
+        n for n in a.keys() & b.keys() if a[n].read_bytes() != b[n].read_bytes()
+    )
+    return changed, sorted(a.keys() - b.keys()), sorted(b.keys() - a.keys())
+
+
+def test_the_comparison_sees_a_change_even_when_size_and_time_are_equal(
+    tmp_path: Path,
+) -> None:
+    """Regression: same size and same modification time must not hide a different content."""
+    import os
+
+    left, right = tmp_path / "left", tmp_path / "right"
+    left.mkdir()
+    right.mkdir()
+    (left / "course.yaml").write_text("idnumber: wk-01-guide\n", encoding="utf-8")
+    (right / "course.yaml").write_text("idnumber: wk-02-guide\n", encoding="utf-8")
+    for path in (left / "course.yaml", right / "course.yaml"):
+        os.utime(path, (1_700_000_000, 1_700_000_000))
+    assert (left / "course.yaml").stat().st_size == (
+        right / "course.yaml"
+    ).stat().st_size
+    assert (
+        filecmp.dircmp(left, right).diff_files == []
+    )  # the shallow comparison is fooled
+    assert _compare(left, right) == (
+        ["course.yaml"],
+        [],
+        [],
+    )  # the content comparison is not
+
+
+def test_every_planted_package_is_still_one_change_when_all_times_are_equal(
+    tmp_path: Path,
+) -> None:
+    """The real packages, copied with one shared modification time: the verdict must not change."""
+    import os
+    import shutil
+
+    shutil.copytree(B82, tmp_path / "b82")
+    for case in CASES:
+        copy = tmp_path / case["id"]
+        shutil.copytree(B83 / case["package"], copy)
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            os.utime(path, (1_700_000_000, 1_700_000_000))
+    for case in CASES:
+        changed, missing, extra = _compare(tmp_path / "b82", tmp_path / case["id"])
+        assert extra == []
+        if case["id"] == "missing-body":
+            assert changed == [] and missing == ["weeks/02-task.md"]
+        else:
+            assert missing == [] and changed == ["course.yaml"], case["id"]
+
+
 @pytest.mark.parametrize("case", CASES, ids=CASE_IDS)
 def test_planted_package_differs_from_b82_by_exactly_one_change(
     case: dict[str, Any],
 ) -> None:
     package = B83 / case["package"]
-    diff = filecmp.dircmp(B82, package)
-    weeks = filecmp.dircmp(B82 / "weeks", package / "weeks")
-    changed = [f"{n}" for n in diff.diff_files] + [
-        f"weeks/{n}" for n in weeks.diff_files
-    ]
-    missing = [n for n in diff.left_only] + [f"weeks/{n}" for n in weeks.left_only]
-    extra = [n for n in diff.right_only] + [f"weeks/{n}" for n in weeks.right_only]
+    changed, missing, extra = _compare(B82, package)
     assert extra == []
     if case["id"] == "missing-body":
         assert changed == [] and missing == ["weeks/02-task.md"]
