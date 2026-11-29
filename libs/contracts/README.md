@@ -76,11 +76,36 @@ the consumer-level rule that no time is after `duration_s` of `lesson.json`: the
 Not checked (listed in `report.not_checked`): that the files named exist, that an `h5p` ref is a real
 activity, that a `url` is allowed by the player.
 
+## Marking table (PRD B1.3)
+
+```python
+from contracts import parse_check_cell, read_marking_table
+
+cell = parse_check_cell("http_ok:demo_url; word_count:200")   # kind "checks", with each name and argument
+table = read_marking_table(Path("weeks/01-task.md").read_text("utf-8"))
+if table.kind == "table":
+    print(table.points_total, [c.name for c in table.criteria])
+elif table.kind == "unreadable":       # a table is there but outside the exact form
+    print(table.problem.row, table.problem.message, table.problem.fix_hint)
+```
+
+`parse_check_cell` reads one `Check` cell and gives exactly the results of the shared vectors
+(`contracts/test-vectors/check-cells.v1.json`): `checks` (name and argument of each check, in order),
+`none` (a blank cell or only `—`) or `invalid` (rule CK-09, the name of the first failing check, and a
+message with a fix hint). `read_marking_table` reads the one table of an assignment body in the exact form
+of B1.3 and returns the criteria and `points_total`; a body with no markers has no table (`kind == "none"`),
+and a table outside the exact form is refused with a reason and the row, never repaired
+(`points_total` is then `None`, as the checker design says). It takes text and returns data. It is **not**
+part of `validate_package`: that validator still lists the marking table as not checked, and wiring the
+reader in is CK-09 work (Release 1). Where B1.3 is silent the parser makes one choice, each pinned by a
+test and listed in `docs/traceability.md` ("B1.3 marking-table parser"); it does not decide the counting
+and matching rules of `word_count` and `readme_sections`, criterion keys, a table hash or the HTML form.
+
 ## What is not checked (always listed in `report.not_checked`)
 
 One guide Page and one task Assignment per week, the points total, completion
-on unlock activities, an idnumber never reused across package versions, the marking table, the
-Check vocabulary and `protected_section`. Their ownership or details are still open (see
+on unlock activities, an idnumber never reused across package versions, the marking table (a reader
+exists, see above, but the validator does not call it), the Check vocabulary and `protected_section`. Their ownership or details are still open (see
 `docs/design/studio.md` §12, `docs/design/grading.md` Q39 and the pull requests of this
 library). The body files are also listed when the validator did not check them: for a parsed
 document, or for a package whose `course.yaml` has errors. Marking workflow (CK-10) is not a

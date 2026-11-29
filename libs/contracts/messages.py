@@ -452,3 +452,100 @@ TEXT_IS_BLANK = (
     "{where}: the text is blank.",
     "Write at least one character that is not a space.",
 )
+
+
+# --- the B1.3 marking table: Check cell and table reader (marking_table.py) ---------------------------------------------------------------------
+# Each is (message, hint). Placeholders are filled in by marking_table.py.
+
+CHECK_EMPTY = (
+    "The Check cell has an empty check: a ';' with nothing before it, after it or between two of them.",
+    "Remove the extra ';', or write the check that belongs there (PRD B1.3).",
+)
+CHECK_UNKNOWN = (
+    "The Check cell names {check!r}, which is not a check.",
+    "Use one of: {known}. Names are lowercase and case-sensitive, and nothing may stand between "
+    "the name and the ':'.",
+)
+CHECK_ARGUMENT_MISSING = (
+    "The check '{check}' needs an argument after ':' and has none.",
+    "Write it as {example}.",
+)
+CHECK_WORD_COUNT = (
+    "The word_count argument {argument!r} is not a whole number of at least 1 written with the "
+    "digits 0 to 9.",
+    "Write word_count: followed by the minimum number of words, for example word_count:200 (no "
+    "sign, space, underscore or decimal point).",
+)
+CHECK_HTTP_OK = (
+    "The http_ok argument {argument!r} is not a field a submission has: v1 has only demo_url.",
+    "Write http_ok:demo_url.",
+)
+CHECK_SECTIONS_EMPTY = (
+    "readme_sections has an empty list of sections.",
+    "List at least one README section, for example readme_sections:Setup,Usage.",
+)
+CHECK_SECTIONS_NAME = (
+    "readme_sections has an empty section name in {argument!r}.",
+    "Remove the extra ',' or write the name that belongs there. A name cannot contain ',' or ';'.",
+)
+
+TABLE_SEVERAL = (
+    "The body has more than one marking table, or a marker without its pair.",
+    "Keep one table between <!-- marking-table v1 --> and <!-- /marking-table -->. An example table "
+    "in the text still counts, so show it without the markers.",
+)
+TABLE_END_WITHOUT_START = (
+    "The body has the line <!-- /marking-table --> without a <!-- marking-table v1 --> before it.",
+    "Put <!-- marking-table v1 --> on its own line before the table.",
+)
+TABLE_NOT_CLOSED = (
+    "The marking table starts but never ends.",
+    "Add the line <!-- /marking-table --> after the last row.",
+)
+TABLE_NO_HEADER = (
+    "The marking table is empty: it has no header line.",
+    "Write the header | Criterion | Points | Full marks when | Check | (PRD B1.3).",
+)
+TABLE_BAD_HEADER = (
+    "The first line of the marking table is not the header | Criterion | Points | Full marks when | Check |.",
+    "Use exactly those four column names, in that order, with a | at each end.",
+)
+TABLE_BAD_SEPARATOR = (
+    "The second line of the marking table is not the separator line |---|---|---|---|.",
+    "Write four cells of three or more '-' and nothing else, for example |---|---|---|---|. "
+    "Alignment colons are not used in v1.",
+)
+TABLE_NO_CRITERIA = (
+    "The marking table has a header but no criterion rows.",
+    "Add at least one row, and make the Points add up to the assignment's points.",
+)
+TABLE_UNEXPECTED_LINE = (
+    "Criterion row {row} is not a table row: a blank line or text between the rows is not allowed.",
+    "Keep only the header, the separator and one line per criterion between the two markers. Put "
+    "other text before or after the table.",
+)
+TABLE_NOT_A_ROW = (
+    "Criterion row {row} does not start and end with '|'.",
+    "Write each row as | Criterion | Points | Full marks when | Check |.",
+)
+TABLE_WRONG_CELLS = (
+    "Criterion row {row} has {count} cells; it needs exactly 4.",
+    "Write the four cells Criterion, Points, Full marks when and Check. A '|' inside a cell cannot "
+    "be escaped in v1, so avoid it.",
+)
+TABLE_EMPTY_CRITERION = (
+    "Criterion row {row} has no criterion name.",
+    "Write the name of the criterion in the first cell.",
+)
+TABLE_BAD_POINTS = (
+    "Criterion row {row} has the points {points!r}, which is not a whole number written with the digits 0 to 9.",
+    "Write the points as a whole number such as 4 (no sign, decimal point or space inside).",
+)
+TABLE_POINTS_TOO_LONG = (
+    "Criterion row {row} has {digits} digits of points; v1 allows at most {limit} digits.",
+    "Write the points as a whole number of at most {limit} digits, such as 4.",
+)
+TABLE_INVALID_CHECK = (
+    "Criterion row {row}: {detail}",
+    "{hint}",
+)
