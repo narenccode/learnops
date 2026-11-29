@@ -22,8 +22,8 @@ This section records, as the guide gave them, the answers to issue #146 (Shraddh
 
 **Stage 1, library: approved as option A.** Keep the PyJWT-based launch validation in `libs/lti/launch.py` and use no LTI-specific library. PyLTI1p3Next stays in this ADR as the fallback. Conditions:
 
-1. Pin PyJWT and `cryptography` with a version floor, and run a vulnerability scan in CI. Record each package's licence from its own licence file or metadata, and the Python 3.12 check, in this ADR. **Partly done, not complete (26 November 2026).** `PyJWT==2.15.1` and `cryptography==50.0.2` are pinned in root `requirements.txt`; PR #227 configures CI to audit `requirements.txt`, `requirements-dev.txt` and `requirements-video-demo.txt`. Appendix C records the currently available peer-reported metadata and scan evidence. The exact resolved dependency tree and licence metadata/files still need verification in a clean Python 3.12 environment, so condition 1 remains open.
-2. A reviewer who did not write the code checks `launch.py` against section 12 and lists, for each section 12 test, where it lives. **Independent reviewer not yet appointed.** The review must show that the posted state matches the browser's state cookie; if no test shows it, one is added. **Not done yet.**
+1. Pin PyJWT and `cryptography` with a version floor, and run a vulnerability scan in CI. Record each package's licence from its own licence file or metadata, and the Python 3.12 check, in this ADR. **Recorded as done by the author, awaiting the reviewers' confirmation (29 November 2026).** `PyJWT==2.15.1` and `cryptography==50.0.2` are pinned in root `requirements.txt`; PR #227 configures CI to audit `requirements.txt`, `requirements-dev.txt` and `requirements-video-demo.txt`. Appendix C records the peer-reported metadata and scan evidence from 26 November, and Appendix C.1 records the resolved install in a new Python 3.12.16 environment (full `pip freeze`, `pip check`, `pip-audit` and each package's licence from its metadata), which is the evidence the guide asked for ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5). The Python 3.12 evidence is therefore in this ADR; whether it is enough is for the reviewers and the guide to confirm. This does not close condition 2 (the independent review of `launch.py`) or the lab check, which stay open.
+2. A reviewer who did not write the code checks `launch.py` against section 12 and lists, for each section 12 test, where it lives. **Independent reviewer proposed and accepted by the owner, not yet confirmed by her (29 November 2026).** The guide proposed Nagashree (`@vnaags`) and the owner accepted ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5); her own acceptance and her review are **not recorded yet**, and this ADR is not approved. The review must show that the posted state matches the browser's state cookie; if no test shows it, one is added. **Not done yet.**
 3. This ADR says the Stage 1 choice, with the reasons. This section records the choice. **The guide confirmed both reasons in his own words on 23 November 2026** ([#199 comment](https://github.com/narenccode/learnops/pull/199#issuecomment-7102087525)): (a) the authentication implementation already uses PyJWT directly (issue #146); (b) the static review of PyLTI1p3Next (sections 1, 5.2, 6.7, 6.8 and 8.7) found that it does not consume OIDC state and records a successful state as reusable, does not show atomic single-use nonce consumption, needs its own session-ID cookie, has no FastAPI adapter and has an LGPL dependency (`jwcrypto`). **Confirmed by the guide.** Reason (b) rests on the ADR's static review and has not been run against a live Moodle. The conditions of his #146 answer (pinned packages with a scan, the named reviewer, the lab check) still stand.
 
 **Stage 2, as implemented and subject to that review:**
@@ -1360,10 +1360,148 @@ PRD App-C asks that Release 0 verification results are recorded in `docs/decisio
 | Plan item | Status as of 26 November 2026 (V1 as previously recorded; V2 and V3 updated 26 November 2026) | Evidence |
 |---|---|---|
 | V1 Pinned artefact and full SHA | **Partly done, 17 Nov 2026 (follow-up review, PR for `contracts/b3-library-security-review`).** Full SHAs recorded; GitHub compare shows the security-relevant source files unchanged between tag `2.0.2` and the reviewed commit. **Not done:** the artefact is not chosen, and the PyPI wheel and sdist were not downloaded or compared with the tag | §4.1 (GitHub REST API compare; PyPI JSON API) |
-| V2 Dependency licences on Python 3.12 | **Partly done, 26 Nov 2026; not complete.** Peer reviewer Akshita reported installed-distribution metadata for the selected pins: PyJWT 2.15.1 (`MIT`), cryptography 50.0.2 (`Apache-2.0 OR BSD-3-Clause`), and their runtime transitive dependencies cffi 2.1.1 (`MIT-0`) and pycparser 3.12 (`BSD-3-Clause`). She also reports pip-audit 2.10.1 as Apache-2.0 and certifi (via requests, development-only) as MPL-2.0; the latter is permitted only unmodified under PRD C-11. **Evidence limitation:** these are peer-reported metadata observations from her local environment, not a clean Python 3.12 resolution; the exact certifi version is not stated. The resolved Python 3.12 tree and each package's installed licence metadata or licence file remain to be checked and recorded. | [Akshita's review on PR #227](https://github.com/narenccode/learnops/pull/227#pullrequestreview-6059985550); §5.1–§5.3 |
-| V3 Advisory scan | **Partly done, 26 Nov 2026; updated CI passed.** Akshita reports that `pip-audit -r requirements.txt -r requirements-dev.txt` and a separate `pip-audit -r requirements-video-demo.txt` both returned “No known vulnerabilities found” in her local environment. PR #227 head `5fb2fb8` passed the updated `ci/checks`, `ci/video-demo` and `pr-review/review` checks; `ci/checks` runs `pip-audit` against all three maintained manifests on every `pull_request` run and every push to `main`. This records a passing scan for that head, not a permanent guarantee: a newly published advisory may fail a later CI run even when dependencies do not change. The complete resolved-tree review, clean Python 3.12 verification and PyJWT version-floor decision remain open. | [Akshita's review on PR #227](https://github.com/narenccode/learnops/pull/227#pullrequestreview-6059985550); PR #227 CI on `5fb2fb8`; `.github/workflows/ci.yml`; §5.2, §6.2 |
+| V2 Dependency licences on Python 3.12 | **Evidence recorded in C.1 (29 Nov 2026); awaiting reviewer confirmation.** The 26 Nov entry below is the earlier state: **Partly done; not complete.** Peer reviewer Akshita reported installed-distribution metadata for the selected pins: PyJWT 2.15.1 (`MIT`), cryptography 50.0.2 (`Apache-2.0 OR BSD-3-Clause`), and their runtime transitive dependencies cffi 2.1.1 (`MIT-0`) and pycparser 3.12 (`BSD-3-Clause`). She also reports pip-audit 2.10.1 as Apache-2.0 and certifi (via requests, development-only) as MPL-2.0; the latter is permitted only unmodified under PRD C-11. **Evidence limitation:** these are peer-reported metadata observations from her local environment, not a clean Python 3.12 resolution; the exact certifi version is not stated. The resolved Python 3.12 tree and licence metadata are now recorded in Appendix C.1. | [Akshita's review on PR #227](https://github.com/narenccode/learnops/pull/227#pullrequestreview-6059985550); §5.1–§5.3 |
+| V3 Advisory scan | **Partly done, 26 Nov 2026; updated CI passed.** Akshita reports that `pip-audit -r requirements.txt -r requirements-dev.txt` and a separate `pip-audit -r requirements-video-demo.txt` both returned “No known vulnerabilities found” in her local environment. PR #227 head `5fb2fb8` passed the updated `ci/checks`, `ci/video-demo` and `pr-review/review` checks; `ci/checks` runs `pip-audit` against all three maintained manifests on every `pull_request` run and every push to `main`. This records a passing scan for that head, not a permanent guarantee: a newly published advisory may fail a later CI run even when dependencies do not change. The resolved tree and a clean Python 3.12 `pip-audit` are recorded in Appendix C.1; the PyJWT version-floor decision remains open. | [Akshita's review on PR #227](https://github.com/narenccode/learnops/pull/227#pullrequestreview-6059985550); PR #227 CI on `5fb2fb8`; `.github/workflows/ci.yml`; §5.2, §6.2 |
 | V4 to V5 Extension points and security tests | **Not done**; no `libs/lti` exists | None |
 | V6 Schema and examples | **Done for this change, 16 Nov 2026:** `python -m pytest -q libs/contracts` under Python 3.12.16 (Unicode 15.0.0) with the pinned `requirements-dev.txt`: 1842 passed, 0 failed, of which 358 are in `libs/contracts/tests/test_lti_launch_v1.py`. The schema passes the Draft 2020-12 meta-check and the three examples validate. `context.id` behaviour is covered by `test_positive_integer_context_ids_are_accepted`, by the `context-id-…`, `empty-context-id` and `numeric-context-id` cases of `test_invalid_launch_result_is_rejected_at_the_right_place`, and by the drift guard `test_contract_markdown_quotes_the_schema_context_id_pattern`. The same pattern was checked once in JavaScript (Node 20, with and without the `u` flag); that check is not a repository test. The optional-claim rule (contract §3.2) is covered by the shared vectors `contracts/test-vectors/lti-launch-optional-claims.v1.json` and by `test_claim_vectors_are_well_formed`, `test_claim_vectors_cover_every_row_of_section_3_2`, `test_claim_vector_agrees_with_section_3_2`, `test_expected_result_for_every_claim_vector_is_schema_valid`, `test_schema_alone_accepts_a_white_space_only_string`, the White_Space tests (`test_python_unicode_database_is_unicode_15_0`, `test_vectors_file_lists_exactly_unicode_white_space`, `test_white_space_rule_is_not_python_isspace`, `test_each_white_space_character_alone_is_absent`, `test_isspace_only_character_is_preserved`) and the drift guard `test_contract_section_3_2_names_the_vectors_file` | `libs/contracts/tests/test_lti_launch_v1.py`; the output above. Contract checks only: they do not cover signature, nonce, session or Moodle behaviour. The §3.2 tests check the vectors and schema conformance only; **no runtime normaliser exists** (`libs/lti` is not created), so normalisation at the boundary is neither implemented nor tested. `libs/lti` must pass the same vectors (V5) |
 | V7 to V10 Moodle compatibility | **Not done.** No Moodle compatibility is claimed. Results belong in the release harness report (PRD E2) | None |
 
 Update this table when each check runs, with the date, the person, the command or method, and the evidence.
+
+### C.1 Resolved Python 3.12 install and licences (29 November 2026; Student 2; condition 1 of section 0)
+
+The guide wrote ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5) that condition 1 is done once this ADR records the resolved Python 3.12 install and the licences. **Source:** a new Python 3.12.16 virtual environment, made for this record, with `pip install -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` on `main` `d3dccde`. The licences are each package's own metadata (`importlib.metadata`), read the same way as `docs/release-0/security-review.md` (the draft Release 0 release pull request #272; linked here once it has merged). This is the whole resolved set of the three manifests that CI audits, not only the LTI pins; the LTI pins are `PyJWT==2.15.1` and `cryptography==50.0.2`.
+
+| Check | Result |
+|---|---|
+| `pip check` | No broken requirements found. |
+| `pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt` | No known vulnerabilities found |
+| GPL, AGPL, LGPL | none installed (`certifi` is MPL-2.0, unmodified, and comes in through `httpx` and `requests`) |
+
+`pip freeze` (58 packages):
+
+```text
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+boolean.py==5.0
+CacheControl==0.15.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cryptography==50.0.2
+cyclonedx-python-lib==11.13.0
+defusedxml==0.7.1
+fastapi==0.163.2
+filelock==4.3.2
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+iniconfig==2.3.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+license-expression==30.4.4
+markdown-it-py==4.3.0
+mdurl==0.1.2
+msgpack==1.2.4
+opentelemetry-api==1.45.2
+packageurl-python==0.17.6
+packaging==26.4
+pip-requirements-parser==32.0.1
+pip_api==0.0.35
+pip_audit==2.10.1
+platformdirs==4.14.9
+pluggy==1.7.0
+py-serializable==2.2.0
+pycparser==3.12
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+PyJWT==2.15.1
+pyparsing==3.3.3
+pytest==9.1.1
+PyYAML==6.0.3
+referencing==0.37.0
+requests==2.34.2
+rich==15.0.0
+rpds-py==2026.9.1
+sortedcontainers==2.4.0
+starlette==1.3.1
+tomli==2.5.0
+tomli_w==1.2.0
+types-jsonschema==4.26.0.20261006
+types-PyYAML==6.0.12.20260906
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+uvicorn==0.34.0
+```
+
+Licences (58 distributions, as the packages declare them; no legal review):
+
+| Package | Licence |
+|---|---|
+| annotated-doc 0.0.7 | MIT |
+| annotated-types 0.8.0 | MIT |
+| anyio 4.16.0 | MIT |
+| attrs 26.1.0 | MIT |
+| boolean.py 5.0 | BSD-2-Clause |
+| CacheControl 0.15.0 | Apache-2.0 |
+| certifi 2026.11.20 | MPL-2.0 |
+| cffi 2.1.1 | MIT-0 |
+| charset-normalizer 3.5.3 | MIT |
+| click 8.5.1 | BSD-3-Clause |
+| cryptography 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| cyclonedx-python-lib 11.13.0 | Apache-2.0 |
+| defusedxml 0.7.1 | PSFL |
+| fastapi 0.163.2 | MIT |
+| filelock 4.3.2 | MIT |
+| h11 0.16.0 | MIT |
+| httpcore 1.0.9 | BSD-3-Clause |
+| httpx 0.28.1 | BSD-3-Clause |
+| idna 3.20 | BSD-3-Clause |
+| iniconfig 2.3.1 | MIT |
+| jsonschema 4.26.0 | MIT |
+| jsonschema-specifications 2025.9.1 | MIT |
+| license-expression 30.4.4 | Apache-2.0 |
+| markdown-it-py 4.3.0 | MIT License |
+| mdurl 0.1.2 | MIT License |
+| msgpack 1.2.4 | Apache-2.0 |
+| opentelemetry-api 1.45.2 | Apache-2.0 |
+| packageurl-python 0.17.6 | MIT |
+| packaging 26.4 | Apache-2.0 OR BSD-2-Clause |
+| pip-requirements-parser 32.0.1 | MIT |
+| pip_api 0.0.35 | Apache Software License |
+| pip_audit 2.10.1 | Apache Software License |
+| platformdirs 4.14.9 | MIT |
+| pluggy 1.7.0 | MIT |
+| py-serializable 2.2.0 | Apache-2.0 |
+| pycparser 3.12 | BSD-3-Clause |
+| pydantic 2.14.4 | MIT |
+| pydantic_core 2.50.5 | MIT |
+| Pygments 2.21.0 | BSD-2-Clause |
+| PyJWT 2.15.1 | MIT |
+| pyparsing 3.3.3 | MIT |
+| pytest 9.1.1 | MIT |
+| PyYAML 6.0.3 | MIT |
+| referencing 0.37.0 | MIT |
+| requests 2.34.2 | Apache-2.0 |
+| rich 15.0.0 | MIT |
+| rpds-py 2026.9.1 | MIT |
+| sortedcontainers 2.4.0 | Apache 2.0 |
+| starlette 1.3.1 | BSD-3-Clause |
+| tomli 2.5.0 | MIT |
+| tomli_w 1.2.0 | MIT License |
+| types-jsonschema 4.26.0.20261006 | Apache-2.0 |
+| types-PyYAML 6.0.12.20260906 | Apache-2.0 |
+| typing-inspection 0.4.5 | MIT |
+| typing_extensions 4.16.0 | PSF-2.0 |
+| tzdata 2026.6 | Apache-2.0 |
+| urllib3 2.8.0 | MIT |
+| uvicorn 0.34.0 | BSD-3-Clause |
+
+**Condition 2 (not done).** The guide proposed @vnaags (Nagashree) as the independent reviewer of `launch.py` ([issue #112, comment 7253116296](https://github.com/narenccode/learnops/issues/112#issuecomment-7253116296), item 5), because Akshita wrote it and Nagashree has no commits there. Student 2, owner of B3, accepted on 29 November 2026. Nagashree's own acceptance and her review are not recorded yet. The ADR stays not `Approved`, and the implementation stays not approved until condition 2 and the lab check (HTTPS and an LTI registration, Release 1). The boxes of section 19 (OI-26 and the reviewer line) are for the reviewers and the guide to tick; this record does not tick them.
