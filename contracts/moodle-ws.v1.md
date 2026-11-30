@@ -1,6 +1,6 @@
 # B4 Moodle web-services usage (v1)
 
-**Status:** Draft. Lab checks run on Moodle 5.3 and accepted by the guide (decision 0019). Moodle 4.5 is out of scope (decision 0017). Not approved.
+**Status:** Frozen (decision 0018; #251 merged 28 Nov 2026). Lab checks run on Moodle 5.3 and accepted (decision 0019). Moodle 4.5 is out of scope (decision 0017). Changes only through `/contract-change`, with the guide's approval (PRD B.0 rule 3).
 **Owner:** Student 3. **Used by:** Module 2 (course checker) and Module 3 (grading) (PRD §B.0).
 **Source:** PRD §B4, App-C item 1, SEC-03, C-06, the guide's B4 findings (§4, §7) and the guide's
 decisions on PR #64 (§3a). Where this file and the PRD differ, the PRD wins.
@@ -11,9 +11,8 @@ accepted the run on 26 November 2026 (`docs/decisions/0019-b4-lab-results-moodle
 A "yes" below means the function answered on 5.3 in that run. Moodle 4.5 is out of scope
 (decision 0017).
 
-Freezes on its own, when this change merges (decision 0018, PRD D1); it is not frozen with the other
-contracts at the end of Release 0. After that it changes only through `/contract-change` (PRD §B.0
-rule 2).
+It froze on its own when #251 merged (decision 0018, PRD D1); it was not frozen with the other
+contracts at the end of Release 0. It changes only through `/contract-change` (PRD §B.0 rule 3).
 
 ## 1. Service account and token
 
@@ -298,9 +297,9 @@ decision 0019 and the guide's answers; where no reason is recorded, the table sa
 | A grade write on an assignment with marking allocation on; the options "Maximum mark" and "Average mark" | Not run on the lab | The grading design refuses such an assignment (fail closed on `markingallocation`; guide, #112, 26 Nov, [comment](https://github.com/narenccode/learnops/issues/112#issuecomment-7196769553)); not a B4 rule |
 | Moodle 4.5 | Out of scope | Decision 0017 |
 
-**Effect on the freeze.** None of the items above is a condition for freezing B4. Decision 0018 freezes B4
-when its checks pass on 5.3. The guide accepted the run and said B4 freezes after this change merges
-(#112, 26 Nov 2026). He decided how each item is handled. For the two read cases of R16 he said no lab run was needed before
+**Effect on the freeze.** None of the items above is a condition for freezing B4. Decision 0018 froze B4
+when its checks passed on 5.3. The guide accepted the run and said B4 freezes after that change merged
+(#112, 26 Nov 2026); it froze when #251 merged on 28 Nov 2026. He decided how each item is handled. For the two read cases of R16 he said no lab run was needed before
 the freeze; they were run anyway on 26 Nov and are recorded in the decision 0019 addendum.
 
 ## 6. Open questions
@@ -309,7 +308,7 @@ Nothing is open at present. The row below is kept as the record of how the lab q
 
 | Question | Who decides |
 |---|---|
-| **Lab access.** Closed. The 5.3 lab checks were run on 25 Nov 2026 and accepted by the guide on 26 Nov (decision 0019). Moodle 4.5 is out of scope (decision 0017). B4 freezes on its own after this change merges (decision 0018) | Decided (guide, #112, 26 Nov 2026; #186, 25 Nov 2026) |
+| **Lab access.** Closed. The 5.3 lab checks were run on 25 Nov 2026 and accepted by the guide on 26 Nov (decision 0019). Moodle 4.5 is out of scope (decision 0017). B4 froze on its own when #251 merged (decision 0018) | Decided (guide, #112, 26 Nov 2026; #186, 25 Nov 2026) |
 
 **Decided by the guide (PR #27, 2026-10-29):**
 - **Q1:** Markdown for the rules plus a small JSON Schema and one example listing the allowed

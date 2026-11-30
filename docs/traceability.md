@@ -142,7 +142,7 @@ committed.
 | One guide Page and one task Assignment per week | B1.2 rule 1 | No checker rule is named for it (CK-01…CK-13) |
 | Week N unlocks when the week N-1 task is submitted. The shape of `unlock` is enforced by validator code, by mode (see above). That `after` completes (`completion: submit`) is rule 5 below; whether a sections-only `after` resolves in the merged course is CK-04 | B1.2 rule 2 | Related: CK-04, CK-05 (FR-C-03, R1) |
 | Graded points sum to `total_points` | B1.2 rule 3 | CK-03 |
-| Assignments use marking workflow | B1.2 rule 4 | CK-10 (not a package field) |
+| Graded assignments use marking workflow (graded = grade type Point or Scale; grade None is not graded; guide, issue #256, 30 Nov 2026) | B1.2 rule 4 | CK-10 (not a package field); checker design section 12 item 33 |
 | Completion tracking on for every activity used in an unlock rule | B1.2 rule 5 | CK-13 |
 | An `idnumber` is never reused for a different activity (listed as `idnumber_reuse_not_checked`; uniqueness within one package is enforced above) | B1.2 rule 6, second half | The PRD states this rule. It cannot be judged from one `course.yaml`: it needs the previous package version, and no owner or checker is assigned yet (CK-06 covers duplicate or invalid idnumbers in the course model only) |
 | Marking table present and valid: markers, columns, points sum, allowed `Check` names | B1.3, C3.5 | CK-09 |
@@ -190,10 +190,11 @@ section has only the README heading and fence vectors.
 | The open points are written down, not decided: B1.5 says "Not defined in v1", this section lists each open decision with who decides it, and no vector covers one (no carriage return, empty label value, HTML entity (including `&nbsp;`), link or element other than `<p>` and `<br>` (element names in any letter case, so `<DIV>` is caught and `<P>` is allowed), no-break space in a report file, or trailing whitespace; URLs only on `example.org`) | B1.5 | `test_prd_b15_says_what_v1_does_not_define`, `test_traceability_lists_the_open_decisions_and_who_decides_them`, `test_case_does_not_decide_an_open_point` (every case), `test_the_open_point_check_catches_what_it_exists_for` (one negative control for each kind of open point listed, including `<DIV>` in capitals), `test_the_open_point_check_allows_p_and_br_in_capitals` |
 | **B1.5 rule 5 on Moodle 5.3** (decided by the guide on #186, 2026-11-26, after decision 0019 check 7; Student 1 through `/contract-change`, Harshitha approves as the M3 owner): `<p>` and `<br>` / `<br />` each end a line; a no-break space in online text counts as a space for rules 1 and 2 and `word_count`; pasted text that becomes one paragraph is not repaired (rule 6), and rule 9 says to put each label on its own line. Moodle 4.5 is out of scope (decision 0017) | B1.5 | `test_case_has_the_required_shape_and_consistent_expected_values` and `test_case_does_not_decide_an_open_point` (for `labels-in-html`, `html-br-line-breaks`, `html-no-break-spaces`, `plain-no-break-spaces`, `html-pasted-one-paragraph`), `test_prd_b15_has_nine_numbered_rules_and_both_reason_codes`, `test_the_stand_in_reader_gives_the_expected_parts_of_every_submission_vector` |
 
-**Not enforced (no reader exists).** The marking-table parser (Module 2, `libs/contracts`, used first
-by CK-09) and the submission extractor (Module 3, Release 4) are not written; the extractor must
-pass these vectors, and B8.4 (PR #31) must use the same vectors. The held rules
-`marking_table_not_checked` and `check_vocabulary_not_checked` stay held. The HTML expected results
+**Not enforced (no submission reader exists).** The submission extractor (Module 3, Release 4) is not
+written; it must pass these vectors, and B8.4 (PR #31) must use the same vectors. The marking-table
+parser exists (`libs/contracts/marking_table.py`, see "B1.3 marking-table parser" below) but is not
+wired into the validator, so the held rules `marking_table_not_checked` and
+`check_vocabulary_not_checked` stay held (CK-09, Release 1). The HTML expected results
 follow the Moodle 5.3 lab result (decision 0019, check 7). Every expected result is
 `derived`: the rules are the guide's, but each example and its result still need a reviewer's
 confirmation. The "should" rule for task text (B1.5 rule 9) is guidance and is not validated.
@@ -203,8 +204,8 @@ confirmation. The "should" rule for task text (B1.5 rule 9) is guidance and is n
 Files: the PRD text (B1.3 "Check formats"), `contracts/test-vectors/check-cells.v1.json` and
 `libs/contracts/tests/test_check_cell_vectors_v1.py`. The rules were decided by the guide on PR #87
 (2026-11-15). No schema, example package, validator or library code changes. The tests check the
-data and the text only: the marking-table parser (Module 2, CK-09) does not exist yet and must pass
-these vectors; there is no test-only parser.
+data and the text only. The marking-table parser (`libs/contracts/marking_table.py`) passes these
+vectors in its own tests (next section); there is no test-only parser.
 
 | What is checked | PRD | Test(s) |
 |---|---|---|
@@ -215,9 +216,54 @@ these vectors; there is no test-only parser.
 | The shape check and the duplicate-id check catch the mistakes they exist for (a missing key, an unknown status, rule or result kind, a name that is not in the cell, checks in the wrong order, an argument with a space at its end or for a check with no colon, a `none` result for a cell that is not blank or the em dash, a blank cell read as an empty check, a cell of only spaces, a wrong rule, a check that is not in the cell or only part of a name, and each decided failure read as a valid check: a trailing `;`, an empty list, name or field, a capital letter in a name, `word_count:0`) | B1.3 | `test_the_shape_check_catches_what_it_exists_for` (one negative control for each), `test_the_duplicate_id_check_catches_a_repeated_id` |
 | The PRD names the vectors file next to the check formats; the open decisions are listed with who decides each | B1.3 | `test_the_prd_names_the_vectors_file_next_to_the_check_formats`, `test_traceability_lists_the_check_cell_open_decisions` |
 
-**Not enforced (no parser exists).** That a parser gives these results is not tested: the parser is
-not written. Every expected result is `derived` (or `extends-stated-rule` for two cases): the rules
+**Enforced by the parser's own tests.** That a parser gives these results is tested in
+`libs/contracts/tests/test_check_cell_parser.py` (next section). Every expected result is `derived` (or `extends-stated-rule` for two cases): the rules
 are the guide's, but each cell and its result still need M2's confirmation.
+
+#### B1.3 marking-table parser (`libs/contracts/marking_table.py`)
+
+Files: `libs/contracts/marking_table.py` (user-facing text in `messages.py`),
+`libs/contracts/tests/test_check_cell_parser.py` and `libs/contracts/tests/test_marking_table.py`
+(114 test cases). PRD B1.3 and EXT-09 ("one shared library per cross-cutting concern"); first used by
+CK-09 (Release 1), then by grading (FR-G-01, Release 4). Foundation work in a shared library (root
+`CLAUDE.md` §6a). It reads text and returns data; it is **not wired into `validate_package`**, so the held
+rules `marking_table_not_checked` and `check_vocabulary_not_checked` stay held. Not here: criterion keys
+(slugs), a table hash, the HTML form (`data-marking-table="v1"`, Studio, Release 2), and the counting and
+matching rules of `word_count` and `readme_sections`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every one of the 23 shared vectors gives its result: the kind (`checks`, `none`, `invalid`), each check's name and argument in cell order, and for `invalid` the rule `CK-09` and the failing check's name (empty for an empty check) | B1.3 | `test_the_parser_gives_the_result_of_every_shared_vector` (every case), `test_the_vectors_file_has_the_agreed_twenty_three_cases` |
+| The six known check names are those of the PRD, read from the PRD text | C3.5 | `test_the_known_names_are_the_six_names_of_the_prd` |
+| Every problem says what happened and what to do, with its placeholders filled in; an empty check is reported as an empty check, not as an unknown name; checks and a problem never come together | UI-05 | `test_every_problem_says_what_happened_and_what_to_do`, `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name`, `test_the_parser_never_returns_checks_and_a_problem_together` |
+| The choices B1.3 leaves open (listed below) are each pinned by a test | B1.3 | `test_the_first_failing_check_in_cell_order_is_the_one_reported`, `test_the_em_dash_mixed_with_other_checks_is_an_unknown_name`, `test_a_cell_of_only_spaces_or_tabs_is_blank`, `test_a_no_break_space_is_not_a_space`, `test_a_space_before_the_colon_makes_the_name_unknown`, `test_arguments_b1_3_does_not_define_are_not_validated`, `test_a_check_that_needs_an_argument_fails_without_one` |
+| The four B8.2 task tables read, each worth 25 points like its assignment, with only known checks; the planted CK-09 variant reads as 20 points for a 25-point task; the example table printed in PRD B1.3 reads as printed | B1.3, B8.2, B8.3 | `test_every_b8_2_task_reads_and_its_points_add_up_to_the_assignment_points`, `test_every_check_in_the_b8_2_tables_is_a_known_check`, `test_week_2_has_the_four_criteria_the_task_shows`, `test_the_planted_ck_09_variant_reads_as_20_points_for_a_25_point_task`, `test_the_example_table_printed_in_prd_b1_3_reads_as_printed` |
+| A table outside the exact form is refused with a reason, a fix hint and the row, never repaired (27 cases: markers, header, separator, row shape, points, empty criterion, text between rows, an invalid `Check` cell keeps the cell's problem); a body with no markers has no table | B1.3 | `test_a_table_outside_the_exact_form_is_refused_with_a_reason` (every case), `test_a_refusal_names_the_row_it_stopped_at`, `test_a_bad_check_cell_makes_the_table_unreadable_and_keeps_the_cell_problem`, `test_a_body_without_the_markers_has_no_table`, `test_a_very_long_points_value_is_refused_not_a_crash`, `test_points_longer_than_the_limit_are_refused`, `test_the_longest_allowed_points_value_is_read`, `test_leading_zeros_count_as_digits_for_the_limit` |
+| LF, CRLF and CR end a line and nothing else does; spaces and tabs around cells are ignored; zero points, an empty full-marks text and duplicate names are allowed; results are immutable; the module imports only the standard library | B1.3 | `test_lf_crlf_and_cr_line_ends_give_the_same_table`, `test_the_reader_does_not_split_on_other_unicode_line_separators`, `test_spaces_and_tabs_around_cells_and_markers_are_ignored_but_nothing_else_changes`, `test_zero_points_and_an_empty_full_marks_text_are_allowed`, `test_duplicate_criterion_names_are_not_judged_here`, `test_the_result_objects_are_immutable`, `test_the_reader_is_pure_text_in_and_data_out` |
+
+The tests were checked by a mutation run on 29 November 2026 (not a CI test): 15 one-line changes to the
+parser (an empty check not detected, Unicode digits accepted, `word_count:0` accepted, another `http_ok`
+field accepted, a check name forgotten, an end marker before the start accepted, a no-break space read as
+a space, short rows accepted, every Unicode line separator treated as a line end, the last failing check
+reported, alignment colons accepted, the points total off by one, an empty criterion accepted, text between
+rows accepted, a `Points` value longer than 9 digits accepted); each was caught by at least one test. A later review (Harshitha, #271) found a crash on a 5,000-digit `Points` value; it is fixed and tested, and `test_random_text_never_raises` runs 4000 seeded random inputs through both functions. The first run let one survive (an empty check read as
+an unknown name); `test_an_empty_check_is_reported_as_empty_not_as_an_unknown_name` was added for it.
+
+**Open points: choices this parser makes where B1.3 is silent.** They are not decisions. Each is one place
+in `marking_table.py` and one test, so a decision changes one line.
+
+| Choice in the parser for now | Who decides |
+|---|---|
+| When a cell has several failing pieces, the first in cell order is reported (Shraddha, review comment on #110) | The guide, with Shraddha (M2) |
+| A cell that mixes the em dash with other checks: the em dash is an unknown name | The guide, with Shraddha (M2) |
+| A `Check` cell of only spaces or tabs is blank; a no-break space is not a space | The guide, with Shraddha (M2) |
+| The name is the text before the first `:` and is not trimmed, so `word_count :200` is an unknown name | The guide |
+| The arguments of `repo_file`, `command` and `repo_clone` are not validated; `word_count`, `http_ok` and `readme_sections` fail without an argument | The guide; Student 3 for `repo_file` and `command` (design §4.3b) |
+| `Points` is a whole number written with the digits 0 to 9, at most 9 digits; a decimal, a sign, another script or a longer value is refused (a very long value would make `int()` raise) | The guide, with Akshita (B1 owner) |
+| A row is split on `\|` into exactly four cells; a `\|` inside a cell cannot be escaped in v1 | The guide, with Akshita |
+| The header is exactly `Criterion`, `Points`, `Full marks when`, `Check` (case-sensitive); the separator has cells of three or more `-` and no alignment colons; blank lines and text between the markers are refused | The guide, with Akshita |
+| Every marker pair counts, also inside a fenced code block, so a second pair is refused; one table per body | The guide, with Akshita |
+| LF, CRLF and CR end a line (as for the README rules of B1.3) | The guide |
 
 #### Open decisions (B1 submission content)
 
@@ -408,7 +454,7 @@ Test names are in `test_moodle_ws_v1.py`.
 | Course lookup sends `field` and `value`, by course id or shortname, never idnumber | B4 course identification | `test_course_lookup_does_not_rely_on_idnumber` |
 | The capability lists (needed, never granted) are the guide's and do not overlap; a custom role is required | B4, SEC-03 | `test_the_capability_lists_are_the_guides_and_do_not_overlap`, `test_the_custom_role_rule_is_stated` |
 | Every lab check in rules §5 (1 to 18) says "run" on 5.3 (check 5 half covered, check 18 closed) with record 0019, and 4.5 is out of scope; checks 13 to 16 name the rule they cover; checks 17 and 18 ask whether `core_course_get_contents` and `mod_assign_get_assignments` return the `idnumber` fields (guide, 15 Nov; reviewer on PR #64, 16 Nov) | App-C 1 | `test_every_lab_check_has_a_5_3_result_and_4_5_is_out_of_scope`, `test_the_decision_lab_checks_name_their_rules` |
-| The rules stay a draft (Status line `Draft`, not approved), every §2 function says "yes (0019)" on 5.3, and the draft rule never allows `released`; each test fails if that text is changed | B4 draft rule, C-09, App-C 1 | `test_the_contract_is_still_a_draft_and_not_approved`, `test_every_function_is_marked_with_its_5_3_run`, `test_a_grade_write_never_sends_released` |
+| The contract stays frozen (Status line `Frozen`, decision 0018, changes only through `/contract-change`), every §2 function says "yes (0019)" on 5.3, and the rule never allows `released`; each test fails if that text is changed | B4 draft rule, C-09, App-C 1 | `test_the_contract_is_frozen_and_changes_only_through_contract_change`, `test_every_function_is_marked_with_its_5_3_run`, `test_a_grade_write_never_sends_released` |
 | A replacement name for a Moodle version also appears in the PRD B4 text | B4 ("replacements recorded here") | `test_a_replacement_name_is_also_in_the_prd` |
 | No verification state is stored in the schema or example | Guide, Q1 | `test_invalid_document_is_rejected_at_the_expected_place` (three verified-flag cases) |
 | Schema is valid; example validates; invalid documents fail at the expected place; unknown fields are accepted | B.0 rule 1, rule 2 | `test_schema_is_a_valid_draft_2020_12_schema`, `test_example_is_valid`, `test_invalid_document_is_rejected_at_the_expected_place`, `test_unknown_fields_are_accepted` |
@@ -607,6 +653,7 @@ it is not CK-03, CK-09 or any other checker rule.
 | Each task body explains the submission format confirmed by the guide on PR #61: `Repository:`, `Demo:` and `Report:` labels, `report.md` or `report.txt` as the report, and which part a check reads, said exactly for the checks that week's own marking table has (weeks 2 to 4 claimed checks their tables lack) | Grading design Q6 (`grading.md` §4.3a); written into B1.3 and B1.5 by PR #87 (open) | `test_task_explains_the_confirmed_submission_format` (4 cases) |
 | The week sections are numbered after the template's last section (3), and do not collide with the protected section (3; confirmed by the guide on PR #61, 2026-11-16, A2; not a contract value) | B1.4 | `test_week_sections_are_numbered_after_the_templates_last_section`, `test_week_numbers_do_not_collide_with_the_protected_section`, `test_the_numbering_checks_would_catch_the_old_numbering_1_to_4` (negative control) |
 | Deviation - C-03: the B8.2 restore and merge tests run on Moodle 5.3 only in Release 0; 4.5 not tested, waived for Release 0 (B8.2 restore and merge tests only; see [0010](decisions/0010-b8-2-sample-course.md) and the [register](decisions/README.md)). Reason: the only template for Release 0 is the 5.3-built one. C-03 returns in Release 1, when the template is rebuilt on 4.5. Scope: B8.2 restore and merge tests only; the B8.1 row and its record (`docs/decisions/0009-b8-1-template-course.md`) are from PR #95, merged | C-03 | None (a recorded deviation, not a test) |
+| Temporary Release 0 baseline, hand-built on Moodle 5.3 from the package for the B8.3 variants only (guide, #256, 2026-11-27). On 2026-11-29: the full backup restores (PASS); the sections-only backup merges into a fresh B8.1 restore with the protected items unchanged, one Announcements forum and a total of 200 (PASS); merged backup taken. Three files with SHA-256 in the README §5a, not committed, handed over for `testdata-b8-3-v1`. The B8.3 owner's review of the course is pending | B8.2, App-C item 2, A6 | None: a lab record (`testdata/b8-2-sample-course/README.md` §5a, decision 0010) |
 
 ### Not covered here
 
@@ -614,7 +661,8 @@ These need Studio, the checker or a Moodle site and are not claimed by this chan
 
 - **PRD C1.7** "B8.2 sample course: package → `.mbz` (full) → restored on fresh 4.5 and 5.3 → M2
   checker reports 0 errors", the sections-only merge into B8.1, and the ≤ 15 min loading time.
-  The `.mbz` comes from FR-S-06 and FR-S-07 (Release 2).
+  The `.mbz` comes from FR-S-06 and FR-S-07 (Release 2). The temporary hand-built baseline (row above)
+  covers the 5.3 restore and merge for B8.3 only; it is not Studio's `.mbz` and not the C1.7 check.
 - **PRD C2.7** "no false errors on B8.2": needs the checker (Release 1).
 - **B1.2 rules 4 and 5** (marking workflow, completion tracking): not package fields.
 - Decided by the guide on PR #61 (2026-11-16): A2 (section 3 protected; weeks are sections 4 to 7), A6 (totals 100 and 200), A7 (CK-07 and CK-08 not applied on the package
@@ -636,8 +684,8 @@ PRD G-2 and C2.7 (FR-C-03, rules CK-01 to CK-13), which is made in Release 1.
 | B8.2 is unchanged (SHA-256 of every file) and B8.3 holds no secrets or email addresses | B8.2, C-07 | `test_b82_is_unchanged`, `test_no_secrets_or_learner_data` |
 | Scripted CK-08 fixture maker (`testdata/b8-3-planted-errors/make_ck08_fixture.py`): discovers activity ids, changes one criterion to an unused id, keeps the activity, adds no idnumber, records SHA-256 before and after, labels the output synthetic; `--dry-run`, `--check`, undo = delete the outputs; refuses unsafe archives and DTD/entity XML; reads `completion.xml` at the archive root and updates its size line in `.ARCHIVE_INDEX`; never overwrites a file and removes a partial output if writing fails. Tested on synthetic backups and, when it has been downloaded, on the released B8.1 backup alone (layout checked 2026-11-28); that does **not** cover the merged B8.2 + B8.1 backup, whether Moodle checks `.ARCHIVE_INDEX` on restore, or CK-07 non-triggering, which stay PENDING (CK-08 stays `assertable: false`, the variant `pending-lab`) | B8.3, C2.3, rules A7-9 | `libs/contracts/tests/test_b8_3_ck08_fixture_maker.py` (35 test cases; 3 of them run only when the released B8.1 backup is downloaded) |
 | Nine `.mbz` variants (CK-01, 04, 05, 06 twice, 07, 08, 10, 11, 13) from a real lab backup | C-03 | None yet: PENDING MOODLE LAB; built on Moodle 5.3 only for Release 0 (the guide, issue #112, item 22; see [0014](decisions/0014-b8-3-mbz-variants-moodle-5-3.md) and the [register](decisions/README.md)) |
-| D2 demo: `checker check <package> --json` runs the B1 validator on a package; four B1-level planted packages (`missing-body`, `duplicate-id`, `protected-id`, `invalid-mode`, a subset of B8.3) each give exactly one error, listed in `answer.yaml` with `layer: B1`. No CK rule runs; no requirement ID is implemented (interim demo, issue #107) | B8.3, C2.3; OPS-05, C-05 (CLI options) | `libs/contracts/tests/test_b8_3_planted_errors.py` (folders listed as B1 variants) and `scripts/demos/tests/test_demo_d2_course_package_checker.py` (38 tests) |
-| The Checker design text agrees with itself and with the decisions it cites (Moodle 5.3 only; CK-02 as a proposed explaining rule, pending the guide, §12 item 24; the CK-07/CK-08 boundary as a design rule derived from decision 0003 #4, #9, #18 and #21, with its unsettled points listed in §12 item 25; CK-08 judging only references that are present, with three criterion examples valid against the B2 schema; one `not checked` state with an item in every JSON entry; the B4 boundary), and the CK-08 expected reason keeps `also_expected: []`. Text consistency only: no checker exists. Approval of the design is the guide's decision and no test enforces it | C2.3, C2.7, C-03; FR-C-03, FR-C-04 (design, Release 1) | `test_moodle_5_3_only_no_second_site`, `test_json_example_summary_matches_its_entries`, `test_report_never_says_clean`, `test_ck_02_is_in_every_explained_by_list`, `test_ck_02_is_everywhere_described_as_a_proposal`, `test_ck_07_and_ck_08_boundary_is_written_down`, `test_ck_08_examples_are_the_three_required_cases_and_agree_with_the_rule`, `test_ck_08_examples_are_valid_b2_criteria`, `test_b4_is_not_claimed_to_supply_idnumbers`, `test_ck_08_expected_reason_keeps_also_expected_empty`, `test_ck_02_variant_does_not_claim_an_explained_item`, `test_pending_guide_items_are_marked_pending_not_decided` (in `libs/contracts/tests/test_checker_design_consistency.py`) |
+| D2 demo: `checker check <package> --json` runs the B1 validator on a package; four B1-level planted packages (`missing-body`, `duplicate-id`, `protected-id`, `invalid-mode`, a subset of B8.3) each give exactly one error, listed in `answer.yaml` with `layer: B1`. No CK rule runs; no requirement ID is implemented (interim demo, issue #107) | B8.3, C2.3; OPS-05, C-05 (CLI options) | `libs/contracts/tests/test_b8_3_planted_errors.py` (folders listed as B1 variants) and `scripts/demos/tests/test_demo_d2_course_package_checker.py` (40 tests) |
+| The Checker design text agrees with itself and with the decisions it cites (Moodle 5.3 only; CK-02 as an explaining rule, decided by the guide on 29 November 2026 (§12 item 24); the CK-07/CK-08 boundary as the guide accepted it on 29 November 2026 (decision 0003 #4, #9, #18 and #21), with its unsettled points listed in §12 item 25; CK-08 judging only references that are present, with three criterion examples valid against the B2 schema; one `not checked` state with an item in every JSON entry; the B4 boundary), and the CK-08 expected reason keeps `also_expected: []`. Text consistency only: no checker exists. Approval of the design is the guide's decision and no test enforces it | C2.3, C2.7, C-03; FR-C-03, FR-C-04 (design, Release 1) | `test_moodle_5_3_only_no_second_site`, `test_json_example_summary_matches_its_entries`, `test_report_never_says_clean`, `test_ck_02_is_in_every_explained_by_list`, `test_ck_02_is_everywhere_described_as_decided`, `test_ck_07_and_ck_08_boundary_is_written_down`, `test_ck_08_examples_are_the_three_required_cases_and_agree_with_the_rule`, `test_ck_08_examples_are_valid_b2_criteria`, `test_b4_is_not_claimed_to_supply_idnumbers`, `test_ck_08_expected_reason_keeps_also_expected_empty`, `test_ck_02_variant_does_not_claim_an_explained_item`, `test_guide_answers_are_recorded_as_decided_and_the_open_items_stay_open` (in `libs/contracts/tests/test_checker_design_consistency.py`) |
 | The checker finds 100 % of the planted errors and nothing on B8.2 | C2.7, G-2 | **Not tested**: the checker does not exist (Release 1). The tests above check the dataset only |
 
 ## B8.4 synthetic submissions (PROVISIONAL), Release 0 foundation

@@ -15,7 +15,7 @@ Whether the lab is "ready" for Release 0 is the guide's call.
 
 | PRD §A11 item | Expected (PRD) | Found | Source |
 |---|---|---|---|
-| `moodle53`: Moodle 5.3 | Moodle 5.3 on Ubuntu 22.04, nginx, PHP 8.3, PostgreSQL 16 | **Moodle 5.3+ (Build: 20261030), version 2026100500.08.** The Notifications page also offers an update to 5.3.1+ (Build: 20261117), not installed. Operating system, web server, PHP and database versions: **unknown** (not checked) | B8.1 backup taken on the site (`moodle_backup.xml`), and the Notifications page |
+| `moodle53`: Moodle 5.3 | Moodle 5.3 on Ubuntu 22.04, nginx, PHP 8.3, PostgreSQL 16 | **Superseded by the 2026-11-28 addendum below (5.3.1+, Build 20261124). On 2026-11-24 it was: Moodle 5.3+ (Build: 20261030), version 2026100500.08.** The Notifications page also offers an update to 5.3.1+ (Build: 20261117), not installed. Operating system, web server, PHP and database versions: **unknown** (not checked) | B8.1 backup taken on the site (`moodle_backup.xml`), and the Notifications page |
 | `moodle45`: Moodle 4.5 | Moodle 4.5, latest point release | **Not tested; 5.3 lab only** (the guide said on #55, 2026-11-11, that the site exists) | — |
 | `bbb`: BigBlueButton 3.0, video format | BigBlueButton 3.0 with the video recording format | **Unknown** (not reached) | — |
 | `tools`: Docker host | Runs the LearnOps services and the tool database | **Unknown** (not reached; ffmpeg not checked) | — |
@@ -50,5 +50,23 @@ Whether the lab is "ready" for Release 0 is the guide's call.
 
 1. Operating system, web server, PHP and database versions of `moodle53`.
 2. Everything about `moodle45`, `bbb` and `tools`, including ffmpeg on `tools` (decision 0013).
-3. The lab AI services (#98).
-4. The HTTPS certificate (OI-14) and the LTI 1.3 tool registrations.
+3. The lab AI services (#98). Moodle has no AI providers configured, consistent with decision 0012; the lab
+   AI services themselves remain unverified.
+4. HTTPS and LTI, as far as the 2026-11-28 addendum shows: Moodle is not using HTTPS, and the certificate
+   status was not visible (OI-14). One active tool, "Grading assistant", was found and used once; whether it
+   is LTI 1.3 or legacy remains unverified.
+
+## Addendum 2026-11-28: further read-only checks (Student 2, shared Admin account)
+
+Moodle's own admin screens, read only; nothing was changed. No address, host name, IP, password, token or key is recorded.
+
+| Item | Found |
+|---|---|
+| Moodle version | **5.3.1+ (Build 20261124)**, reported 2026-11-27. This replaces the 5.3+ Build 20261030 row above, which offered 5.3.1+ as an update |
+| HTTPS | The Server checks screen reports the site is **not using HTTPS**. Certificate details: not visible |
+| LTI tool registrations | One tool, "Grading assistant", **Active**, used once. Whether it is an LTI 1.3 (Advantage) or a legacy registration: **not checked** |
+| Moodle AI providers | **None** exist (matches decision 0012) |
+| BigBlueButton | The activity module is enabled with 0 instances. The BigBlueButton host is **not ready** |
+| `tools` host, lab AI services | **Not visible** from Moodle's admin pages |
+| Server checks (2026-11-27) | Cron gap of about four minutes; mobile app off; Composer data not found; router not configured. Observations only |
+| Backup and restore roles | See decision 0021 |
