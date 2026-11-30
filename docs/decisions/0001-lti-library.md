@@ -928,7 +928,7 @@ SEC-01, SEC-02, and SEC-09 are the principal PRD security references for the lau
 
 Each security requirement should have a failing test before its corresponding implementation is added.
 
-**Every row below is a proposed Stage 2 acceptance test. None is approved** (§17.1a), and none exists yet, because `libs/lti` does not exist. Rows that depend on state and nonce use the consumption boundary in §7.8: a failure before `save_launch_data()` consumes nothing (LTI-01 to LTI-08, LTI-10, LTI-32); a refusal by the transaction's own decisions consumes them (LTI-11 to LTI-14, LTI-28); a failure of the transaction itself rolls everything back (LTI-27).
+**Every row below is a proposed Stage 2 acceptance test. None is approved** (§17.1a), and none exists yet, because `libs/lti` does not exist. Rows that depend on state and nonce use the consumption boundary in §7.8: a failure in the checks that run before state and nonce are used up consumes nothing (LTI-01 to LTI-06, LTI-08, a missing `sub` in LTI-10, and LTI-32); a refusal after they are used up consumes them (a wrong deployment in LTI-07, the version, `resource_link` and role claims in LTI-10, and LTI-11 to LTI-14, LTI-28). **Section 0 wins** (OI-03 to OI-05, accepted as coded: state and nonce are used up once after the signature verifies), and the reviewer's probe of `launch.py` at commit `9619219` ([issue #112, comment 7277689019](https://github.com/narenccode/learnops/issues/112#issuecomment-7277689019), finding B) found which checks run on each side; the rows below follow that, and the pinned version and the gateway must be checked again when the tests are written (Release 1); a failure of the transaction itself rolls everything back (LTI-27).
 
 | Test ID | Requirement | Expected behaviour |
 |---|---|---|
@@ -938,10 +938,10 @@ Each security requirement should have a failing test before its corresponding im
 | LTI-04 | Invalid or missing expected audience | Reject launch |
 | LTI-05 | Multiple audiences with invalid or missing required `azp` | Reject launch |
 | LTI-06 | Incorrect issuer | Reject launch |
-| LTI-07 | Incorrect deployment ID | Reject launch |
+| LTI-07 | Incorrect deployment ID | Reject launch. As coded (section 0, OI-03 to OI-05), the deployment check runs after state and nonce are used up, so they are consumed (as LTI-28), not left unused |
 | LTI-08 | Unsupported LTI message type | Reject launch |
 | LTI-09 | Reused nonce | Reject launch |
-| LTI-10 | Missing required launch claim that the library's validators check before `save_launch_data()` (at the reviewed commit: `sub`, the `roles` claim, `resource_link.id`, the LTI version claim; to be confirmed for the pinned version) | Reject launch; state and nonce stay unconsumed (as LTI-32) |
+| LTI-10 | Missing required launch claim that the library's validators check before `save_launch_data()` (at the reviewed commit: `sub`, the `roles` claim, `resource_link.id`, the LTI version claim; to be confirmed for the pinned version) | Reject launch. A missing `sub` is refused before state and nonce are used up, so they stay unconsumed (as LTI-32). A missing or wrong LTI version claim, a missing `resource_link` and missing roles are refused after, so they are consumed (as LTI-28) |
 | LTI-11 | Learner-only role | HTTP 403; refused inside the launch transaction, so state and nonce are consumed (LTI-28) |
 | LTI-12 | Unknown role only | HTTP 403; as LTI-11 |
 | LTI-13 | No recognized role | HTTP 403; as LTI-11 |
@@ -959,11 +959,11 @@ Each security requirement should have a failing test before its corresponding im
 | LTI-25 | Invalid signature carrying a legitimate state and nonce | Reject launch; the stored state and nonce records are still present and unconsumed (asserted on the stored rows, not only on the HTTP result); the legitimate launch still succeeds afterwards |
 | LTI-26 | Missing library session-ID cookie at launch | Reject launch |
 | LTI-27 | Failure inside the launch transaction | Roll back: nothing consumed, nothing saved |
-| LTI-28 | Launch refused by LearnOps' own decision inside the launch transaction (§7.8 step 2): no recognised role or Learner only (LTI-11 to LTI-13), or a missing or invalid `context.id` (LTI-14); then retried | Retry rejected: state and nonce were consumed (asserted on the stored rows). Does not apply to failures before `save_launch_data()` (LTI-01 to LTI-08, LTI-10), which consume nothing (LTI-32) |
+| LTI-28 | Launch refused by LearnOps' own decision inside the launch transaction (§7.8 step 2): no recognised role or Learner only (LTI-11 to LTI-13), or a missing or invalid `context.id` (LTI-14); then retried | Retry rejected: state and nonce were consumed (asserted on the stored rows). Also applies to a wrong deployment (LTI-07) and a missing or wrong version, `resource_link` or roles claim (LTI-10), which the reviewer's probe found are refused after state and nonce are used up. Does not apply to the failures in LTI-32, which consume nothing |
 | LTI-29 | Validation-chain test | Every override in §6.9 runs, with `save_launch_data` last |
 | LTI-30 | Base-class extension point missing (renamed upstream) | Startup compatibility check rejects an incompatible library version |
 | LTI-31 | Stored launch data | Normalized fields only; no ID token or full JWT body |
-| LTI-32 | Each failure covered by LTI-01 to LTI-08 and LTI-10 (signature, `exp`, audience, `azp`, issuer, deployment, message type, a claim the library's validators check) | Reject launch; the stored state and nonce records are unchanged and unconsumed (asserted on the stored rows). This does not change LTI-28 (a refusal by the transaction's own role or `context.id` decision still consumes them) or LTI-27 (a transaction failure rolls back) |
+| LTI-32 | Each failure that is refused before state and nonce are used up: LTI-01 to LTI-06, LTI-08 and a missing `sub` (LTI-10) (signature, `exp`, `iat`, audience, `azp`, issuer, message type, `sub`). The deployment and the version, `resource_link` and role claims are not in this row: they are consumed (LTI-07, LTI-10, LTI-28) | Reject launch; the stored state and nonce records are unchanged and unconsumed (asserted on the stored rows). This does not change LTI-28 (a refusal by the transaction's own role or `context.id` decision still consumes them) or LTI-27 (a transaction failure rolls back) |
 
 Final test names and file locations must follow repository conventions. Do not claim a test passes until it has actually been run and its output reviewed.
 
