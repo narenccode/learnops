@@ -74,23 +74,27 @@ def test_ck_02_is_in_every_explained_by_list() -> None:
             if line.startswith("| 13 |") or "names CK-04, CK-05 and CK-13" in line:
                 continue
             assert "CK-02" in line, line[:120]
-            # CK-02 as an explaining rule is a proposal, not a recorded decision (§12 item 24)
-            assert "propos" in line.lower() or "pending" in line.lower(), line[:120]
+            # CK-02 as an explaining rule was decided by the guide on 29 November 2026 (§12 item 24)
+            assert "decided" in line.lower(), line[:120]
 
 
-def test_ck_02_is_everywhere_described_as_a_proposal() -> None:
+def test_ck_02_is_everywhere_described_as_decided() -> None:
     text = _design()
     paragraph = _section(text, "**CK-02 as an explaining rule", "\n\n")
-    assert "Proposal" in paragraph and "Until the guide confirms it" in paragraph
+    assert "decided by the guide on 29 November 2026" in paragraph
+    assert "Until the guide confirms it" not in paragraph
     row = next(r for r in text.splitlines() if r.startswith("| 24 |"))
-    assert "Proposal, pending guide confirmation" in row
+    assert "Decided by the guide on 29 November 2026" in row
+    assert "Proposal, pending guide confirmation" not in row
     trace = next(
         r
         for r in TRACEABILITY.read_text(encoding="utf-8").splitlines()
         if "The Checker design text agrees with itself" in r
     )
-    assert "CK-02 as a proposed explaining rule" in trace
-    assert "pending the guide" in trace
+    assert (
+        "CK-02 as an explaining rule, decided by the guide on 29 November 2026" in trace
+    )
+    assert "pending the guide" not in trace
 
 
 def test_ck_07_and_ck_08_boundary_is_written_down() -> None:
@@ -175,25 +179,34 @@ def test_ck_02_variant_does_not_claim_an_explained_item() -> None:
     assert "no item is listed as explained by CK-02" in ck02["notes"]
 
 
-def test_pending_guide_items_are_marked_pending_not_decided() -> None:
+def test_guide_answers_are_recorded_as_decided_and_the_open_items_stay_open() -> None:
     rows = {
         int(m.group(1)): r
         for r in _design().splitlines()
         if (m := re.match(r"\| (\d+) \|", r))
     }
-    assert "pending guide confirmation" in rows[24]
+    # the guide's answers of 29 November 2026 (issue #112): items 19, 24, 25 and 27 are decided
+    for n in (19, 24, 25, 27):
+        assert "29 November 2026" in rows[n], n
+    assert "Decided by the guide" in rows[24] and "Decided by the guide" in rows[27]
+    assert "Accepted by the guide" in rows[25]
+    assert "decided by the guide on 29 November 2026" in rows[19]
+    # items 28 to 31 stay Proposals for their owners; item 32 stays open (the guide, same comment)
+    for n in (28, 29, 30, 31):
+        assert "Proposal" in rows[n], n
+    assert "keeps both parts open" in rows[32]
     # item 26: the guide decided it (issue #112, comment 7221502371, item 10) and the PRD edit is
     # carried by #259. Only these stable facts are asserted: whether #259 is merged changes when it
     # merges, and the sentence saying so is then updated by hand (a test on it would block that edit).
     assert "Decided by the guide" in rows[26]
     assert "7221502371" in rows[26]
     assert "#259" in rows[26]
-    # item 25 rests only on recorded decisions and says what they do not settle
+    # item 25 rests on recorded decisions and says what they do not settle alone
     row25 = rows[25]
-    assert "not itself a recorded guide decision" in row25
+    assert "not itself a recorded guide decision" not in row25
     for ref in ("decision 0003 #4", "#9 and #21", "#18"):
         assert ref in row25
-    assert "Not settled by those records, so unresolved" in row25
+    assert "Not settled by those records alone" in row25
     for stale in (
         "decision register",
         "peer clarification",
