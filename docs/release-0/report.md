@@ -94,7 +94,7 @@ as a freeze, and draft PR #115 prepares the post-freeze CODEOWNERS rule.
 |---|---|---|
 | B8.1 template course | **2** documentation (#57, decision 0009) / **7** `.mbz` / **6** lab verification | No `.mbz`. The guide's 5.3-only waiver for Release 0 is on `main` (#95); PR #130 (merged) added a register of version exceptions in `docs/decisions/README.md` |
 | B8.2 sample course | **1** | Package and dataset test merged (#61, decision 0010) |
-| B8.3 planted-error courses | **7** | No PR or file found |
+| B8.3 planted-error courses | **7** | Four package variants and `expected-findings.yaml` on `main`; ten `.mbz` variants built on Moodle 5.3 and published as the release `testdata-b8-3-v1` (decision 0022); three questions to the guide are open (issue #256); no checker has been run on them |
 | B8.4 synthetic submissions | **4** | #31 (provisional pilot of 6; the PRD asks for at least 30) |
 | B8.5 lecture videos: checker and tests | **1** | #82, #89; decision 0004 and the inventory hashes (#99) |
 | B8.5 lecture videos: data | **2** | Merged in #169: five lectures (2380 s), outlines, reference transcripts marked `checked`, four written consent lines; status COMPLETE under decision 0004 (the two temporary exceptions are not used). Not independently verified: the durations, hashes, file names, transcripts, official-set provenance (G-8) and speaker briefings are the owner's statements. It shows no word error rate. The earlier audit #104 (338 s, 0 of 5 consent lines) is superseded for the data |
