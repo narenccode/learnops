@@ -142,7 +142,7 @@ committed.
 | One guide Page and one task Assignment per week | B1.2 rule 1 | No checker rule is named for it (CK-01…CK-13) |
 | Week N unlocks when the week N-1 task is submitted. The shape of `unlock` is enforced by validator code, by mode (see above). That `after` completes (`completion: submit`) is rule 5 below; whether a sections-only `after` resolves in the merged course is CK-04 | B1.2 rule 2 | Related: CK-04, CK-05 (FR-C-03, R1) |
 | Graded points sum to `total_points` | B1.2 rule 3 | CK-03 |
-| Assignments use marking workflow | B1.2 rule 4 | CK-10 (not a package field) |
+| Graded assignments use marking workflow (graded = grade type Point or Scale; grade None is not graded; guide, issue #256, 30 Nov 2026) | B1.2 rule 4 | CK-10 (not a package field); checker design section 12 item 33 |
 | Completion tracking on for every activity used in an unlock rule | B1.2 rule 5 | CK-13 |
 | An `idnumber` is never reused for a different activity (listed as `idnumber_reuse_not_checked`; uniqueness within one package is enforced above) | B1.2 rule 6, second half | The PRD states this rule. It cannot be judged from one `course.yaml`: it needs the previous package version, and no owner or checker is assigned yet (CK-06 covers duplicate or invalid idnumbers in the course model only) |
 | Marking table present and valid: markers, columns, points sum, allowed `Check` names | B1.3, C3.5 | CK-09 |
