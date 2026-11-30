@@ -147,8 +147,8 @@ variants:
     planted_change: "After merging into the B8.1 template, the Final project max grade is 80 instead of 100"
     expected: {rule: CK-07, element: final-project, severity: error}
     reason: "A protected item must stay as in the reference model (B8.1)."
-    also_expected: []
-    notes: "Needs --reference-model (the B8.1 model). A package using `final-project` is a B1 error, not CK-07. Built 30 Nov 2026 from the merged v2 baseline. The course total also changes, 200 to 180: whether CK-03 is listed in also_expected is a question to the guide (issue #256, question 2)."
+    also_expected: [CK-03]
+    notes: "Needs --reference-model (the B8.1 model). A package using `final-project` is a B1 error, not CK-07. Built 30 Nov 2026 from the merged v2 baseline. The course total also changes, 200 to 180, against the target 200 given to the builder for the merged course, so CK-03 fires as its own separate finding (guide, issue #256, answer 2: recorded in also_expected; the Moodle file is not changed to hide it)."
 
   - id: ck-08-completion-criteria-missing-item
     rule: CK-08
@@ -200,8 +200,8 @@ variants:
     planted_change: "A week 1 practice H5P activity with a grade of 10"
     expected: {rule: CK-11, element: wk-01-practice, severity: error}
     reason: "Practice activities must not carry a grade item."
-    also_expected: []
-    notes: "In a package, graded: true on an h5p item is a B1 schema error, not CK-11. Built 30 Nov 2026: H5P activity wk-01-practice (ID number set on purpose). The course total also changes, 100 to 110 (guide question 2), and the content-bank file carries the shared admin account's display name and user id 2 (guide question 3)."
+    also_expected: [CK-03]
+    notes: "In a package, graded: true on an h5p item is a B1 schema error, not CK-11. Built 30 Nov 2026: H5P activity wk-01-practice (ID number set on purpose). The course total also changes, 100 to 110 against the target 100 for B8.2 alone, so CK-03 fires as its own separate finding (guide, issue #256, answer 2). The content-bank file carries the shared admin account's display name (Moodle's default) and user id 2; no username, no e-mail, no users.xml. The guide accepted this and said not to rebuild (issue #256, answer 3)."
 
   - id: ck-12-full-url-media
     rule: CK-12

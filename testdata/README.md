@@ -112,6 +112,8 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
 
 **The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. CK-08 remains `assertable: false` until its scripted fixture is created and verified not to trigger CK-07. CK-12 remains `assertable: false` until the shared extractor is implemented and tested.
 
+**CK-03 is expected on two variants (guide, issue #256, answer 2).** `ck-07-protected-item-changed` changes the merged course total from 200 to 180 (Final project 100 to 80), and `ck-11-graded-practice-h5p` adds a 10-point item (100 to 110). Both totals differ from the target given to the builder, so CK-03 reports them as a separate finding, and `also_expected` is `[CK-03]` for both. The Moodle files are not changed to hide it. `ck-11` also carries Moodle's default display name for the shared admin account and user id 2 in its content-bank file; there is no username, no e-mail and no `users.xml`. The guide accepted this and said not to rebuild it (answer 3).
+
 
 **Reading `expected-findings.yaml`.** Each entry gives the variant `id`, the `rule`, the `element`
 (by idnumber), the `expected` finding (rule, element, severity), the `reason`, and `also_expected`:
