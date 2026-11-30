@@ -186,9 +186,9 @@ variants:
     element: wk-01-task
     planted_change: "Week 1 task assignment: marking workflow turned off"
     expected: {rule: CK-10, element: wk-01-task, severity: error}
-    reason: "Assignments must use a marking workflow so grades are not released automatically."
+    reason: "Graded assignments must use a marking workflow so grades are not released automatically."
     also_expected: []
-    notes: "Built 30 Nov 2026 from the B8.2 v2 baseline (marking workflow on for the four tasks; v1 had it off)."
+    notes: "Built 30 Nov 2026 from the B8.2 v2 baseline (marking workflow on for the four tasks; v1 had it off). CK-10 applies only to graded assignments (guide, issue #256, 30 Nov 2026; checker design section 12 item 33). wk-01-task is graded (25 points). The B8.1 template's tpl-sample-task has grade None (a text-type grade item only) and marking workflow off: it is not graded and gets no CK-10 finding, so no variant lists CK-10 in also_expected."
 
   - id: ck-11-graded-practice-h5p
     rule: CK-11
