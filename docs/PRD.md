@@ -387,7 +387,7 @@ sections:
 1. Each week section contains exactly **one guide Page and one task Assignment**. Optional extra activities: URL, Label, ungraded H5P practice (B7).
 2. Week *N* unlocks when the week *N−1* task is submitted (`completion: submit`); an optional start date can be added.
 3. Graded points across the course sum to `total_points` (default 100).
-4. Assignments use marking workflow (so grades stay hidden until released, §B4).
+4. Graded assignments use marking workflow (so grades stay hidden until released, §B4). An assignment is **graded** when its grade type is Point or Scale (in a Moodle backup: `grade` above 0 for Point, below 0 for Scale). An assignment whose grade is None is not graded, even when Moodle keeps a text-type grade item for its feedback.
 5. Completion tracking is on for every activity used in an unlock rule.
 6. All `idnumber`s that are present are unique within the course (a section's `idnumber` is optional, see below), lowercase ASCII with hyphens, and never reused for a different activity.
 
@@ -957,7 +957,7 @@ real browser, and runs the integration test of the whole toolkit. Value: P2; pro
 |---|---|---|
 | FR-C-01 | Build the course model (B2) from a `.mbz` and from a course package. | R1 |
 | FR-C-02 | Simulate a learner's path through sections and activities, applying availability and completion rules, and report every unreachable item. | R1 |
-| FR-C-03 | Rule catalogue v1 (each rule with id, severity, message, fix hint): **CK-01** unreachable section or activity; **CK-02** completion rule that can never be met; **CK-03** graded points ≠ target total; **CK-04** unlock rule refers to a missing activity; **CK-05** circular unlock rules; **CK-06** duplicate or invalid idnumber; **CK-07** protected item missing, duplicated or changed; **CK-08** course completion or badge criteria refer to missing items; **CK-09** assignment without a valid marking table, or marking-table points ≠ assignment points; **CK-10** assignment without marking workflow; **CK-11** practice (H5P) activity with a grade item; **CK-12** media referenced by a full fixed URL instead of a relative path; **CK-13** activity used in an unlock rule without completion tracking. | R1 |
+| FR-C-03 | Rule catalogue v1 (each rule with id, severity, message, fix hint): **CK-01** unreachable section or activity; **CK-02** completion rule that can never be met; **CK-03** graded points ≠ target total; **CK-04** unlock rule refers to a missing activity; **CK-05** circular unlock rules; **CK-06** duplicate or invalid idnumber; **CK-07** protected item missing, duplicated or changed; **CK-08** course completion or badge criteria refer to missing items; **CK-09** assignment without a valid marking table, or marking-table points ≠ assignment points; **CK-10** graded assignment without marking workflow; **CK-11** practice (H5P) activity with a grade item; **CK-12** media referenced by a full fixed URL instead of a relative path; **CK-13** activity used in an unlock rule without completion tracking. | R1 |
 | FR-C-04 | Output: human-readable report (web + CLI) and machine-readable JSON; exit code per OPS-05. | R1 |
 | FR-C-05 | Compare two course models (diff of structure, rules, points), used by M1's reverse-import test. | R1 |
 | FR-C-06 | Role tests (Playwright) for visitor, signed-in non-member, learner, mentor, administrator, on the three screen profiles (UI-02), on Moodle 5.3. | R1 |
