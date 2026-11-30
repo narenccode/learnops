@@ -104,12 +104,14 @@ the package. It is fictional test data, and Studio's own `.mbz` replaces it in R
 `.mbz` of PRD C1.7 or FR-S-06, and it is not used for anything else.
 
 **How it was made (2026-11-29, Moodle 5.3 lab site, Akshita, Student 1).** Moodle's own screens and its
-Backup and Restore pages were used, and nothing on the site was changed outside the three test courses.
+Backup and Restore pages were used, and nothing on the site was changed outside the four test courses
+(14, 15, 16 and 20). **v2 (2026-11-30)** changed one setting; see "v2: marking workflow" below.
 - **Course 14 (course A):** created from `package/`. It has short name `SAMPLE-DOC-101`, format Custom sections,
   completion tracking on and no end date. Sections 1 to 3 are empty and untitled, and sections 4 to 7 hold weeks 1 to 4.
   - **Each week:** a Page `Week N guide` (`wk-0N-guide`, no completion) and an Assignment `Week N task`
     (`wk-0N-task`). Each task takes online text and file submissions, is graded Point with a maximum of 25,
-    has no dates, and has completion "Make a submission" only.
+    has no dates, and has completion "Make a submission" only. **Use marking workflow: Yes** since v2
+    (PRD B1.2 rule 4); it was No in v1.
   - **Unlock rules:** weeks 2 to 4 are restricted by "Activity completion: Week N−1 task must be marked complete".
   - **Bodies:** pasted from the rendered Markdown on GitHub. Each marking table arrived as an HTML table.
   - **Not created:** completion criteria, badge, final project, feedback or users.
@@ -139,30 +141,64 @@ Backup and Restore pages were used, and nothing on the site was changed outside 
   refuses `wk-01-task` (no criterion).
 - **First attempts, replaced:** the first full-backup download was never saved, so the backup was taken
   again. The first merged backup was taken before the merge (no weeks in it), was deleted from the laptop
-  and is not used. The files below are the only ones handed over.
+  and is not used.
+
+**v2: marking workflow (2026-11-30).** The B8.3 owner's review of course 14 (#256, 2026-11-29) found every
+field matching the package except one. **Use marking workflow** was No on the four tasks, but PRD B1.2 rule 4
+requires it, and CK-10 fires on a backup without it. The guide's assistant confirmed the reading on
+[#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7255514005). The step was missing from the
+build checklist. The fix:
+- **Course 14:** marking workflow set to Yes on `wk-01-task` to `wk-04-task`, and nothing else changed. Each task
+  was checked again: max 25, "Make a submission" only, ID numbers unchanged.
+- **Full backup v2:** of course 14, with users off.
+- **Merge v2:** a new sections-only backup of course 14 was merged into a **new** restore of `testdata-b8-1-v1`
+  (**course 20**). Courses 15, 16 and 7 were not touched. **PASS, every check:**
+  - the four week tasks have marking workflow Yes;
+  - Final project (marking workflow Yes) and Course feedback are unchanged;
+  - course completion is only those two, ALL;
+  - the badge is not available;
+  - there is one Announcements forum, and the total is 200.
+- **Merged backup v2:** of course 20, with users off and badges on.
+- **Read without restoring:**
+  - in both v2 files, `markingworkflow` is 1 on the four week tasks, and there is no `users.xml`;
+  - the merged v2 file has 14 activities, and its completion criteria refer only to `final-project` and
+    `course-feedback`; the badge is not available and the grade maximum is 200.
+- **Sections-only v2: not kept.** It was taken with "Include enrolled users" left on, so it held the builder's
+  own user record. It was deleted from the laptop and from course 14's backup area, and it was not handed over.
+  The merged v2 file was taken with users off and holds no user data.
+- **v1 is replaced.** The v1 files below were handed over on 2026-11-29. They are kept only as a record, and the
+  B8.3 variants must not use them.
+- **The v2 full backup was not restored as a new course.** Course 15 is the restore check of v1. v2 differs
+  from v1 only in the four marking-workflow settings.
 
 | File | What it is | Size (bytes) | SHA-256 |
 |---|---|---|---|
-| `b8-2-sample-course.temporary.mbz` | Temporary B8.2 baseline (full course, course 14) | 14,980 | `1e9e840461b661c9c0035c0cd72365b520e435c7f60393fb0bffc34e3adabfd9` |
-| `b8-2-sections-only.temporary.mbz` | Sections 4 to 7 only, the file that was merged | 13,823 | `619997e6a90cc6d4f0623b0ca7a93cc5dce7a0dccd6b92bb110dda6a0e579687` |
-| `b8-2-merged-with-b8-1.temporary.mbz` | Merged B8.2 + B8.1 baseline for CK-07 and CK-08 (course 16) | 23,931 | `8da093862398566a4b239c640d3013908c35bddeda330995a5b6626a1b8b449f` |
+| `b8-2-sample-course.temporary.v2.mbz` | **Current** temporary B8.2 baseline (full course, course 14) | 15,034 | `ac3a4adc0e8c2b389463bb8cff99c83fcccf17ee780db5ce0067ab662de9487f0` |
+| `b8-2-merged-with-b8-1.temporary.v2.mbz` | **Current** merged B8.2 + B8.1 baseline for CK-07 and CK-08 (course 20) | 25,559 | `3a03ffaf272f4d39ca0c17b53a9426ef084462d16e5ac806b84653b7fc3bccb3` |
+| `b8-2-sample-course.temporary.mbz` | v1, replaced (marking workflow off) | 14,980 | `1e9e840461b661c9c0035c0cd72365b520e435c7f60393fb0bffc34e3adabfd9` |
+| `b8-2-sections-only.temporary.mbz` | v1 sections-only, the file merged into course 16; replaced | 13,823 | `619997e6a90cc6d4f0623b0ca7a93cc5dce7a0dccd6b92bb110dda6a0e579687` |
+| `b8-2-merged-with-b8-1.temporary.mbz` | v1 merged (course 16), replaced (marking workflow off) | 23,931 | `8da093862398566a4b239c640d3013908c35bddeda330995a5b6626a1b8b449f` |
 
-**Where the files are.** They are not committed (`*.mbz` is ignored). They were handed to the B8.3 owner on
-[#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7252039773) (2026-11-29) for the
-release `testdata-b8-3-v1` (guide, #256 point 3). Like the B8.1 file, they carry the private lab address and
-nothing else about the lab. The address is not written anywhere in the repository.
+**Where the files are.** None is committed (`*.mbz` is ignored). The v1 files were handed to the B8.3 owner on
+[#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7252039773) (2026-11-29), and the two v2
+files on [#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7272081726) (2026-11-30). Only
+the v2 files are for the release `testdata-b8-3-v1` (guide, #256 point 3). Like the B8.1 file, they carry the
+private lab address and nothing else about the lab. The address is not written anywhere in the repository.
 
 **Not done or not verified.**
-- The B8.3 owner's review of course 14 against the package is pending.
+- The B8.3 owner's check of the v2 hashes is pending. Whether v2 is the approved clean baseline is the guide's call.
+- **Open for the checker (not B8.2):** the B8.1 template's `tpl-sample-task` has marking workflow off (its
+  grade type is None). If CK-10 counts ungraded assignments, the merged baseline gives one CK-10 finding from
+  the template. The question is asked on #256. The template and course 7 are not changed.
 - Role tests and the 15-minute loading time are not run.
 - Moodle 4.5 is out of scope (decision 0017).
 - The checker does not exist yet (Release 1).
 - Screenshots and notes stay local and are not committed.
 
-**Clean-up.** Courses 14, 15 and 16 stay on the lab site until the B8.3 owner has finished the variants.
+**Clean-up.** Courses 14, 15, 16 and 20 stay on the lab site until the B8.3 owner has finished the variants.
 Then they are deleted one by one, each id checked first. Course 7 stays.
 
-**Undo.** Delete the three courses as above and remove the files from the B8.3 release. No file in the
+**Undo.** Delete the four courses as above and remove the files from the B8.3 release. No file in the
 repository depends on them.
 
 ## 6. What is verified
