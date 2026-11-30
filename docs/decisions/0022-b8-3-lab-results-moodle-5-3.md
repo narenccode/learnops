@@ -1,7 +1,7 @@
 # B8.3 `.mbz` variants: lab results on the Moodle 5.3 lab site
 
 **Date:** 2026-11-30 (probes 2026-11-29)
-**Status:** results recorded by the Student 2 owner; not yet accepted by the guide
+**Status:** results recorded by the Student 2 owner. The guide accepted the v2 baseline as the temporary clean baseline and answered the three questions below ([issue #256, comment 7277408243](https://github.com/narenccode/learnops/issues/256#issuecomment-7277408243) and [comment 7283924722](https://github.com/narenccode/learnops/issues/256#issuecomment-7283924722), 30 November 2026)
 **Owner:** Student 2
 **Requirement:** PRD B8.3, C2.3, A11; decisions 0014 (5.3 only) and 0021 (App-C 10)
 **Contracts touched:** none
@@ -37,11 +37,11 @@ Every file: no `users.xml`, no users folder, no e-mail address; `completion.xml`
 - An activity ID number left blank is written as an empty string; one never set is written `$@NULL@$`.
 - Not checked: whether Moodle checks `.ARCHIVE_INDEX` on restore (the ck-08 index is unchanged); Moodle 4.5; the CLI restore route (no server access).
 
-## Open for the guide (issue #256)
+## The guide's answers (issue #256, 30 November 2026)
 
-1. CK-10 on an ungraded assignment: the template's `tpl-sample-task` has marking workflow off in the merged baseline.
-2. Course totals in ck-07 and ck-11 and CK-03.
-3. The shared admin's display name in the ck-11 file.
+1. **CK-10 on an ungraded assignment:** it applies only to graded assignments, where graded means grade type Point or Scale. The template's `tpl-sample-task` has grade None (the backup holds only a text-type grade item), so it is not graded and gets no CK-10 finding. The v2 files are approved as the temporary clean baseline. PRD text and design were changed in #283 (merged).
+2. **Course totals in ck-07 and ck-11:** CK-03 is recorded in `also_expected` for both, and the Moodle files are not changed to hide it.
+3. **The shared admin's display name in the ck-11 file:** accepted ("Admin User" is Moodle's default; user id 2 is not personal data; no username, e-mail or `users.xml`); not rebuilt.
 Also for the design owner: the ck-05 Week 4 question.
 
 ## Correction to earlier records
@@ -50,4 +50,4 @@ Decision 0021 and the A11 addendum of 2026-11-28 gave 5.3.1+ (Build 20261124) as
 
 ## Baseline and checker caveats
 
-No checker was run on any file. The baseline must show zero findings only after question 1 is answered. This record changes no contract.
+No checker was run on any file. Whether the v2 baseline gives zero findings is for the Release 1 checker to show; question 1 is answered (CK-10 does not apply to `tpl-sample-task`). This record changes no contract.

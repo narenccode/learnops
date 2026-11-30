@@ -34,7 +34,7 @@ the B8.1 template as their baseline.
 |---|---|
 | Folder | `testdata/b8-3-planted-errors/`; the answer file is `expected-findings.yaml` |
 | Source and licence | Fictional, derived from B8.2 (Apache-2.0, the same as the repository). No real learner data |
-| Status | **Built, not yet asserted.** All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). Three questions to the guide are open (issue #256) |
+| Status | **Built, not yet asserted.** All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). The guide answered the three questions on #256 on 30 November 2026 (decision 0022) |
 | Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v1`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
 | What the tests prove | The dataset is well formed and every entry maps to a valid CK rule (the tests do not read the `.mbz` files, which are in the release). **They do not show that the checker detects anything.** No checker exists yet; the 100 % target (PRD C2.7) is measured in Release 1 |
 
@@ -52,7 +52,7 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 | `ck-06-duplicate-idnumber` | CK-06 | mbz | built (synthetic) | two activities share `wk-01-task` (scripted: Moodle refuses a second equal ID number) |
 | `ck-06-invalid-idnumber` | CK-06 | mbz | built | idnumber `Week 1 Task` |
 | `ck-07-protected-item-changed` | CK-07 | mbz | built | Final project max grade 100 to 80 |
-| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved in principle by the guide, issue #232 point 4, subject to confirming CK-07 does not also fire); merged B8.1 baseline; fixture not yet created or verified |
+| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved by the guide, issue #232 point 4); merged B8.1 + B8.2 v2 baseline; built 30 Nov 2026, labelled synthetic; the hand comparison by idnumber shows CK-07 has nothing to report on it; no checker run |
 | `ck-09-marking-table-sum` | CK-09 | package | built | table adds to 20, task worth 25 |
 | `ck-10-no-marking-workflow` | CK-10 | mbz | built | marking workflow off |
 | `ck-11-graded-practice-h5p` | CK-11 | mbz | built | practice H5P `wk-01-practice` with grade 10 |
@@ -63,7 +63,7 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 
 - **Baselines.** The temporary B8.2 course and the merged B8.2 + B8.1 course, hand-built by the B8.2 owner (v2, marking workflow on; the v1 files are replaced, issue #256). Both are in the release.
 - **Each Moodle-built variant.** Restore the baseline as a new `TMP-B83-<variant-id>` course, make exactly one change on Moodle's screens, back up with user data off, compare with the baseline by idnumber. The temporary courses were deleted.
-- **Synthetic variants.** CK-08 by `make_ck08_fixture.py` (below). CK-06 duplicate because Moodle refuses a second equal ID number; its script is `make_ck06_duplicate_fixture.py` once its pull request has merged. Both write a `.report.json` with the SHA-256 before and after, and the file name ends in `.synthetic.mbz`.
+- **Synthetic variants.** CK-08 by `make_ck08_fixture.py` (below). CK-06 duplicate because Moodle refuses a second equal ID number; its script is `make_ck06_duplicate_fixture.py` (pull request #281). Both write a `.report.json` with the SHA-256 before and after, and the file name ends in `.synthetic.mbz`.
 - **Moodle behaviour seen (30 Nov 2026).** A restriction on a deleted activity is kept (shown as "Missing activity"); a loop between two sections is accepted; completion switched off on an activity others wait for is accepted. On restore, a completion criterion whose id matches no activity is dropped without a warning, so the CK-08 file must be read directly, never restored and exported again.
 
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
