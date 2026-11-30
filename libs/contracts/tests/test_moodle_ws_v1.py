@@ -1045,13 +1045,18 @@ def test_the_library_is_not_described_as_unwritten() -> None:
 # --- review of #72 (Akshita21-09, 14 Nov): edits that must not pass silently ---------------
 
 
-def test_the_contract_is_still_a_draft_and_not_approved() -> None:
-    """Only the guide approves; a Status line changed to Approved must fail here."""
+def test_the_contract_is_frozen_and_changes_only_through_contract_change() -> None:
+    """B4 froze when #251 merged (decision 0018); a Status line that drops the freeze or the
+    /contract-change route must fail here."""
     status = next(
         line for line in rules().splitlines() if line.startswith("**Status:**")
     )
-    assert status.startswith("**Status:** Draft.")
-    assert "Not approved" in status
+    assert status.startswith("**Status:** Frozen")
+    assert "decision 0018" in status
+    assert "`/contract-change`" in status
+    assert "PRD B.0 rule 3" in status
+    assert "Draft" not in status
+    assert "Not approved" not in status
 
 
 def test_every_function_is_marked_with_its_5_3_run() -> None:
