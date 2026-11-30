@@ -816,7 +816,7 @@ The PRD places the core Course Checker requirements in Release 1 and extends the
 ## 14. Review and approval
 
 - [x] **Owner:** I understand and can explain every section of this design document. (Shraddha, Student 2, 2026-11-29)
-- [ ] **Peer reviewer:** The document has been checked against PRD §C2 and the relevant shared contracts; comments have been resolved.
+- [x] **Peer reviewer:** The document has been checked against PRD §C2 and the relevant shared contracts; comments have been resolved. (Harshitha, Student 3, 2026-11-30)
 - [ ] **Guide:** The guide has reviewed and approved the design document and sets the status to `Approved`.
 
 The document is `In review` until the guide approves it by a one-file pull request (CLAUDE.md section 6a). Feature implementation must follow the repository's approval process.
