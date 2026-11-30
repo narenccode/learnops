@@ -18,7 +18,7 @@
 #   expected        the finding a checker must report: rule, element, severity
 #   reason          why it must be reported
 #   also_expected   other rules that fire as their own, separate finding on the same variant, or [].
-#                   CK-01 is never listed here for an item explained by CK-04, CK-05 or CK-13 (guide, item 13) or by CK-02 (design section 12 item 24, a proposal pending the guide)
+#                   CK-01 is never listed here for an item explained by CK-04, CK-05 or CK-13 (guide, item 13) or by CK-02 (design section 12 item 24, decided by the guide on 29 November 2026)
 #   notes           open points
 #   assertable      optional; false = the expected finding is provisional and must not be asserted by a checker test yet
 
@@ -33,7 +33,7 @@ version: 1
 #   item 13  report the root cause once: an item unreachable because of CK-04, CK-05 or CK-13 is still
 #            listed as unreachable with its cause, but is NOT a separate CK-01 finding; the report
 #            line says "explained by CK-0x". CK-01 still fires when no other rule explains the item.
-#            Design section 12 item 24 proposes CK-02 as a fourth explaining rule (pending the guide);
+#            Design section 12 item 24: the guide decided on 29 November 2026 that CK-02 is a fourth explaining rule;
 #            no variant below plants an item that waits for a CK-02 activity, so nothing here changes
 #   item 17  confirmed: a package failing B1 stops with the B1 errors, every CK rule is not checked
 #   item 22  B8.3 .mbz variants use Moodle 5.3 only; decision 0017 later made Moodle 5.3 the
