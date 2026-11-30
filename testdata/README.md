@@ -72,8 +72,11 @@ python testdata/b8-3-planted-errors/make_ck06_duplicate_fixture.py --input b8-2.
 It gives the activity `--source-idnumber` the idnumber of `--duplicate-of` in its `module.xml` (and its grade
 item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE_INDEX`, copies every other byte
 unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
-idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup; the
-fixture is **not** built yet (the approved baseline is pending) and no checker has been run on it.
+idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup. The
+fixture was built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
+`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v1`; a peer
+rebuilt it from the released baseline and got the same SHA-256. No checker has been run on it, so "only CK-06 fires"
+is not shown.
 
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
 by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
