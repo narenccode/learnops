@@ -93,6 +93,9 @@ def test_a_page_takes_the_idnumber_of_a_task_and_nothing_else_changes(
     assert b"<idnumber>wk-01-task</idnumber>" in after["activities/page_12/module.xml"]
     assert b"wk-01-guide" not in after["activities/page_12/module.xml"]
     assert set(before) == set(after)  # no activity added or removed
+    # No stale occurrence of the original ID number is left in any member of the archive.
+    for name, data in after.items():
+        assert b"<idnumber>wk-01-guide</idnumber>" not in data, name
     assert (
         before["activities/assign_11/module.xml"]
         == after["activities/assign_11/module.xml"]
