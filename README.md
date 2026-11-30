@@ -76,7 +76,7 @@ PYTHONPATH=libs python -B modules/video/demo/paths_demo.py
 # Fetch the B8.1 template course backup from its GitHub release and check its SHA-256
 python testdata/b8-1-template-course/download.py --dry-run     # shows what it would do, writes nothing
 python testdata/b8-1-template-course/download.py               # downloads it (the .mbz is not committed)
-python testdata/b8-1-template-course/download.py --check       # verifies the file already there
+python testdata/b8-1-template-course/download.py --check       # verifies a file that is already there: run the plain download first, or it exits 2 ("does not exist")
 ```
 
 Using the libraries from Python (the B1 package validator, the B2 model checks, `media_paths`) is described in
