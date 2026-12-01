@@ -1,6 +1,6 @@
 # 0003: B2 Course Model Decisions
 
-**Status: Draft contract. Freeze candidate for Release 0, pending the required approvals and merge of the pull request. Not yet approved or frozen.**
+**Status: Frozen for Release 0 (decision 0023, the guide's freeze of the contract set, issue #112, 1 December 2026). Changes only through `/contract-change` with the guide's approval (PRD B.0 rule 3). The open points that stay open are listed in decision 0023 and in section 3 of this record.**
 
 This document records the decisions and outstanding verification items for Contract B2 (`learnops.course-model/v1`).
 
