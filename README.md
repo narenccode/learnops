@@ -85,7 +85,7 @@ assistant and video pipeline are **not** part of Release 0.
 
 ## Check
 
-The same checks the CI runs on every pull request (`.github/workflows/ci.yml`):
+The main checks the CI runs on every pull request (`.github/workflows/ci.yml`; the CI also runs the `video-demo` job with ffmpeg, see `requirements-video-demo.txt`):
 
 ```bash
 pip install pre-commit mypy                                    # CI installs these two outside requirements-dev.txt
@@ -93,6 +93,7 @@ SKIP=no-commit-to-branch,gitleaks pre-commit run --all-files   # format, lint, s
 python -m mypy libs                                            # types for the shared libraries
 python libs/contracts/validate_examples.py                     # contract examples
 python -m pytest -q                                            # unit, contract and data-set tests
+python -m pytest -q .github/scripts/tests                     # the CI's own script tests
 pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt   # known vulnerabilities
 ```
 
@@ -101,7 +102,7 @@ The Release 0 security and dependency record is [docs/release-0/security-review.
 
 ## Undo
 
-Release 0 installs nothing outside the repository folder and changes no database, service, Moodle or
+Release 0 installs nothing outside the repository folder (apart from `pre-commit`'s own cache of hook environments in your home folder, normally `~/.cache/pre-commit`, which you can delete) and changes no database, service, Moodle or
 BigBlueButton.
 
 - Remove the Python environment: `deactivate; rm -rf .venv`.
