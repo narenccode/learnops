@@ -66,6 +66,26 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 - **Synthetic variants.** CK-08 by `make_ck08_fixture.py` (below). CK-06 duplicate because Moodle refuses a second equal ID number; its script is `make_ck06_duplicate_fixture.py` (pull request #281). Both write a `.report.json` with the SHA-256 before and after, and the file name ends in `.synthetic.mbz`.
 - **Moodle behaviour seen (30 Nov 2026).** A restriction on a deleted activity is kept (shown as "Missing activity"); a loop between two sections is accepted; completion switched off on an activity others wait for is accepted. On restore, a completion criterion whose id matches no activity is dropped without a warning, so the CK-08 file must be read directly, never restored and exported again.
 
+**CK-06 duplicate-idnumber fixture maker** (`b8-3-planted-errors/make_ck06_duplicate_fixture.py`, PRD B8.3,
+C2.3; the guide's answer 6 on issue #256). Moodle refuses a second activity with an idnumber that is already in the
+course ("This ID number is already taken", lab probe of 29 November 2026), so `ck-06-duplicate-idnumber` is made
+by a scripted edit of a **copy** of the B8.2 backup. It never touches Moodle. The output is labelled synthetic:
+
+```bash
+python testdata/b8-3-planted-errors/make_ck06_duplicate_fixture.py --input b8-2.mbz \
+    --source-idnumber wk-01-guide --duplicate-of wk-01-task --output ck-06-duplicate-idnumber.synthetic.mbz
+# add --dry-run to write nothing; add --check to verify an existing output; undo = delete the two files it wrote
+```
+
+It gives the activity `--source-idnumber` the idnumber of `--duplicate-of` in its `module.xml` (and its grade
+item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE_INDEX`, copies every other byte
+unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
+idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup. The
+fixture was built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
+`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v1`; a peer
+rebuilt it from the released baseline and got the same SHA-256. No checker has been run on it, so "only CK-06 fires"
+is not shown.
+
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
 by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
 B8.2 + B8.1 backup and never touches Moodle:
