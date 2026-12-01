@@ -7,8 +7,11 @@
 #   id              unique variant id (package variants: also the folder name)
 #   rule            CK rule from PRD C2.3 (CK-01..CK-13)
 #   input_kind      package (folder `<id>/package/`) or mbz (Moodle backup, built in a lab)
-#   status          built (files exist in this folder) | planned (package variant, added in a later PR of
-#                   the B8.3 series) | pending-lab (needs a Moodle lab session; no file yet)
+#   status          built (package variant: files in this folder; .mbz variant: file in the release) | planned
+#                   (package variant, added in a later PR of the B8.3 series) | pending-lab (needs a Moodle lab
+#                   session; no file yet)
+#   release_asset   .mbz variants only: the file name in the GitHub release testdata-b8-3-v1
+#   synthetic       optional; true = the file is a scripted edit of a backup, not a state Moodle can make
 #   path            package variants: the changed file, relative to the package folder
 #   element         the course element carrying the error, by idnumber
 #   planted_change  the one change made to the applicable baseline
@@ -47,14 +50,15 @@ variants:
   - id: ck-01-unreachable-by-past-date
     rule: CK-01
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-01-unreachable-by-past-date.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: wk-03-guide
     planted_change: "Week 3 guide Page availability: opens only before 1 January 2020 (restricted access, date condition)"
     expected: {rule: CK-01, element: wk-03-guide, severity: error}
     reason: "The date condition is already in the past, so no learner can ever open the Page."
     also_expected: []
-    notes: "No other rule explains this item, so CK-01 is reported as its own finding (guide, item 13). A package can only express unlock.start_date, which opens a section and never closes it, so this needs an .mbz."
+    notes: "No other rule explains this item, so CK-01 is reported as its own finding (guide, item 13). A package can only express unlock.start_date, which opens a section and never closes it, so this needs an .mbz. Built 30 Nov 2026: stored as a date condition (before 1 Jan 2020 00:00 in the lab time zone, UTC+5:30); Moodle words it 'Available until end of 31 December 2019'."
 
   - id: ck-02-completion-never-met
     rule: CK-02
@@ -83,75 +87,83 @@ variants:
   - id: ck-04-unlock-missing-activity
     rule: CK-04
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-04-unlock-missing-activity.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: wk-03
     planted_change: "Week 3 availability names an activity (cm) that was removed from the course"
     expected: {rule: CK-04, element: wk-03, severity: error}
     reason: "The unlock rule refers to an activity that does not exist."
     also_expected: []
-    notes: "Week 3 is still listed as unreachable, with its cause, but is not a separate CK-01 finding: the report line says explained by CK-04 (guide, item 13). In a package the B1 validator rejects an unknown unlock.after."
+    notes: "Week 3 is still listed as unreachable, with its cause, but is not a separate CK-01 finding: the report line says explained by CK-04 (guide, item 13). In a package the B1 validator rejects an unknown unlock.after. Built 30 Nov 2026: the Week 3 section keeps its condition on wk-02-task and gets a second condition on a cm that no activity has (Moodle keeps such a condition and shows 'Missing activity')."
 
   - id: ck-05-circular-unlock
     rule: CK-05
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-05-circular-unlock.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: "wk-02, wk-03"
     planted_change: "Change only Week 2 section to wait for wk-03-task instead of wk-01-task; Week 3 already waits for wk-02-task in the B8.2 baseline"
     expected: {rule: CK-05, element: "wk-02, wk-03", severity: error}
     reason: "Each section waits for the other, so neither can ever open."
     also_expected: []
-    notes: "Weeks 2 and 3 are still listed as unreachable, with their cause, but are not separate CK-01 findings: the report lines say explained by CK-05 (guide, item 13). A package rejects a later reference (decision 0003 #23)."
+    notes: "Weeks 2 and 3 are still listed as unreachable, with their cause, but are not separate CK-01 findings: the report lines say explained by CK-05 (guide, item 13). A package rejects a later reference (decision 0003 #23). Built 30 Nov 2026 (Moodle accepted the loop). Week 4 waits for wk-03-task, which is behind the loop, so Week 4 is also unreachable; whether it is 'explained by CK-05' or gets its own CK-01 is not decided."
 
   - id: ck-06-duplicate-idnumber
     rule: CK-06
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-06-duplicate-idnumber.synthetic.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    synthetic: true
     path: null
     element: wk-01-task
     planted_change: "Two activities carry the ID number wk-01-task"
     expected: {rule: CK-06, element: wk-01-task, severity: error}
     reason: "idnumbers identify activities and must be unique."
     also_expected: []
-    notes: "The package variant duplicate-id (#118) is a B1 error (duplicate_idnumber), not CK-06."
+    notes: "The package variant duplicate-id (#118) is a B1 error (duplicate_idnumber), not CK-06. Built 30 Nov 2026, SYNTHETIC: Moodle refuses a second equal ID number ('This ID number is already taken'), so one module.xml was edited by a script (guide answer 6, issue #256): the Page wk-01-guide now has the idnumber wk-01-task."
 
   - id: ck-06-invalid-idnumber
     rule: CK-06
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-06-invalid-idnumber.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: "Week 1 Task"
     planted_change: "One activity has the ID number `Week 1 Task` (spaces and capitals)"
     expected: {rule: CK-06, element: "Week 1 Task", severity: error}
     reason: "The idnumber is not in the valid form."
     also_expected: []
-    notes: "Separate variant from the duplicate so each has one change."
+    notes: "Separate variant from the duplicate so each has one change. Built 30 Nov 2026: set on the Page wk-01-guide; Moodle keeps `Week 1 Task` as written."
 
   - id: ck-07-protected-item-changed
     rule: CK-07
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-07-protected-item-changed.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: final-project
     planted_change: "After merging into the B8.1 template, the Final project max grade is 80 instead of 100"
     expected: {rule: CK-07, element: final-project, severity: error}
     reason: "A protected item must stay as in the reference model (B8.1)."
-    also_expected: []
-    notes: "Needs --reference-model (the B8.1 model). A package using `final-project` is a B1 error, not CK-07."
+    also_expected: [CK-03]
+    notes: "Needs --reference-model (the B8.1 model). A package using `final-project` is a B1 error, not CK-07. Built 30 Nov 2026 from the merged v2 baseline. The course total also changes, 200 to 180, against the target 200 given to the builder for the merged course, so CK-03 fires as its own separate finding (guide, issue #256, answer 2: recorded in also_expected; the Moodle file is not changed to hide it)."
 
   - id: ck-08-completion-criteria-missing-item
     rule: CK-08
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-08-completion-criteria-missing-item.synthetic.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    synthetic: true
     path: null
     element: course-completion-criteria
-    assertable: false   # scripted edit approved in principle (issue #232, point 4); fixture not created, CK-07 check pending
+    assertable: false   # fixture built 30 Nov 2026 (scripted edit, issue #232 point 4); no checker yet; also_expected [] (the guide answered #256 question 1: CK-10 does not apply to the ungraded tpl-sample-task)
     planted_change: "Scripted, repeatable edit (approved in principle by the guide, issue #232 point 4): after merging with the B8.1 template, edit the `.mbz` completion-criterion XML so one criterion uses a `cmid` absent from the merged course model; `idnumber` remains absent and no activity is deleted. This is a backup-edit exception, not a Moodle setting."
     expected: {rule: CK-08, element: course-completion-criteria, severity: error}
     reason: "The criterion's cmid is not the cmid of any activity in the same (merged) course model; the criterion is resolved with that model's own cmid values only, never against the B8.1 reference model, so it does not resolve. Unresolved criterion references are CK-08's; CK-07 leaves an unresolved criterion alone, so only CK-08 fires (design section 3.4)."
     also_expected: []
-    notes: "Approved in principle by the guide (issue #232, comment 7176861868, point 4): a scripted, repeatable edit kept in testdata with its SHA-256 before and after and labelled synthetic, once the editor has checked that the changed criterion does not also fire CK-07. The fixture has not been created or verified. Baseline is the merged course with the B8.1 template, as for CK-07. A normal Moodle setting does not create a dangling cmid; this case would require editing the completion-criterion XML inside the `.mbz` after backup. Do not rely on this variant until the scripted edit exists and the CK-07 check is done. Use a cmid absent from every activity in the merged model, omit idnumber, and delete no activity, so CK-07 is not triggered."
+    notes: "Approved in principle by the guide (issue #232, comment 7176861868, point 4): a scripted, repeatable edit kept in testdata with its SHA-256 before and after and labelled synthetic, once the editor has checked that the changed criterion does not also fire CK-07. Baseline is the merged course with the B8.1 template, as for CK-07. A normal Moodle setting does not create a dangling cmid; this case would require editing the completion-criterion XML inside the `.mbz` after backup. Use a cmid absent from every activity in the merged model, omit idnumber, and delete no activity, so CK-07 is not triggered. Built 30 Nov 2026, SYNTHETIC: the criterion for course-feedback goes from cmid 149 to 158; only completion.xml differs. Moodle drops such a criterion on restore, so read the file, never restore it. By idnumber final-project and course-feedback equal B8.1 (hand comparison). also_expected [] stands: the guide answered on issue #256 (30 Nov 2026) that CK-10 applies only to graded assignments, so tpl-sample-task gives no CK-10 finding."
 
   - id: ck-09-marking-table-sum
     rule: CK-09
@@ -168,26 +180,28 @@ variants:
   - id: ck-10-no-marking-workflow
     rule: CK-10
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-10-no-marking-workflow.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: wk-01-task
     planted_change: "Week 1 task assignment: marking workflow turned off"
     expected: {rule: CK-10, element: wk-01-task, severity: error}
     reason: "Graded assignments must use a marking workflow so grades are not released automatically."
     also_expected: []
-    notes: "CK-10 applies only to graded assignments (guide, issue #256, 30 Nov 2026; checker design section 12 item 33). wk-01-task is graded (25 points). The B8.1 template's tpl-sample-task has grade None (a text-type grade item only) and marking workflow off: it is not graded and gets no CK-10 finding, so no variant lists CK-10 in also_expected."
+    notes: "Built 30 Nov 2026 from the B8.2 v2 baseline (marking workflow on for the four tasks; v1 had it off). CK-10 applies only to graded assignments (guide, issue #256, 30 Nov 2026; checker design section 12 item 33). wk-01-task is graded (25 points). The B8.1 template's tpl-sample-task has grade None (a text-type grade item only) and marking workflow off: it is not graded and gets no CK-10 finding, so no variant lists CK-10 in also_expected."
 
   - id: ck-11-graded-practice-h5p
     rule: CK-11
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-11-graded-practice-h5p.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
-    element: "practice item in week 1"
+    element: wk-01-practice
     planted_change: "A week 1 practice H5P activity with a grade of 10"
-    expected: {rule: CK-11, element: "practice item in week 1", severity: error}
+    expected: {rule: CK-11, element: wk-01-practice, severity: error}
     reason: "Practice activities must not carry a grade item."
-    also_expected: []
-    notes: "In a package, graded: true on an h5p item is a B1 schema error, not CK-11."
+    also_expected: [CK-03]
+    notes: "In a package, graded: true on an h5p item is a B1 schema error, not CK-11. Built 30 Nov 2026: H5P activity wk-01-practice (ID number set on purpose). The course total also changes, 100 to 110 against the target 100 for B8.2 alone, so CK-03 fires as its own separate finding (guide, issue #256, answer 2). The content-bank file carries the shared admin account's display name (Moodle's default) and user id 2; no username, no e-mail, no users.xml. The guide accepted this and said not to rebuild (issue #256, answer 3)."
 
   - id: ck-12-full-url-media
     rule: CK-12
@@ -205,14 +219,15 @@ variants:
   - id: ck-13-unlock-without-completion
     rule: CK-13
     input_kind: mbz
-    status: pending-lab
+    status: built
+    release_asset: ck-13-unlock-without-completion.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
     path: null
     element: wk-01-task
     planted_change: "Week 1 task, which unlocks week 2, has completion tracking off"
     expected: {rule: CK-13, element: wk-01-task, severity: error}
     reason: "An unlock rule depends on an activity that never records completion."
     also_expected: []
-    notes: "Week 2 is still listed as unreachable, with its cause, but is not a separate CK-01 finding: the report line says explained by CK-13 (guide, item 13). A package cannot express it."
+    notes: "Week 2 is still listed as unreachable, with its cause, but is not a separate CK-01 finding: the report line says explained by CK-13 (guide, item 13). A package cannot express it. Built 30 Nov 2026 (Moodle saved it without a warning)."
 
 # The four #118 variants (missing-body, duplicate-id, protected-id, invalid-mode) test the B1
 # validator, not CK rules, and are recorded in #118's answer.yaml. They are not repeated here.
