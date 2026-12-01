@@ -173,13 +173,27 @@ def test_every_ck_rule_has_at_least_one_variant() -> None:
 def test_status_matches_input_kind() -> None:
     for v in _variants():
         if v["input_kind"] == "mbz":
-            assert (
-                v["status"] == "pending-lab"
-            ), f"{v['id']}: no .mbz can exist without a lab"
+            # A built .mbz lives in the GitHub release testdata-b8-3-v1, never in this folder.
+            assert v["status"] in {"pending-lab", "built"}, f"{v['id']}: status"
             assert v["path"] is None
         if v["status"] == "planned":
             assert v["input_kind"] == "package"
             assert not (B83 / v["id"]).exists(), "a planned variant has no folder yet"
+
+
+@pytest.mark.parametrize(
+    "v", [v for v in _variants() if v["input_kind"] == "mbz"], ids=lambda v: v["id"]
+)
+def test_built_mbz_variant_names_its_release_file_and_says_if_synthetic(
+    v: dict[str, Any],
+) -> None:
+    synthetic = v.get("synthetic", False)
+    assert isinstance(synthetic, bool)
+    if v["status"] == "pending-lab":
+        assert "release_asset" not in v
+        return
+    suffix = ".synthetic.mbz" if synthetic else ".mbz"
+    assert v["release_asset"] == v["id"] + suffix, "the release file is named by the id"
 
 
 def test_every_variant_folder_has_an_entry_and_back() -> None:

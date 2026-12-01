@@ -17,4 +17,4 @@ Files here are **shared contracts** between modules (PRD Part B). They are froze
 | B6 Lesson manifest and paths | `lesson-manifest.v1.schema.json` | Student 4 |
 | B6.2 Chapters, slides, cues (lesson files) | `chapters.v1.schema.json`, `slides.v1.schema.json`, `cues.v1.schema.json` | Student 4 |
 | B7 H5P practice output | `h5p-practice.v1.md` | Student 1 |
-| B8 Test data sets | `testdata/README.md` | Students 1, 3, 4 |
+| B8 Test data sets | `testdata/README.md` | Students 1, 2, 3, 4 |

@@ -18,7 +18,7 @@ checks it again.
 
 ## What was seen on the lab site
 
-Moodle 5.3.1+ (Build 20261124), read only, all through the shared Admin account (no individual account exists yet).
+Moodle 5.3+ (Build 20261030), version 2026100500.08 (corrected 2026-11-30: this record first said 5.3.1+ Build 20261124, which is the update the Notifications page offers, not the installed version; decision 0022), read only, all through the shared Admin account (no individual account exists yet).
 
 | Where | Role or user | `backupcourse` | `restorecourse` | `restoreactivity` |
 |---|---|---|---|---|
