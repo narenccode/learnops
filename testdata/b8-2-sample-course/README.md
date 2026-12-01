@@ -173,7 +173,7 @@ build checklist. The fix:
 
 | File | What it is | Size (bytes) | SHA-256 |
 |---|---|---|---|
-| `b8-2-sample-course.temporary.v2.mbz` | **Current** temporary B8.2 baseline (full course, course 14) | 15,034 | `ac3a4adc0e8c2b389463bb8cff99c83fcccf17ee780db5ce0067ab662de9487f0` |
+| `b8-2-sample-course.temporary.v2.mbz` | **Current** temporary B8.2 baseline (full course, course 14) | 15,034 | `ac3a4adc0e8c2b389463bb8cff99c83fccf17ee780db5ce0067ab662de9487f0` |
 | `b8-2-merged-with-b8-1.temporary.v2.mbz` | **Current** merged B8.2 + B8.1 baseline for CK-07 and CK-08 (course 20) | 25,559 | `3a03ffaf272f4d39ca0c17b53a9426ef084462d16e5ac806b84653b7fc3bccb3` |
 | `b8-2-sample-course.temporary.mbz` | v1, replaced (marking workflow off) | 14,980 | `1e9e840461b661c9c0035c0cd72365b520e435c7f60393fb0bffc34e3adabfd9` |
 | `b8-2-sections-only.temporary.mbz` | v1 sections-only, the file merged into course 16; replaced | 13,823 | `619997e6a90cc6d4f0623b0ca7a93cc5dce7a0dccd6b92bb110dda6a0e579687` |
