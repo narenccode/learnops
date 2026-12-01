@@ -186,10 +186,14 @@ the v2 files are for the release `testdata-b8-3-v1` (guide, #256 point 3). Like 
 private lab address and nothing else about the lab. The address is not written anywhere in the repository.
 
 **Not done or not verified.**
-- The B8.3 owner's check of the v2 hashes is pending. Whether v2 is the approved clean baseline is the guide's call.
-- **Open for the checker (not B8.2):** the B8.1 template's `tpl-sample-task` has marking workflow off (its
-  grade type is None). If CK-10 counts ungraded assignments, the merged baseline gives one CK-10 finding from
-  the template. The question is asked on #256. The template and course 7 are not changed.
+- **v2 approved:** the guide approved the two v2 files as the temporary clean baseline for the B8.3 variants
+  ([#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7283924722), 2026-11-30). Both are
+  published in the release `testdata-b8-3-v1` (2026-11-30). GitHub's SHA-256 digests of the two assets equal
+  the values in the table above.
+- **CK-10 and the template's `tpl-sample-task`: settled.** Its marking workflow is off, but its grade type is
+  None. The guide (same comment) defined "graded" as grade type Point or Scale, so CK-10 does not apply to it,
+  and the merged baseline gives no CK-10 finding from the template. The definition is written into the PRD and
+  the checker design by the B8.3 owner, not here. The template and course 7 are not changed.
 - Role tests and the 15-minute loading time are not run.
 - Moodle 4.5 is out of scope (decision 0017).
 - The checker does not exist yet (Release 1).
