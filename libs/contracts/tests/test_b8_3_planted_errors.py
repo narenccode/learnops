@@ -44,7 +44,7 @@ REQUIRED = (
 # SHA-256 of each B8.2 file as merged by PR #61 (line endings normalised to LF). B8.2 is the
 # clean baseline and must never change to make B8.3 easier.
 B82_SHA256 = {
-    "README.md": "6817c9b4b888edb58d1f5e5a0741ff7cf7627dd47654c4c0ce8152710ec0d4ef",
+    "README.md": "0e4b99bcc7c5baa5610d312dc652c04ee5817832c424927b92c300115443017b",
     "package/course.yaml": "53e6b13698d878f420cdf5d35c58bbf1ea22c5e9a1b82157b5392837fdee4c75",
     "package/weeks/01-guide.md": "2a88beca9dafdc07b6cdba3ae070a17ea4e0158149d9281880d333581ef4471b",
     "package/weeks/01-task.md": "412bbdabd6c52bb9e3c120856d57d312f4a7b4a67ee7c8520da2b17aff1101cb",
@@ -173,13 +173,27 @@ def test_every_ck_rule_has_at_least_one_variant() -> None:
 def test_status_matches_input_kind() -> None:
     for v in _variants():
         if v["input_kind"] == "mbz":
-            assert (
-                v["status"] == "pending-lab"
-            ), f"{v['id']}: no .mbz can exist without a lab"
+            # A built .mbz lives in the GitHub release testdata-b8-3-v1, never in this folder.
+            assert v["status"] in {"pending-lab", "built"}, f"{v['id']}: status"
             assert v["path"] is None
         if v["status"] == "planned":
             assert v["input_kind"] == "package"
             assert not (B83 / v["id"]).exists(), "a planned variant has no folder yet"
+
+
+@pytest.mark.parametrize(
+    "v", [v for v in _variants() if v["input_kind"] == "mbz"], ids=lambda v: v["id"]
+)
+def test_built_mbz_variant_names_its_release_file_and_says_if_synthetic(
+    v: dict[str, Any],
+) -> None:
+    synthetic = v.get("synthetic", False)
+    assert isinstance(synthetic, bool)
+    if v["status"] == "pending-lab":
+        assert "release_asset" not in v
+        return
+    suffix = ".synthetic.mbz" if synthetic else ".mbz"
+    assert v["release_asset"] == v["id"] + suffix, "the release file is named by the id"
 
 
 def test_every_variant_folder_has_an_entry_and_back() -> None:

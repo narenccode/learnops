@@ -21,6 +21,10 @@ reviewed at each release gate.
 | B4 rule R3, lock race on 4.5 | Accepted, documented limitation | B4 contract and grading design | B4 R3 | Not a version exception; it ends when Moodle's behaviour changes |
 | Everything else, including B3/LTI and the checker harness (FR-C-08) | Both 4.5 and 5.3 | PRD C-03 | No exception | — |
 
+## Other records
+
+- [0023](0023-release-0-contract-freeze.md): the Release 0 contract freeze (B1 to B8 v1; B4 frozen since 0018). It is not a Moodle version exception; it is listed here because this page is the index of decision records.
+
 ## How a new exception is added
 
 1. The guide decides it.

@@ -4,6 +4,7 @@
 |---|---|
 | Contract | B3 LTI 1.3 launch (PRD §B3) |
 | Version | v1 |
+| Status | Frozen for Release 0 (decision 0023, the guide's freeze of the contract set, issue #112, 1 December 2026). Changes only through `/contract-change` with the guide's approval (PRD B.0 rule 3). |
 | Owner | Student 2 (as integration lead) |
 | Consumers | Module 1 Studio, Module 2 Checker, Module 3 Grading, Module 4 Video; the Release 6 player later (see §9) |
 | Schema | `contracts/lti-launch.v1.schema.json` (JSON Schema Draft 2020-12) |

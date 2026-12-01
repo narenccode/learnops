@@ -15,7 +15,7 @@ Whether the lab is "ready" for Release 0 is the guide's call.
 
 | PRD §A11 item | Expected (PRD) | Found | Source |
 |---|---|---|---|
-| `moodle53`: Moodle 5.3 | Moodle 5.3 on Ubuntu 22.04, nginx, PHP 8.3, PostgreSQL 16 | **Superseded by the 2026-11-28 addendum below (5.3.1+, Build 20261124). On 2026-11-24 it was: Moodle 5.3+ (Build: 20261030), version 2026100500.08.** The Notifications page also offers an update to 5.3.1+ (Build: 20261117), not installed. Operating system, web server, PHP and database versions: **unknown** (not checked) | B8.1 backup taken on the site (`moodle_backup.xml`), and the Notifications page |
+| `moodle53`: Moodle 5.3 | Moodle 5.3 on Ubuntu 22.04, nginx, PHP 8.3, PostgreSQL 16 | **Moodle 5.3+ (Build: 20261030), version 2026100500.08**, confirmed again on 2026-11-30 from the `moodle_backup.xml` of every backup written that day. The Notifications page offers 5.3.1+ (Build: 20261124) as an update, **not installed** (screen seen 2026-11-30; the 2026-11-24 offer was Build 20261117). Operating system, web server, PHP and database versions: **unknown** (not checked) | B8.1 backup taken on the site (`moodle_backup.xml`), and the Notifications page |
 | `moodle45`: Moodle 4.5 | Moodle 4.5, latest point release | **Not tested; 5.3 lab only** (the guide said on #55, 2026-11-11, that the site exists) | — |
 | `bbb`: BigBlueButton 3.0, video format | BigBlueButton 3.0 with the video recording format | **Unknown** (not reached) | — |
 | `tools`: Docker host | Runs the LearnOps services and the tool database | **Unknown** (not reached; ffmpeg not checked) | — |
@@ -62,7 +62,7 @@ Moodle's own admin screens, read only; nothing was changed. No address, host nam
 
 | Item | Found |
 |---|---|
-| Moodle version | **5.3.1+ (Build 20261124)**, reported 2026-11-27. This replaces the 5.3+ Build 20261030 row above, which offered 5.3.1+ as an update |
+| Moodle version | **Still 5.3+ (Build 20261030), version 2026100500.08.** The first version of this addendum gave 5.3.1+ (Build 20261124) as the running version. That was the update the Notifications page offers, not the installed one; corrected on 2026-11-30 (decision 0022) |
 | HTTPS | The Server checks screen reports the site is **not using HTTPS**. Certificate details: not visible |
 | LTI tool registrations | One tool, "Grading assistant", **Active**, used once. Whether it is an LTI 1.3 (Advantage) or a legacy registration: **not checked** |
 | Moodle AI providers | **None** exist (matches decision 0012) |
