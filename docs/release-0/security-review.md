@@ -45,6 +45,8 @@ repository), on `main` `7ea0550`, with network access to PyPI:
 
 CI on `main` was green for `7ea0550` (28 November 2026) and for `4b982b0` (29 November 2026), workflow `ci`.
 
+**Re-run on 1 December 2026 on the release pull request's tree (`041a533`, which includes `main` after decision 0023; only this record changed after it).** A new Python 3.12.16 virtual environment, outside the repository, with network access to PyPI: the same install (`requirements.txt`, `requirements-dev.txt`, `requirements-video-demo.txt`) succeeded; `pip check`: "No broken requirements found."; `pip-audit` with the CI command: "No known vulnerabilities found"; `mypy libs`: no issues in 124 source files (`mypy` and `pre-commit` installed unpinned, as the CI does); `python libs/contracts/validate_examples.py`: 26 examples, 10 schemas, 26 passed, 0 failed; `pytest -q`: 5883 passed, 3 skipped, 2 warnings (not investigated); `.github/scripts/tests`: 88 passed. This run is on a Linux (WSL) machine; the licence table below was read on 28 November and was not re-read.
+
 ### Licences (root `CLAUDE.md` §2 rule 10 and PRD C-11)
 
 Read from each installed package's own metadata. Allowed: MIT, BSD, Apache-2.0, ISC, PSF-2.0 and similar;
