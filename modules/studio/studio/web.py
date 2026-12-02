@@ -1,0 +1,80 @@
+"""Studio web service (skeleton): GET /health, a request id on every request, and the access log.
+
+Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
+No LTI, no database and no package routes yet; they come in later pull requests.
+"""
+
+import logging
+import os
+import re
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+
+from studio.config import Settings
+from studio.health import Health, health_payload
+from studio.logs import LOGGER_NAME, configure_logging
+
+SERVICE_NAME = "studio-web"
+REQUEST_ID_HEADER = "X-Request-Id"
+# A caller may supply an id so that a request can be followed across services. Anything else is replaced.
+VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+log = logging.getLogger("studio.web")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env(os.environ)
+    # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
+    # tests do) keeps its own handler.
+    if not logging.getLogger(LOGGER_NAME).handlers:
+        configure_logging(settings.log_level)
+
+    # No interactive docs: the skeleton exposes only what a route below declares.
+    app = FastAPI(
+        title="LearnOps Course Studio", docs_url=None, redoc_url=None, openapi_url=None
+    )
+
+    @app.middleware("http")
+    async def request_log(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        supplied = request.headers.get(REQUEST_ID_HEADER, "")
+        request_id = supplied if VALID_REQUEST_ID.match(supplied) else str(uuid.uuid4())
+        started = time.perf_counter()
+        status = 500
+        error_type: str | None = None
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        except Exception as error:  # noqa: BLE001 - logged by class name only, then answered as a 500
+            error_type = type(error).__name__
+            response = JSONResponse(
+                {"detail": "Internal Server Error"}, status_code=500
+            )
+        response.headers[REQUEST_ID_HEADER] = request_id
+
+        # The route template ("/api/packages/{id}"), never the raw path, query or headers: any of them
+        # can hold a token or a name. An unmatched path is not logged at all.
+        route = request.scope.get("route")
+        template = getattr(route, "path", None)
+        action = f"{request.method} {template}" if template else "unmatched"
+        extra: dict[str, object] = {
+            "request_id": request_id,
+            "action": action,
+            "status": status,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        }
+        if error_type:
+            extra["error_type"] = error_type
+        log.info("request", extra=extra)
+        return response
+
+    @app.get("/health", response_model=Health)
+    def health() -> Health:
+        return health_payload(SERVICE_NAME)
+
+    return app

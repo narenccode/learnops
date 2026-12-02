@@ -1,0 +1,81 @@
+# Course Studio (module 1)
+
+Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the administrator restores
+with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
+
+**Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
+`GET /health`, a build worker that starts and waits, JSON logging and configuration. It has **no editor, no
+packages, no database, no LTI sign-in and no builds yet**. The worker takes no jobs. Nothing here reads
+or changes Moodle.
+
+## Install
+
+Needs Docker with Compose, or Python 3.12 for running from source.
+
+```bash
+git clone https://github.com/narenccode/learnops.git
+cd learnops
+cp .env.example .env        # .env is ignored by Git and must never be committed
+```
+
+From source, in a virtual environment (Linux, macOS or WSL):
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+## Configure
+
+Only environment variables are read (PRD OPS-02). They are listed in `.env.example`; none is a secret.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `STUDIO_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` |
+| `STUDIO_WEB_PORT` | Port on the tools host. Compose publishes it on `127.0.0.1` only | `8000` |
+| `STUDIO_WORKER_POLL_SECONDS` | How often the worker wakes up | `5` |
+| `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
+
+A wrong value stops the service with a message that names the variable and says what to set instead.
+
+## Run
+
+```bash
+docker compose up --build
+```
+
+From source (run from `modules/studio`, two terminals):
+
+```bash
+uvicorn studio.web:create_app --factory --port 8000
+python -m studio.worker
+```
+
+## Check
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Expected: `{"status":"ok","service":"studio-web","version":"0.1.0"}`. The worker answers the same route,
+with `"service":"studio-worker"`, inside its own container; Compose uses it as the container health check
+(`docker compose ps` shows `healthy`). To check the code, run from the repository root:
+
+```bash
+pytest modules/studio/tests
+```
+
+Logs are one JSON object per line on standard output, with `request_id`, `user`, `course` and `action`.
+`user` and `course` stay empty until LTI sign-in exists. Query strings, headers, file contents and
+exception text are never logged.
+
+## Undo
+
+The skeleton keeps no data, so undoing it is stopping it:
+
+```bash
+docker compose down
+```
+
+To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
+Later pull requests add a database and stored packages; their undo steps are added here with them.
