@@ -15,4 +15,6 @@ RUN useradd --system --no-create-home studio
 USER studio
 
 EXPOSE 8000
-CMD ["uvicorn", "studio.web:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+# --no-access-log: uvicorn's own access line prints the raw path and query string (a token could be in it)
+# and is not JSON. The app writes its own access line instead (studio/web.py, PRD OPS-04).
+CMD ["uvicorn", "studio.web:create_app", "--factory", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]

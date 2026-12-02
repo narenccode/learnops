@@ -4,6 +4,7 @@ import io
 import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -107,3 +108,9 @@ def test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text(
 def test_the_interactive_docs_are_not_exposed(client: TestClient) -> None:
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+
+
+def test_the_image_starts_uvicorn_without_its_own_access_log() -> None:
+    # uvicorn's access line prints the raw path and query string, which OPS-04 forbids in logs.
+    dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile"
+    assert "--no-access-log" in dockerfile.read_text(encoding="utf-8")
