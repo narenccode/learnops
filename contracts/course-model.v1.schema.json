@@ -182,7 +182,7 @@
     },
     "grade_item": {
       "type": ["object", "null"],
-      "description": "null means no grade item. This also answers whether an H5P activity is graded (PRD B2, CK-11).",
+      "description": "null means no grade item. An assignment whose grade is None is null too, even when Moodle keeps a text-type grade item for its feedback (PRD B1.2 rule 4; decision 0003 #26). This also answers whether an H5P activity is graded (PRD B2, CK-11).",
       "required": ["max_grade"],
       "properties": {
         "max_grade": {

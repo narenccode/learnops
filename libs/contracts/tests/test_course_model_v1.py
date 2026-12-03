@@ -143,6 +143,20 @@ def test_sections_only_package_is_valid(package_doc: Doc) -> None:
     assert messages(package_doc) == []
 
 
+def test_an_assignment_with_grade_none_has_a_null_grade_item(doc: Doc) -> None:
+    # PRD B1.2 rule 4 and B2; decision 0003 #26. Text only: the model builder that must follow
+    # the rule is FR-C-01 and does not exist yet.
+    set_at(GRADE, None)(doc)
+    assert messages(doc) == []
+
+    described = SCHEMA["$defs"]["grade_item"]["description"]
+    assert "assignment whose grade is None" in described
+    assert "text-type grade item" in described
+    prd = " ".join((ROOT / "docs" / "PRD.md").read_text(encoding="utf-8").split())
+    b2 = prd.split("## B2. Course model (v1)")[1].split("## B3.")[0]
+    assert "An assignment whose grade is None has no grade item in the model" in b2
+
+
 # --- the package example models the B1 example ---------------------------------------------
 
 
