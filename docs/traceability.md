@@ -1188,3 +1188,15 @@ implemented, so no row in the table above maps to it.
 - Grading-draft items (the `GradeDraftInputV1` / `GradeDraftV1` agreement, Q41, before a model is run) and practice items (Q12).
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
+
+## Course Checker command line skeleton (`modules/checker`), Release 1
+
+Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
+**no checker command is built**, so no FR-C requirement is claimed here.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Every command of design §6.2 supports `--dry-run`, which reads no input and changes nothing | OPS-05, C-05 | `test_dry_run_says_what_would_happen_and_changes_nothing`, `test_dry_run_names_the_inputs` |
+| `--check` and a normal run of an unbuilt command exit `2` and never report success; nothing is written, so there is nothing to undo | OPS-05 | `test_an_unbuilt_command_never_reports_success` |
+| `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content` |
+| Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated` |

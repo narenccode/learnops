@@ -1,0 +1,67 @@
+"""Every user-facing text of the checker command line (PRD UI-05, UI-07)."""
+
+PROGRAM_HELP = "LearnOps Course Checker. Every command takes --dry-run, --check and --config (PRD OPS-05)."
+HELP_DRY_RUN = "print what would be done; read no input and change nothing"
+HELP_CHECK = "read-only status: exit 0 = OK, 1 = problems found, 2 = error"
+HELP_CONFIG = (
+    "YAML file whose keys are option names (decision 0020); command-line values win"
+)
+
+HELP_CHECK_COMMAND = "check a course package or .mbz backup"
+HELP_DIFF_COMMAND = "compare two course models"
+HELP_ROLES_COMMAND = "run the role tests on the lab site"
+HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs"
+HELP_RUNS_COMMAND = "manage stored runs"
+HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
+
+HELP_INPUT = "the course package folder or .mbz backup"
+HELP_REFERENCE_MODEL = (
+    "course model of the template course, used to compare protected items"
+)
+HELP_AS_OF = "date to treat as today, YYYY-MM-DD"
+HELP_MODEL_A = "first course model (JSON)"
+HELP_MODEL_B = "second course model (JSON)"
+HELP_UNDO = "remove what the run with this id created"
+HELP_RUN_ID = "id of the stored run"
+
+PLAN_CHECK = "`checker check` would check {input} (reference model: {reference_model}, date: {as_of})."
+PLAN_DIFF = "`checker diff` would compare {model_a} with {model_b}."
+PLAN_ROLES = "`checker roles` would run the role tests on the lab site."
+PLAN_INTEGRATION = "`checker integration` would run the integration harness."
+PLAN_INTEGRATION_UNDO = (
+    "`checker integration --undo` would remove what run {undo} recorded."
+)
+PLAN_RUNS_DELETE = "`checker runs delete` would delete the stored run {run_id}."
+VALUE_NOT_GIVEN = "none"
+VALUE_TODAY = "today"
+
+DRY_RUN = (
+    "Dry run: nothing is read or changed. {plan} This command is not built yet "
+    "({requirement}, Release 1)."
+)
+NOT_BUILT = (
+    "`checker {command}` is not built yet ({requirement}, Release 1), so nothing was checked "
+    "or changed. Use --dry-run to see what it will do."
+)
+ERROR = "Error: {message}"
+
+ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
+ERR_BOTH_MODES = (
+    "--dry-run and --check cannot be used together (also when one of them comes from the "
+    "--config file). Use one of them."
+)
+ERR_AS_OF = "--as-of must be a real date written YYYY-MM-DD, for example 2026-12-03."
+ERR_CONFIG_READ = (
+    "The --config file {path} could not be read ({reason}). Give a UTF-8 YAML file whose keys "
+    "are option names: {keys}."
+)
+ERR_CONFIG_SHAPE = (
+    "The --config file {path} must be a YAML mapping of option names: {keys}."
+)
+ERR_CONFIG_UNKNOWN = "The --config file {path} has an unknown key: {key}. Keys allowed for this command: {keys}."
+ERR_CONFIG_TYPE = "The --config file {path}: the key {key} must be {expected}."
+EXPECTED_BOOL = "true or false"
+EXPECTED_TEXT = "text"
+REASON_NOT_UTF8 = "not UTF-8 text"
+REASON_BAD_YAML = "not valid YAML{place}"
+REASON_PLACE = ", line {line}"

@@ -10,3 +10,7 @@ referencing==0.37.0                # MIT. Needed by jsonschema
 # These pins are included in the CI vulnerability audit (ADR Appendix C).
 PyJWT==2.15.1                  # MIT
 cryptography==50.0.2           # Apache-2.0 OR BSD-3-Clause
+
+# Course Checker (modules/checker): reads the --config file (decision 0020) at run time. Same pin as
+# requirements-dev.txt; the two must change together.
+PyYAML==6.0.3                      # MIT
