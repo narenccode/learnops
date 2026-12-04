@@ -5,7 +5,7 @@ from typing import Any
 
 from contracts.schema import identifier_pattern
 
-from . import messages
+from .. import messages
 from .items import Entry, entries
 from .result import Result, State
 
