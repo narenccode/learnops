@@ -95,7 +95,8 @@ passwords**.
 
 Rules: role URIs not listed in §B3 are ignored. A launch is refused, with a clear message, only if
 no recognised role remains. A user sees only data for the course (LTI context) they launched from,
-except administrators.
+except administrators. In the grading assistant an administrator may work with any course, each
+through its own launch from that course in Moodle.
 
 ## A6. Scope
 
@@ -131,7 +132,7 @@ The baseline (Releases 0–5) is built so these plug in without rework (§A9).
 | C-02 | Tools connect to Moodle **only** through: Moodle backup files restored with Moodle's own Restore; Moodle's standard web-services API; LTI 1.3 External tool launches; a browser (tests only). |
 | C-03 | Everything works on **Moodle 5.3**. |
 | C-04 | Generated course content follows the course pattern in §B1.2 and never alters protected activities (§B1.4). |
-| C-05 | Every command-line tool supports `--dry-run`, `--check` and has a documented undo. |
+| C-05 | Every command-line tool supports `--dry-run`, `--check` and has a documented undo. For a grade written to Moodle the undo is manual: the mentor changes it in Moodle while it is unreleased (README steps); LearnOps does not write it back. |
 | C-06 | No secrets (API keys, tokens, passwords) in the repository. Configuration through environment variables; `.env.example` documents them. |
 | C-07 | Test data only (§B8). |
 | C-08 | Any media URL stored by a tool is a **relative path**, never a full fixed URL (media may be served through expiring signed links). |
@@ -193,7 +194,7 @@ The rule: **future features must be new consumers of data that already exists, n
 | EXT-06 | **Stable identifiers** | Activities identified by Moodle `idnumber`; lessons by slug; never by position or display name. |
 | EXT-07 | **Reserved extension points** | Baseline tools refuse Learner-only launches with "not available in this version". Learner access for F-1 (player) and F-3 (tutor) is a planned extension, not currently supported. Whether it can be enabled without changing the gateway or the B3 schema is unresolved (ADR 0001, OI-25): the guide must decide how Learner is represented in the normalised launch result and whether the v1 enum can be extended or a new contract version is required. No Learner support is claimed until that decision and any required contract change are approved (§B.0). |
 | EXT-08 | **Data produced now for features built later** | The video pipeline produces the slide index (`slides.json`) and cue file (`cues.json`) now; F-1 will display them. |
-| EXT-09 | **One shared library per cross-cutting concern** | `lti`, `moodle_ws`, `model_interface`, `contracts` (schemas + validators), `media_paths`. Modules import them; they never copy code. |
+| EXT-09 | **One shared library per cross-cutting concern** | `lti`, `moodle_ws`, `model_interface`, `contracts` (schemas + validators, including the marking-table parser), `media_paths`. Modules import them; they never copy code. |
 
 ## A10. Technology stack (fixed)
 
@@ -244,7 +245,7 @@ Moodle sites have: completion tracking on; web services enabled with a dedicated
 |---|---|
 | OPS-01 | One `docker compose up` starts all services on the tools host. |
 | OPS-02 | All configuration through environment variables; `.env.example` lists every variable with a safe default or a placeholder. |
-| OPS-03 | Each service exposes `GET /health` returning status and version. |
+| OPS-03 | Each service exposes `GET /health` returning status and version. A worker without a web server may report health through a heartbeat in the tool database, which its module's `/health` summarises. |
 | OPS-04 | Logs are structured JSON to stdout, with request id, user (LTI `sub`), course (LTI context id) and action. No secrets or file contents in logs. |
 | OPS-05 | Every CLI: `--dry-run` (prints intended changes, changes nothing), `--check` (read-only status, exit code 0 = OK, 1 = problems found), `--config <file>`; exit code 2 = error. |
 | OPS-06 | Every state-changing operation records an audit entry (who, what, when, course) in `shared.audit_log`. |
@@ -263,7 +264,7 @@ Moodle sites have: completion tracking on; web services enabled with a dedicated
 | SEC-03 | The Moodle service-account token has only the capabilities listed in §B4 and is stored only in the environment. |
 | SEC-04 | Untrusted learner code (Module 3) runs only in an isolated sandbox (§C3.5): no network, non-root, CPU/memory/time limits, read-only base image, destroyed after each run, on a host that runs no other LearnOps service. |
 | SEC-05 | Uploads: size limit, type check by content (not only extension), virus-free assumption documented, stored outside any web root until processed. |
-| SEC-06 | No personal data beyond what LTI provides (name, email if shared, role). Test data only in the lab (C-07). |
+| SEC-06 | No personal data beyond what LTI provides (name, email if shared, role) and what a requirement needs from the B4 functions (for grading: the Moodle user id, submissions and grade state). Test data only in the lab (C-07). |
 | SEC-07 | Data sent to a hosted AI API is limited to what the task needs; the provider and data sent are documented in the data map (§E6). |
 | SEC-08 | Dependencies scanned in CI; no known critical vulnerabilities at release. |
 | SEC-09 | CSRF protection on all state-changing web requests; secure, same-site cookies for LTI sessions. |
@@ -1047,25 +1048,50 @@ sandbox), `word_count:<min>` (report). Unknown check names fail validation (CK-0
 RAM, 10-minute limit; read-only base image; destroyed after the run; on a host with no other
 LearnOps service (SEC-04).
 
-Data: `grading.job`, `grading.submission_check`, `grading.draft` (per criterion), `grading.approval`.
+Data: `grading.job`, `grading.submission_check`, `grading.draft` (per criterion), `grading.approval`,
+and the supporting tables of the grading design (marking-table snapshots, submission versions and
+excerpts, check runs, draft sets, write attempts, assignment keys, similarity fingerprints and flags,
+worker heartbeats).
+
+**What is kept:** no submission files and no cloned repositories. Check evidence and excerpts are
+size-capped and removed after a configured retention period. Before excerpts are stored or sent to a
+model, email addresses, phone-number patterns and URLs containing credentials are removed on a
+best-effort basis; names in free text cannot be removed reliably, and the data map (E6) says so.
+
+**Similarity (FR-G-04):** submissions are compared only within the same cohort, using fingerprints of
+repository code and report text. A flag is an indicator for the mentor, never a plagiarism decision.
+
+**Moodle semantics (v1):** only submitted work is graded; group submissions are not supported; the
+grade type must be points; suspended learners are skipped and listed.
 
 ### C3.6 Contracts
 Provides: B4, B5. Uses: B1 (marking table), B3, B8.4, B8.6.
 
 ### C3.7 Acceptance criteria
-- [ ] On B8.4: draft within one band of the mentor reference grade for ≥ 80 % of submissions.
+- [ ] On B8.4: draft within one band of the mentor reference grade for ≥ 80 % of submissions. A band is
+      10 % of the total points, and "within one band" means the two band indexes differ by at most 1
+      (provisional for the pilot). It is measured on a test split that is not used to tune prompts.
 - [ ] Measured grading time per submission reduced by ≥ 50 % against manual grading of the same set.
 - [ ] No grade visible to a test learner before the mentor releases it in Moodle (verified by a role test).
 - [ ] A malicious test repository (network access attempt, fork bomb, file-system write outside work dir) is contained and reported.
 - [ ] Comparison report delivered with all three measures for both providers.
+- [ ] Write safety: a stale, conflicting, released, scale-mismatched or unconfirmed write is never
+      reported as written.
+- [ ] Retries and concurrent actions create no duplicate draft, write or approval; approvals are
+      append-only.
+- [ ] No token, prompt text, model output or excerpt text appears in logs or errors; the data map
+      lists every item stored or sent.
 
 ### C3.8 Error handling
 Clone/check failures recorded per check and shown as evidence; AI output invalid → one retry, then
 "draft unavailable, grade manually"; Moodle write failure → draft kept as approved-not-written with a
-retry button; never partial writes.
+retry button; never partial writes. A write whose outcome is unknown or not verified is never retried
+automatically: the result is read back and the mentor decides (B4). The full list of failure cases is
+in `docs/design/grading.md` §10.2.
 
 ### C3.9 Metrics
 Agreement rate; minutes per submission; edits per draft; check failure rate; cost per submission.
+Definitions and the timing protocol are in `docs/design/grading.md` §11.2 (provisional for the pilot).
 
 ### C3.10 Releases
 Release 3 (model and speech interface libraries, first used by Video); Release 4 (grading assistant, comparison report).
@@ -1386,7 +1412,7 @@ requests; report chapter; final-demo segment.
 
 ## App-C. To verify (items 6 and 9 in Release 0; each other item in the first release that relies on it; record results in `docs/decisions/`)
 
-1. Every web-services function in B4 exists on 5.3 with the parameters used (incl. `workflowstate` on `mod_assign_save_grade`).
+1. Every web-services function in B4 exists on 5.3 with the parameters used (incl. `workflowstate` on `mod_assign_save_grade`). The checks are listed in `contracts/moodle-ws.v1.md` §5; results in decision 0019.
 2. Moodle Restore merges a sections-only backup into a template course without touching protected items.
 3. A CLI restore route for the harness (Moodle's admin CLI if available on 5.3; otherwise browser automation).
 4. BigBlueButton recording metadata fields set by Moodle's BigBlueButton activity (for course mapping) and the video-format output location.

@@ -1188,3 +1188,9 @@ implemented, so no row in the table above maps to it.
 - Grading-draft items (the `GradeDraftInputV1` / `GradeDraftV1` agreement, Q41, before a model is run) and practice items (Q12).
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
+
+## PRD amendments from the grading design (§12.2), text only
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| A5, C-05, EXT-09, OPS-03, SEC-06, C3.5, C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval | None: text change only; nothing new is built or tested | — | — |
