@@ -933,6 +933,7 @@ Structure only. Test names are in `test_model_interface_v1.py`.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
+| The schema says B5 v1 is frozen and that changes go through `/contract-change` | PRD B.0 rules 2 and 3, decision 0023 | `test_frozen_label` |
 | `result.meta` has provider, model, input and output tokens, `latency_ms`, `cost_estimate`, `prompt_version` | B5.1, B5.3 | `test_missing_required_field_is_rejected`, `test_wrong_type_or_value_is_rejected` |
 | `provider` is `local`, `hosted` or `fake` (meta and transcript meta) | B5.2, B5.4 | `test_wrong_type_or_value_is_rejected`, `test_wrong_type_or_value_is_rejected`, `test_examples_cover_every_provider` |
 | Token counts and `cost_estimate` are required but may be `null` (not reported) | B5.1, B5.4 | `test_missing_required_field_is_rejected`, `test_valid_variation_is_accepted`, `test_valid_variation_is_accepted`, `test_examples_show_known_and_unknown_usage`, `test_transcript_examples_show_known_and_unknown_cost` |
