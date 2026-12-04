@@ -228,6 +228,7 @@ class HttpTransport:
             with self._opener(request, timeout) as response:
                 return self._read(response, deadline, settings)
         except HTTPError as error:
+            error.close()  # it still holds the open response
             if not 300 <= error.code < 400:
                 raise
         # Only a refused redirect reaches here. Raised outside the except block so the HTTPError,

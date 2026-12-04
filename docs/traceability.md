@@ -485,7 +485,7 @@ FR-C-09 (through the checker's course lookup) and FR-G-01 will use; it implement
 
 | Rule | Source | Test |
 |---|---|---|
-| The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (codes NOT VERIFIED on a site) | SEC-03, B4 §1, R11 | `test_http_transport.py` |
+| The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (codes NOT VERIFIED on a site) | SEC-03, R11 | `test_http_transport.py` |
 | Only allow-listed functions are sent; the list comes from the contract example | B4 §2a, guide on Q1 | `test_allowlist.py` |
 | A grade write sends `readyforrelease`, never `released` | B4 §3, C-09 | `test_client.py` |
 | One token per site, from the environment only | B4 §1, Q24, SEC-03, C-06 | `test_config.py` |

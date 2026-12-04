@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from email.message import Message
 from io import BytesIO
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import parse_qsl
 from urllib.request import HTTPSHandler, Request
 from urllib.response import addinfourl
@@ -251,6 +252,20 @@ def test_a_redirect_is_never_followed(settings: SiteSettings, status: int) -> No
     with pytest.raises(UnexpectedResponse):
         HttpTransport(opener).call(settings, "f", {})
     assert network.hosts == ["moodle45.lab.invalid"]
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(302, UnexpectedResponse), (403, HTTPError), (500, HTTPError)],
+)
+def test_an_http_error_response_is_closed(
+    settings: SiteSettings, status: int, expected: type[Exception]
+) -> None:
+    body = BytesIO(b"error page")
+    failure = HTTPError(endpoint(settings), status, "status", Message(), body)
+    with pytest.raises(expected):
+        HttpTransport(Opener(failure=failure)).call(settings, "f", {})
+    assert body.closed
 
 
 def test_a_proxy_in_the_environment_is_not_used(
