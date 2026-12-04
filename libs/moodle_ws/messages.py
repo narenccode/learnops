@@ -144,3 +144,11 @@ TRANSPORT_PARAMETER_REFUSED: Final = (
 INVALID_LIMIT: Final = "{variable} must be a number greater than 0 (whole for bytes). Correct it or leave it unset."
 UNREACHABLE: Final = "Moodle site '{site}' did not answer. Try again in a few minutes."
 UNEXPECTED: Final = "Moodle site '{site}' gave an answer that could not be understood. Ask your administrator."
+COURSE_LOOKUP_ARGUMENTS: Final = (
+    "A course lookup needs exactly one of a course id (a whole number from 1) or a shortname that "
+    "is not blank, so nothing was sent to Moodle. Pass one of them."
+)
+COURSE_ANSWER_INVALID: Final = (
+    "Moodle's answer to the course lookup could not be understood, or was not the course asked "
+    "for. Ask your administrator."
+)

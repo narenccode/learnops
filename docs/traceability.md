@@ -487,7 +487,7 @@ FR-C-09 (through the checker's course lookup) and FR-G-01 will use; it implement
 
 | Rule | Source | Test |
 |---|---|---|
-| The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (codes NOT VERIFIED on a site) | SEC-03, R11 | `test_http_transport.py` |
+| The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (on the 5.3 lab only `invalidtoken` was observed; the other codes are NOT VERIFIED) | SEC-03, R11 | `test_http_transport.py` |
 | No grade write goes over HTTP while B4 R16 to R18 are not enforced: refused before the first read, and again by the transport | B4 R16, R17, R18; C-09 | `test_http_transport.py` |
 | Only allow-listed functions are sent; the list comes from the contract example | B4 §2a, guide on Q1 | `test_allowlist.py` |
 | A grade write sends `readyforrelease`, never `released` | B4 §3, C-09 | `test_client.py` |
@@ -1260,3 +1260,15 @@ The two symlink tests skip on a Windows machine without symlink rights; they run
 | Secrets stay out of `repr`, `str` and error messages; error messages show no root folder | C-06, OPS-04 | `test_secrets_stay_out_of_repr_and_str`, `test_a_secret_never_appears_in_an_error_message`, `test_error_messages_do_not_show_the_root_folder` |
 | Every `MEDIA_*` variable the code reads is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `test_storage_env_example.py` |
 | README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## `libs/moodle_ws` course lookup (support for FR-C-09 and FR-G-01)
+
+Neither requirement is implemented by this helper. The test answers follow the Moodle 5.3 source.
+On 7 December 2026 a lookup by id, by shortname and of a missing id was run once by hand on the
+Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or `>` were not tried.
+
+| Rule | Source | Test |
+|---|---|---|
+| One course by id or shortname, never by idnumber; only `field` and `value` are sent | B4 §2b; FR-C-09, FR-G-01 (support) | `libs/moodle_ws/tests/test_courses.py`: `test_lookup_by_id_sends_field_and_value`, `test_lookup_by_shortname_sends_field_and_value`, `test_unknown_fields_are_ignored` |
+| Bad arguments are refused before anything is sent | B4 §2b | `test_courses.py`: `test_bad_arguments_are_refused_before_anything_is_sent` |
+| `None` only for a well-formed empty answer; a malformed or different answer is refused | Agreed with the checker's owner | `test_courses.py`: `test_a_well_formed_empty_answer_is_none`, `test_a_malformed_answer_is_never_a_course_or_none`, `test_a_course_with_another_id_is_refused`, `test_a_course_with_another_shortname_is_refused` |
