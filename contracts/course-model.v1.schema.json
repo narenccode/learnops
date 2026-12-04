@@ -188,7 +188,7 @@
         "max_grade": {
           "type": "number",
           "minimum": 0,
-          "description": "Maximum grade. A number, not restricted to an integer. How CK-03 compares non-integer points is undecided (decision 0003 section 3)."
+          "description": "Maximum grade. A number, not restricted to an integer. CK-03 compares points as exact decimals, built from the stored text and never from a float, with no tolerance (decision 0003 section 3)."
         }
       }
     },

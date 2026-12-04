@@ -157,6 +157,15 @@ def test_an_assignment_with_grade_none_has_a_null_grade_item(doc: Doc) -> None:
     assert "An assignment whose grade is None has no grade item in the model" in b2
 
 
+def test_max_grade_says_how_ck03_compares_points() -> None:
+    # Decided by the guide on 29 November 2026 (decision 0003 section 3). Text only: CK-03 is
+    # not built yet.
+    described = SCHEMA["$defs"]["grade_item"]["properties"]["max_grade"]["description"]
+    assert "exact decimals" in described
+    assert "no tolerance" in described
+    assert "undecided" not in described
+
+
 # --- the package example models the B1 example ---------------------------------------------
 
 
