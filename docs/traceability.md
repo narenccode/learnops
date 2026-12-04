@@ -1188,3 +1188,14 @@ implemented, so no row in the table above maps to it.
 - Grading-draft items (the `GradeDraftInputV1` / `GradeDraftV1` agreement, Q41, before a model is run) and practice items (Q12).
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
+
+## Shared database migrations (`libs/db_migrate`), Release 1
+
+Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. **The SQL has not run on a
+PostgreSQL server yet:** the tests in `test_postgres.py` skip without `TEST_DATABASE_URL`, and CI has none.
+
+| Rule | PRD | Test(s) in `libs/db_migrate/tests/` |
+|---|---|---|
+| Migrations are versioned and reversible: names, numbering and a down file are enforced; shared runs first; `down` reverts one step of one area; a changed or missing applied migration is refused | OPS-07 | `test_shared_runs_first_then_modules_by_name_each_in_number_order`, `test_a_wrong_migration_folder_is_refused`, `test_up_applies_only_what_is_pending`, `test_down_reverts_the_newest_of_one_area_only`, `test_shared_cannot_be_reverted_while_a_module_is_applied`, `test_a_changed_applied_migration_is_refused`, `test_an_applied_migration_that_is_gone_is_refused` |
+| The command line has `--dry-run`, `--check`, `--config` and an undo; the database address is never printed or read from the file | OPS-05, C-06 | `test_dry_run_changes_nothing`, `test_check_is_1_while_pending_and_0_when_done`, `test_down_needs_an_area_and_dry_run_reverts_nothing`, `test_a_missing_database_url_is_exit_2`, `test_a_database_error_is_exit_2_without_the_address`, `test_the_config_file_follows_decision_0020` |
+| On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed` |
