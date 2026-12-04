@@ -214,3 +214,16 @@ def test_ck11_also_applies_to_a_package_model(package: Doc) -> None:
     activity["grade_item"] = {"max_grade": 10}
     (finding,) = of(package, "CK-11")
     assert finding.item.idnumber == activity["idnumber"]
+
+
+def test_ck06_two_identical_items_give_one_finding(mbz: Doc) -> None:
+    mbz["sections"][1]["activities"].append(copy.deepcopy(task(mbz)))
+    (finding,) = of(mbz, "CK-06")
+    assert "used by 2 items" in str(finding.message)
+
+
+def test_ck06_holders_with_the_same_title_are_told_apart_by_section(mbz: Doc) -> None:
+    mbz["sections"][2]["activities"].append(copy.deepcopy(task(mbz)))
+    (finding,) = of(mbz, "CK-06")
+    assert "Week 1 task (wk-01-task) in section 1" in str(finding.message)
+    assert "Week 1 task (wk-01-task) in section 2" in str(finding.message)

@@ -17,19 +17,21 @@ def ck06(model: Mapping[str, Any]) -> list[Result]:
 
     Items without an idnumber are not judged (guide, issue #232; §12 item 14).
     """
+    course = list(entries(model))
     holders: dict[str, list[Entry]] = {}
-    for entry in entries(model):
+    for entry in course:
         if entry.item.idnumber is not None:
             holders.setdefault(entry.item.idnumber, []).append(entry)
     results: list[Result] = []
-    for entry in entries(model):
+    for entry in course:
         idnumber = entry.item.idnumber
         if idnumber is None:
             continue
         found: list[str] = []
         sharing = holders[idnumber]
-        if len(sharing) > 1 and sharing[0] == entry:
-            names = ", ".join(holder.name for holder in sharing)
+        # `is`, not `==`: two identical activities must still give one finding.
+        if len(sharing) > 1 and sharing[0] is entry:
+            names = ", ".join(_names(sharing))
             found.append(
                 messages.CK06_DUPLICATE.format(
                     idnumber=idnumber, count=len(sharing), items=names
@@ -48,3 +50,14 @@ def ck06(model: Mapping[str, Any]) -> list[Result]:
         if valid and len(sharing) == 1:
             results.append(Result(RULE, State.PASS, entry.item))
     return results
+
+
+def _names(sharing: list[Entry]) -> list[str]:
+    """The holders as the message lists them; the section is added where two would read alike."""
+    names = [holder.name for holder in sharing]
+    return [
+        messages.CK06_HOLDER_SECTION.format(name=name, number=holder.item.section)
+        if names.count(name) > 1 and holder.kind is not None
+        else name
+        for name, holder in zip(names, sharing, strict=True)
+    ]

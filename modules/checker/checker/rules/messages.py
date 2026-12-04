@@ -9,6 +9,7 @@ UNTITLED = "Untitled {type}"
 WITH_IDNUMBER = "{name} ({idnumber})"
 IN_SECTION = "{name} (section {number})"
 
+CK06_HOLDER_SECTION = "{name} in section {number}"
 CK06_DUPLICATE = "The idnumber '{idnumber}' is used by {count} items: {items}."
 CK06_INVALID = "'{idnumber}' on {title} is not a valid idnumber."
 CK06_FIX = (
