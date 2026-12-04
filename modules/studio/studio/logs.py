@@ -48,7 +48,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(level: str, stream: IO[str] | None = None) -> None:
-    """Send every `studio.*` log line to one JSON handler. Safe to call more than once."""
+    """Send every `studio.*` and uvicorn log line to one JSON handler. Safe to call more than once."""
     logger = logging.getLogger(LOGGER_NAME)
     logger.handlers.clear()
     handler = logging.StreamHandler(stream if stream is not None else sys.stdout)
@@ -56,3 +56,18 @@ def configure_logging(level: str, stream: IO[str] | None = None) -> None:
     logger.addHandler(handler)
     logger.setLevel(level)
     logger.propagate = False
+
+    # uvicorn's startup, shutdown and warning lines go through the same formatter (OPS-04).
+    # "uvicorn.error" hands its records up to "uvicorn".
+    server = logging.getLogger("uvicorn")
+    server.handlers[:] = [handler]
+    server.setLevel(level)
+    server.propagate = False
+    errors = logging.getLogger("uvicorn.error")
+    errors.handlers.clear()
+    errors.setLevel(level)
+    errors.propagate = True
+    # No handler at all turns uvicorn's access log off: it prints the raw path and query string.
+    access = logging.getLogger("uvicorn.access")
+    access.handlers.clear()
+    access.propagate = False

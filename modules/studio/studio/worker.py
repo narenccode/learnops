@@ -12,11 +12,13 @@ health check: Compose does not publish its port, so nothing outside the containe
 import logging
 import os
 import signal
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from studio.config import Settings
+from studio import messages
+from studio.config import Settings, load_or_exit
 from studio.health import health_payload
 from studio.logs import configure_logging
 
@@ -69,8 +71,16 @@ def run_worker(
         log.info("worker_stopped", extra={"action": "worker stop"})
 
 
-def main() -> None:
-    settings = Settings.from_env(os.environ)
+def main(arguments: list[str] | None = None) -> None:
+    arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments:
+        # Never start when something else was asked for: `--dry-run` must not run the worker.
+        print(
+            messages.WORKER_NO_ARGUMENTS.format(arguments=" ".join(arguments)),
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    settings = load_or_exit(os.environ)
     configure_logging(settings.log_level)
     stop = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):

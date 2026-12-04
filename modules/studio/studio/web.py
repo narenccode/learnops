@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
-from studio.config import Settings
+from studio.config import Settings, load_or_exit
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 
@@ -27,7 +27,7 @@ log = logging.getLogger("studio.web")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings.from_env(os.environ)
+    settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
     if not logging.getLogger(LOGGER_NAME).handlers:

@@ -16,4 +16,9 @@ CONFIG_BAD_SECONDS = (
     "Set it to a positive number such as 5, or remove it to use {default}."
 )
 
+WORKER_NO_ARGUMENTS = (
+    "The build worker takes no arguments, so it did not start (got: {arguments}). "
+    "Run `python -m studio.worker` without arguments and set its options with STUDIO_ variables."
+)
+
 HEALTH_OK = "ok"

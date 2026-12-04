@@ -4,11 +4,13 @@ Nothing here is a secret. Variables are documented in `.env.example`; a bad valu
 message that names the variable and says what to set instead.
 """
 
+import logging
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from studio import messages
+from studio.logs import configure_logging
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_WEB_PORT = 8000
@@ -77,3 +79,13 @@ class Settings:
                 env, "STUDIO_WORKER_HEALTH_PORT", DEFAULT_WORKER_HEALTH_PORT
             ),
         )
+
+
+def load_or_exit(env: Mapping[str, str]) -> Settings:
+    """Settings for a starting service: a bad value ends it with one log line and exit code 2."""
+    try:
+        return Settings.from_env(env)
+    except ConfigError as error:
+        configure_logging("INFO")
+        logging.getLogger("studio.config").error(str(error), extra={"action": "start"})
+        raise SystemExit(2) from None
