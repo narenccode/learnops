@@ -193,3 +193,85 @@ def test_runs_as_a_module_from_the_repository_root() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("Dry run:")
+
+
+# --- review of #299: nothing may look like "problems found" (exit 1) or echo the file -------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "dry-run: !!bool s3cretvalue",
+        "dry-run: !!timestamp s3cretvalue",
+        "dry-run: !!int ''",
+        "as-of: !!float s3cretvalue",
+        "[" * 5000,
+    ],
+    ids=["bool", "timestamp", "int", "float", "deeply-nested"],
+)
+def test_any_parser_error_is_exit_2_without_the_content(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    config = _config(tmp_path, text)
+    assert main(["check", "x", "--config", str(config)]) == 2
+    shown = capsys.readouterr()
+    assert shown.out == ""
+    assert "could not be read" in shown.err
+    assert "s3cretvalue" not in shown.err
+
+
+def test_an_unexpected_error_is_exit_2_and_named_by_class_only(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise KeyError("s3cretvalue")
+
+    monkeypatch.setattr("checker.cli.settings_for", broken)
+    assert main(["roles"]) == 2
+    shown = capsys.readouterr().err
+    assert "KeyError" in shown
+    assert "s3cretvalue" not in shown
+
+
+def test_a_repeated_config_key_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(tmp_path, "input: first\ninput: second\n")
+    assert main(["check", "--config", str(config), "--dry-run"]) == 2
+    assert "repeats the key input" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "arguments,config_text",
+    [
+        (["integration", "--undo", ""], None),
+        (["integration"], "undo: ''\n"),
+        (["check", "x", "--reference-model", ""], None),
+    ],
+)
+def test_an_empty_value_is_refused(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    arguments: list[str],
+    config_text: str | None,
+) -> None:
+    if config_text is not None:
+        arguments = [*arguments, "--config", str(_config(tmp_path, config_text))]
+    assert main([*arguments, "--dry-run"]) == 2
+    assert "is empty" in capsys.readouterr().err
+
+
+def test_a_path_the_console_cannot_show_does_not_crash() -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "checker", "check", "पाठ", "--dry-run"],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "PYTHONPATH": "modules/checker",
+            "PYTHONIOENCODING": "cp1252",
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(b"Dry run:")

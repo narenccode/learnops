@@ -8,6 +8,7 @@ file, and nothing is written, so there is nothing to undo.
 
 import argparse
 import datetime
+import io
 import re
 import sys
 from collections.abc import Sequence
@@ -84,6 +85,9 @@ def settings_for(arguments: argparse.Namespace) -> dict[str, ConfigValue]:
         if value is True or (kind is str and value is not None):
             settings[name] = value
     for option in command.options:
+        # An empty date is left to the date check, which says what form to use.
+        if settings.get(option.name) == "" and option.name != "as-of":
+            raise UsageError(messages.ERR_EMPTY.format(name=option.name))
         if option.required and not settings.get(option.name):
             raise UsageError(messages.ERR_MISSING.format(name=option.name))
     if settings.get("dry-run") and settings.get("check"):
@@ -121,13 +125,30 @@ def plan_for(command: Command, settings: dict[str, ConfigValue]) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    _tolerate_any_text()
     arguments = build_parser().parse_args(argv)
-    command: Command = arguments.command
     try:
-        settings = settings_for(arguments)
+        return _run(arguments)
     except UsageError as error:
-        print(messages.ERROR.format(message=error), file=sys.stderr)
-        return EXIT_ERROR
+        text = str(error)
+    except Exception as error:
+        # Exit 1 means "problems found" (design §6.2), so a crash must never produce it. Only the
+        # class name is shown: an error's text can quote a file.
+        text = messages.ERR_UNEXPECTED.format(kind=type(error).__name__)
+    print(messages.ERROR.format(message=text), file=sys.stderr)
+    return EXIT_ERROR
+
+
+def _tolerate_any_text() -> None:
+    """A path the console's encoding cannot show is escaped instead of crashing the command."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
+
+
+def _run(arguments: argparse.Namespace) -> int:
+    command: Command = arguments.command
+    settings = settings_for(arguments)
     if settings.get("dry-run"):
         plan = plan_for(command, settings)
         print(messages.DRY_RUN.format(plan=plan, requirement=command.requirement))

@@ -37,7 +37,7 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
 - `--check`: read-only status; exit `0` = OK, `1` = problems found, `2` = error. Until a command is built it exits `2`.
 - `--config <file>`: YAML whose keys are option names (`input`, `reference-model`, `as-of`, `model-a`,
   `model-b`, `undo`, `run-id`, `dry-run`, `check`; each command accepts only its own). Command-line values win.
-  Unknown keys and wrong types are refused with exit `2`. Never put a secret in it
+  Unknown or repeated keys, empty values and wrong types are refused with exit `2`. Never put a secret in it
   ([decision 0020](../../docs/decisions/0020-cli-config-file-and-precedence.md)).
 
 `--dry-run` and `--check` together are refused.
@@ -46,6 +46,7 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
 
 ```
 python -m pytest modules/checker
+MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
 ## Undo

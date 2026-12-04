@@ -65,3 +65,9 @@ EXPECTED_TEXT = "text"
 REASON_NOT_UTF8 = "not UTF-8 text"
 REASON_BAD_YAML = "not valid YAML{place}"
 REASON_PLACE = ", line {line}"
+REASON_REPEATED_KEY = "it repeats the key {key}"
+ERR_EMPTY = "{name} is empty. Give it a value, or leave it out."
+ERR_UNEXPECTED = (
+    "The command stopped on an unexpected error ({kind}), so nothing was checked or changed. "
+    "Report it with the command you ran."
+)
