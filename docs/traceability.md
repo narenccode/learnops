@@ -1189,6 +1189,19 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## Course Checker command line skeleton (`modules/checker`), Release 1
+
+Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
+**no checker command is built**, so no FR-C requirement is claimed here.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Every command of design §6.2 supports `--dry-run`, which reads no input and changes nothing | OPS-05, C-05 | `test_dry_run_says_what_would_happen_and_changes_nothing`, `test_dry_run_names_the_inputs` |
+| `--check` and a normal run of an unbuilt command exit `2` and never report success; nothing is written, so there is nothing to undo | OPS-05 | `test_an_unbuilt_command_never_reports_success` |
+| `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content`, `test_any_parser_error_is_exit_2_without_the_content`, `test_a_repeated_config_key_is_refused` |
+| Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated`, `test_an_empty_value_is_refused` |
+| A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
+
 ## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
 
 Files: `modules/studio/studio/`, `modules/studio/Dockerfile`, `compose.yaml`, `modules/studio/README.md`;
@@ -1203,7 +1216,7 @@ is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1
 | OPS-03 Each service exposes `GET /health` with status and version | `test_studio_web.py`: `test_health_returns_status_service_and_version`; `test_studio_worker.py`: `test_the_worker_health_route_reports_status_service_and_version`, `test_the_worker_health_server_answers_only_health` | The worker's route is for its container health check; Compose does not publish its port (design says the worker takes no inbound requests: update proposed) |
 | OPS-04 JSON logs to stdout with request id, user, course, action | `test_studio_logs.py`: `test_each_line_is_one_json_object_with_the_required_fields`; `test_studio_web.py`: `test_every_request_is_logged_with_id_action_and_status`, `test_a_valid_request_id_is_kept_and_an_invalid_one_is_replaced` | `user` (LTI `sub`) and `course` (LTI context id) are empty until LTI is wired |
 | OPS-04 No secrets or file contents in logs | `test_studio_logs.py`: `test_fields_that_are_not_on_the_allow_list_are_dropped`, `test_an_exception_logs_its_class_only_never_its_text`; `test_studio_web.py`: `test_query_strings_and_headers_never_reach_the_log`, `test_an_unknown_path_is_logged_as_unmatched_without_the_path`, `test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text`, `test_the_image_starts_uvicorn_without_its_own_access_log` | Allow-list of fields; route template instead of the raw path; uvicorn's own access line (raw path and query) is switched off |
-| OPS-02, OPS-04 Process behaviour found in peer review of the skeleton | `test_studio_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` | uvicorn lines are JSON; the worker refuses arguments (it is not an OPS-05 CLI yet); a bad setting ends with exit code 2 and no traceback |
+| OPS-02, OPS-04 Process behaviour found in peer review of the skeleton | `test_studio_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2` | uvicorn lines are JSON; the worker refuses arguments without repeating them (it is not an OPS-05 CLI yet); a bad setting or a busy health port ends with exit code 2 and no traceback |
 | OPS-01 One `docker compose up` starts the services | By hand, 2 December 2026: `docker compose up --build -d` built both images and started both services; `docker compose ps` showed both `healthy`; `GET /health` answered on `127.0.0.1:8000`; the worker's `/health` answered inside its container and its port is not published; the services run as a non-root user | **Partly met.** Only the Studio services exist in `compose.yaml`; other modules add theirs. Not an automated test |
 | OPS-09 README with install, configure, run, check and undo | `modules/studio/README.md` has the five sections | Not tested by a program; the guide's adoption test reads it |
 

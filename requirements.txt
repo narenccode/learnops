@@ -11,6 +11,10 @@ referencing==0.37.0                # MIT. Needed by jsonschema
 PyJWT==2.15.1                  # MIT
 cryptography==50.0.2           # Apache-2.0 OR BSD-3-Clause
 
+# Course Checker (modules/checker): reads the --config file (decision 0020) at run time. Same pin as
+# requirements-dev.txt; the two must change together.
+PyYAML==6.0.3                      # MIT
+
 # Course Studio web service (modules/studio; PRD A10). Same pins as requirements-video-demo.txt: one version per
 # package, so the two files must change together. Starlette is pinned on purpose (see that file).
 fastapi==0.163.2   # MIT
