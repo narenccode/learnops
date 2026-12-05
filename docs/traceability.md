@@ -1185,7 +1185,7 @@ implemented, so no row in the table above maps to it.
 
 ### Not met yet, and not tested
 
-- Grading-draft items (the `GradeDraftInputV1` / `GradeDraftV1` agreement, Q41, before a model is run) and practice items (Q12).
+- Grading-draft items: the `GradeDraftInputV1` / `GradeDraftV1` shapes are decided as module-private grading schemas (Q41, grading design §4.3(d)), but the schemas are not built and no model is run on `gd-001`. Practice items (Q12).
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
