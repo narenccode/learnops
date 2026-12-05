@@ -1,7 +1,7 @@
 """up, down and up again on a real PostgreSQL 16 (PRD OPS-07).
 
-Runs only when TEST_DATABASE_URL names an **empty, throwaway** database: it creates and drops the
-shared tables there. Without the variable every test here is skipped, and a skipped test shows
+Runs only when TEST_DATABASE_URL is set. It creates and drops the shared tables, so it **refuses to
+run unless that database is empty**. Without the variable every test here is skipped, and a skipped test shows
 nothing about the SQL.
 """
 
@@ -31,6 +31,25 @@ INSERT_LINK = (
 )
 
 
+# Any schema of our own, or anything at all in `public`.
+NOT_EMPTY = """
+SELECT n.nspname FROM pg_namespace n
+WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'public')
+UNION
+SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+"""
+
+
+def require_empty(connection: Any) -> None:
+    found = sorted(row[0] for row in connection.execute(NOT_EMPTY).fetchall())
+    if found:
+        pytest.fail(
+            f"TEST_DATABASE_URL is not an empty database (found schemas: {', '.join(found)}). "
+            "Nothing was changed. Point it at a new, empty throwaway database."
+        )
+
+
 def shared_only() -> list[Migration]:
     return [m for m in discover(REPO) if m.area == "shared"]
 
@@ -42,20 +61,30 @@ def revert_all(migrations: list[Migration]) -> None:
 
 
 @pytest.fixture
-def database() -> Iterator[Any]:
+def empty() -> Iterator[Any]:
+    """A connection to a database checked to be empty, and left empty again."""
     import psycopg
 
-    migrations = shared_only()
-    with open_store(URL, write=True) as store:
-        up(store, migrations)
-    try:
-        with psycopg.connect(URL, autocommit=True) as connection:
+    with psycopg.connect(URL, autocommit=True) as connection:
+        require_empty(
+            connection
+        )  # before the `try`: a refused database is never cleaned up
+        try:
             yield connection
-    finally:
-        revert_all(migrations)
+        finally:
+            revert_all(shared_only())
+            connection.execute("DROP TABLE IF EXISTS shared.schema_migration")
+            connection.execute("DROP SCHEMA IF EXISTS shared")
 
 
-def test_up_down_up() -> None:
+@pytest.fixture
+def database(empty: Any) -> Any:
+    with open_store(URL, write=True) as store:
+        up(store, shared_only())
+    return empty
+
+
+def test_up_down_up(empty: Any) -> None:
     migrations = shared_only()
     with open_store(URL, write=True) as store:
         assert up(store, migrations) == migrations
@@ -63,7 +92,6 @@ def test_up_down_up() -> None:
     with open_store(URL, write=True) as store:
         assert pending(store, migrations) == migrations
         assert up(store, migrations) == migrations
-    revert_all(migrations)
 
 
 @pytest.mark.parametrize(
@@ -94,3 +122,28 @@ def test_audit_log_rows_cannot_be_changed(database: Any) -> None:
     with pytest.raises(psycopg.errors.RaiseException):
         database.execute("UPDATE shared.audit_log SET action = 'y'")
     database.execute("DELETE FROM shared.audit_log")  # retention deletes rows
+
+
+INSERT_AUDIT = (
+    "INSERT INTO shared.audit_log (module, actor, action, iss, lti_context_id) "
+    "VALUES ('checker', %s, 'x', %s, %s)"
+)
+
+
+@pytest.mark.parametrize(
+    "actor,iss,context",
+    [("42", None, None), ("system:worker", None, "7")],
+    ids=["sub without issuer", "course without issuer"],
+)
+def test_audit_log_needs_the_issuer(
+    database: Any, actor: str, iss: str | None, context: str | None
+) -> None:
+    import psycopg
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        database.execute(INSERT_AUDIT, (actor, iss, context))
+
+
+def test_audit_log_allows_an_action_with_no_course(database: Any) -> None:
+    database.execute(INSERT_AUDIT, ("42", "https://a.invalid", None))
+    database.execute(INSERT_AUDIT, ("system:worker", None, None))

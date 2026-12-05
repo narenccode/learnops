@@ -25,11 +25,14 @@ class FakeStore:
     def __init__(self) -> None:
         self.rows: list[Applied] = []
         self.ran: list[str] = []
+        self.fail_on = ""
 
     def applied(self) -> list[Applied]:
         return list(self.rows)
 
     def apply(self, migration: Migration) -> None:
+        if migration.label == self.fail_on:
+            raise RuntimeError(f"cannot reach {URL}")
         self.ran.append(f"up {migration.label}")
         self.rows.append(Applied(migration.area, migration.version, migration.checksum))
 
@@ -178,6 +181,31 @@ def test_check_is_1_while_pending_and_0_when_done(repo: Path, store: FakeStore) 
     assert run(repo, "up") == 0
     assert run(repo, "up", "--check") == 0
     assert run(repo, "status") == 0
+
+
+def test_up_names_what_was_applied_and_what_failed(
+    repo: Path, store: FakeStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store.fail_on = "checker/0001_run"
+    assert run(repo, "up") == 2
+    shown = capsys.readouterr()
+    assert "Applied shared/0001_first" in shown.out
+    assert "Applied shared/0002_second" in shown.out
+    assert "checker/0001_run failed with a RuntimeError" in shown.err
+    assert "s3cretvalue" not in shown.out + shown.err
+
+
+def test_down_check_speaks_about_the_revert(
+    repo: Path, store: FakeStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(repo, "up") == 0
+    capsys.readouterr()
+    assert run(repo, "down", "studio", "--check") == 1
+    assert "would revert studio/0001_package" in capsys.readouterr().out
+    assert run(repo, "down", "shared", "--check") == 2  # modules are still applied
+    assert run(repo, "down", "studio") == 0
+    assert run(repo, "down", "studio", "--check") == 0
+    assert store.ran[-1] == "down studio/0001_package"
 
 
 def test_down_needs_an_area_and_dry_run_reverts_nothing(

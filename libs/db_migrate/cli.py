@@ -1,5 +1,6 @@
 """The command line (PRD OPS-05): `up`, `down <area>`, `status`; each with --dry-run, --check and
---config. Exit 0 = done or nothing pending, 1 = migrations pending (--check), 2 = error."""
+--config. Exit 0 = done, 2 = error. With --check: 0 = nothing left to do (`down <area>`: nothing of
+that area is applied), 1 = something is."""
 
 import argparse
 import os
@@ -66,6 +67,8 @@ def _run(arguments: argparse.Namespace) -> int:
     read_only = modes["dry-run"] or modes["check"] or arguments.command == "status"
     with open_store(url, write=not read_only) as store:
         if modes["check"]:
+            if arguments.command == "down":
+                return _check_down(store, migrations, arguments.area)
             return _check(store, migrations)
         if arguments.command == "status":
             return _status(store, migrations)
@@ -94,6 +97,15 @@ def _check(store: Store, migrations: list[Migration]) -> int:
     return 1 if count else 0
 
 
+def _check_down(store: Store, migrations: list[Migration], area: str) -> int:
+    migration = newest(store, migrations, area)
+    if migration is None:
+        print(messages.NOTHING_TO_REVERT.format(area=area))
+        return 0
+    print(messages.CAN_REVERT.format(area=area, label=migration.label))
+    return 1
+
+
 def _status(store: Store, migrations: list[Migration]) -> int:
     waiting = pending(store, migrations)
     for migration in migrations:
@@ -105,10 +117,16 @@ def _status(store: Store, migrations: list[Migration]) -> int:
 
 
 def _up(store: Store, migrations: list[Migration], dry_run: bool) -> int:
-    done = pending(store, migrations) if dry_run else up(store, migrations)
-    template = messages.WOULD_APPLY if dry_run else messages.APPLIED
-    for migration in done:
-        print(template.format(label=migration.label))
+    def say(migration: Migration) -> None:
+        template = messages.WOULD_APPLY if dry_run else messages.APPLIED
+        print(template.format(label=migration.label), flush=True)
+
+    if dry_run:
+        done = pending(store, migrations)
+        for migration in done:
+            say(migration)
+    else:
+        done = up(store, migrations, say)
     if not done:
         print(messages.NOTHING_PENDING)
     return 0

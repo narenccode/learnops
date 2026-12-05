@@ -1189,13 +1189,42 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## Course Checker command line skeleton (`modules/checker`), Release 1
+
+Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
+**no checker command is built**, so no FR-C requirement is claimed here.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Every command of design §6.2 supports `--dry-run`, which reads no input and changes nothing | OPS-05, C-05 | `test_dry_run_says_what_would_happen_and_changes_nothing`, `test_dry_run_names_the_inputs` |
+| `--check` and a normal run of an unbuilt command exit `2` and never report success; nothing is written, so there is nothing to undo | OPS-05 | `test_an_unbuilt_command_never_reports_success` |
+| `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content`, `test_any_parser_error_is_exit_2_without_the_content`, `test_a_repeated_config_key_is_refused` |
+| Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated`, `test_an_empty_value_is_refused` |
+| A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
+
+## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model supplied by the caller; no model builder
+(FR-C-01), report (FR-C-04) or command uses them yet, and no B8.3 planted error has been run. Tests:
+`modules/checker/tests/rules/test_rules_ck06_ck10_ck11.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| A model is validated against B2 before any rule reads it; the rules do not change it | FR-C-03, B.0 rule 4 | `test_an_invalid_model_is_refused`, `test_the_rules_do_not_change_the_model` |
+| Every finding is an error with a message and a fix hint; the contract examples give no finding | FR-C-03, UI-05 | `test_every_finding_is_an_error_with_a_message_and_a_fix`, `test_the_contract_examples_have_no_finding` |
+| CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
+| CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
+| CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
+
 ## Shared database migrations (`libs/db_migrate`), Release 1
 
-Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. **The SQL has not run on a
-PostgreSQL server yet:** the tests in `test_postgres.py` skip without `TEST_DATABASE_URL`, and CI has none.
+Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. The tests in `test_postgres.py` skip without
+`TEST_DATABASE_URL`, and CI has no PostgreSQL. Student 1 ran them at `b26fc8f` on PostgreSQL 16.16 (23 passed);
+**the changes to the SQL and to those tests since then have not run on a server.**
 
 | Rule | PRD | Test(s) in `libs/db_migrate/tests/` |
 |---|---|---|
 | Migrations are versioned and reversible: names, numbering and a down file are enforced; shared runs first; `down` reverts one step of one area; a changed or missing applied migration is refused | OPS-07 | `test_shared_runs_first_then_modules_by_name_each_in_number_order`, `test_a_wrong_migration_folder_is_refused`, `test_up_applies_only_what_is_pending`, `test_down_reverts_the_newest_of_one_area_only`, `test_shared_cannot_be_reverted_while_a_module_is_applied`, `test_a_changed_applied_migration_is_refused`, `test_an_applied_migration_that_is_gone_is_refused` |
-| The command line has `--dry-run`, `--check`, `--config` and an undo; the database address is never printed or read from the file | OPS-05, C-06 | `test_dry_run_changes_nothing`, `test_check_is_1_while_pending_and_0_when_done`, `test_down_needs_an_area_and_dry_run_reverts_nothing`, `test_a_missing_database_url_is_exit_2`, `test_a_database_error_is_exit_2_without_the_address`, `test_the_config_file_follows_decision_0020` |
-| On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed` |
+| The command line has `--dry-run`, `--check`, `--config` and an undo; the database address is never printed or read from the file | OPS-05, C-06 | `test_dry_run_changes_nothing`, `test_check_is_1_while_pending_and_0_when_done`, `test_down_needs_an_area_and_dry_run_reverts_nothing`, `test_a_missing_database_url_is_exit_2`, `test_a_database_error_is_exit_2_without_the_address`, `test_the_config_file_follows_decision_0020`, `test_up_names_what_was_applied_and_what_failed`, `test_down_check_speaks_about_the_revert` |
+| The database tests refuse a database that is not empty | C-07 | `test_empty_guard.py` |
+| On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated and always name the issuer (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed` |

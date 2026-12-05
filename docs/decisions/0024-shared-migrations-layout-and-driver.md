@@ -18,7 +18,9 @@ approves the pull request that adds this record.
 5. `shared.course_link` follows decision 0015, with the two additions Student 2 asked for on #209 (defaults and
    `last_verified_at >= created_at`).
 6. `shared.audit_log` (OPS-06): `occurred_at`, `module`, `actor` (LTI `sub`, or `system:<worker>`), `action`,
-   the course as `iss` and `lti_context_id` (both or neither), and `object_ids` (JSON). Entries cannot be
+   the issuer `iss`, the course `lti_context_id` (optional, and never without its issuer), and `object_ids`
+(JSON). A person's `sub` is always stored with its issuer; only `system:` actions may omit it (from Student 1's
+review of the pull request). Entries cannot be
    updated; deleting is allowed so that retention can remove old rows.
 
 ## Open

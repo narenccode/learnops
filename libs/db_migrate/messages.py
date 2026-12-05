@@ -11,7 +11,8 @@ HELP_AREA = "shared, or a module name such as checker"
 HELP_ROOT = "repository root that holds libs/ and modules/ (default: this checkout)"
 HELP_DRY_RUN = "print what would change; change nothing"
 HELP_CHECK = (
-    "read-only status: exit 0 = nothing pending, 1 = migrations pending, 2 = error"
+    "read-only status: exit 0 = nothing to do (up: nothing pending; down: nothing applied), "
+    "1 = something to do, 2 = error"
 )
 HELP_CONFIG = (
     "YAML file whose keys are option names (decision 0020); command-line values win"
@@ -25,6 +26,7 @@ WOULD_REVERT = "Would revert {label}."
 NOTHING_TO_REVERT = "Nothing to revert: no migration of {area} is applied."
 STATUS_APPLIED = "applied  {label}"
 STATUS_PENDING = "pending  {label}"
+CAN_REVERT = "A migration of {area} is applied. `down {area}` would revert {label}."
 PENDING_COUNT = "{count} migration(s) pending. Run `python -m db_migrate up`."
 
 ERROR = "Error: {message}"
@@ -32,8 +34,12 @@ ERR_NO_URL = (
     "DATABASE_URL is not set. Set it to the PostgreSQL address of the tool database."
 )
 ERR_UNEXPECTED = (
-    "The command stopped on a {kind} error. A migration that failed was rolled back. Check that "
+    "The command stopped on a {kind} error. Check that "
     "PostgreSQL is running, DATABASE_URL is right and the account may change the schema."
+)
+ERR_FAILED = (
+    "{label} failed with a {kind} error and was rolled back. Migrations reported before this "
+    "message are done and stay. Fix the cause and run the command again."
 )
 ERR_BOTH_MODES = "--dry-run and --check cannot be used together. Use one of them."
 ERR_CONFIG_READ = (

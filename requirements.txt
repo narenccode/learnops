@@ -11,6 +11,10 @@ referencing==0.37.0                # MIT. Needed by jsonschema
 PyJWT==2.15.1                  # MIT
 cryptography==50.0.2           # Apache-2.0 OR BSD-3-Clause
 
+# Course Checker (modules/checker): reads the --config file (decision 0020) at run time. Same pin as
+# requirements-dev.txt; the two must change together.
+PyYAML==6.0.3                      # MIT
+
 # Database migrations (libs/db_migrate; decision 0024). psycopg is used unmodified (PRD C-11).
 psycopg==3.3.6          # LGPL-3.0-only
 psycopg-binary==3.3.6   # LGPL-3.0-only

@@ -7,12 +7,14 @@ CREATE TABLE shared.audit_log (
     -- Who: the LTI `sub` of a person, or `system:<worker>`.
     actor          text        NOT NULL CHECK (actor <> ''),
     action         text        NOT NULL CHECK (action <> ''),
-    -- Course: both set from a launch, or both empty for an action with no course.
+    -- The issuer of the `sub` and of the course: a `sub` means nothing without it. A course is
+    -- optional; a system action with no course needs neither.
     iss            text,
     lti_context_id text,
     object_ids     jsonb       NOT NULL DEFAULT '{}'::jsonb
                                CHECK (jsonb_typeof(object_ids) = 'object'),
-    CONSTRAINT audit_log_course_whole CHECK ((iss IS NULL) = (lti_context_id IS NULL))
+    CONSTRAINT audit_log_course_has_issuer CHECK (lti_context_id IS NULL OR iss IS NOT NULL),
+    CONSTRAINT audit_log_person_has_issuer CHECK (actor LIKE 'system:%' OR iss IS NOT NULL)
 );
 
 CREATE INDEX audit_log_course_time ON shared.audit_log (iss, lti_context_id, occurred_at);

@@ -1,6 +1,7 @@
 """What to apply or revert. The database is behind `Store`, so this logic needs no server."""
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -55,10 +56,16 @@ def pending(store: Store, migrations: list[Migration]) -> list[Migration]:
     return [m for m in migrations if (m.area, m.version) not in done]
 
 
-def up(store: Store, migrations: list[Migration]) -> list[Migration]:
+def up(
+    store: Store,
+    migrations: list[Migration],
+    applied: Callable[[Migration], None] = lambda _: None,
+) -> list[Migration]:
+    """`applied` is called after each migration commits, so a later failure hides none of them."""
     todo = pending(store, migrations)
     for migration in todo:
-        store.apply(migration)
+        _run_one(store.apply, migration)
+        applied(migration)
     return todo
 
 
@@ -78,8 +85,19 @@ def newest(store: Store, migrations: list[Migration], area: str) -> Migration | 
 def down(store: Store, migrations: list[Migration], area: str) -> Migration | None:
     migration = newest(store, migrations, area)
     if migration is not None:
-        store.revert(migration)
+        _run_one(store.revert, migration)
     return migration
+
+
+def _run_one(step: Callable[[Migration], None], migration: Migration) -> None:
+    try:
+        step(migration)
+    except Exception as error:
+        # Only the class name: a driver's error text can hold the database address.
+        text = messages.ERR_FAILED.format(
+            label=migration.label, kind=type(error).__name__
+        )
+        raise MigrationError(text) from error
 
 
 def _checked(store: Store, migrations: list[Migration]) -> set[tuple[str, int]]:

@@ -29,7 +29,10 @@ PYTHONPATH=libs python -m db_migrate status
 PYTHONPATH=libs python -m db_migrate up --check
 ```
 
-`--check` exits `0` when nothing is pending, `1` when something is, `2` on an error.
+`--check` exits `0` when nothing is pending, `1` when something is, `2` on an error. `down <area> --check`
+exits `0` when nothing of that area is applied and `1` when something is, naming what `down` would revert.
+
+`up` prints each migration as it is applied. If one fails it is named and rolled back; the ones before it stay.
 
 ## Undo
 
@@ -52,8 +55,8 @@ applied. **A down script deletes the data of the tables it drops**; take a backu
 
 ## Tests
 
-`pytest libs/db_migrate` runs without a database. The SQL is tested only when `TEST_DATABASE_URL` names an empty
-throwaway PostgreSQL 16 database; otherwise those tests are skipped.
+`pytest libs/db_migrate` runs without a database. The SQL is tested only when `TEST_DATABASE_URL` names a
+throwaway PostgreSQL 16 database; otherwise those tests are skipped. They refuse to run unless it is empty.
 
 ## Not here yet
 
