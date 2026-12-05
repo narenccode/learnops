@@ -26,7 +26,12 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 | `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
-A bad value is refused at start with a message that names the variable and says what to set.
+A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
+to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without repeating
+their text; it has no `--dry-run`, `--check` or `--config` yet. If its health port is already taken, it stops
+the same way and says which variable to change. All log lines, uvicorn's included, are JSON; uvicorn's own
+access log is off because it prints the raw path and query string. Compose passes `VIDEO_WORKER_HEALTH_PORT`
+through to the worker and to its health check, so a value in `.env` takes effect.
 
 ## Run
 

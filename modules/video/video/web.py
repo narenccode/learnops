@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from video import messages
-from video.config import Settings
+from video.config import Settings, load_or_exit
 from video.health import Health, health_payload
 from video.logs import LOGGER_NAME, configure_logging
 
@@ -29,7 +29,7 @@ log = logging.getLogger("video.web")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings.from_env(os.environ)
+    settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
     if not logging.getLogger(LOGGER_NAME).handlers:

@@ -16,5 +16,15 @@ CONFIG_BAD_SECONDS = (
     "Set it to a positive number such as 5, or remove it to use {default}."
 )
 
+WORKER_NO_ARGUMENTS = (
+    "The worker takes no arguments, so it did not start (got {count}; their text is not "
+    "repeated because it can hold a secret). Run `python -m video.worker` without arguments and "
+    "set its options with VIDEO_ variables."
+)
+WORKER_HEALTH_PORT_UNAVAILABLE = (
+    "The worker could not open its health port {port}, so it did not start. "
+    "Free that port or set VIDEO_WORKER_HEALTH_PORT to another one."
+)
+
 HEALTH_OK = "ok"
 INTERNAL_ERROR = "Internal Server Error"
