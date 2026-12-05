@@ -1,0 +1,168 @@
+"""The S3-compatible backend (PRD FR-V-12), through `boto3` (design Q12).
+
+Tested against a fake client only: NOT VERIFIED against a real bucket until one exists in the lab.
+Large files are streamed from and to disk by boto3's managed transfer (multipart), never read into
+memory. A service's own error text is never repeated; only its short code is.
+"""
+
+import os
+import uuid
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import BotoCoreError, ClientError
+
+from video.storage import messages
+from video.storage.base import (
+    DEFAULT_READ_LIMIT,
+    NotFoundError,
+    StorageError,
+    check_key,
+    check_prefix,
+)
+
+if TYPE_CHECKING:
+    from video.storage.config import StorageSettings
+
+NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
+
+
+def _code(error: ClientError) -> str:
+    return str(error.response.get("Error", {}).get("Code", "unknown"))
+
+
+def _fail(error: Exception) -> StorageError:
+    code = _code(error) if isinstance(error, ClientError) else type(error).__name__
+    return StorageError(messages.S3_FAILED.format(code=code))
+
+
+class S3Store:
+    def __init__(self, client: Any, bucket: str) -> None:  # noqa: ANN401 - boto3 clients are untyped
+        self._client = client
+        self._bucket = bucket
+
+    def _size(self, key: str) -> int:
+        """The size of a key; NotFoundError if it does not exist."""
+        try:
+            head = self._client.head_object(Bucket=self._bucket, Key=key)
+        except ClientError as error:
+            if _code(error) in NOT_FOUND_CODES:
+                raise NotFoundError(messages.NOT_FOUND) from None
+            raise _fail(error) from None
+        except BotoCoreError as error:
+            raise _fail(error) from None
+        return int(head["ContentLength"])
+
+    def put_bytes(self, key: str, data: bytes) -> None:
+        check_key(key)
+        try:
+            self._client.put_object(Bucket=self._bucket, Key=key, Body=data)
+        except (ClientError, BotoCoreError) as error:
+            raise _fail(error) from None
+
+    def put_file(self, key: str, source: Path) -> None:
+        check_key(key)
+        try:
+            self._client.upload_file(Filename=str(source), Bucket=self._bucket, Key=key)
+        except (ClientError, BotoCoreError, OSError) as error:
+            raise _fail(error) from None
+
+    def read_bytes(self, key: str, max_bytes: int = DEFAULT_READ_LIMIT) -> bytes:
+        check_key(key)
+        if self._size(key) > max_bytes:
+            raise StorageError(messages.TOO_BIG_FOR_MEMORY.format(limit=max_bytes))
+        try:
+            body = self._client.get_object(Bucket=self._bucket, Key=key)["Body"]
+            return bytes(body.read())
+        except ClientError as error:
+            if _code(error) in NOT_FOUND_CODES:
+                raise NotFoundError(messages.NOT_FOUND) from None
+            raise _fail(error) from None
+        except BotoCoreError as error:
+            raise _fail(error) from None
+
+    def get_file(self, key: str, destination: Path) -> None:
+        check_key(key)
+        self._size(key)  # NotFoundError before anything is created
+        destination = Path(destination)
+        temp = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.part")
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            self._client.download_file(Bucket=self._bucket, Key=key, Filename=str(temp))
+            os.replace(temp, destination)
+        except ClientError as error:
+            if _code(error) in NOT_FOUND_CODES:
+                raise NotFoundError(messages.NOT_FOUND) from None
+            raise _fail(error) from None
+        except (BotoCoreError, OSError) as error:
+            raise _fail(error) from None
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def exists(self, key: str) -> bool:
+        check_key(key)
+        try:
+            self._size(key)
+        except NotFoundError:
+            return False
+        return True
+
+    def delete(self, key: str) -> None:
+        check_key(key)
+        try:
+            self._client.delete_object(Bucket=self._bucket, Key=key)
+        except (ClientError, BotoCoreError) as error:
+            raise _fail(error) from None
+
+    def move(self, source_key: str, destination_key: str) -> None:
+        # Not atomic: S3 has no rename. The source is deleted only after the copy succeeded, so a
+        # failure leaves the source in place (and at worst a copy at the destination).
+        check_key(source_key)
+        check_key(destination_key)
+        self._size(source_key)
+        try:
+            self._client.copy(
+                CopySource={"Bucket": self._bucket, "Key": source_key},
+                Bucket=self._bucket,
+                Key=destination_key,
+            )
+        except (ClientError, BotoCoreError) as error:
+            raise _fail(error) from None
+        self.delete(source_key)
+
+    def list_keys(self, prefix: str = "") -> list[str]:
+        check_prefix(prefix)
+        wanted = (
+            f"{prefix}/" if prefix else ""
+        )  # whole path parts only: 'a' must not match 'ab/x'
+        keys: list[str] = []
+        token: str | None = None
+        try:
+            while True:
+                arguments: dict[str, Any] = {"Bucket": self._bucket, "Prefix": wanted}
+                if token:
+                    arguments["ContinuationToken"] = token
+                page = self._client.list_objects_v2(**arguments)
+                keys.extend(item["Key"] for item in page.get("Contents", []))
+                if not page.get("IsTruncated"):
+                    break
+                token = page["NextContinuationToken"]
+        except (ClientError, BotoCoreError) as error:
+            raise _fail(error) from None
+        return sorted(keys)
+
+
+def create_s3_client(settings: "StorageSettings") -> Any:  # noqa: ANN401
+    """A real boto3 client for an S3-compatible service. It makes no network call until it is used."""
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint or None,
+        region_name=settings.region,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        # Path-style: S3-compatible servers often have no wildcard DNS for bucket names.
+        config=Config(s3={"addressing_style": "path"}),
+    )

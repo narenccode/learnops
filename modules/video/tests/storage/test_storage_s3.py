@@ -1,0 +1,89 @@
+"""FR-V-12: what is specific to the S3-compatible backend. The client is a fake: NOT VERIFIED on a real bucket."""
+
+from pathlib import Path
+
+import pytest
+from botocore.exceptions import ClientError
+from fake_s3 import FakeS3Client
+
+from video.storage.base import StorageError
+from video.storage.config import StorageSettings
+from video.storage.s3 import S3Store, create_s3_client
+
+
+def test_a_large_file_goes_through_the_streaming_upload(tmp_path: Path) -> None:
+    client = FakeS3Client()
+    source = tmp_path / "big.bin"
+    source.write_bytes(b"x" * 1000)
+    S3Store(client, "test-bucket").put_file("a/big.bin", source)
+    # upload_file streams from disk (multipart for big files); put_object would read it all into memory.
+    assert "upload_file" in client.calls
+    assert "put_object" not in client.calls
+
+
+def test_a_move_is_a_copy_then_a_delete() -> None:
+    client = FakeS3Client()
+    store = S3Store(client, "test-bucket")
+    store.put_bytes("a/one", b"1")
+    client.calls.clear()
+    store.move("a/one", "b/two")
+    assert client.calls.index("copy") < client.calls.index("delete_object")
+
+
+def test_a_failed_copy_does_not_delete_the_source() -> None:
+    class Failing(FakeS3Client):
+        def copy(self, CopySource: dict[str, str], Bucket: str, Key: str) -> None:
+            raise ClientError({"Error": {"Code": "InternalError"}}, "CopyObject")
+
+    client = Failing()
+    store = S3Store(client, "test-bucket")
+    store.put_bytes("a/one", b"1")
+    with pytest.raises(StorageError):
+        store.move("a/one", "b/two")
+    assert store.read_bytes("a/one") == b"1"
+
+
+def test_a_service_error_is_a_storage_error_named_by_its_code_not_its_text() -> None:
+    class Denied(FakeS3Client):
+        def head_object(self, Bucket: str, Key: str) -> dict[str, object]:
+            raise ClientError(
+                {"Error": {"Code": "AccessDenied", "Message": "key AKIA-secret-1 bad"}},
+                "HeadObject",
+            )
+
+    with pytest.raises(StorageError) as error:
+        S3Store(Denied(), "test-bucket").exists("a/b")
+    assert "AccessDenied" in str(error.value)
+    assert "AKIA-secret-1" not in str(error.value)
+
+
+def test_a_missing_key_is_not_an_error_for_exists() -> None:
+    assert S3Store(FakeS3Client(), "test-bucket").exists("a/none") is False
+
+
+def test_a_long_listing_is_read_page_by_page() -> None:
+    client = FakeS3Client(page_size=2)
+    store = S3Store(client, "test-bucket")
+    for number in range(5):
+        store.put_bytes(f"a/{number}", b"1")
+    assert store.list_keys("a") == [f"a/{n}" for n in range(5)]
+    assert client.calls.count("list_objects_v2") == 3
+
+
+def test_the_real_client_is_built_for_an_s3_compatible_endpoint_without_network() -> (
+    None
+):
+    settings = StorageSettings.from_env(
+        {
+            "MEDIA_STORAGE": "s3",
+            "MEDIA_S3_ENDPOINT": "http://minio.lab.invalid:9000",
+            "MEDIA_S3_BUCKET": "learnops",
+            "MEDIA_S3_ACCESS_KEY": "test-access",
+            "MEDIA_S3_SECRET_KEY": "test-secret",
+        }
+    )
+    client = create_s3_client(settings)
+    assert client.meta.endpoint_url == "http://minio.lab.invalid:9000"
+    assert client.meta.region_name == "us-east-1"
+    # Path-style addressing: S3-compatible servers often have no wildcard DNS for bucket names.
+    assert client.meta.config.s3["addressing_style"] == "path"
