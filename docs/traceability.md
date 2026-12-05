@@ -1201,6 +1201,7 @@ Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_
 | `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content`, `test_any_parser_error_is_exit_2_without_the_content`, `test_a_repeated_config_key_is_refused` |
 | Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated`, `test_an_empty_value_is_refused` |
 | A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
+| An unknown argument is refused and its value is not repeated | OPS-05, C-06 | `test_an_unknown_argument_is_refused_without_its_value` (`test_checker_unknown_arguments.py`) |
 
 ## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
 

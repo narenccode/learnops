@@ -23,6 +23,7 @@ EXIT_OK = 0
 EXIT_ERROR = 2
 MODES = ("dry-run", "check")
 DATE_FORM = re.compile(r"\d{4}-\d{2}-\d{2}")
+OPTION_NAME = re.compile(r"--[a-z][a-z-]*(=|$)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -126,7 +127,10 @@ def plan_for(command: Command, settings: dict[str, ConfigValue]) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     _tolerate_any_text()
-    arguments = build_parser().parse_args(argv)
+    parser = build_parser()
+    arguments, unknown = parser.parse_known_args(argv)
+    if unknown:
+        _refuse(parser, unknown)
     try:
         return _run(arguments)
     except UsageError as error:
@@ -137,6 +141,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         text = messages.ERR_UNEXPECTED.format(kind=type(error).__name__)
     print(messages.ERROR.format(message=text), file=sys.stderr)
     return EXIT_ERROR
+
+
+def _refuse(parser: argparse.ArgumentParser, unknown: list[str]) -> None:
+    """argparse would print unknown arguments whole. A value can be a secret, so only the names of
+    unknown `--options` are repeated."""
+    names = [text.split("=", 1)[0] for text in unknown if OPTION_NAME.match(text)]
+    parser.error(
+        messages.ERR_UNKNOWN_ARGUMENTS.format(
+            count=len(unknown), names=", ".join(names) or messages.VALUE_NOT_GIVEN
+        )
+    )
 
 
 def _tolerate_any_text() -> None:
