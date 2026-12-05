@@ -1,0 +1,10 @@
+# Keep the Docker build context small: the images need only requirements.txt and modules/studio.
+.git
+.venv
+**/__pycache__
+testdata
+docs
+contracts
+.env
+.env.*
+!.env.example
