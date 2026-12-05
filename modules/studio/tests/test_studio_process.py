@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -48,12 +49,33 @@ def test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off() -> None:
             logging.getLogger(name).handlers.clear()
 
 
-@pytest.mark.parametrize("argument", ["--dry-run", "--check", "anything"])
+@pytest.mark.parametrize("argument", ["--dry-run", "--check", "--token=do-not-print"])
 def test_the_worker_refuses_an_argument_instead_of_starting(argument: str) -> None:
     result = run(["-m", "studio.worker", argument])
     assert result.returncode == 2
-    assert argument in result.stderr
-    assert "worker_started" not in result.stdout
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [line["level"] for line in lines] == ["ERROR"]
+    assert "takes no arguments" in lines[0]["event"]
+    # An argument can hold a secret, so its text is never repeated (OPS-04).
+    assert argument not in result.stdout + result.stderr
+    assert result.stderr == ""
+
+
+def test_a_busy_health_port_ends_with_the_message_and_exit_code_2() -> None:
+    with socket.socket() as taken:
+        # Windows would otherwise let a second socket share the port.
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusive is not None:
+            taken.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        taken.bind(("0.0.0.0", 0))  # noqa: S104 - the address the worker itself binds
+        taken.listen()
+        port = taken.getsockname()[1]
+        result = run(["-m", "studio.worker"], STUDIO_WORKER_HEALTH_PORT=str(port))
+    assert result.returncode == 2
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [line["level"] for line in lines] == ["ERROR"]
+    assert "STUDIO_WORKER_HEALTH_PORT" in lines[0]["event"]
+    assert lines[0]["error_type"] == "OSError"
     assert "Traceback" not in result.stderr
 
 

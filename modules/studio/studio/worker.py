@@ -59,7 +59,15 @@ def run_worker(
     health_port: int | None = None,
 ) -> None:
     port = settings.worker_health_port if health_port is None else health_port
-    server = start_health_server(health_host, port)
+    try:
+        server = start_health_server(health_host, port)
+    except OSError:
+        # The class name only: the error text comes from the operating system.
+        log.error(
+            messages.WORKER_HEALTH_PORT_UNAVAILABLE.format(port=port),
+            extra={"action": "worker start", "error_type": "OSError"},
+        )
+        raise SystemExit(2) from None
     log.info("worker_started", extra={"action": "worker start"})
     try:
         # Skeleton: wake every poll interval and do nothing. The queue claim goes here later.
@@ -75,9 +83,10 @@ def main(arguments: list[str] | None = None) -> None:
     arguments = sys.argv[1:] if arguments is None else arguments
     if arguments:
         # Never start when something else was asked for: `--dry-run` must not run the worker.
-        print(
-            messages.WORKER_NO_ARGUMENTS.format(arguments=" ".join(arguments)),
-            file=sys.stderr,
+        configure_logging("INFO")
+        log.error(
+            messages.WORKER_NO_ARGUMENTS.format(count=len(arguments)),
+            extra={"action": "worker start"},
         )
         raise SystemExit(2)
     settings = load_or_exit(os.environ)

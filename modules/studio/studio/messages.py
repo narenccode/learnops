@@ -17,8 +17,13 @@ CONFIG_BAD_SECONDS = (
 )
 
 WORKER_NO_ARGUMENTS = (
-    "The build worker takes no arguments, so it did not start (got: {arguments}). "
-    "Run `python -m studio.worker` without arguments and set its options with STUDIO_ variables."
+    "The build worker takes no arguments, so it did not start (got {count}; their text is not "
+    "repeated because it can hold a secret). Run `python -m studio.worker` without arguments and "
+    "set its options with STUDIO_ variables."
+)
+WORKER_HEALTH_PORT_UNAVAILABLE = (
+    "The build worker could not open its health port {port}, so it did not start. "
+    "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
 
 HEALTH_OK = "ok"

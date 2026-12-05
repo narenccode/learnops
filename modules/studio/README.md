@@ -37,8 +37,10 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
-to set instead. The worker takes no command-line arguments and refuses any (exit code 2); it has no
-`--dry-run`, `--check` or `--config` yet. All log lines, uvicorn's included, are JSON.
+to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without
+repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its health port is already
+taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
+JSON.
 
 ## Run
 
