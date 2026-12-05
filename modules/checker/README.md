@@ -2,7 +2,7 @@
 
 **State:** the commands and their options exist, but **no command is built yet**: no input is read and no
 report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
-check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
+check. Rules CK-01 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
 takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
 
 ## Install
