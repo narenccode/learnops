@@ -1201,3 +1201,17 @@ Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_
 | `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content`, `test_any_parser_error_is_exit_2_without_the_content`, `test_a_repeated_config_key_is_refused` |
 | Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated`, `test_an_empty_value_is_refused` |
 | A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
+
+## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model supplied by the caller; no model builder
+(FR-C-01), report (FR-C-04) or command uses them yet, and no B8.3 planted error has been run. Tests:
+`modules/checker/tests/rules/test_rules_ck06_ck10_ck11.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| A model is validated against B2 before any rule reads it; the rules do not change it | FR-C-03, B.0 rule 4 | `test_an_invalid_model_is_refused`, `test_the_rules_do_not_change_the_model` |
+| Every finding is an error with a message and a fix hint; the contract examples give no finding | FR-C-03, UI-05 | `test_every_finding_is_an_error_with_a_message_and_a_fix`, `test_the_contract_examples_have_no_finding` |
+| CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
+| CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
+| CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
