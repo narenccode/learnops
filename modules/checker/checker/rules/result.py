@@ -23,7 +23,7 @@ class Item:
 class Result:
     rule: str
     state: State
-    item: Item
+    item: Item | None  # None: the course as a whole (CK-03)
     message: str | None = None  # None for a pass
     fix_hint: str | None = None  # findings only
     reason_code: str | None = None  # not checked only (§3.6)
