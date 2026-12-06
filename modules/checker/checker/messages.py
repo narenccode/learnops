@@ -117,3 +117,12 @@ CK12_ABSENT = (
     "The model does not list the media {name} refers to, so its media references were not "
     "checked. Build the model from the package or backup with the model builder."
 )
+
+BUILD_TIMEZONE = (
+    "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
+    "Asia/Kolkata (see .env.example)."
+)
+BUILD_BAD_MODEL = (
+    "The model builder made a course model that does not match B2. This is a defect in the "
+    "checker, not in your course. Report it with the package you were checking."
+)

@@ -421,6 +421,34 @@ Not claimed:
   `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
   checker's own output, not a contract.
 
+### Package to B2 model builder (FR-C-01), Release 1
+
+Files: `modules/checker/checker/builders/package.py`; tests in
+`modules/checker/tests/builders/test_package_builder.py`. No contract changes. The mapping is
+decision 0003 (#4 synthetic cmids, #7 nulls, #8 dates in the site time zone, #16 marking workflow
+null, #17 and #25 total points, #19 `submit`), applied as written.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The B1 example package builds exactly the hand-written B2 example model; every built model is valid B2; the B8.2 sample course builds | PRD FR-C-01; decision 0003 | `test_the_example_package_builds_the_example_model`, `test_the_built_model_is_valid_b2`, `test_the_b8_2_sample_course_builds_a_valid_model` |
+| cmids are synthetic, positive and in document order | Decision 0003 #4 | `test_cmids_are_synthetic_positive_and_in_document_order` |
+| An unlock date is 00:00 in the site time zone; an unknown zone is refused; after-only, date-only and no unlock give the right availability | Decision 0003 #8, #20, #23 | `test_the_timezone_decides_the_unlock_date`, `test_an_unknown_timezone_is_refused`, `test_unlock_after_only_and_start_date_only`, `test_no_unlock_means_no_availability` |
+| `total_points` is copied, default 100; an assignment's `grade_item` is its points, practice and pages have none; `completion: submit` is automatic with `submit`; `marking_workflow` stays null | Decision 0003 #16, #17, #19, #25; B1.2 rule 4 | `test_total_points_default_to_100_and_a_declared_value_is_copied`, `test_the_grade_item_follows_the_points_and_practice_has_none`, `test_the_h5p_practice_example` |
+| `marking_table` is read from the body with the shared B1.3 reader; `media_refs` with the shared extractor, also for the planted CK-12 variant | B1.3; decision 0003 #15, #16 | `test_the_marking_table_is_read_from_the_body`, `test_media_refs_come_from_the_body_with_the_shared_extractor`, `test_the_planted_ck12_variant_lists_its_full_address` |
+| A package that fails B1, or has no course.yaml, builds no model (every rule is then `not checked`) | Guide, issue #112, 23 November 2026; design §12 item 17 | `test_a_package_that_fails_b1_builds_no_model`, `test_a_missing_course_yaml_builds_no_model` |
+| A sections-only reference to an activity outside the package invents no condition and is returned in `unresolved` | Decision 0003 #23, #24 | `test_sections_only_keeps_its_mode_and_a_reference_outside_the_package_is_reported` |
+| The builder reads the package and never changes it; the same input gives the same model | PRD OPS-05 (read-only) | `test_the_builder_does_not_change_the_package`, `test_the_builder_does_not_change_its_output_between_runs` |
+
+Not claimed:
+
+- No command calls the builder yet (`checker check` is a later pull request). The `.mbz` builder
+  is the next one. `course_completion` and `badges` are null for a package (decision 0003 #14 area;
+  the guide's 5 December answer: CK-07's criteria comparison and CK-08 report `not checked`).
+- A package assignment with `points: 0` becomes a `grade_item` with `max_grade` 0; whether that
+  means "ungraded" is not decided (B1.2 rule 4).
+- The planted B8.3 variants are not run through the rules here: the rules that read them (CK-03,
+  CK-09, CK-12) are in other, unmerged pull requests.
+
 ### B2: Not mapped
 
 - **FR-C-01, FR-C-02, FR-C-03, FR-C-05.** They use B2 but need code that does not exist yet, and the
