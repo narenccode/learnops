@@ -1137,6 +1137,30 @@ reported by `pytest -rs`, when ffmpeg or ffprobe is not installed.
 | FR-V-03 (R3) | **In part** | Always converts the upload to `720p.mp4` (H.264/AAC, 720 lines high; it does not check whether the source already qualifies) and extracts `poster.jpg` from 10 % into the video. It checks the result is H.264, 720 lines, AAC when the source has audio, and within 2 s of the source length. **Not implemented:** the optional `360p.mp4` copy and its feature flag, and "when needed" (no skip when the source is already 720p H.264/AAC). | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned` |
 | FR-V-08 (R3) | **In part** | Writes `lesson.json` last, in a temporary folder, only when `720p.mp4`, `poster.jpg`, `captions.en.vtt`, `transcript.en.json` and `chapters.json` exist and the manifest validates against the B6.3 schema; then moves the folder into place with one rename. A failed run leaves no lesson folder. **Not met in full:** three of the required files are empty placeholders, `slides`, `cues` and `summary` are not produced, and the step is not a retryable job. | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned`, `test_manifest_without_required_field_is_rejected`, `test_list_lessons_ignores_unfinished_folder`, `test_second_lesson_does_not_overwrite_first` |
 
+## Video data model migrations (`modules/video/migrations`), Release 3, work row 6 part A
+
+`video.lesson`, `video.upload`, `video.job` and `video.step` as in `docs/design/video.md` section 5 (Q4, Q7,
+Q17), in plain SQL `up`/`down` files laid out as decision 0024 says (`libs/db_migrate`, PR #303, not merged; the
+runner is not used by these tests). Only the tables: the job queue and worker loop (part B) are not built here.
+Tests are in `modules/video/tests/`. The PostgreSQL tests skip without `TEST_DATABASE_URL`, and CI has no
+PostgreSQL. Student 4 ran them on 2026-12-06 on PostgreSQL 16.16 (a throwaway `postgres:16` container, psycopg
+3.3.6): 90 passed, none skipped; output in the pull request. **Any later change to the SQL or to those tests has
+not run on a server until it is run again.**
+
+Demonstration step: none on its own; the tables carry PRD E5 step 3 (upload, processing status). Bloom level:
+Design (L6) and Develop (L3), PRD C4.12.
+
+| Rule | PRD | Test(s) in `modules/video/tests/` |
+|---|---|---|
+| Versioned and reversible: files `NNNN_words.up/down.sql`, numbered from 0001 without gaps, every up has a down, each down drops exactly what its up creates, no CASCADE; the first creates the `video` schema | OPS-07, decision 0024 | `test_every_file_name_follows_decision_0024`, `test_every_up_has_a_down_and_every_down_an_up`, `test_numbers_start_at_0001_without_gaps_or_repeats`, `test_each_down_drops_exactly_what_its_up_creates`, `test_down_scripts_never_cascade`, `test_the_first_migration_creates_the_video_schema` |
+| The four tables of C4.5 with exactly the columns of design section 5; uuid keys; every time `timestamptz` | C4.5 | `test_the_four_tables_of_c4_5_exist`, `test_every_column_of_the_design_is_present_and_no_other`, `test_primary_key_is_a_generated_uuid`, `test_every_time_is_timestamptz` |
+| Every state list of design section 5 is a CHECK with exactly its values | C4.5, FR-V-10 | `test_every_state_list_is_a_check_with_exactly_the_design_values` |
+| Unique (course_slug, lesson_id), source_ref where set, tus_id, (job_id, name); indexes for resuming an upload and claiming a job | C4.5, FR-V-01, FR-V-09 | `test_required_unique_constraints`, `test_required_indexes` |
+| Only a `bbb_poll` job has no lesson and no pipeline version | C4.5, C4.8 | `test_job_lesson_and_pipeline_version_rules` |
+| Media paths are relative (checked per segment); no URL column; no GRANT; nothing outside the `video` schema | C-08, decision 0024 | `test_relative_path_checks_on_lesson_id_and_storage_key`, `test_no_url_columns_and_no_full_urls`, `test_no_grants_and_no_reference_to_shared`, `test_migrations_touch_only_the_video_schema` |
+| On PostgreSQL 16: up, down, up; columns and types; defaults; every bad state, duplicate, bad job shape, bad offset or count and non-relative path refused, and `notes..txt` accepted; a lesson with uploads cannot be deleted; the claim query runs (**skipped without a database**) | C4.5, OPS-07, C-08 | `test_video_migrations_postgres.py` (all tests) |
+| The database tests refuse a database that is not empty | C-07 | `conn` fixture in `test_video_migrations_postgres.py` |
+
 ## FR-M-02 speech interface library (skeleton, partial), built early for Release 3
 
 FR-M-02 ("Speech interface library (B5.4)", R3) is partial: the call, the provider rules and the
