@@ -1215,3 +1215,21 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
+
+## Video transcode step (FR-V-03), Release 3
+
+`modules/video/video/transcode/` makes `720p.mp4`, the optional `360p.mp4` and `poster.jpg` from one
+uploaded file. It calls ffmpeg and ffprobe as separate programs through one replaceable runner. Every
+test below uses a **fake runner**: nothing was run against a real ffmpeg, so output quality, codec
+flags and timing are **NOT VERIFIED** until the tools host exists and design question Q10 (the LGPL
+build) is answered. It is not connected to a job queue or a web page yet.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| "When needed": a source already 1280x720 H.264/AAC is copied, not re-encoded | FR-V-03 | `test_a_source_already_720p_h264_aac_is_copied_not_re_encoded`, `test_a_compliant_source_is_copied_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded` |
+| Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs` |
+| Commands are argument lists with a time limit, never shell strings; error messages show no path or ffmpeg text | OPS-04, UI-05, SEC-05 | `test_the_command_is_a_list_never_a_shell_string`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_failure_exits_2_with_a_message_and_no_traceback` |
+| The command line has `--dry-run`, `--check` (0 present, 1 missing) and `--config`; errors exit 2 | OPS-05, C-05 | `test_dry_run_says_what_it_would_do_and_writes_nothing`, `test_check_exits_1_when_outputs_are_missing_and_0_when_present`, `test_check_changes_nothing`, `test_dry_run_and_check_together_exit_2`, `test_config_file_supplies_settings_and_command_environment_does_not_override_it_silently`, `test_bad_config_file_exits_2` |
+| The encoder is a setting with no default, so the GPL `libx264` cannot ship by accident (design Q10); every variable is in `.env.example` | CLAUDE.md §2.10, OPS-02 | `test_missing_encoder_setting_exits_2_and_names_the_variable`, `test_bad_settings_are_rejected`, `test_transcode_env_example.py` |
+| README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
