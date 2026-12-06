@@ -101,11 +101,32 @@ def test_sections_are_never_judged(mbz: Doc) -> None:
     assert all(r.item.idnumber != "wk-01" for r in run_rules(mbz) if r.rule == "CK-12")
 
 
-def test_the_other_uri_schemes_are_not_flagged_until_the_guide_decides(
-    mbz: Doc,
-) -> None:
-    # Open point (decision 0003, section 3): nothing is asserted about ftp: or file: by the
-    # vectors. The rule follows the guide's list only: http://, https:// and //host/.
-    assert not is_full_url("ftp://example.invalid/a.png")
-    assert not is_full_url("")
-    assert is_full_url("HTTPS://EXAMPLE.INVALID/a.png")
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "ftp://example.invalid/a.png",
+        "file:///srv/a.png",
+        "HTTPS://EXAMPLE.INVALID/a.png",
+        "//cdn.example.invalid/a.png",
+        "  http://example.invalid/a.png",
+    ],
+)
+def test_every_scheme_except_data_is_a_fixed_location(reference: str) -> None:
+    # The guide, issue #112 (5 December 2026): flag every scheme except data:.
+    assert is_full_url(reference)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "",
+        "media/week-01/a.png",
+        "@@PLUGINFILE@@/a.png",
+        "data:image/png;base64,iVBORw0KGgo=",
+        "DATA:text/plain,hello",
+        "../a.png",
+        "/media/a.png",
+    ],
+)
+def test_data_uris_relative_paths_and_pluginfile_are_not_fixed(reference: str) -> None:
+    assert not is_full_url(reference)

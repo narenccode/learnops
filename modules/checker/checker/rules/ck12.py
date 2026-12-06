@@ -1,5 +1,6 @@
 """CK-12: media referenced by a full fixed URL (checker design §3.4a; PRD C-08, B2 `media_refs`)."""
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -8,13 +9,17 @@ from .items import Entry, entries
 from .result import Result, State
 
 RULE = "CK-12"
-# The guide's list: http://, https:// and a protocol-relative //host/. Other schemes are an open
-# decision (decision 0003, section 3), so they are not flagged here.
-FULL_URL_PREFIXES = ("http://", "https://", "//")
+# Decided by the guide (issue #112, comment 7439377092, 5 December 2026): every URI scheme except
+# `data:` is a fixed location (PRD C-08), and so is a protocol-relative `//host/` reference.
+_SCHEME = re.compile(r"[a-z][a-z0-9+.\-]*:", re.IGNORECASE)
 
 
 def is_full_url(reference: str) -> bool:
-    return reference.strip().lower().startswith(FULL_URL_PREFIXES)
+    text = reference.strip()
+    if text.startswith("//"):
+        return True
+    scheme = _SCHEME.match(text)
+    return scheme is not None and scheme.group().lower() != "data:"
 
 
 def ck12(model: Mapping[str, Any]) -> list[Result]:

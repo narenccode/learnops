@@ -390,8 +390,10 @@ and CK-12 are tested in "Shared media extractor and CK-12 (FR-C-01, FR-C-03)" be
 Not claimed:
 
 - The tests above do not run the extractor; the next section does.
-- One point is undecided: whether CK-12 flags a URI scheme other than `http:`, `https:` and `data:`
-  (decision 0003, section 3).
+- The guide has since decided that CK-12 flags every URI scheme except `data:` (issue #112, comment
+  7439377092, 5 December 2026). The vector case `other-uri-scheme-flagging-is-open`, the B2
+  description and decisions 0003 and 0023 still say "open": that is a `/contract-change` after the
+  freeze (a separate pull request), not made here.
 - Akshita's formal approval of the B2 contract change is given on the pull request, not here.
 
 ### Shared media extractor and CK-12 (FR-C-01, FR-C-03), Release 1
@@ -406,15 +408,14 @@ Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: sta
 | The extractor returns exactly the vector's `media_refs` for all 24 cases | Guide, issue #232 point 6; Akshita, issue #232 | `test_extractor_lists_exactly_the_vector_references` (one per case) |
 | Reference-style images need a definition and match labels ignoring case; collapsed and shortcut forms work; inline images allow a title and `<...>`; order is the document's; HTML case, quoting, entities and attribute order are read; an srcset keeps a `data:` address whole | Guide, issue #232 point 6 (extraction as written) | `test_a_reference_style_image_without_a_definition_is_not_listed`, `test_reference_labels_ignore_case_and_collapsed_and_shortcut_forms_work`, `test_a_markdown_inline_image_with_a_title_and_angle_brackets`, `test_references_come_in_document_order_across_markdown_and_html`, `test_html_tag_and_attribute_case_quotes_and_entities_are_read`, `test_srcset_urls_are_separate_entries_without_descriptors`, `test_a_data_uri_with_a_comma_stays_one_entry_in_srcset` |
 | Empty values, other elements and attributes, and unfinished HTML give no reference and no crash; an unknown body format is refused | Guide, issue #232 point 6 | `test_an_empty_attribute_gives_no_reference`, `test_other_attributes_and_elements_are_not_listed`, `test_an_attribute_that_does_not_belong_to_the_element_is_not_listed`, `test_unfinished_html_does_not_crash`, `test_an_unknown_format_is_refused` |
-| CK-12 flags `http://`, `https://` and `//host/` and nothing else; relative, `@@PLUGINFILE@@` and `data:` pass; several full addresses are one finding per activity; an absent `media_refs` is `not checked` (`media_refs_absent`); sections are not judged | Checker design §3.4, §3.4a; decision 0003 #16 | `test_the_flagged_part_of_every_decided_vector`, `test_a_full_address_is_a_finding_that_names_it`, `test_several_full_addresses_are_one_finding_for_the_activity`, `test_relative_pluginfile_and_data_references_pass`, `test_an_empty_list_passes`, `test_an_absent_media_refs_is_not_checked_with_a_reason`, `test_sections_are_never_judged` |
+| CK-12 flags every URI scheme except `data:` (guide, issue #112, 5 December 2026) and `//host/`; relative, `@@PLUGINFILE@@` and `data:` pass; several full addresses are one finding per activity; an absent `media_refs` is `not checked` (`media_refs_absent`); sections are not judged | Checker design §3.4, §3.4a; decision 0003 #16 | `test_the_flagged_part_of_every_decided_vector`, `test_every_scheme_except_data_is_a_fixed_location`, `test_data_uris_relative_paths_and_pluginfile_are_not_fixed`, `test_a_full_address_is_a_finding_that_names_it`, `test_several_full_addresses_are_one_finding_for_the_activity`, `test_relative_pluginfile_and_data_references_pass`, `test_an_empty_list_passes`, `test_an_absent_media_refs_is_not_checked_with_a_reason`, `test_sections_are_never_judged` |
 
 Not claimed:
 
 - The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
   from a real package is the next FR-C-01 pull request.
 - Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
-  nested parentheses in an inline image address. Other URI schemes (`ftp:`, `file:`) are listed but
-  not flagged until the open decision (decision 0003, section 3) is made. `media_refs_absent` is a
+  nested parentheses in an inline image address. `media_refs_absent` is a
   new reason code in the checker's proposal list (design §3.6); the guide has not confirmed it.
 
 ### B2: Not mapped
