@@ -133,7 +133,9 @@ def test_the_image_does_not_run_as_root() -> None:
 def test_the_image_user_does_not_reuse_a_group_of_the_base_image() -> None:
     # `useradd video` failed the build: python:3.12-slim (Debian) already has a group `video`.
     dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile"
-    lines = [line.split() for line in dockerfile.read_text(encoding="utf-8").splitlines()]
+    lines = [
+        line.split() for line in dockerfile.read_text(encoding="utf-8").splitlines()
+    ]
     user = next(words[1] for words in lines if words[:1] == ["USER"])
     created = next(words for words in lines if "useradd" in words)
     system_groups = {
