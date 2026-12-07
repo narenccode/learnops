@@ -4,13 +4,26 @@ Every Moodle web-services call in LearnOps goes through this library (PRD B4, C-
 Moodle directly.
 
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
-out of logs and errors, and can send calls with `HttpTransport`. **The transport has not been run
-against a Moodle site yet** (NOT VERIFIED), and **it refuses every grade write** until B4 R16 to R18
+out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
+Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)), and **it refuses every grade write** until B4 R16 to R18
 are enforced. See [Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
 `contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
 (decision 0019); this library's own transport was not part of that run.
+
+## Checked on the lab
+
+7 December 2026, Moodle 5.3 lab, fictional data, temporary token, over the lab-only plain-http
+setting, run by hand:
+
+- the seven read functions of the allow-list answered through `HttpTransport`;
+- `find_course()` found a course by id and by shortname, and gave `None` for a missing id;
+- a wrong token raised `TokenInvalid`;
+- `mod_assign_get_grades` returned a warning (code 3) for each assignment with no grades.
+
+**NOT VERIFIED:** every other error code, HTTPS, a shortname containing `&`, `<` or `>`, and any
+grade write.
 
 ## Calling it
 
@@ -40,10 +53,27 @@ request body, never in the address. It uses only the standard library.
   per-operation timeout bounds those.
 - An answer larger than the size limit is `UnexpectedResponse`.
 - A network failure, timeout or other HTTP error status becomes `MoodleUnreachable`.
-- Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source and
-  **NOT VERIFIED** on a site; an unknown code is `UnexpectedResponse`.
+- Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source;
+  only `invalidtoken` was observed on a site. An unknown code is `UnexpectedResponse`.
 
 **Undo:** the transport stores nothing and writes no grade, so there is nothing to undo.
+
+## Looking up a course
+
+```python
+from moodle_ws import find_course
+
+course = find_course(client, course_id=12)           # or shortname="DEMO-AI-101"
+```
+
+Pass exactly one of `course_id` or `shortname`. The result is `Course(id, shortname, fullname)`
+(the grading design calls this model `CourseV1`), or `None`: **not found or not visible to the
+service account**. A warning, more than one course, a missing or wrongly typed field, or another id
+or shortname than asked for raises `UnexpectedResponse`. Nothing is written to `shared.course_link`.
+
+The answer's shape comes from the Moodle 5.3 source and was accepted on the lab site. That
+source formats the returned names for display, so treat them as untrusted text. A shortname
+containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
 
 ## What it refuses, before anything is sent
 
@@ -238,14 +268,14 @@ This shows the guards work. It shows nothing about Moodle.
   (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
   separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
   writes. The guarded write runs against fake transports only.
-- A run of `HttpTransport` against a lab site, and a check of Moodle's error codes.
+- A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
 - Normalized models (`docs/design/grading.md` §4.1). Until they exist, `call()` returns data as is.
-- The file download, the course lookup helper, and the capability list.
+- The file download and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
-No function here has been called against a real Moodle.
+No grade write has been sent to a real Moodle through this library.
 
 ## Undo
 
