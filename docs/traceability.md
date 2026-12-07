@@ -1221,9 +1221,10 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 ## Video service skeleton (`modules/video`), Release 3
 
 Files: `modules/video/video/`, `modules/video/Dockerfile`, `compose.yaml`, tests in `modules/video/tests/`.
-Skeleton only: **no Video feature requirement (FR-V) is claimed here.** `docker compose config` accepts the file, but
-`docker compose up`, the image build and the container health checks were **not run** (Docker Desktop's engine was not
-running on the author's machine): NOT VERIFIED.
+Skeleton only: **no Video feature requirement (FR-V) is claimed here.** On 7 December the image build, `docker compose up`,
+both container health checks and `GET /health` were run **on the author's Windows laptop** (Docker Engine 29.9.2). The first run
+failed to build (`useradd video`: the base image already has that group), which the user name `learnops` fixes
+(`test_the_image_user_does_not_reuse_a_group_of_the_base_image`). **NOT VERIFIED on the lab tools host.**
 
 | Rule | PRD | Test(s) |
 |---|---|---|
