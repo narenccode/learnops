@@ -1,0 +1,235 @@
+"""`python -m video.chapters <lesson> [--duration-s N] [--dry-run | --check] [--config FILE]`.
+
+Exit codes (design section 6, OPS-05): 0 done or OK, 1 problems found by --check, 2 error.
+--config is a YAML file of non-secret options; the command line wins over it (decision 0020).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, NoReturn
+
+import yaml
+from model_interface import ModelError
+from model_interface.config import ConfigError as ModelConfigError
+
+from video.chapters import messages, step
+from video.storage.base import (
+    InvalidKeyError,
+    MediaStore,
+    StorageError,
+    check_prefix,
+    servable,
+)
+from video.storage.config import StorageConfigError, StorageSettings, create_store
+
+CONFIG_TYPES: dict[str, tuple[tuple[type, ...], str]] = {
+    "lesson": ((str,), "text"),
+    "duration-s": ((int, float), "a number of seconds"),
+    "dry-run": ((bool,), "true or false"),
+    "check": ((bool,), "true or false"),
+}
+
+
+class _Refused(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # argparse's own text can repeat what was typed, which may be a secret pasted by mistake.
+        raise _Refused("The options were not understood. Run with --help to see them.")
+
+
+def _parser() -> _Parser:
+    parser = _Parser(prog="python -m video.chapters", description=__doc__)
+    parser.add_argument("lesson", nargs="?", help="lesson folder in the media store")
+    parser.add_argument(
+        "--duration-s", help="video length in seconds; default: transcript"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show the plan, change nothing"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="check chapters.json, read only"
+    )
+    parser.add_argument("--config", type=Path, help="YAML file of these options")
+    return parser
+
+
+def _read_config(path: Path) -> dict[str, Any]:
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        raise _Refused(
+            messages.CONFIG_FAILED.format(detail=messages.CONFIG_NOT_READABLE)
+        ) from None
+    if not isinstance(loaded, dict):
+        raise _Refused(
+            messages.CONFIG_FAILED.format(detail=messages.CONFIG_NOT_MAPPING)
+        )
+    for key, value in loaded.items():
+        if key not in CONFIG_TYPES:
+            detail = messages.CONFIG_UNKNOWN_KEY.format(key=key)
+            raise _Refused(messages.CONFIG_FAILED.format(detail=detail))
+        types, expected = CONFIG_TYPES[key]
+        # bool is an int in Python, so a number option must refuse it explicitly.
+        if not isinstance(value, types) or (
+            bool not in types and isinstance(value, bool)
+        ):
+            detail = messages.CONFIG_BAD_VALUE.format(key=key, expected=expected)
+            raise _Refused(messages.CONFIG_FAILED.format(detail=detail))
+    return loaded
+
+
+def _duration(value: object) -> float | None:
+    if value is None:
+        return None
+    try:
+        seconds = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise _Refused(messages.BAD_DURATION) from None
+    if not math.isfinite(seconds) or seconds < 0:
+        raise _Refused(messages.BAD_DURATION)
+    return seconds
+
+
+def _lesson(value: object) -> str:
+    if not value:
+        raise _Refused(messages.NO_LESSON)
+    try:
+        lesson = check_prefix(value)
+    except InvalidKeyError:
+        raise _Refused(messages.LESSON_INVALID) from None
+    if not lesson or not servable(f"{lesson}/{step.CHAPTERS_FILE}"):
+        raise _Refused(messages.LESSON_INVALID)
+    return lesson
+
+
+def _limit(store: MediaStore, lesson: str, duration: float | None) -> tuple[float, str]:
+    if duration is not None:
+        return duration, messages.LIMIT_FROM_OPTION
+    return step.read_transcript(
+        store, lesson
+    ).duration_s, messages.LIMIT_FROM_TRANSCRIPT
+
+
+def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+    transcript = step.read_transcript(store, lesson)
+    limit, source = (
+        (duration, messages.LIMIT_FROM_OPTION)
+        if duration is not None
+        else (transcript.duration_s, messages.LIMIT_FROM_TRANSCRIPT)
+    )
+    inputs = step.model_inputs(transcript.segments, limit)
+    target = f"{lesson}/{step.CHAPTERS_FILE}"
+    replace = ""
+    if store.exists(target):
+        replace = messages.DRY_RUN_REPLACE.format(trash=step.trash_key(lesson, stamp))
+    print(
+        messages.DRY_RUN.format(
+            count=len(inputs["segments"]),
+            task=step.TASK,
+            limit=limit,
+            limit_source=source,
+            target=target,
+            replace=replace,
+        )
+    )
+    return 0
+
+
+def _check(store: MediaStore, lesson: str, duration: float | None) -> int:
+    target = f"{lesson}/{step.CHAPTERS_FILE}"
+    if not store.exists(target):
+        print(messages.CHECK_MISSING.format(target=target))
+        return 1
+    try:
+        chapters = json.loads(store.read_bytes(target))
+    except ValueError:
+        print(messages.CHECK_NOT_JSON.format(target=target))
+        return 1
+    try:
+        limit: float | None
+        limit, source = _limit(store, lesson, duration)
+    except step.StepError:
+        limit, source = None, ""
+    issues = step.chapter_issues(chapters, limit)
+    for issue in issues:
+        print(
+            messages.CHECK_PROBLEM.format(
+                target=target, message=issue.message, hint=issue.fix_hint
+            )
+        )
+    if issues:
+        return 1
+    if limit is None:
+        print(messages.CHECK_OK_NO_LIMIT.format(target=target, count=len(chapters)))
+    else:
+        print(
+            messages.CHECK_OK.format(
+                target=target, count=len(chapters), limit=limit, limit_source=source
+            )
+        )
+    return 0
+
+
+def _run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+    transcript = step.read_transcript(store, lesson)
+    limit = duration if duration is not None else transcript.duration_s
+    chapters = step.draft_chapters(transcript, limit)
+    target = f"{lesson}/{step.CHAPTERS_FILE}"
+    kept = step.write_chapters(store, lesson, chapters, stamp)
+    print(messages.WRITTEN.format(target=target, count=len(chapters)))
+    if kept is None:
+        print(messages.UNDO_FIRST.format(target=target))
+    else:
+        print(messages.UNDO_REPLACED.format(trash=kept, target=target))
+    return 0
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+def main(
+    argv: Sequence[str],
+    *,
+    store: MediaStore | None = None,
+    now: Callable[[], str] = _stamp,
+) -> int:
+    try:
+        args = _parser().parse_args(list(argv))
+        config = _read_config(args.config) if args.config else {}
+        dry_run = args.dry_run or config.get("dry-run", False)
+        check = args.check or config.get("check", False)
+        if dry_run and check:
+            raise _Refused(messages.BOTH_MODES)
+        lesson = _lesson(args.lesson or config.get("lesson"))
+        duration = _duration(
+            args.duration_s if args.duration_s is not None else config.get("duration-s")
+        )
+        if store is None:
+            store = create_store(StorageSettings.from_env(os.environ))
+        if check:
+            return _check(store, lesson, duration)
+        if dry_run:
+            return _dry_run(store, lesson, duration, now())
+        return _run(store, lesson, duration, now())
+    except (_Refused, step.StepError, StorageConfigError) as error:
+        print(str(error), file=sys.stderr)
+    except StorageError as error:
+        print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
+    except (ModelError, ModelConfigError) as error:
+        print(
+            messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
+            file=sys.stderr,
+        )
+    return 2
