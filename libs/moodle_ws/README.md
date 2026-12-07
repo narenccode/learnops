@@ -75,6 +75,42 @@ The answer's shape comes from the Moodle 5.3 source and was accepted on the lab 
 source formats the returned names for display, so treat them as untrusted text. A shortname
 containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
 
+## Reading assignments and submissions
+
+```python
+from moodle_ws import get_assignments, get_submissions
+
+assignments = get_assignments(client, course_id)        # list of Assignment
+rows = get_submissions(client, [a.id for a in assignments])  # {assignment id: [Submission]}
+```
+
+Typed models (design §4.1; library documentation, not contract text, Q37). `Assignment` has `cmid`,
+the description (which holds the marking table), `max_grade`, `grading_type` (points, scale or none,
+from the sign of `grade`, decision 0019 check 2), `marking_workflow`, `team_submission` and the
+enabled `submission_types`. `Submission` has the learner's user id (0 on a group row), attempt,
+status, group, last change, grading status, the online text with its format (1 is HTML) and the
+submitted files.
+
+- A file keeps only its **path relative to the site address**, never a full URL (PRD C-08). A file
+  address on another host, scheme or port, a malformed one, or one with a query, a fragment, or an
+  empty, `.` or `..` part, also percent-encoded (`%2e%2e`, `%2f`, `%5c`), is refused, because a later
+  download would send the token there. An external file has no path.
+- **Warnings.** An assignment with no submission records comes with Moodle's warning code 3 ("No
+  submissions found") and an empty list: that is an empty list here. Any other warning refuses the
+  whole read, including code 1 for an assignment the service account may not view (fail closed;
+  both read from Moodle's 5.3 source, not seen on the lab).
+- **A description not shown yet.** Moodle leaves `intro` and `introformat` out while "Always show
+  description" is off and submissions have not opened; `description` and `description_format` are then
+  `None`, and the fetch command skips that assignment. Only one of the two missing is refused.
+- A missing or wrongly typed field, or a course or assignment that was not asked for, or an assignment
+  asked for that is missing, raises `UnexpectedResponse`. Unknown extra fields are ignored.
+- Grading's own rules (team assignments, points only, graded only when submitted) are not applied
+  here; the fetch command applies them.
+
+The field names come from the answers on the Moodle 5.3 lab of 7 December 2026; the tests use
+fictional answers in that shape. **Not seen on the lab:** a course with no assignments, a submission
+with an external file, and an assignment the account cannot see.
+
 ## Downloading a submitted file
 
 ```python
@@ -305,7 +341,8 @@ This shows the guards work. It shows nothing about Moodle.
 - A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
-- Normalized models (`docs/design/grading.md` §4.1). Until they exist, `call()` returns data as is.
+- The other normalized models of `docs/design/grading.md` §4.1 (submission status, grade state, grade
+  write request and result). `call()` still returns data as is.
 - A run of the file download on a lab site, and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
