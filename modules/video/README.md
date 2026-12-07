@@ -108,6 +108,24 @@ does not list it, and `video process` will call this step once the pipeline exis
 cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
 `shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
 
+## Manifest step (FR-V-08)
+
+`python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
+files and writes `cues.json` (an empty list, if there is none) and then, **last**, `lesson.json`. It is a
+**temporary development command**: design section 6 does not list it.
+
+- **Required:** `720p.mp4` (1280x720, H.264, AAC), `poster.jpg`, `captions.en.vtt`, `transcript.en.json`,
+  `chapters.json`. **Listed when present:** `360p.mp4`, `camera.mp4`, `screen.mp4`, `slides.json`,
+  `summary.en.md`.
+- Nothing is written when a file is missing or invalid, or a chapter, slide or cue time is past the video
+  length. A lesson that already has `lesson.json` is refused.
+- The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
+- `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
+- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
+
+**NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
