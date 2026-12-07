@@ -8,7 +8,8 @@ What B1.5 calls "not defined in v1" is refused with NotDefinedInV1, never given 
 any HTML element other than <p> and <br>, any character reference (such as &amp;), and a no-break
 space in a report file. This follows the stand-in reader of the B8.4 tests, which was checked
 against the same vectors. Points that stay open and follow that reader as it is: a carriage return,
-an empty label value, trailing white space.
+an empty label value, trailing white space, and a raw newline inside an HTML paragraph, which ends a
+line here although the editor would show it inside one (B1.5 leaves line endings open).
 
 Pure function: it reads no file and calls nothing. Downloading the report file is not done here.
 """
@@ -28,11 +29,15 @@ REPORT_FILES: Final = ("report.md", "report.txt")  # rule 4, in this order
 
 _ONLINE_SPACES: Final = " " + NBSP
 _LABEL_LINE: Final = re.compile(
-    rf"^[{_ONLINE_SPACES}]*(repository|demo|report):(.*)$", re.IGNORECASE
+    # re.ASCII: without it, IGNORECASE also matches look-alike letters (the long s, a dotted
+    # capital I), which are not labels (rule 6) and crashed the lookup (review on #317).
+    rf"^[{_ONLINE_SPACES}]*(repository|demo|report):(.*)$",
+    re.IGNORECASE | re.ASCII,
 )
-_LINE_END_TAG: Final = re.compile(r"</p\s*>|<br\s*/?>", re.IGNORECASE)
-_P_OPEN_TAG: Final = re.compile(r"<p(\s[^>]*)?>", re.IGNORECASE)
-_ANY_TAG: Final = re.compile(r"<[^>]*>")
+_LINE_END_TAG: Final = re.compile(r"</p\s*>|<br\s*/?>", re.IGNORECASE | re.ASCII)
+# [^<>] and not [^>]: a run of "<" without ">" would otherwise be rescanned from every "<".
+_P_OPEN_TAG: Final = re.compile(r"<p(\s[^<>]*)?>", re.IGNORECASE | re.ASCII)
+_ANY_TAG: Final = re.compile(r"<[^<>]*>")
 _CHARACTER_REFERENCE: Final = re.compile(
     r"&(#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);"
 )

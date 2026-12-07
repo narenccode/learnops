@@ -180,3 +180,31 @@ def test_a_large_submission_is_read() -> None:
         "<p>Repository: r</p><p>Demo: d</p><p>Report: " + report + "</p>", "html", {}
     )
     assert content.report.words == 200_000
+
+
+# --- review on #317: look-alike letters, slow scans ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Repoſitory: https://example.org/x",  # long s matches s without re.ASCII
+        "Reposİtory: https://example.org/x",  # dotted capital I matches i
+        "Reporṫ: x",  # a combining dot after the t
+        "KDemo: https://example.org/x",  # Kelvin sign before a label
+    ],
+)
+def test_a_look_alike_label_is_not_a_label_and_does_not_crash(line: str) -> None:
+    content = read_submission_content(line, "plain", {})
+    assert content.repository.error == "field_missing"
+    assert content.demo.error == "field_missing"
+    assert content.report.error == "field_missing"
+
+
+def test_many_unclosed_angle_brackets_are_read_quickly() -> None:
+    import time
+
+    started = time.perf_counter()
+    content = read_submission_content("<p>Report: " + "<" * 50_000 + "</p>", "html", {})
+    assert time.perf_counter() - started < 0.5
+    assert content.report.words == 1

@@ -24,6 +24,10 @@ reference (such as `&amp;`, which the Moodle editor writes for `&`), and a no-br
 file. The caller shows "grade this submission in Moodle". **Known limitation:** a report that
 contains `&`, `<` or `>` is refused until B1.5 defines character references.
 
+Labels are matched in ASCII only, ignoring case: a look-alike letter (such as the long s in
+`Repoſitory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
+editor would show it inside one; B1.5 leaves line endings open.
+
 ## Tests
 
 ```text
