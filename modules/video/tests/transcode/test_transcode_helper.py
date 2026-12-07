@@ -1,0 +1,88 @@
+"""FR-V-03 (part): the ffmpeg helper, i.e. the program runner and the ffprobe reader.
+
+The parse_probe and SubprocessRunner tests are copied unchanged from draft PR #309. Everything that
+uses the fake runner is NOT VERIFIED against a real ffmpeg (design Q10).
+"""
+
+from pathlib import Path
+
+import pytest
+from video.transcode.errors import TranscodeError
+from video.transcode.probe import MediaInfo, parse_probe, probe
+
+from fake_ffmpeg import FakeRunner, probe_json
+
+
+def test_parse_probe_reads_codecs_size_and_duration() -> None:
+    result = parse_probe(
+        probe_json(width=1280, height=720, video="h264", audio="aac", duration=61.5)
+    )
+    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5)
+
+
+def test_parse_probe_allows_no_audio() -> None:
+    assert parse_probe(probe_json(audio=None)).audio_codec is None
+
+
+def test_parse_probe_rejects_a_file_without_video() -> None:
+    import pytest
+
+    from video.transcode.errors import TranscodeError
+
+    with pytest.raises(TranscodeError):
+        parse_probe(
+            '{"streams": [{"codec_type": "audio"}], "format": {"duration": "5"}}'
+        )
+
+
+def test_parse_probe_rejects_garbage() -> None:
+    import pytest
+
+    from video.transcode.errors import TranscodeError
+
+    with pytest.raises(TranscodeError):
+        parse_probe("not json")
+
+
+def test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output() -> None:
+    runner = FakeRunner({"in.mov": probe_json(width=1280, height=720)})
+    info = probe(runner, "ffprobe", Path("in.mov"))
+    assert (info.width, info.height) == (1280, 720)
+    assert runner.commands == [
+        [
+            "ffprobe", "-v", "error", "-print_format", "json",
+            "-show_streams", "-show_format", "in.mov",
+        ]
+    ]  # fmt: skip
+
+
+def test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner({})  # no probe for this name: the fake exits 1
+    with pytest.raises(TranscodeError) as error:
+        probe(runner, "ffprobe", tmp_path / "upload.mov")
+    assert str(tmp_path) not in str(error.value)
+    assert "no such probe" not in str(error.value)
+
+
+def test_subprocess_runner_runs_a_program_and_reports_a_missing_one() -> None:
+    import sys
+
+    from video.transcode.runner import SubprocessRunner
+
+    runner = SubprocessRunner(timeout_seconds=30)
+    assert runner.run([sys.executable, "-c", "print('hi')"]).stdout.strip() == "hi"
+    with pytest.raises(TranscodeError):
+        runner.run(["definitely-not-a-program-xyz"])
+
+
+def test_subprocess_runner_stops_a_program_that_runs_too_long() -> None:
+    import sys
+
+    from video.transcode.runner import SubprocessRunner
+
+    with pytest.raises(TranscodeError):
+        SubprocessRunner(timeout_seconds=1).run(
+            [sys.executable, "-c", "import time; time.sleep(20)"]
+        )
