@@ -1,7 +1,8 @@
 """Contract test for the video_chapters call shape (FR-V-05, B5.1, B6.2).
 
-Proposed by the peer and the libs/model_interface owner; awaiting the record "decided by owner and
-peer". The file is checked against contracts/chapters.v1.schema.json itself, not through the
+The call shape is **decided by owner and peer** (7 December 2026): proposed by the peer, who owns
+libs/model_interface, and agreed by the Video owner with clarifications. Record and links:
+docs/traceability.md, "Video chapters step". The file is checked against contracts/chapters.v1.schema.json itself, not through the
 libs/contracts helpers the step uses, so a drift between the two would show here.
 """
 

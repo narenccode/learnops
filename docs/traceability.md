@@ -1347,10 +1347,26 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 drafted and written; mentor title editing and approval (C-09) are not built. Every test uses the
 **fake model provider**: no real model was called, so the step is **NOT VERIFIED** with a real model.
 
+**Call shape of `video_chapters`: decided by owner and peer, 7 December 2026.** The peer, who owns
+`libs/model_interface`, proposed it; the Video owner agreed with the clarifications below
+([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068)), and the peer confirmed the
+agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment-7490719107)). Call:
+`run("video_chapters", {duration_s, segments: [{start, end, text}]}, {chapters: [B6 chapter item]})`, prompt
+`libs/model_interface/prompts/video_chapters/v1.md`.
+
+- Video also checks that chapters are in order and do not overlap (B6.2).
+- When the chapter rules fail or the list is empty, Video calls `run()` once more before failing: at most 4 model
+  calls. Nothing is repaired silently.
+- Only `start`, `end` and `title` are written.
+- The task is registered on first use, not at import.
+- Segments are sorted by `start` and blank ones left out. No name fields or paths are sent; spoken text can contain
+  names (`docs/data-map.md`).
+- For the summary task (FR-V-06, not built yet): at most 4000 characters.
+
 | Rule | PRD | Test(s) |
 |---|---|---|
 | Chapters come from the transcript through the model interface and are written as `[{start, end, title}]` only; the output says it is an AI draft | FR-V-05, B5.1, B6.2, C-09 | `modules/video/tests/chapters/test_chapters_step.py`: `test_writes_valid_chapters_as_a_draft` |
-| Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. Proposed by the peer, awaiting the record "decided by owner and peer" | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
+| Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. The call shape is **decided by owner and peer** (below) | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
 | Segments are sorted by `start`, blank ones left out, no word timings sent | B5.4 | `test_segments_are_sorted_and_blank_ones_left_out_before_sending` |
 | An empty, missing or invalid transcript stops the step before any model call | FR-V-05, B5.4, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call`, `test_a_bad_transcript_stops_before_any_model_call`, `test_a_missing_transcript_is_an_error` |
 | Chapters that break the B6.2 rules, end past the video length or are an empty list: one more run, then a clear error; nothing written, old file kept | B5.2, B6.2 | `test_broken_chapter_rules_get_one_more_run`, `test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays`, `test_duration_option_is_the_limit_instead_of_the_transcript` |
