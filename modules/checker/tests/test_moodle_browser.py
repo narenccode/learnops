@@ -153,3 +153,13 @@ def test_nothing_is_pressed_without_a_confirmation_form(
     with pytest.raises(UsageError):
         site.delete_user(moodle.users[learner.username][0], learner.full_name)
     assert learner.username in moodle.users
+
+
+def test_a_failing_step_is_named_without_the_address(site: Any, moodle: Moodle) -> None:
+    site._admin_page().set_default_timeout(500)
+    moodle.users = {}
+    site._base = "http://127.0.0.1:1"
+    with pytest.raises(UsageError) as caught:
+        site.create_user(ACCOUNTS[0], "pw-1")
+    assert "failed" in str(caught.value)
+    assert "127.0.0.1" not in str(caught.value) and "pw-1" not in str(caught.value)

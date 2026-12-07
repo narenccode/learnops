@@ -5,7 +5,8 @@ signs in by hand in a visible window; the script never sees or stores that passw
 accounts are signed in headless, each in a fresh context.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from . import messages
@@ -43,6 +44,21 @@ class BrowserSite:
         self._quiet: Any = None
         self._window: Any = None
         self._admin: Any = None
+        self._step = ""
+
+    @contextmanager
+    def _steps(self) -> Iterator[None]:
+        # A Playwright error quotes the lab address, so only the step and the class are passed on.
+        try:
+            yield
+        except UsageError:
+            raise
+        except Exception as error:
+            raise UsageError(
+                messages.ACCOUNTS_STEP_FAILED.format(
+                    step=self._step, kind=type(error).__name__
+                )
+            ) from None
 
     def close(self) -> None:
         for browser in (self._quiet, self._window):
@@ -55,9 +71,17 @@ class BrowserSite:
             self._quiet = self._playwright.chromium.launch()
         context = self._quiet.new_context()
         try:
+            return self._sign_in(context, username, password)
+        finally:
+            context.close()
+
+    def _sign_in(self, context: Any, username: str, password: str) -> int | None:
+        with self._steps():
+            self._step = "open the login page"
             page = context.new_page()
             page.set_default_timeout(STEP_WAIT_MS)
             page.goto(f"{self._base}/login/index.php")
+            self._step = "fill the login form"
             page.fill("#username", username)
             page.fill("#password", password)
             with page.expect_navigation():
@@ -68,48 +92,61 @@ class BrowserSite:
             if not user_id:
                 raise UsageError(messages.ACCOUNTS_NO_USER_ID.format(name=username))
             return int(user_id)
-        finally:
-            context.close()
 
     def create_user(self, account: Account, password: str) -> bool:
-        page = self._admin_page()
-        page.goto(self._base + NEW_USER)
-        page.fill("#id_username", account.username)
-        # Moodle hides the password box until its "edit" control is pressed.
-        page.click("[data-passwordunmask='edit']")
-        page.fill("#id_newpassword", password)
-        page.fill("#id_firstname", account.first_name)
-        page.fill("#id_lastname", account.last_name)
-        page.fill("#id_email", account.email)
-        with page.expect_navigation():
-            page.click("#id_submitbutton")
-        if "/user/editadvanced.php" not in page.url:
-            return True
-        if page.locator("#id_error_username").is_visible():
-            return False
-        raise UsageError(messages.ACCOUNTS_FORM_REFUSED.format(name=account.username))
+        with self._steps():
+            page = self._admin_page()
+            page.goto(self._base + NEW_USER)
+            self._step = "fill the username"
+            page.fill("#id_username", account.username)
+            # Moodle hides the password box until its "edit" control is pressed.
+            self._step = "open the password box"
+            page.click("[data-passwordunmask='edit']")
+            page.fill("#id_newpassword", password)
+            self._step = "fill the names and email"
+            page.fill("#id_firstname", account.first_name)
+            page.fill("#id_lastname", account.last_name)
+            page.fill("#id_email", account.email)
+            with page.expect_navigation():
+                self._step = "press Create user"
+                page.click("#id_submitbutton")
+            if "/user/editadvanced.php" not in page.url:
+                return True
+            if page.locator("#id_error_username").is_visible():
+                return False
+            raise UsageError(
+                messages.ACCOUNTS_FORM_REFUSED.format(name=account.username)
+            )
 
     def delete_user(self, user_id: int, full_name: str) -> None:
-        page = self._admin_page()
-        page.goto(self._base + NEW_USER)
-        key = page.evaluate("() => M.cfg.sesskey")
-        page.goto(f"{self._base}/admin/user.php?delete={int(user_id)}&sesskey={key}")
-        # Press only the confirmation form for this very id, and only if the page names the
-        # account: a user list also shows the name and has delete controls.
-        form = page.locator(
-            f"form:has(input[name='delete'][value='{int(user_id)}'])"
-            ":has(input[name='confirm'])"
-        )
-        if form.count() != 1 or full_name not in page.inner_text("[role='main']"):
-            raise UsageError(messages.ACCOUNTS_NO_CONFIRMATION.format(name=full_name))
-        with page.expect_navigation():
-            # A button with no type attribute also submits.
-            form.locator(
-                "button:not([type='button']):not([type='reset']), input[type='submit']"
-            ).click()
+        with self._steps():
+            page = self._admin_page()
+            page.goto(self._base + NEW_USER)
+            self._step = "open the delete page"
+            key = page.evaluate("() => M.cfg.sesskey")
+            page.goto(
+                f"{self._base}/admin/user.php?delete={int(user_id)}&sesskey={key}"
+            )
+            # Press only the confirmation form for this very id, and only if the page names the
+            # account: a user list also shows the name and has delete controls.
+            self._step = "confirm the deletion"
+            form = page.locator(
+                f"form:has(input[name='delete'][value='{int(user_id)}'])"
+                ":has(input[name='confirm'])"
+            )
+            if form.count() != 1 or full_name not in page.inner_text("[role='main']"):
+                raise UsageError(
+                    messages.ACCOUNTS_NO_CONFIRMATION.format(name=full_name)
+                )
+            with page.expect_navigation():
+                # A button with no type attribute also submits.
+                form.locator(
+                    "button:not([type='button']):not([type='reset']), input[type='submit']"
+                ).click()
 
     def _admin_page(self) -> Any:
         if self._admin is None:
+            self._step = "sign in as administrator"
             self._window = self._playwright.chromium.launch(headless=not self._headed)
             page = self._window.new_context().new_page()
             page.set_default_timeout(STEP_WAIT_MS)
