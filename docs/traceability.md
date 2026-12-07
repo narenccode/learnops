@@ -1337,3 +1337,18 @@ is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1
 
 - The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
 - The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
+
+## Course Studio database tables (`modules/studio/migrations`), Release 2
+
+PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
+tables yet. Demo step: `up --dry-run`, `up`, `down studio`, `up`. Bloom level: Apply. The SQL tests need
+`TEST_DATABASE_URL`, so **CI skips them**; they were run by hand on PostgreSQL 16. Not here: job queue columns
+(lease, heartbeat), a validation job table, database roles and retention.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The runner finds the migration after the shared ones; up, down and up work, and down removes only the `studio` schema | OPS-07 | `test_the_runner_finds_the_studio_migration_after_the_shared_ones`, `test_up_down_up_and_down_removes_only_the_studio_schema` |
+| A slug has the B1 form and is used once per course; a course that has a package cannot be deleted | B1.1, design §5 | `test_a_slug_is_used_once_per_course`, `test_a_slug_that_b1_forbids_is_refused`, `test_a_course_link_that_has_a_package_cannot_be_deleted` |
+| A version number is used once per package; the hash is SHA-256 hex; the author has an issuer and a `sub`; the current version belongs to its package | FR-S-09, SEC-06 | `test_a_version_number_is_used_once_per_package`, `test_a_version_with_a_wrong_value_is_refused`, `test_the_current_version_belongs_to_its_package` |
+| Only the listed modes and states are stored; a generated build has its file; a new build is queued and not yet restore-tested | FR-S-09, design §5 | `test_a_build_with_a_wrong_value_is_refused`, `test_a_generated_build_with_its_file_is_stored`, `test_a_package_a_version_and_a_build_can_be_stored` |
+| Stored paths are relative, never a full address | C-08 | `test_a_storage_path_is_relative`, `test_an_mbz_path_is_relative` |
