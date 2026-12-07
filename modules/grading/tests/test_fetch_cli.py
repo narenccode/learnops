@@ -1,0 +1,245 @@
+"""FR-G-01, the `grading fetch` command (PRD OPS-05, C-05; design §6.2; decision 0020).
+
+A scripted fake Moodle answers by function name, so nothing reaches a network. The answers are
+fictional, in the shapes seen on the Moodle 5.3 lab on 7 December 2026.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from grading.cli import main
+from moodle_ws import MoodleUnreachable, SiteSettings, TokenInvalid
+
+ENV = {
+    "MOODLE53_URL": "https://moodle53.lab.invalid",
+    "MOODLE53_WS_TOKEN": "faketoken4tests",
+}
+SECRET_TEXT = "Report: a private reflection"
+
+
+def assignment(id_: int, cmid: int, **change: Any) -> dict[str, Any]:
+    row = {
+        "id": id_,
+        "cmid": cmid,
+        "course": 6,
+        "name": f"Week {id_}",
+        "intro": "<p>task</p>",
+        "introformat": 1,
+        "grade": 10,
+        "markingworkflow": 1,
+        "teamsubmission": 0,
+        "configs": [
+            {
+                "plugin": "onlinetext",
+                "subtype": "assignsubmission",
+                "name": "enabled",
+                "value": "1",
+            }
+        ],
+    }
+    return row | change
+
+
+def submission(user: int, status: str = "submitted") -> dict[str, Any]:
+    text = f"<p>Repository: https://example.org/r{user}</p><p>Demo: https://example.org/d{user}</p><p>{SECRET_TEXT}</p>"
+    return {
+        "id": user,
+        "userid": user,
+        "attemptnumber": 0,
+        "status": status,
+        "groupid": 0,
+        "timemodified": 1795610928,
+        "gradingstatus": "notmarked",
+        "plugins": [
+            {
+                "type": "onlinetext",
+                "editorfields": [{"name": "onlinetext", "text": text, "format": 1}],
+            }
+        ],
+    }
+
+
+class FakeMoodle:
+    def __init__(
+        self, failure: Exception | None = None, course_found: bool = True
+    ) -> None:
+        self.failure = failure
+        self.course_found = course_found
+        self.functions: list[str] = []
+
+    def call(
+        self, settings: SiteSettings, function: str, params: Mapping[str, Any]
+    ) -> Any:
+        self.functions.append(function)
+        if self.failure is not None:
+            raise self.failure
+        if function == "core_course_get_courses_by_field":
+            rows = (
+                [{"id": 6, "shortname": "DEMO", "fullname": "Demo"}]
+                if self.course_found
+                else []
+            )
+            return {"courses": rows, "warnings": []}
+        if function == "mod_assign_get_assignments":
+            team = assignment(33, 85, teamsubmission=1)
+            return {
+                "courses": [{"id": 6, "assignments": [assignment(32, 84), team]}],
+                "warnings": [],
+            }
+        assert function == "mod_assign_get_submissions"
+        assert params == {"assignmentids": [32]}
+        rows = [submission(21), submission(22, "new")]
+        return {
+            "assignments": [{"assignmentid": 32, "submissions": rows}],
+            "warnings": [],
+        }
+
+
+def run(
+    args: list[str], moodle: FakeMoodle | None = None, env: Mapping[str, str] = ENV
+) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    fake = moodle or FakeMoodle()
+    code = main(args, environ=env, transport=lambda: fake, out=out, err=err)
+    return code, out.getvalue(), err.getvalue()
+
+
+BASE = ["fetch", "--site", "moodle53", "--course-shortname", "DEMO"]
+
+
+def test_dry_run_lists_what_a_fetch_would_take() -> None:
+    moodle = FakeMoodle()
+    code, out, err = run([*BASE, "--dry-run"], moodle)
+    assert (code, err) == (0, "")
+    assert "nothing is stored" in out.lower()
+    assert "cmid 84" in out and "to grade" in out
+    assert "cmid 85" in out and "team submission" in out
+    assert "learner 21" in out and "learner 22" in out
+    assert "marking table: not read" in out.lower()
+    assert moodle.functions == [
+        "core_course_get_courses_by_field",
+        "mod_assign_get_assignments",
+        "mod_assign_get_submissions",
+    ]
+
+
+def test_the_output_never_holds_submission_text_or_links() -> None:
+    _, out, _ = run([*BASE, "--dry-run"])
+    assert (
+        SECRET_TEXT not in out and "example.org" not in out and "faketoken" not in out
+    )
+
+
+def test_check_is_ok_when_the_reads_answer() -> None:
+    code, out, _ = run([*BASE, "--check"])
+    assert code == 0 and "ok" in out.lower()
+
+
+def test_check_reports_a_missing_course_as_a_problem() -> None:
+    code, _, err = run([*BASE, "--check"], FakeMoodle(course_found=False))
+    assert code == 1 and "DEMO" not in err  # the shortname given is not repeated
+    assert "not found" in err.lower()
+
+
+def test_dry_run_with_a_missing_course_is_an_error() -> None:
+    assert run([*BASE, "--dry-run"], FakeMoodle(course_found=False))[0] == 2
+
+
+def test_a_normal_run_is_refused_before_contacting_moodle() -> None:
+    moodle = FakeMoodle()
+    code, _, err = run(BASE, moodle)
+    assert code == 2 and "database" in err.lower() and "--dry-run" in err
+    assert moodle.functions == []
+
+
+@pytest.mark.parametrize("failure", [MoodleUnreachable("x"), TokenInvalid("x")])
+def test_a_moodle_failure_is_exit_2_with_the_librarys_message(
+    failure: Exception,
+) -> None:
+    code, _, err = run([*BASE, "--check"], FakeMoodle(failure=failure))
+    assert code == 2 and "faketoken" not in err and "Traceback" not in err
+
+
+def test_missing_settings_are_exit_2_and_name_the_variable() -> None:
+    code, _, err = run([*BASE, "--check"], env={})
+    assert code == 2 and "MOODLE53_URL" in err
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [*BASE, "--dry-run", "--check"],
+        ["fetch", "--course-shortname", "DEMO", "--check"],
+        ["fetch", "--site", "moodle53", "--check"],
+        ["fetch", "--site", "moodle99", "--course-shortname", "DEMO", "--check"],
+        ["fetch", "--site", "moodle53", "--course-shortname", " ", "--check"],
+        ["fetch", "--sit", "moodle53", "--course-shortname", "DEMO", "--check"],
+        ["unknown"],
+        [],
+    ],
+)
+def test_bad_usage_is_exit_2(args: list[str]) -> None:
+    moodle = FakeMoodle()
+    assert run(args, moodle)[0] == 2
+    assert moodle.functions == []
+
+
+def test_the_config_file_supplies_values_and_the_command_line_wins(
+    tmp_path: Path,
+) -> None:
+    config = tmp_path / "fetch.yaml"
+    config.write_text(
+        "site: moodle53\ncourse-shortname: OTHER\ncheck: true\n", encoding="utf-8"
+    )
+    moodle = FakeMoodle()
+    code, _, _ = run(
+        ["fetch", "--config", str(config), "--course-shortname", "DEMO"], moodle
+    )
+    assert code == 0
+    assert moodle.functions[0] == "core_course_get_courses_by_field"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "token: abc\n",
+        "check: yes please\n",
+        "- a list\n",
+        "site: [1]\n",
+        "check: true\ncheck: false\n",
+        "site: moodle53: x\n",
+    ],
+)
+def test_a_bad_config_file_is_refused_without_echoing_it(
+    tmp_path: Path, text: str
+) -> None:
+    config = tmp_path / "fetch.yaml"
+    config.write_text(text, encoding="utf-8")
+    code, _, err = run(["fetch", "--config", str(config)])
+    assert code == 2 and "abc" not in err and "please" not in err
+
+
+def test_a_missing_config_file_is_exit_2(tmp_path: Path) -> None:
+    assert run(["fetch", "--config", str(tmp_path / "none.yaml")])[0] == 2
+
+
+def test_control_characters_in_moodle_names_are_not_printed() -> None:
+    class Evil(FakeMoodle):
+        def call(
+            self, settings: SiteSettings, function: str, params: Mapping[str, Any]
+        ) -> Any:
+            answer = super().call(settings, function, params)
+            if function == "mod_assign_get_assignments":
+                answer["courses"][0]["assignments"][0]["name"] = (
+                    "Week\x1b[31m red\nline"
+                )
+            return answer
+
+    _, out, _ = run([*BASE, "--dry-run"], Evil())
+    assert "\x1b" not in out and "Week" in out

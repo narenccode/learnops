@@ -22,3 +22,83 @@ NOT_DEFINED_REPORT_FILE_SPACE: Final = (
 UNKNOWN_ONLINETEXT_FORMAT: Final = (
     "The online text format must be 'plain' or 'html'. Pass the format Moodle gave."
 )
+
+# --- the grading command line (PRD OPS-05, UI-05) -------------------------------------------------
+
+PROGRAM_HELP: Final = (
+    "LearnOps grading assistant (Release 4). Only `fetch` exists so far."
+)
+FETCH_HELP: Final = (
+    "Read a course's assignments and submissions from Moodle. --dry-run lists what a fetch would "
+    "take; --check tests that Moodle answers. Storing needs the grading database, not built yet."
+)
+HELP_SITE: Final = "The Moodle site: moodle53 (LearnOps supports Moodle 5.3 only)."
+HELP_SHORTNAME: Final = "The course's short name in Moodle."
+HELP_DRY_RUN: Final = (
+    "Read Moodle and list what a fetch would take; nothing is stored or sent."
+)
+HELP_CHECK: Final = (
+    "Test that Moodle answers: exit 0 if OK, 1 if the course is not found."
+)
+HELP_CONFIG: Final = "A YAML file with the options above as keys (decision 0020)."
+ERR_USAGE: Final = "{detail} Run `python -m grading fetch --help` for the options."
+ERR_MISSING: Final = (
+    "--{name} is required, on the command line or in the --config file."
+)
+ERR_BAD_SITE: Final = "--site must be one of: {sites}."
+ERR_BLANK: Final = "--{name} must not be blank."
+ERR_BOTH_MODES: Final = "--dry-run and --check cannot be used together; choose one."
+ERR_NOT_BUILT: Final = (
+    "A fetch cannot store anything yet: the grading database (design section 13, row 13) is not "
+    "built. Nothing was read or changed. Use --dry-run to see what a fetch would take, or --check."
+)
+ERR_COURSE_NOT_FOUND: Final = (
+    "The course was not found, or the service account cannot see it. Check the short name and "
+    "that the service account is enrolled in the course."
+)
+ERR_UNEXPECTED: Final = (
+    "The command stopped on an unexpected error ({kind}). Nothing was stored. Report it with the "
+    "command you ran."
+)
+CONFIG_UNREADABLE: Final = (
+    "The --config file could not be read as UTF-8 text. Its keys are: {keys}."
+)
+CONFIG_NOT_YAML: Final = "The --config file is not valid YAML. Write one `key: value` per line; keys: {keys}."
+CONFIG_NOT_MAPPING: Final = (
+    "The --config file must hold `key: value` lines. Its keys are: {keys}."
+)
+CONFIG_UNKNOWN_KEY: Final = (
+    "The --config file has a key that is not an option. Use only: {keys}."
+)
+CONFIG_WRONG_TYPE: Final = (
+    "The --config key {key} has the wrong type. Use text for site and course-shortname, and true "
+    "or false for dry-run and check."
+)
+CONFIG_REPEATED_KEY: Final = "The --config file names a key twice. Keep one."
+CHECK_OK: Final = (
+    "OK: Moodle answered. Course found; {assignments} assignments, {to_grade} to grade, "
+    "{submissions} submitted."
+)
+DRY_RUN_HEADER: Final = "Dry run: Moodle was read; nothing is stored, sent or changed."
+DRY_RUN_COURSE: Final = (
+    "Course {course_id} ({shortname}): {assignments} assignments, {to_grade} to grade, "
+    "{submissions} submitted."
+)
+DRY_RUN_ASSIGNMENT: Final = 'Assignment cmid {cmid} "{name}": {status}.'
+DRY_RUN_TABLE: Final = (
+    "  marking table: not read (Moodle sends it as HTML; not parsed yet)"
+)
+DRY_RUN_SUBMISSION: Final = "  learner {user_id}, attempt {attempt}: {status}{parts}"
+DRY_RUN_FOOTER: Final = (
+    "Not done in this version: the marking table, the report file download, suspended learners "
+    "(Moodle leaves their rows out) and storing."
+)
+STATUS_TEXT: Final = {
+    "to_grade": "to grade",
+    "team_submission": "skipped, team submission (not graded by this tool; grade it in Moodle)",
+    "not_points": "skipped, not a points grade (a Scale assignment is graded in Moodle)",
+    "no_grade": "skipped, the assignment has no grade",
+    "description_hidden": "skipped, Moodle does not show its description yet",
+    "workflow_off": "skipped, marking workflow is off (no draft could be written)",
+    "not_submitted": "not submitted",
+}
