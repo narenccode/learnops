@@ -1301,3 +1301,16 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 |---|---|---|
 | ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
 | Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
+
+## Grading: the `http_ok` check (`modules/grading`), Release 4
+
+Files: `modules/grading/grading/http_ok.py`, tests in `modules/grading/tests/test_http_ok.py`. Part of
+FR-G-02: **FR-G-02 is not complete.** The check exists; the http_check worker, the queue and stored
+results do not (they need #303). Run only against a fake network and one local test server.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-02 (part), C3.5: a 2xx answer within 10 s passes; another status, a timeout, a refused connection or an unresolved name fails; one deadline covers the whole check | `test_a_2xx_answer_passes`, `test_an_empty_path_is_asked_as_slash`, `test_another_status_fails`, `test_a_demo_that_does_not_answer_fails`, `test_a_name_that_does_not_resolve_fails`, `test_the_whole_check_has_one_deadline` | E5 step 4 (later) | Apply |
+| Design §9.3: only http(s) without credentials; every address must be public (loopback, private, link-local, metadata, shared, multicast, reserved, IPv4-mapped, NAT64, numeric forms); one non-public answer refuses the name; extra ranges can be blocked; refused before connecting (`error`) | `test_a_url_that_is_not_plain_http_is_an_error`, `test_an_address_that_is_not_public_is_refused`, `test_a_public_address_is_allowed`, `test_one_private_answer_among_public_ones_refuses_the_name`, `test_the_labs_own_ranges_can_be_blocked_too`, `test_numeric_and_local_names_are_refused_with_the_real_resolver` | — | Analyse |
+| Design §9.3: at most 3 redirects, each checked again for scheme and address | `test_a_redirect_is_followed_and_checked_again`, `test_a_relative_redirect_stays_on_the_same_host`, `test_a_redirect_to_a_private_address_is_refused`, `test_a_redirect_to_another_scheme_is_refused`, `test_more_than_three_redirects_is_an_error`, `test_a_redirect_without_a_location_fails` | — | Analyse |
+| Design §9.3: the connection goes to the checked address with the real host name (no second lookup) | `test_the_pinned_connection_goes_to_the_checked_address_with_the_real_host_name` | — | Apply |
