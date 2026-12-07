@@ -596,6 +596,10 @@ HTML_UNEXPECTED_TEXT = (
     "The marking table has text outside its cells.",
     "Move the text into a cell, or out of the table.",
 )
+HTML_FOOTER_ROW = (
+    "The marking table has a row in its footer.",
+    "Remove the footer row, such as a total. The points are added up automatically.",
+)
 HTML_NESTED_TABLE = (
     "The marking table has another table inside it.",
     "Remove the inner table and write its text in the cell.",

@@ -238,3 +238,35 @@ def test_a_changed_table_is_refused_not_repaired(
 )
 def test_broken_html_is_an_answer_not_a_crash(html: str) -> None:
     assert read_marking_table_html(html).kind in ("none", "unreadable")
+
+
+@pytest.mark.parametrize(
+    "footer",
+    [
+        "<tfoot><tr><td>Total</td><td>4</td><td></td><td></td></tr></tfoot>",
+        "<tfoot><td>Total</td></tfoot>",
+    ],
+)
+def test_a_row_in_the_table_footer_is_refused_not_counted(footer: str) -> None:
+    result = read_marking_table_html(
+        f'<table data-marking-table="v1"><tbody>{HEADER}{ROW}</tbody>{footer}</table>'
+    )
+    assert result.kind == "unreadable"
+    assert result.points_total is None
+    assert result.problem is not None
+    assert result.problem.code == "footer_row"
+    assert result.problem.message and result.problem.fix_hint
+
+
+def test_an_empty_table_footer_changes_nothing() -> None:
+    html = html_table(HEADER, ROW).replace("</table>", "<tfoot> </tfoot></table>")
+    assert read_marking_table_html(html) == MarkingTable("table", (READ_ROW,), 4)
+
+
+@pytest.mark.parametrize("tag", ["script", "style"])
+def test_script_and_style_text_is_not_cell_text(tag: str) -> None:
+    hidden = f"<{tag}>alert(1)</{tag}>"
+    row = ROW.replace("Demo", f"Demo{hidden}").replace("</tr>", f"{hidden}</tr>")
+    assert read_marking_table_html(html_table(HEADER, row)) == MarkingTable(
+        "table", (READ_ROW,), 4
+    )

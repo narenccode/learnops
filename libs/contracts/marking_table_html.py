@@ -10,7 +10,8 @@ B1.3 fixes only that the HTML keeps `data-marking-table="v1"`. The choices made 
 * cell text is plain text, so `**bold**` is shown with its asterisks;
 * the `Check` column is written as `a; b`, or `—` when there is no check;
 * reading keeps the text of any tag inside a cell (an editor adds `<p>`, `<strong>`, `<br>`) and
-  drops a `<caption>`; a line break and a no-break space at the end of a cell are layout, not text;
+  drops a `<caption>` and the content of `<script>` and `<style>`; a line break and a no-break space at the end of a cell are layout, not text;
+* a row in `<tfoot>` is refused, so that a "Total" row is never counted as a criterion;
 * anything else that changes the shape of the table is refused with a reason, never repaired.
 """
 
@@ -41,6 +42,7 @@ _MARKER_TEXT = START_MARKER.removeprefix("<!--").removesuffix("-->").strip()
 _LINE_BREAK = re.compile(r"[ \t]*[\r\n]+[ \t]*")
 _CELL_ENDS = " \t\r\n\xa0"
 _BREAKING_TAGS = frozenset({"br", "p", "div", "li"})
+_HIDDEN_TAGS = frozenset({"script", "style"})
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,8 @@ class _TableCollector(HTMLParser):
         self.rows: list[list[_Cell]] = []
         self._inside = False
         self._caption = False
+        self._hidden = False
+        self._footer = False
         self._cell: _Cell | None = None
 
     @property
@@ -145,6 +149,13 @@ class _TableCollector(HTMLParser):
             self._fail("nested_table", messages.HTML_NESTED_TABLE)
         elif tag == "caption":
             self._caption = True
+        elif tag in _HIDDEN_TAGS:
+            self._hidden = True
+        elif tag == "tfoot":
+            self._footer = True
+            self._cell = None
+        elif self._footer and tag in ("tr", "td", "th"):
+            self._fail("footer_row", messages.HTML_FOOTER_ROW)
         elif tag == "tr":
             self.rows.append([])
             self._cell = None
@@ -167,13 +178,17 @@ class _TableCollector(HTMLParser):
             self._cell = None
         elif tag == "caption":
             self._caption = False
+        elif tag in _HIDDEN_TAGS:
+            self._hidden = False
+        elif tag == "tfoot":
+            self._footer = False
         elif tag in ("td", "th", "tr"):
             self._cell = None
         elif tag in _BREAKING_TAGS and self._cell is not None:
             self._cell.text += "\n"
 
     def handle_data(self, data: str) -> None:
-        if not self._inside or self._caption:
+        if not self._inside or self._caption or self._hidden:
             return
         if self._cell is not None:
             self._cell.text += data
