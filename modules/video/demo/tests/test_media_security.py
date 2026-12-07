@@ -9,9 +9,8 @@ from pathlib import Path
 
 import pytest
 
-# fastapi and httpx are not in the shared requirements files (see requirements-video-demo.txt). The generic
-# `checks` job runs every test without them, so these API tests skip there (listed by `pytest -rs`).
-# The `video-demo` job installs them and fails on any skip.
+# fastapi and httpx are also in the shared requirements files (Course Studio uses them), so these tests run
+# in the generic `checks` job too. The `video-demo` job runs them again and fails on any skip.
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
