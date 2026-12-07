@@ -7,8 +7,10 @@ uses the fake runner is NOT VERIFIED against a real ffmpeg (design Q10).
 from pathlib import Path
 
 import pytest
+from video.transcode import messages
 from video.transcode.errors import TranscodeError
 from video.transcode.probe import MediaInfo, parse_probe, probe
+from video.transcode.runner import SubprocessRunner
 
 from fake_ffmpeg import FakeRunner, probe_json
 
@@ -86,3 +88,26 @@ def test_subprocess_runner_stops_a_program_that_runs_too_long() -> None:
         SubprocessRunner(timeout_seconds=1).run(
             [sys.executable, "-c", "import time; time.sleep(20)"]
         )
+
+
+@pytest.mark.parametrize("length", ["{}", '{"duration": "0"}'])
+def test_parse_probe_rejects_a_video_without_a_length(length: str) -> None:
+    streams = '[{"codec_type": "video", "codec_name": "h264", "width": 1, "height": 1}]'
+    with pytest.raises(TranscodeError) as error:
+        parse_probe(f'{{"streams": {streams}, "format": {length}}}')
+    assert str(error.value) == messages.ERR_NO_DURATION
+
+
+def test_subprocess_runner_refuses_an_empty_command() -> None:
+    with pytest.raises(TranscodeError) as error:
+        SubprocessRunner(timeout_seconds=30).run([])
+    assert str(error.value) == messages.ERR_EMPTY_COMMAND
+
+
+@pytest.mark.parametrize("seconds", [0, -1])
+def test_subprocess_runner_refuses_a_time_limit_that_is_not_positive(
+    seconds: int,
+) -> None:
+    with pytest.raises(TranscodeError) as error:
+        SubprocessRunner(timeout_seconds=seconds)
+    assert str(error.value) == messages.ERR_BAD_TIME_LIMIT
