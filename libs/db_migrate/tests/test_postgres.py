@@ -132,8 +132,12 @@ INSERT_AUDIT = (
 
 @pytest.mark.parametrize(
     "actor,iss,context",
-    [("42", None, None), ("system:worker", None, "7")],
-    ids=["sub without issuer", "course without issuer"],
+    [
+        ("42", None, None),
+        ("system:worker", None, "7"),
+        ("42", "", None),
+    ],
+    ids=["sub without issuer", "course without issuer", "empty issuer"],
 )
 def test_audit_log_needs_the_issuer(
     database: Any, actor: str, iss: str | None, context: str | None

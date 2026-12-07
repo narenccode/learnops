@@ -30,7 +30,8 @@ PYTHONPATH=libs python -m db_migrate up --check
 ```
 
 `--check` exits `0` when nothing is pending, `1` when something is, `2` on an error. `down <area> --check`
-exits `0` when nothing of that area is applied and `1` when something is, naming what `down` would revert.
+exits `0` when nothing of that area is applied and `1` when something is, naming what `down` would revert;
+`down shared --check` exits `2` while a module is still applied, because `down shared` would be refused.
 
 `up` prints each migration as it is applied. If one fails it is named and rolled back; the ones before it stay.
 

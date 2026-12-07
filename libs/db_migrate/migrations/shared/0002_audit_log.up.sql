@@ -9,7 +9,7 @@ CREATE TABLE shared.audit_log (
     action         text        NOT NULL CHECK (action <> ''),
     -- The issuer of the `sub` and of the course: a `sub` means nothing without it. A course is
     -- optional; a system action with no course needs neither.
-    iss            text,
+    iss            text        CHECK (iss <> ''),
     lti_context_id text,
     object_ids     jsonb       NOT NULL DEFAULT '{}'::jsonb
                                CHECK (jsonb_typeof(object_ids) = 'object'),

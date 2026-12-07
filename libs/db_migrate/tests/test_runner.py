@@ -255,3 +255,25 @@ def test_the_config_file_follows_decision_0020(
     assert run(repo, "up", "--config", str(config)) == 2
     shown = capsys.readouterr().err
     assert "unknown key" in shown and "s3cretvalue" not in shown
+
+
+def test_a_repeated_config_key_is_refused_and_nothing_runs(
+    repo: Path, store: FakeStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "c.yaml"
+    config.write_text("dry-run: true\ndry-run: false\n", encoding="utf-8")
+    assert run(repo, "up", "--config", str(config)) == 2
+    assert store.ran == []
+    assert "dry-run twice" in capsys.readouterr().err
+
+
+def test_an_unknown_argument_is_refused_without_repeating_its_value(
+    repo: Path, store: FakeStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as refused:
+        run(repo, "up", f"--url={URL}", URL)
+    assert refused.value.code == 2
+    error = capsys.readouterr().err
+    assert "--url" in error
+    assert "s3cretvalue" not in error
+    assert store.ran == []

@@ -4,6 +4,7 @@ that area is applied), 1 = something is."""
 
 import argparse
 import os
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,6 +18,7 @@ from .runner import Migration, MigrationError, Store, down, newest, pending, up
 URL_VARIABLE = "DATABASE_URL"
 CHECKOUT = Path(__file__).resolve().parents[2]
 MODES = ("dry-run", "check")
+OPTION_NAME = re.compile(r"--[a-z][a-z-]*(=|$)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,7 +48,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    arguments = build_parser().parse_args(argv)
+    parser = build_parser()
+    arguments, unknown = parser.parse_known_args(argv)
+    if unknown:
+        # argparse would print them whole, and a value can be a database address.
+        names = [text.split("=", 1)[0] for text in unknown if OPTION_NAME.match(text)]
+        parser.error(
+            messages.ERR_UNKNOWN_ARGUMENTS.format(
+                count=len(unknown), names=", ".join(names) or messages.NO_NAMES
+            )
+        )
     try:
         return _run(arguments)
     except MigrationError as error:

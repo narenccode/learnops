@@ -48,6 +48,9 @@ ERR_CONFIG_READ = (
 ERR_CONFIG_UNKNOWN = (
     "The --config file {path} has an unknown key: {key}. Keys allowed: {keys}."
 )
+ERR_CONFIG_REPEATED = (
+    "The --config file {path} sets the key {key} twice. Keep one of them and run again."
+)
 ERR_CONFIG_TYPE = "The --config file {path}: the key {key} must be true or false."
 ERR_BAD_NAME = (
     "{path} is not named NNNN_words.up.sql or NNNN_words.down.sql. Rename it."
@@ -69,3 +72,9 @@ ERR_UNKNOWN_APPLIED = (
     "version of the code that applied it."
 )
 ERR_SHARED_IN_USE = "Shared migrations cannot be reverted while these areas are applied: {areas}. Revert them first."
+
+ERR_UNKNOWN_ARGUMENTS = (
+    "{count} argument(s) not recognised (option names: {names}). Values are not repeated here. "
+    "Run with --help to see the options."
+)
+NO_NAMES = "none"

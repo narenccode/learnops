@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from conftest import needs_ffmpeg
 
-# fastapi and httpx are not in the shared requirements files (see requirements-video-demo.txt). The generic
-# `checks` job runs every test without them, so these API tests skip there (listed by `pytest -rs`).
-# The `video-demo` job installs them and fails on any skip.
+# fastapi and httpx are also in the shared requirements files (Course Studio uses them), so these tests run
+# in the generic `checks` job too. That job has no ffmpeg: tests that need it are marked `needs_ffmpeg` and
+# skip there (listed by `pytest -rs`). The `video-demo` job has ffmpeg and fails on any skip.
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -30,7 +30,12 @@ def _wait(client: TestClient, job: str) -> dict:
     raise AssertionError("job did not finish")
 
 
-def test_rejects_bad_extension(client: TestClient) -> None:
+def test_rejects_bad_extension(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The route refuses with 503 before it looks at the name when ffmpeg is missing. The extension check
+    # runs no tool, so say ffmpeg is there and test the refusal on machines with and without it.
+    monkeypatch.setattr(app_module.proc, "ffmpeg_available", lambda: True)
     r = client.post("/api/jobs?filename=x.exe", content=b"abc")
     assert r.status_code == 415
 
