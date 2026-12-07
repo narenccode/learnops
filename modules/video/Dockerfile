@@ -11,8 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY modules/video/video ./video
 
 # Not root: the services need no privileges.
-RUN useradd --system --no-create-home video
-USER video
+RUN useradd --system --no-create-home --user-group learnops
+USER learnops
 
 EXPOSE 8000
 # --no-access-log: uvicorn's own access line prints the raw path and query string (a token could be in it)
