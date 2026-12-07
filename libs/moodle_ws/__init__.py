@@ -1,4 +1,4 @@
-"""Shared Moodle web-services client (PRD B4). HttpTransport is not yet verified on a lab site.
+"""Shared Moodle web-services client (PRD B4). Only reads were tried on a lab site (README).
 
     from moodle_ws import HttpTransport, create_client
     client = create_client("moodle53", HttpTransport())
@@ -11,6 +11,7 @@ from . import messages
 from .allowlist import AllowList, load_allowlist
 from .client import MoodleClient, create_client
 from .config import Site, SiteSettings, load_site
+from .courses import Course, find_course
 from .errors import (
     FunctionNotAllowed,
     GradeWriteNotAllowed,
@@ -40,6 +41,7 @@ from .transport import MoodleTransport
 
 __all__ = [
     "AllowList",
+    "Course",
     "FunctionNotAllowed",
     "GradeWriteNotAllowed",
     "HttpTransport",
@@ -62,6 +64,7 @@ __all__ = [
     "WorkflowStateNotAllowed",
     "WriteResult",
     "create_client",
+    "find_course",
     "grade_in_range",
     "grading_status",
     "load_allowlist",
