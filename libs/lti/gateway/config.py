@@ -28,6 +28,10 @@ REQUIRED = (
 )
 
 
+# OI-06, OI-07 (ADR 0001 section 0): the in-memory store is for local tests and the lab only.
+ALLOW_MEMORY_STORE_VARIABLE = "LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY"
+
+
 class GatewayConfigError(Exception):
     """A setting is missing or wrong. The message names it and says what to do."""
 
@@ -50,6 +54,7 @@ class GatewayConfig:
     platform: Platform
     destinations: Mapping[Tool, str]
     public_key_path: Path | None = None
+    allow_memory_store: bool = False
 
     def launch_url(self, tool: Tool) -> str:
         """The redirect URI Moodle posts the launch to; register one per tool in Moodle."""
@@ -117,4 +122,6 @@ def config_from_env(env: Mapping[str, str]) -> GatewayConfig:
         platform=platform,
         destinations=destinations,
         public_key_path=Path(key_path) if key_path else None,
+        allow_memory_store=env.get(ALLOW_MEMORY_STORE_VARIABLE, "").strip().lower()
+        == "true",
     )

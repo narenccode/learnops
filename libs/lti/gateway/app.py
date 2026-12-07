@@ -24,7 +24,12 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from lti.gateway import messages
-from lti.gateway.config import GatewayConfig, config_from_env
+from lti.gateway.config import (
+    ALLOW_MEMORY_STORE_VARIABLE,
+    GatewayConfig,
+    GatewayConfigError,
+    config_from_env,
+)
 from lti.gateway.jwks import load_keyset
 from lti.gateway.routing import Tool, parse_tool, role_allowed
 from lti.gateway.sessions import (
@@ -72,7 +77,14 @@ def create_app(
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     """Build the gateway. Without a verifier every login and launch is refused (503): the
-    gateway never creates a session from an unverified launch."""
+    gateway never creates a session from an unverified launch.
+
+    The in-memory store (also the default) is refused unless the lab setting is on."""
+    in_memory = store is None or isinstance(store, InMemorySessionStore)
+    if in_memory and not config.allow_memory_store:
+        raise GatewayConfigError(
+            messages.MEMORY_STORE_REFUSED.format(variable=ALLOW_MEMORY_STORE_VARIABLE)
+        )
     sessions: SessionStore = store if store is not None else InMemorySessionStore(clock)
     keyset = load_keyset(
         config.public_key_path
@@ -139,7 +151,11 @@ def create_app(
             return _refuse(LaunchRefused("auth", "form_incomplete"), tool)
         # The launch must come back to the browser that started the login (login CSRF).
         cookie_state = request.cookies.get(STATE_COOKIE, "")
-        if not cookie_state or not secrets.compare_digest(cookie_state, state):
+        # Bytes, not text: compare_digest raises TypeError on non-ASCII strings.
+        if not cookie_state or not secrets.compare_digest(
+            cookie_state.encode("utf-8", "surrogatepass"),
+            state.encode("utf-8", "surrogatepass"),
+        ):
             return _refuse(LaunchRefused("auth", "state_cookie_mismatch"), tool)
         try:
             result = _validated(verifier.launch(id_token, state))
