@@ -108,6 +108,22 @@ does not list it, and `video process` will call this step once the pipeline exis
 cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
 `shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
 
+## Summary step (FR-V-06)
+
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` reads `transcript.en.json`,
+asks the model (only through `libs/model_interface`, task `video_summary`) and writes `summary.en.md`,
+at most 4000 characters. It is a **temporary development command**: design section 6 does not list it.
+
+- **Switched off by default:** set `FEATURE_SUMMARIES=true`. When off, a run changes nothing and exits 0.
+- **Published lesson** (`lesson.json` exists): refused before any model call; exit 2.
+- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
+- **Undo:** first run: delete `summary.en.md`. Re-run: move the `.trash/<lesson>/summary.en.<UTC>.md`
+  copy the command printed back (`-2`, `-3` and so on are added so no backup is overwritten).
+
+**NOT VERIFIED with a real model.** The tests use the fake provider only; outside tests the step stops,
+because there is no model transport and no `shared.model_calls` logger yet.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
