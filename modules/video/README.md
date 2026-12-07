@@ -75,8 +75,8 @@ waits for design question Q10.
 `python -m video.chapters <lesson> [--duration-s N] [--dry-run | --check] [--config FILE]` reads
 `transcript.en.json` from a lesson folder in the media store, asks the model for chapters and writes
 `chapters.json`. `<lesson>` is the lesson's relative folder, for example
-`courses/intro/01-basics/01-welcome`. The command name is **new**: design section 6 does not list it.
-`video process` will call this step once the pipeline exists.
+`courses/intro/01-basics/01-welcome`. It is a **temporary development command**: design section 6
+does not list it, and `video process` will call this step once the pipeline exists.
 
 - **Model:** only through `libs/model_interface` (task `video_chapters`, prompt
   `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
@@ -99,7 +99,8 @@ waits for design question Q10.
   `--config` is a YAML file with the keys `lesson`, `duration-s`, `dry-run` and `check`; the command
   line wins (decision 0020). Exit code 2 is an error.
 - **Re-run and undo:** a re-run overwrites `chapters.json` (a step overwrites its own output), after
-  copying the old file to `.trash/<lesson>/chapters.<UTC time>.json`. If the new run fails, the old
+  copying the old file to `.trash/<lesson>/chapters.<UTC time>.json` (with `-2`, `-3` and so on when
+  that name is taken, so no backup is overwritten). If the new run fails, the old
   file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
   `.trash/` copy the command printed back to `chapters.json`.
 

@@ -133,7 +133,9 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
     target = f"{lesson}/{step.CHAPTERS_FILE}"
     replace = ""
     if store.exists(target):
-        replace = messages.DRY_RUN_REPLACE.format(trash=step.trash_key(lesson, stamp))
+        replace = messages.DRY_RUN_REPLACE.format(
+            trash=step.free_trash_key(store, lesson, stamp)
+        )
     print(
         messages.DRY_RUN.format(
             count=len(inputs["segments"]),

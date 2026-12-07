@@ -219,6 +219,24 @@ def test_a_rerun_overwrites_after_keeping_the_old_copy_in_trash(
     assert trash in capsys.readouterr().out  # the undo names the copy to move back
 
 
+def test_two_reruns_in_the_same_second_keep_both_backups(
+    store: LocalStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    put_transcript(store, SEGMENTS)
+    store.put_bytes(
+        f"{LESSON}/chapters.json", b'[{"start": 0, "end": 1, "title": "Old"}]'
+    )
+    answer(GOOD, GOOD)
+    assert run(store) == 0
+    capsys.readouterr()
+    assert run(store) == 0  # the same clock value as the first run
+    first = f".trash/{LESSON}/chapters.20261207T100000Z.json"
+    second = f".trash/{LESSON}/chapters.20261207T100000Z-2.json"
+    assert json.loads(store.read_bytes(first))[0]["title"] == "Old"
+    assert json.loads(store.read_bytes(second))[0]["title"] == "Welcome"
+    assert second in capsys.readouterr().out
+
+
 def test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing(
     store: LocalStore, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -186,6 +186,17 @@ def trash_key(lesson: str, stamp: str) -> str:
     return f"{TRASH}/{lesson}/chapters.{stamp}.json"
 
 
+def free_trash_key(store: MediaStore, lesson: str, stamp: str) -> str:
+    """A trash key that holds nothing yet: the stamp is only to the second, and a second re-run
+    inside it must not overwrite the first backup."""
+    key = trash_key(lesson, stamp)
+    number = 2
+    while store.exists(key):
+        key = trash_key(lesson, f"{stamp}-{number}")
+        number += 1
+    return key
+
+
 def write_chapters(
     store: MediaStore, lesson: str, chapters: list[dict[str, Any]], stamp: str
 ) -> str | None:
@@ -196,7 +207,7 @@ def write_chapters(
     data = (json.dumps(chapters, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     kept = None
     if store.exists(target):
-        kept = trash_key(lesson, stamp)
+        kept = free_trash_key(store, lesson, stamp)
         store.put_bytes(kept, store.read_bytes(target))
     store.put_bytes(target, data)
     return kept
