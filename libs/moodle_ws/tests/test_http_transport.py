@@ -20,12 +20,12 @@ import pytest
 
 from moodle_ws import (
     FunctionNotAllowed,
-    GradeWriteNotAllowed,
     HttpTransport,
     MoodleClient,
     MoodleConfigError,
     MoodleUnreachable,
     NotSupported,
+    Outcome,
     PermissionDenied,
     SiteSettings,
     TokenInvalid,
@@ -40,7 +40,7 @@ from moodle_ws.http_transport import (
     load_limits,
 )
 
-from .conftest import FAKE_TOKEN, VALID_WRITE
+from .conftest import FAKE_TOKEN, VALID_WRITE, WRITE_CONTEXT
 
 
 class _Answer:
@@ -334,22 +334,52 @@ def test_through_the_client_the_allow_list_is_checked_before_the_opener(
     assert opener.requests == []
 
 
-# --- grade writes stay refused until B4 R16 to R18 are enforced --------------------------------
+# --- a whole draft-grade write over HTTP (B4 R16 to R18 are enforced, so writes are on) -----------
 
 
-def test_a_draft_grade_write_is_refused_before_anything_is_sent(
+class _ScriptedMoodle:
+    """Answers by wsfunction, as Moodle's REST server would; a write changes what is read back."""
+
+    def __init__(self) -> None:
+        self.functions: list[str] = []
+        self.saved = False
+
+    def __call__(self, request: Request, timeout: float) -> _Answer:
+        data = request.data
+        assert isinstance(data, bytes)
+        form = dict(parse_qsl(data.decode("utf-8")))
+        self.functions.append(form["wsfunction"])
+        return _Answer(answer(self._answer(form["wsfunction"])))
+
+    def _answer(self, function: str) -> Any:
+        if function == "mod_assign_get_submission_status":
+            state = "readyforrelease" if self.saved else "inmarking"
+            return {"lastattempt": {"gradingstatus": state}}
+        if function == "mod_assign_get_grades":
+            if not self.saved:
+                warning = {"item": "assignment", "itemid": 7, "warningcode": "3"}
+                return {"assignments": [], "warnings": [warning]}
+            row = {"userid": 42, "attemptnumber": 0, "grade": "84.50000"}
+            return {
+                "assignments": [{"assignmentid": 7, "grades": [row]}],
+                "warnings": [],
+            }
+        assert function == "mod_assign_save_grade"
+        self.saved = True
+        return None
+
+
+def test_a_draft_grade_write_goes_over_http_after_the_checks(
     settings: SiteSettings,
 ) -> None:
-    opener = Opener()
-    client = MoodleClient(settings, HttpTransport(opener))
-    params = {**VALID_WRITE, "assignmentid": 7, "userid": 42}
-    with pytest.raises(GradeWriteNotAllowed, match="R16"):
-        write_draft_grade(client, params, 100)
-    assert opener.requests == []  # not even the pre-write read
-
-
-def test_the_transport_itself_refuses_a_grade_write(settings: SiteSettings) -> None:
-    opener = Opener()
-    with pytest.raises(GradeWriteNotAllowed):
-        HttpTransport(opener).call(settings, "mod_assign_save_grade", {})
-    assert opener.requests == []
+    moodle = _ScriptedMoodle()
+    client = MoodleClient(settings, HttpTransport(moodle))
+    result = write_draft_grade(client, VALID_WRITE, 100, WRITE_CONTEXT)
+    assert result.outcome is Outcome.VERIFIED
+    assert moodle.functions == [
+        "mod_assign_get_submission_status",
+        "mod_assign_get_grades",  # R16, before the write
+        "mod_assign_save_grade",
+        "mod_assign_get_submission_status",
+        "mod_assign_get_grades",
+    ]

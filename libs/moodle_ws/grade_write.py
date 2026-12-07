@@ -16,6 +16,14 @@ Fail-closed rules the guide decided on PR #72 (15 Nov; B4 R12 to R14, documented
 * a write whose answer was lost but whose read-back matches: NEEDS_MENTOR_CONFIRMATION, not
   success, until the mentor confirms it (R14, following R11: the mentor decides).
 
+The guide's rules of 26 Nov (#112; B4 R16 to R18), each refused before anything is sent:
+* R16: mod_assign_get_grades is read before the write; a learner with a grade of 0 or more is
+  REFUSED_ALREADY_GRADED. No row, an empty or null value, or a negative value is no grade. Grades
+  that cannot be read are REFUSED_STATE_UNKNOWN (fail closed; no new outcome name);
+* R17: a feedback comment when the assignment's comments are off is REFUSED_COMMENTS_OFF;
+* R18: a course or assignment in separate-groups mode is REFUSED_GROUP_MODE.
+R17 and R18 come from a WriteContext, read once per assignment by read_write_context().
+
 The response fields read here (`lastattempt.gradingstatus`; `assignments[].grades[]` with
 `userid`, `attemptnumber`, `grade`; `warnings[]`) come from the Moodle 4.5 and 5.3 source (B4 §6a,
 §7). They are NOT verified on a lab site (lab checks 12 and 13).
@@ -60,6 +68,12 @@ WRITABLE_STATES: Final = frozenset(
 )
 # What gradingstatus is when marking workflow is off (B4 §7). Fail closed: never written to.
 WORKFLOW_OFF_STATES: Final = frozenset({"graded", "notgraded"})
+GET_COURSE: Final = "core_course_get_courses_by_field"
+GET_CONTENTS: Final = "core_course_get_contents"
+GET_ASSIGNMENTS: Final = "mod_assign_get_assignments"
+SEPARATE_GROUPS: Final = 1  # Moodle's SEPARATEGROUPS; 0 is no groups, 2 visible groups
+NO_GRADES_WARNING: Final = "3"  # "No grades found" for an assignment (lab, 7 Dec 2026)
+COMMENT_PLUGIN_DATA: Final = "assignfeedbackcomments_editor"  # B4 §2, lab check 1
 
 
 class Outcome(StrEnum):
@@ -74,6 +88,10 @@ class Outcome(StrEnum):
     REFUSED_WORKFLOW_OFF = "refused_workflow_off"
     # B4 R14 (guide, PR #72): the answer was lost, the read-back matches; the mentor confirms.
     NEEDS_MENTOR_CONFIRMATION = "needs_mentor_confirmation"
+    # B4 R16 to R18 (guide, #112, 26 Nov): refused before anything is sent.
+    REFUSED_ALREADY_GRADED = "refused_already_graded"
+    REFUSED_COMMENTS_OFF = "refused_comments_off"
+    REFUSED_GROUP_MODE = "refused_group_mode"
     ACCESS_DENIED = "access_denied"  # R10
     NO_SUBMISSION = "no_submission"  # R10, decided by the caller
     NO_GRADE = "no_grade"  # R10, decided by the caller
@@ -88,6 +106,9 @@ _MESSAGES: Final = {
     Outcome.REFUSED_STATE_UNKNOWN: messages.OUTCOME_REFUSED_STATE_UNKNOWN,
     Outcome.REFUSED_WORKFLOW_OFF: messages.OUTCOME_REFUSED_WORKFLOW_OFF,
     Outcome.NEEDS_MENTOR_CONFIRMATION: messages.OUTCOME_NEEDS_MENTOR_CONFIRMATION,
+    Outcome.REFUSED_ALREADY_GRADED: messages.OUTCOME_REFUSED_ALREADY_GRADED,
+    Outcome.REFUSED_COMMENTS_OFF: messages.OUTCOME_REFUSED_COMMENTS_OFF,
+    Outcome.REFUSED_GROUP_MODE: messages.OUTCOME_REFUSED_GROUP_MODE,
     Outcome.ACCESS_DENIED: messages.OUTCOME_ACCESS_DENIED,
     Outcome.NO_SUBMISSION: messages.OUTCOME_NO_SUBMISSION,
     Outcome.NO_GRADE: messages.OUTCOME_NO_GRADE,
@@ -219,19 +240,152 @@ def _read_back(
     )
 
 
+@dataclass(frozen=True)
+class WriteContext:
+    """What R17 and R18 need about one assignment. Build it with read_write_context()."""
+
+    course_id: int
+    assignment_id: int
+    comments_enabled: bool
+    separate_groups: (
+        bool  # also True when the group mode could not be read (fail closed)
+    )
+
+
+def read_write_context(
+    client: MoodleClient, course_id: int, assignment_id: int
+) -> WriteContext:
+    """Three reads, once per assignment: the course's group mode, the assignment's own group mode
+    (in the course contents) and its feedback-comments setting. Raises UnexpectedResponse if the
+    course or the assignment is not in the answers, and what the client raises."""
+    if not (_is_id(course_id) and _is_id(assignment_id)):
+        raise InvalidParameters(messages.INVALID_PARAMETERS)
+    course = _one(
+        _listed(
+            client.call(GET_COURSE, {"field": "id", "value": course_id}), "courses"
+        ),
+        lambda row: _same_id(row.get("id"), course_id),
+    )
+    modules = [
+        module
+        for section in _list_of_maps(client.call(GET_CONTENTS, {"courseid": course_id}))
+        for module in _list_of_maps(section.get("modules"))
+    ]
+    module = _one(
+        modules,
+        lambda row: row.get("modname") == "assign"
+        and _same_id(row.get("instance"), assignment_id),
+    )
+    courses = _listed(
+        client.call(GET_ASSIGNMENTS, {"courseids": [course_id]}), "courses"
+    )
+    assignments = _one(courses, lambda row: _same_id(row.get("id"), course_id))
+    assignment = _one(
+        _list_of_maps(assignments.get("assignments")),
+        lambda row: _same_id(row.get("id"), assignment_id),
+    )
+    modes = (course.get("groupmode"), module.get("groupmode"))
+    return WriteContext(
+        course_id=course_id,
+        assignment_id=assignment_id,
+        comments_enabled=_comments_enabled(assignment.get("configs")),
+        separate_groups=not all(type(mode) is int for mode in modes)
+        or SEPARATE_GROUPS in modes,
+    )
+
+
+def _list_of_maps(value: object) -> list[Mapping[str, Any]]:
+    rows = _rows(value)
+    if rows is None:
+        raise UnexpectedResponse(messages.UNEXPECTED.format(site="Moodle"))
+    return rows
+
+
+def _listed(answer: object, key: str) -> list[Mapping[str, Any]]:
+    """`answer[key]` of an answer whose `warnings` is an empty list."""
+    if not isinstance(answer, Mapping) or answer.get("warnings") != []:
+        raise UnexpectedResponse(messages.UNEXPECTED.format(site="Moodle"))
+    return _list_of_maps(answer.get(key))
+
+
+def _one(
+    rows: list[Mapping[str, Any]], wanted: Callable[[Mapping[str, Any]], bool]
+) -> Mapping[str, Any]:
+    found = [row for row in rows if wanted(row)]
+    if len(found) != 1:
+        raise UnexpectedResponse(messages.UNEXPECTED.format(site="Moodle"))
+    return found[0]
+
+
+def _comments_enabled(configs: object) -> bool:
+    """Only an explicit "1" counts as on; anything else is off, so R17 fails closed."""
+    for item in _rows(configs) or []:
+        if (
+            item.get("plugin") == "comments"
+            and item.get("subtype") == "assignfeedback"
+            and item.get("name") == "enabled"
+        ):
+            return item.get("value") == "1"
+    return False
+
+
+def _has_grade(answer: object, assignmentid: int, userid: int) -> bool | None:
+    """R16 on a mod_assign_get_grades answer: True if the learner has a grade of 0 or more, False
+    for no grade, None if the answer cannot be read. A "no grades" warning (code 3) for this
+    assignment is no grade (lab, 7 Dec 2026); any other warning is unreadable."""
+    if not isinstance(answer, Mapping):
+        return None
+    warnings, assignments = (
+        _rows(answer.get("warnings")),
+        _rows(answer.get("assignments")),
+    )
+    if warnings is None or assignments is None:
+        return None
+    if any(
+        str(w.get("warningcode")) != NO_GRADES_WARNING
+        or not _same_id(w.get("itemid"), assignmentid)
+        for w in warnings
+    ):
+        return None
+    entries = [a for a in assignments if _same_id(a.get("assignmentid"), assignmentid)]
+    if len(entries) > 1:
+        return None
+    grades = _rows(entries[0].get("grades")) if entries else []
+    if grades is None:
+        return None
+    has_grade = False
+    for row in grades:
+        if type(row.get("userid")) is not int:
+            return None
+        if row["userid"] != userid:
+            continue
+        value = row.get("grade")
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue  # a cleared grade
+        number = parse_grade(value)
+        if number is None:
+            return None
+        has_grade = has_grade or number >= 0
+    return has_grade
+
+
 def write_draft_grade(
-    client: MoodleClient, params: Mapping[str, Any], max_grade: object
+    client: MoodleClient,
+    params: Mapping[str, Any],
+    max_grade: object,
+    context: WriteContext,
 ) -> WriteResult:
     """Write one mentor-approved draft grade, at most once, and read it back.
 
-    The same as client.write_draft_grade(params, max_grade); see _checked_write."""
-    return client.write_draft_grade(params, max_grade)
+    The same as client.write_draft_grade(params, max_grade, context); see _checked_write."""
+    return client.write_draft_grade(params, max_grade, context)
 
 
 def _checked_write(
     client: MoodleClient,
     params: Mapping[str, Any],
     max_grade: object,
+    context: WriteContext,
     send: Callable[[Mapping[str, Any]], Any],
 ) -> WriteResult:
     """Every check, the one send and the read-back. `send` is the single-use sender that
@@ -253,10 +407,19 @@ def _checked_write(
         raise InvalidParameters(messages.INVALID_PARAMETERS)
     assert isinstance(assignmentid, int) and isinstance(userid, int)  # for mypy
     assert isinstance(attemptnumber, int)
+    if not isinstance(context, WriteContext) or context.assignment_id != assignmentid:
+        raise InvalidParameters(messages.WRITE_CONTEXT_REQUIRED)
 
     # R9: before anything is sent. Moodle would silently ignore an out-of-range grade.
     if not grade_in_range(grade, max_grade):
         return _result(Outcome.REFUSED_OUT_OF_RANGE)
+    # R18, then R17: known from the context, so no call is made.
+    if context.separate_groups:
+        return _result(Outcome.REFUSED_GROUP_MODE)
+    plugindata = values.get("plugindata")
+    if isinstance(plugindata, Mapping) and COMMENT_PLUGIN_DATA in plugindata:
+        if not context.comments_enabled:
+            return _result(Outcome.REFUSED_COMMENTS_OFF)
 
     # R3 and marking workflow: read the current state first; only a known, unlocked
     # marking-workflow state is written to.
@@ -271,6 +434,19 @@ def _checked_write(
     refusal = _refusal_for_state(grading_status(before))
     if refusal is not None:
         return _result(refusal)
+
+    # R16: read before write. A mentor's own unreleased grade is never replaced.
+    try:
+        stored = client.call(GET_GRADES, {"assignmentids": [assignmentid]})
+    except PermissionDenied:
+        return _result(Outcome.ACCESS_DENIED)
+    except MoodleError:
+        return _result(Outcome.REFUSED_STATE_UNKNOWN)
+    has_grade = _has_grade(stored, assignmentid, userid)
+    if has_grade is None:
+        return _result(Outcome.REFUSED_STATE_UNKNOWN)
+    if has_grade:
+        return _result(Outcome.REFUSED_ALREADY_GRADED)
 
     try:
         send(values)

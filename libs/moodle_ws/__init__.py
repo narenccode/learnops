@@ -27,8 +27,10 @@ from .errors import (
 )
 from .grade_write import (
     Outcome,
+    WriteContext,
     WriteResult,
     grading_status,
+    read_write_context,
     result_for,
     stored_grade_matches,
     write_draft_grade,
@@ -62,6 +64,7 @@ __all__ = [
     "TransportLimits",
     "UnexpectedResponse",
     "WorkflowStateNotAllowed",
+    "WriteContext",
     "WriteResult",
     "create_client",
     "find_course",
@@ -72,6 +75,7 @@ __all__ = [
     "load_site",
     "messages",
     "parse_grade",
+    "read_write_context",
     "redact",
     "result_for",
     "safe_url",

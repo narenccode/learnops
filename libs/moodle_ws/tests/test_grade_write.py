@@ -34,7 +34,7 @@ from moodle_ws import (
 from moodle_ws.client import _copy_params
 from moodle_ws.messages import WRITE_NEEDS_HELPER
 
-from .conftest import VALID_WRITE
+from .conftest import VALID_WRITE, WRITE_CONTEXT
 from .source_fake import ASSIGNMENT, LEARNER, SourceFakeMoodle
 
 SAVE = "mod_assign_save_grade"
@@ -65,7 +65,7 @@ def write(
     **change: Any,
 ) -> Any:
     return write_draft_grade(
-        client_for(moodle, settings), {**WRITE, **change}, max_grade
+        client_for(moodle, settings), {**WRITE, **change}, max_grade, WRITE_CONTEXT
     )
 
 
@@ -80,7 +80,7 @@ def test_a_write_that_reads_back_the_same_value_is_verified(
     result = write(moodle, settings)
     assert result.outcome is Outcome.VERIFIED
     assert result.succeeded and result.write_sent and not result.uncertain
-    assert [name for name, _ in moodle.calls] == [STATUS, SAVE, STATUS, GRADES]
+    assert [name for name, _ in moodle.calls] == [STATUS, GRADES, SAVE, STATUS, GRADES]
 
 
 # --- every grade write goes through write_draft_grade -----------------------------------------
@@ -134,12 +134,43 @@ def test_r1_the_read_back_asks_for_exactly_the_assignment_written(
     assert (GRADES, {"assignmentids": [ASSIGNMENT]}) in moodle.calls
 
 
+def after_the_save(moodle: SourceFakeMoodle, action: Any) -> None:
+    """Run `action` right after Moodle applies the write, before the read-back."""
+    save = moodle._save
+
+    def save_then_act(params: Mapping[str, Any]) -> Any:
+        answer = save(params)
+        action(moodle)
+        return answer
+
+    moodle._save = save_then_act  # type: ignore[method-assign]
+
+
+def after_the_r16_read(moodle: SourceFakeMoodle, action: Any) -> None:
+    """Run `action` right after the pre-write grades read (R16), before the write: the race R16
+    cannot close, because no allowed function makes the read and the write one step."""
+    grades = moodle._grades
+    done = False
+
+    def read_then_act(params: Mapping[str, Any]) -> Any:
+        nonlocal done
+        answer = grades(params)
+        if not done:
+            done = True
+            action(moodle)
+        return answer
+
+    moodle._grades = read_then_act  # type: ignore[method-assign]
+
+
 def test_r1_the_state_alone_is_never_enough(settings: SiteSettings) -> None:
     """The state reads readyforrelease, but no grade row comes back."""
     moodle = SourceFakeMoodle("4.5")
     client = client_for(moodle, settings)
-    moodle.failures[GRADES] = UnexpectedResponse("lost")
-    result = write_draft_grade(client, WRITE, 100)
+    after_the_save(
+        moodle, lambda m: m.failures.update({GRADES: UnexpectedResponse("lost")})
+    )
+    result = write_draft_grade(client, WRITE, 100, WRITE_CONTEXT)
     assert moodle.state == "readyforrelease"
     assert result.outcome is Outcome.NOT_VERIFIED
 
@@ -178,10 +209,23 @@ def lock_it(moodle: SourceFakeMoodle) -> None:
     moodle.grade = "70.00000"
 
 
+@pytest.mark.parametrize("version", VERSIONS)
+def test_r16_a_lock_between_the_state_check_and_the_grades_read_is_refused(
+    version: str, settings: SiteSettings
+) -> None:
+    """Another grader saves a grade after the state check: R16 sees it, nothing is sent."""
+    moodle = SourceFakeMoodle(version, between_check_and_write=lock_it)
+    result = write(moodle, settings)
+    assert result.outcome is Outcome.REFUSED_ALREADY_GRADED
+    assert moodle.count(SAVE) == 0
+    assert moodle.grade == "70.00000"
+
+
 def test_r3_on_5_3_a_lock_after_the_check_keeps_the_old_grade_and_is_not_verified(
     settings: SiteSettings,
 ) -> None:
-    moodle = SourceFakeMoodle("5.3", between_check_and_write=lock_it)
+    moodle = SourceFakeMoodle("5.3")
+    after_the_r16_read(moodle, lock_it)
     result = write(moodle, settings)
     assert moodle.grade == "70.00000"  # Moodle kept it while the call looked successful
     assert result.outcome is Outcome.NOT_VERIFIED
@@ -233,7 +277,8 @@ def test_r3_on_4_5_a_race_to_readyforrelease_is_not_detected_and_not_claimed(
     exactly what a normal write leaves, so the result is VERIFIED. This test pins that behaviour;
     it does not claim the race is caught. Only the pre-write refusal protects a grade locked
     before the check."""
-    raced = SourceFakeMoodle("4.5", between_check_and_write=lock_it)
+    raced = SourceFakeMoodle("4.5")
+    after_the_r16_read(raced, lock_it)
     assert write(raced, settings).outcome is Outcome.VERIFIED
     assert raced.grade == "84.50000"  # the other grader's 70 is gone
     already = SourceFakeMoodle("4.5", state="readyforrelease", grade="70.00000")
@@ -284,7 +329,10 @@ def test_a_final_read_back_with_a_warning_or_no_warnings_list_is_not_verified(
 ) -> None:
     moodle = SourceFakeMoodle(version)
     grades = moodle._grades
-    moodle._grades = lambda params: change(grades(params))  # type: ignore[method-assign]
+    after_the_save(
+        moodle,
+        lambda m: setattr(m, "_grades", lambda params: change(grades(params))),
+    )
     result = write(moodle, settings)
     assert moodle.grade == "84.50000"  # Moodle stored it; the answer cannot confirm it
     assert result.write_sent
@@ -303,7 +351,7 @@ def test_marking_workflow_off_is_refused_before_anything_is_sent(
     """Proposed, fail closed (B4 §6): with marking workflow off the grade could reach the learner
     at once (PRD B4 draft rule), so it is never written."""
     moodle = SourceFakeMoodle(version, state=state)
-    result = write_draft_grade(client_for(moodle, settings), WRITE, 100)
+    result = write_draft_grade(client_for(moodle, settings), WRITE, 100, WRITE_CONTEXT)
     assert result.outcome is Outcome.REFUSED_WORKFLOW_OFF
     assert not result.write_sent and moodle.count(SAVE) == 0
 
@@ -311,7 +359,7 @@ def test_marking_workflow_off_is_refused_before_anything_is_sent(
 @pytest.mark.parametrize("state", ["", "NotMarked", "inmarking ", "marked", "unknown"])
 def test_an_unknown_state_is_refused(state: str, settings: SiteSettings) -> None:
     moodle = SourceFakeMoodle("5.3", state=state)
-    result = write_draft_grade(client_for(moodle, settings), WRITE, 100)
+    result = write_draft_grade(client_for(moodle, settings), WRITE, 100, WRITE_CONTEXT)
     assert result.outcome is Outcome.REFUSED_STATE_UNKNOWN
     assert moodle.count(SAVE) == 0
 
@@ -324,7 +372,7 @@ def test_each_unlocked_marking_workflow_state_may_be_written(
     version: str, state: str, settings: SiteSettings
 ) -> None:
     moodle = SourceFakeMoodle(version, state=state)
-    result = write_draft_grade(client_for(moodle, settings), WRITE, 100)
+    result = write_draft_grade(client_for(moodle, settings), WRITE, 100, WRITE_CONTEXT)
     assert result.outcome is Outcome.VERIFIED
     assert moodle.count(SAVE) == 1
 
@@ -364,8 +412,9 @@ def test_r8_a_failed_read_back_is_not_verified_and_writes_once(
     def fail_from_now_on(m: SourceFakeMoodle) -> None:
         m.failures[failing] = MoodleUnreachable("timeout")
 
-    # The first status read (the R3 check) works; the failure starts after it.
-    moodle = SourceFakeMoodle(version, between_check_and_write=fail_from_now_on)
+    # The reads before the write (R3 check, R16) work; the failure starts after the write.
+    moodle = SourceFakeMoodle(version)
+    after_the_save(moodle, fail_from_now_on)
     result = write(moodle, settings)
     assert moodle.grade == "84.50000"  # Moodle did store it
     assert result.outcome is Outcome.NOT_VERIFIED
@@ -486,7 +535,7 @@ def test_write_draft_grade_reads_the_parameters_once(settings: SiteSettings) -> 
     """The range check and the write see the same value: the parameters are copied once."""
     moodle = SourceFakeMoodle("5.3")
     result = write_draft_grade(
-        client_for(moodle, settings), ChangesAfterFirstRead(), 100
+        client_for(moodle, settings), ChangesAfterFirstRead(), 100, WRITE_CONTEXT
     )
     sent = [params for name, params in moodle.calls if name == SAVE]
     assert sent == [{**WRITE, "grade": 50}]

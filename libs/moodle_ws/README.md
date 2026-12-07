@@ -5,8 +5,9 @@ Moodle directly.
 
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
 out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
-Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)), and **it refuses every grade write** until B4 R16 to R18
-are enforced. See [Not implemented](#not-implemented).
+Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)). Grade writes enforce B4 R1 to R18,
+but **no grade write has been sent to a Moodle site through this library yet**. See
+[Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
 `contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
@@ -46,8 +47,6 @@ request body, never in the address. It uses only the standard library.
 - No proxy is used, whatever the `*_proxy` environment variables say.
 - Certificates are always checked; there is no option to turn that off.
 - It never retries.
-- **It sends no grade write.** `write_draft_grade()` with this transport raises `GradeWriteNotAllowed`
-  before the first read, and `mod_assign_save_grade` is refused by the transport itself.
 - Each socket operation has a timeout, and the reading of the answer has an overall deadline.
   **Limitation:** the deadline cannot interrupt connecting or reading the response headers; only the
   per-operation timeout bounds those.
@@ -125,6 +124,9 @@ Moodle ([Writing one draft grade](#writing-one-draft-grade-b4-3a-r1-to-r11)).
 | `REFUSED_LOCKED` | State already `readyforrelease` or `released`; nothing sent (R3) |
 | `REFUSED_WORKFLOW_OFF` | State `graded` or `notgraded`: marking workflow is off; nothing sent (R13) |
 | `REFUSED_STATE_UNKNOWN` | State missing, unreadable or not a known value; nothing sent (R12) |
+| `REFUSED_ALREADY_GRADED` | The learner already has a grade of 0 or more at the pre-write read; nothing sent (R16) |
+| `REFUSED_COMMENTS_OFF` | A feedback comment is sent but the assignment's comments are off; nothing sent (R17) |
+| `REFUSED_GROUP_MODE` | The course or the assignment is in separate-groups mode; nothing sent (R18) |
 | `ACCESS_DENIED` | The service account may not see or grade this submission (R10) |
 | `NO_SUBMISSION`, `NO_GRADE`, `SKIPPED_SUSPENDED` | Decided by the caller with `result_for()` (R5, R10) |
 
@@ -149,13 +151,17 @@ B4 rules R12 to R14. The last row is this library's own choice, stricter than th
 | Answer lost, read-back matches | `NEEDS_MENTOR_CONFIRMATION`, not success (R14) | R11 says the mentor decides |
 | Any warning in the `mod_assign_get_grades` answer | `NOT_VERIFIED` | Stricter than §3b |
 | `PermissionDenied` / `TokenInvalid` from the write | `ACCESS_DENIED`, no read-back, not resent | Moodle answered and refused |
+| R16: the pre-write grades answer cannot be read (a warning other than "no grades", code 3, for this assignment; a field of the wrong type; a grade that is not a number) | `REFUSED_STATE_UNKNOWN`, nothing sent | No new outcome name; a grade that cannot be read cannot be shown to be absent |
+| R18: the course **or** the assignment is in separate groups (mode 1), or a group mode cannot be read | `REFUSED_GROUP_MODE` | Stricter than Moodle's effective mode. Separate groups was never run on the lab (course 6 is mode 0) |
+| R17: comments count as on only when `configs` has the comments plugin's `enabled` set to `"1"` | Anything else is off | Fail closed |
 
-## Writing one draft grade (B4 §3a, R1 to R11)
+## Writing one draft grade (B4 §3a, R1 to R18)
 
 ```python
-from moodle_ws import write_draft_grade
+from moodle_ws import read_write_context, write_draft_grade
 
-result = write_draft_grade(client, save_grade_params, max_grade)
+context = read_write_context(client, course_id, assignment_id)   # once per assignment
+result = write_draft_grade(client, save_grade_params, max_grade, context)
 if not result.succeeded:
     show(result.outcome, result.message)  # never counted as written
 ```
@@ -163,10 +169,21 @@ if not result.succeeded:
 `write_draft_grade` is the only way a grade write reaches Moodle. It copies the parameters once, uses
 that copy for every check and for the write, and sends `mod_assign_save_grade` **at most once**:
 
+0. Needs the `WriteContext` of the same assignment, from `read_write_context()`. It makes three reads:
+   the course's group mode (`core_course_get_courses_by_field`), the assignment's own group mode
+   (`core_course_get_contents`) and its feedback-comments setting (`mod_assign_get_assignments`). A
+   missing context, or one for another assignment, raises `InvalidParameters` before anything is sent.
 1. Refuses a grade below 0 or above `max_grade` (`REFUSED_OUT_OF_RANGE`, R9). Moodle would ignore it
-   silently. The caller reads `max_grade` from the assignment (lab check 2).
+   silently. The caller reads `max_grade` from the assignment (lab check 2). Then, from the context
+   and with no call: separate groups (`REFUSED_GROUP_MODE`, R18), and a comment in `plugindata`
+   (`assignfeedbackcomments_editor`) while comments are off (`REFUSED_COMMENTS_OFF`, R17).
 2. Reads the learner's state and writes only over an unlocked marking-workflow state (see
    [Outcomes](#outcomes-of-a-draft-grade-write-b4-3a-3b)). A permission error is `ACCESS_DENIED` (R10).
+   Then reads `mod_assign_get_grades` and refuses a learner who already has a grade of 0 or more
+   (`REFUSED_ALREADY_GRADED`, R16). No row, a "no grades" warning (code 3, seen on the lab on
+   7 Dec), an empty or null value, or a negative value (`-1.00000`) is no grade. A grade on an
+   earlier attempt counts. A mentor can still release between this read and the write: an accepted
+   risk on 5.3 (B4 R16).
 3. Writes once, through a sender that exists only inside this call. If the answer is lost or cannot
    be understood, it does **not** write again (R11). A permission or token error from the write is
    `ACCESS_DENIED`, with no read-back and no resend.
@@ -276,10 +293,9 @@ This shows the guards work. It shows nothing about Moodle.
 
 ## Not implemented
 
-- **B4 R16, R17 and R18:** no refusal yet for a learner who already has a grade
-  (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
-  separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
-  writes. The guarded write runs against fake transports only.
+- **A grade write to a Moodle site** through `HttpTransport` (planned for lab block L4). The guarded
+  write, with R16 to R18, has run only against fakes that follow the Moodle source and the lab
+  shapes. Separate-groups mode has never been seen on a site.
 - A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.

@@ -36,7 +36,7 @@ from .grades import parse_grade
 from .transport import MoodleTransport
 
 if TYPE_CHECKING:  # grade_write imports this module, so only for the type
-    from .grade_write import WriteResult
+    from .grade_write import WriteContext, WriteResult
 
 SAVE_GRADE: Final = "mod_assign_save_grade"
 # Removed from B4 by the guide's findings (PR #64). Refused here even if an allow-list file still
@@ -199,19 +199,16 @@ class MoodleClient:
 
         mod_assign_save_grade is checked like any call and then refused: a grade write is sent
         only through grade_write.write_draft_grade, which runs the checks call() cannot run alone
-        (maximum grade, locked state, marking workflow) and reads the result back."""
+        (maximum grade, locked state, marking workflow, B4 R16 to R18) and reads the result back."""
         return self._send(function, _copy_params(params))
 
     def write_draft_grade(
-        self, params: Mapping[str, Any], max_grade: object
+        self, params: Mapping[str, Any], max_grade: object, context: WriteContext
     ) -> WriteResult:
         """Write one mentor-approved draft grade, at most once, and read it back (B4 §3, §3a).
 
         The checks and the read-back are grade_write's; the send is created here, inside this one
         call, and works once, so it cannot be imported or reused to skip them."""
-        # Before the first read: a transport that cannot send the write must not start one.
-        if getattr(self._transport, "refuses_grade_writes", False):
-            raise GradeWriteNotAllowed(messages.GRADE_WRITES_NOT_ENABLED)
         # Imported here, not at the top: grade_write imports this module.
         from . import grade_write
 
@@ -233,7 +230,7 @@ class MoodleClient:
                 failure = _failure_for(error, settings)
             raise failure  # outside the except block, as in _send
 
-        return grade_write._checked_write(self, params, max_grade, send_once)
+        return grade_write._checked_write(self, params, max_grade, context, send_once)
 
     def _send(self, function: str, values: dict[str, Any]) -> Any:
         settings = self._settings
