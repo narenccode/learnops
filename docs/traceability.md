@@ -1222,6 +1222,19 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
 
+## Shared database migrations (`libs/db_migrate`), Release 1
+
+Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. The tests in `test_postgres.py` skip without
+`TEST_DATABASE_URL`, and CI has no PostgreSQL. Student 1 ran them at `b26fc8f` on PostgreSQL 16.16 (23 passed);
+**the changes to the SQL and to those tests since then have not run on a server.**
+
+| Rule | PRD | Test(s) in `libs/db_migrate/tests/` |
+|---|---|---|
+| Migrations are versioned and reversible: names, numbering and a down file are enforced; shared runs first; `down` reverts one step of one area; a changed or missing applied migration is refused | OPS-07 | `test_shared_runs_first_then_modules_by_name_each_in_number_order`, `test_a_wrong_migration_folder_is_refused`, `test_up_applies_only_what_is_pending`, `test_down_reverts_the_newest_of_one_area_only`, `test_shared_cannot_be_reverted_while_a_module_is_applied`, `test_a_changed_applied_migration_is_refused`, `test_an_applied_migration_that_is_gone_is_refused` |
+| The command line has `--dry-run`, `--check`, `--config` and an undo; the database address is never printed or read from the file | OPS-05, C-06 | `test_dry_run_changes_nothing`, `test_check_is_1_while_pending_and_0_when_done`, `test_down_needs_an_area_and_dry_run_reverts_nothing`, `test_a_missing_database_url_is_exit_2`, `test_a_database_error_is_exit_2_without_the_address`, `test_the_config_file_follows_decision_0020`, `test_up_names_what_was_applied_and_what_failed`, `test_down_check_speaks_about_the_revert`, `test_a_repeated_config_key_is_refused_and_nothing_runs`, `test_an_unknown_argument_is_refused_without_repeating_its_value` |
+| The database tests refuse a database that is not empty | C-07 | `test_empty_guard.py` |
+| On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated and always name the issuer (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed`, `test_audit_log_needs_the_issuer`, `test_audit_log_allows_an_action_with_no_course` |
+
 ## Video service skeleton (`modules/video`), Release 3
 
 Files: `modules/video/video/`, `modules/video/Dockerfile`, `compose.yaml`, tests in `modules/video/tests/`.
