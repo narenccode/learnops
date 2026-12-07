@@ -20,6 +20,7 @@ import pytest
 
 from moodle_ws import (
     FunctionNotAllowed,
+    GradeWriteNotAllowed,
     HttpTransport,
     MoodleClient,
     MoodleConfigError,
@@ -29,6 +30,7 @@ from moodle_ws import (
     SiteSettings,
     TokenInvalid,
     UnexpectedResponse,
+    write_draft_grade,
 )
 from moodle_ws.http_transport import (
     TransportLimits,
@@ -38,7 +40,7 @@ from moodle_ws.http_transport import (
     load_limits,
 )
 
-from .conftest import FAKE_TOKEN
+from .conftest import FAKE_TOKEN, VALID_WRITE
 
 
 class _Answer:
@@ -329,4 +331,25 @@ def test_through_the_client_the_allow_list_is_checked_before_the_opener(
     client = MoodleClient(settings, HttpTransport(opener))
     with pytest.raises(FunctionNotAllowed):
         client.call("core_user_delete_users", {"userids": [42]})
+    assert opener.requests == []
+
+
+# --- grade writes stay refused until B4 R16 to R18 are enforced --------------------------------
+
+
+def test_a_draft_grade_write_is_refused_before_anything_is_sent(
+    settings: SiteSettings,
+) -> None:
+    opener = Opener()
+    client = MoodleClient(settings, HttpTransport(opener))
+    params = {**VALID_WRITE, "assignmentid": 7, "userid": 42}
+    with pytest.raises(GradeWriteNotAllowed, match="R16"):
+        write_draft_grade(client, params, 100)
+    assert opener.requests == []  # not even the pre-write read
+
+
+def test_the_transport_itself_refuses_a_grade_write(settings: SiteSettings) -> None:
+    opener = Opener()
+    with pytest.raises(GradeWriteNotAllowed):
+        HttpTransport(opener).call(settings, "mod_assign_save_grade", {})
     assert opener.requests == []

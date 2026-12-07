@@ -5,7 +5,8 @@ Moodle directly.
 
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
 out of logs and errors, and can send calls with `HttpTransport`. **The transport has not been run
-against a Moodle site yet** (NOT VERIFIED). See [Not implemented](#not-implemented).
+against a Moodle site yet** (NOT VERIFIED), and **it refuses every grade write** until B4 R16 to R18
+are enforced. See [Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
 `contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
@@ -32,6 +33,8 @@ request body, never in the address. It uses only the standard library.
 - No proxy is used, whatever the `*_proxy` environment variables say.
 - Certificates are always checked; there is no option to turn that off.
 - It never retries.
+- **It sends no grade write.** `write_draft_grade()` with this transport raises `GradeWriteNotAllowed`
+  before the first read, and `mod_assign_save_grade` is refused by the transport itself.
 - Each socket operation has a timeout, and the reading of the answer has an overall deadline.
   **Limitation:** the deadline cannot interrupt connecting or reading the response headers; only the
   per-operation timeout bounds those.
@@ -40,7 +43,7 @@ request body, never in the address. It uses only the standard library.
 - Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source and
   **NOT VERIFIED** on a site; an unknown code is `UnexpectedResponse`.
 
-**Undo:** the transport stores nothing. A grade written through it is undone by hand in Moodle.
+**Undo:** the transport stores nothing and writes no grade, so there is nothing to undo.
 
 ## What it refuses, before anything is sent
 
@@ -231,6 +234,10 @@ This shows the guards work. It shows nothing about Moodle.
 
 ## Not implemented
 
+- **B4 R16, R17 and R18:** no refusal yet for a learner who already has a grade
+  (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
+  separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
+  writes. The guarded write runs against fake transports only.
 - A run of `HttpTransport` against a lab site, and a check of Moodle's error codes.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.

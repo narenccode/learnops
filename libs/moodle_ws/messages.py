@@ -27,6 +27,10 @@ WRITE_NEEDS_HELPER: Final = (
     "learner's state and marking workflow and reads the result back, so nothing was sent to "
     "Moodle. Call write_draft_grade() instead."
 )
+GRADE_WRITES_NOT_ENABLED: Final = (
+    "Grade writes over HTTP are switched off until LearnOps enforces B4 rules R16 to R18, so "
+    "nothing was sent to Moodle. Enter the grade in Moodle."
+)
 ATTEMPT_REQUIRED: Final = (
     "mod_assign_save_grade needs the explicit attempt being graded (a whole number from 0, never "
     "-1), so nothing was sent to Moodle. Pass the attempt number you graded."
