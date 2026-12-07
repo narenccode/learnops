@@ -4,13 +4,26 @@ Every Moodle web-services call in LearnOps goes through this library (PRD B4, C-
 Moodle directly.
 
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
-out of logs and errors, and can send calls with `HttpTransport`. **The transport has not been run
-against a Moodle site yet** (NOT VERIFIED), and **it refuses every grade write** until B4 R16 to R18
+out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
+Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)), and **it refuses every grade write** until B4 R16 to R18
 are enforced. See [Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
 `contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
 (decision 0019); this library's own transport was not part of that run.
+
+## Checked on the lab
+
+7 December 2026, Moodle 5.3 lab, fictional data, temporary token, over the lab-only plain-http
+setting, run by hand:
+
+- the seven read functions of the allow-list answered through `HttpTransport`;
+- `find_course()` found a course by id and by shortname, and gave `None` for a missing id;
+- a wrong token raised `TokenInvalid`;
+- `mod_assign_get_grades` returned a warning (code 3) for each assignment with no grades.
+
+**NOT VERIFIED:** every other error code, HTTPS, a shortname containing `&`, `<` or `>`, and any
+grade write.
 
 ## Calling it
 
@@ -40,10 +53,27 @@ request body, never in the address. It uses only the standard library.
   per-operation timeout bounds those.
 - An answer larger than the size limit is `UnexpectedResponse`.
 - A network failure, timeout or other HTTP error status becomes `MoodleUnreachable`.
-- Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source and
-  **NOT VERIFIED** on a site; an unknown code is `UnexpectedResponse`.
+- Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source;
+  only `invalidtoken` was observed on a site. An unknown code is `UnexpectedResponse`.
 
 **Undo:** the transport stores nothing and writes no grade, so there is nothing to undo.
+
+## Looking up a course
+
+```python
+from moodle_ws import find_course
+
+course = find_course(client, course_id=12)           # or shortname="DEMO-AI-101"
+```
+
+Pass exactly one of `course_id` or `shortname`. The result is `Course(id, shortname, fullname)`
+(the grading design calls this model `CourseV1`), or `None`: **not found or not visible to the
+service account**. A warning, more than one course, a missing or wrongly typed field, or another id
+or shortname than asked for raises `UnexpectedResponse`. Nothing is written to `shared.course_link`.
+
+The answer's shape comes from the Moodle 5.3 source and was accepted on the lab site. That
+source formats the returned names for display, so treat them as untrusted text. A shortname
+containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
 
 ## What it refuses, before anything is sent
 
@@ -150,6 +180,9 @@ Results are values, not exceptions, so a caller's loop continues with the next l
 mentor's approval and the follow-up after `NOT_VERIFIED` belong to the grading module (FR-G-01, FR-G-06,
 Release 4).
 
+**Moodle 4.5** is not supported (decision 0017). The two paragraphs below were written before that
+decision and are kept as they were; the 4.5 parts are not pursued.
+
 **On 4.5 and 5.3:** the tests use `tests/source_fake.py`, which behaves as the Moodle **source**
 says: 5.3 keeps a locked grade while the call looks successful, 4.5 overwrites it, and both ignore an
 out-of-range grade. None of this is lab-verified (lab checks 4 and 12 to 16).
@@ -163,10 +196,19 @@ function makes the check and the write one step, and no second pre-write read is
 
 ## Configuration
 
+**Sites.** A site is named by its `site_id`, the value from its platform registration (decision 0015,
+item 2). The only site used is `moodle53`, the lab site: LearnOps supports Moodle 5.3 only (decision
+0017). The `moodle45` site stays because the frozen B4 contract (section 1) names its token variable,
+`MOODLE45_WS_TOKEN`; `MOODLE45_URL` stays because `config.py` gives every site an address variable.
+Both can be left unset. If `MOODLE45_WS_TOKEN` is set, it is still compared with the 5.3 token and
+refused if they are the same. The library does **not** refuse a `moodle45` site that is configured;
+nothing in LearnOps chooses it. The list of sites is fixed in `config.py`, so a further site would
+need a library change.
+
 | Variable | Meaning |
 |---|---|
-| `MOODLE45_URL`, `MOODLE53_URL` | Site address |
-| `MOODLE45_WS_TOKEN`, `MOODLE53_WS_TOKEN` | Service-account token for that site. Environment only. The two must differ: the same value for both sites is refused |
+| `MOODLE53_URL` | Site address. `MOODLE45_URL` exists but is not used |
+| `MOODLE53_WS_TOKEN` | Service-account token for the site. Environment only. `MOODLE45_WS_TOKEN` is for the unused 4.5 site; if it is set, it must differ: the same value for both sites is refused |
 | `MOODLE_WS_UNSAFE_ALLOW_PLAIN_HTTP_LAB_ONLY` | Normally unset. Set to `true` only for a lab site that has no https. It exists so the token is not sent unencrypted by mistake; never use it for a real site |
 | `MOODLE_WS_TIMEOUT_S` | Optional. Seconds allowed for each socket operation (default 30) |
 | `MOODLE_WS_DEADLINE_S` | Optional. Overall deadline in seconds, checked while the answer is read (default 120) |
@@ -238,14 +280,14 @@ This shows the guards work. It shows nothing about Moodle.
   (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
   separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
   writes. The guarded write runs against fake transports only.
-- A run of `HttpTransport` against a lab site, and a check of Moodle's error codes.
+- A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
 - Normalized models (`docs/design/grading.md` §4.1). Until they exist, `call()` returns data as is.
-- The file download, the course lookup helper, and the capability list.
+- The file download and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
-No function here has been called against a real Moodle.
+No grade write has been sent to a real Moodle through this library.
 
 ## Undo
 

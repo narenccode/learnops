@@ -54,6 +54,22 @@ Nothing is stored yet, so there is nothing to undo besides stopping the services
 `docker compose down` (or Ctrl+C). Later commands (`video process`, `video remove`, and the others in
 design section 6) each come with `--dry-run`, `--check`, `--config` and their own documented undo.
 
+## ffmpeg helper (part of FR-V-03 only)
+
+`video/transcode/` holds two building blocks that the transcode, captions, slide index and manifest
+steps share: `runner.py` starts a program as an argument list (never a shell string) with a time
+limit, and `probe.py` reads a video's size, codecs and length through ffprobe. Errors are
+`TranscodeError`s whose text names no path, command or ffmpeg output.
+
+**FR-V-03 is not done.** The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`), its settings and
+its command line are in draft PR #309. This helper has no command line and writes nothing, so there
+is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Two of its messages
+name `FFMPEG_PATH` and `FFMPEG_TIMEOUT_SECONDS`; those settings are read by the step in #309.
+
+**NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
+program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
+waits for design question Q10.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
