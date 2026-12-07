@@ -16,6 +16,7 @@ parentheses in an inline image address.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from html.parser import HTMLParser
 
 from . import messages
@@ -44,6 +45,15 @@ _DEFINITION = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))", re.MULTILINE
 )
 
+# Markdown code: a fence, an indented line, or a span closed by an equal run of backticks in the
+# same paragraph.
+_CODE = re.compile(
+    r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n.*?)??(?:^ {0,3}(?P=fence)[`~]*[ \t]*$|\Z)"
+    r"|^(?: {4}|\t)[^\n]*"
+    r"|(?<![`\\])(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)(?P=ticks)(?!`)",
+    re.MULTILINE | re.DOTALL,
+)
+
 
 def extract_media_refs(text: str, body_format: str) -> list[str]:
     """In-scope media references of one body, as written, in document order."""
@@ -51,9 +61,17 @@ def extract_media_refs(text: str, body_format: str) -> list[str]:
         raise ValueError(messages.MEDIA_REFS_FORMAT.format(formats=", ".join(FORMATS)))
     found = _html_refs(text)
     if body_format == "markdown":
+        found += _hidden_by_code(text, found)
         found += _markdown_refs(text)
     found.sort(key=lambda pair: pair[0])  # stable: equal positions keep their order
     return [ref for _, ref in found]
+
+
+def _hidden_by_code(text: str, found: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """References the HTML pass lost because `<script>`, `<style>` or `<!--` written as code
+    made it skip what follows. Only adds: a wrong guess about what is code loses nothing."""
+    plain = _CODE.sub(lambda match: match.group().replace("<", " "), text)
+    return list((Counter(_html_refs(plain)) - Counter(found)).elements())
 
 
 def _markdown_refs(text: str) -> list[tuple[int, str]]:
@@ -84,6 +102,12 @@ class _MediaParser(HTMLParser):
         self._line_starts = [0]
         for line in text.splitlines(keepends=True):
             self._line_starts.append(self._line_starts[-1] + len(line))
+
+    def parse_html_declaration(self, i: int) -> int:
+        # `<![...` raises AssertionError in the standard parser; a browser reads it as a comment.
+        if self.rawdata.startswith("<![", i):
+            return self.parse_bogus_comment(i)
+        return super().parse_html_declaration(i)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         line, column = self.getpos()

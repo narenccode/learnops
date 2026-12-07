@@ -106,3 +106,29 @@ def test_commonmark_alt_text_and_title_forms_are_images(text: str) -> None:
 def test_a_reference_style_image_with_brackets_in_the_alt_text() -> None:
     text = "![a [b] c][fig]\n\n[fig]: media/a.png\n"
     assert extract_media_refs(text, "markdown") == ["media/a.png"]
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "Use the `<script>` tag.",
+        "```html\n<style>\n```",
+        "~~~\n<!--\n~~~",
+        "Write ``<!--`` to start a comment.",
+        "    <script>",
+    ],
+    ids=["span", "backtick fence", "tilde fence", "double backticks", "indented"],
+)
+def test_code_before_an_image_does_not_hide_it(before: str) -> None:
+    text = f'{before}\n\n<img src="https://h.invalid/a.png">\n'
+    assert extract_media_refs(text, "markdown") == ["https://h.invalid/a.png"]
+
+
+def test_a_backtick_in_an_attribute_does_not_hide_or_repeat_an_image() -> None:
+    text = '<img alt="`" src="a.png"> and `code`'
+    assert extract_media_refs(text, "markdown") == ["a.png"]
+
+
+def test_a_marked_section_does_not_crash_and_the_next_image_is_read() -> None:
+    text = '<![x[ y ]]><img src="a.png">'
+    assert extract_media_refs(text, "html") == ["a.png"]

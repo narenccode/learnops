@@ -15,11 +15,17 @@ _SCHEME = re.compile(r"[a-z][a-z0-9+.\-]*:", re.IGNORECASE)
 
 
 def is_full_url(reference: str) -> bool:
-    text = reference.strip()
+    # Browsers drop tabs and line breaks inside an address.
+    text = re.sub(r"[\t\r\n]", "", reference).strip()
     if text.replace("\\", "/").startswith("//"):  # browsers read `\\host` like `//host`
         return True
     scheme = _SCHEME.match(text)
     return scheme is not None and scheme.group().lower() != "data:"
+
+
+def _shown(reference: str) -> str:
+    """The address without query or fragment, which can hold an access token (never reported)."""
+    return re.split(r"[?#]", reference, maxsplit=1)[0]
 
 
 def ck12(model: Mapping[str, Any]) -> list[Result]:
@@ -43,6 +49,8 @@ def _judge(entry: Entry) -> Result:
         RULE,
         State.FINDING,
         entry.item,
-        messages.CK12_FINDING.format(name=entry.name, urls=", ".join(flagged)),
+        messages.CK12_FINDING.format(
+            name=entry.name, urls=", ".join(map(_shown, flagged))
+        ),
         messages.CK12_FIX,
     )

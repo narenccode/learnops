@@ -110,6 +110,7 @@ def test_sections_are_never_judged(mbz: Doc) -> None:
         "//cdn.example.invalid/a.png",
         "\\\\cdn.example.invalid\\a.png",
         "  http://example.invalid/a.png",
+        "ht\ttps://example.invalid/a.png",
     ],
 )
 def test_every_scheme_except_data_is_a_fixed_location(reference: str) -> None:
@@ -131,3 +132,12 @@ def test_every_scheme_except_data_is_a_fixed_location(reference: str) -> None:
 )
 def test_data_uris_relative_paths_and_pluginfile_are_not_fixed(reference: str) -> None:
     assert not is_full_url(reference)
+
+
+def test_a_finding_leaves_out_the_query_and_fragment(mbz: Doc) -> None:
+    for entry in (a for section in mbz["sections"] for a in section["activities"]):
+        entry["media_refs"] = ["https://h.invalid/a.png?token=not-a-real-token#part"]
+    messages = [r.message for r in of(mbz, State.FINDING)]
+    assert messages
+    assert all("https://h.invalid/a.png" in m for m in messages)
+    assert not any("not-a-real-token" in m or "#part" in m for m in messages)
