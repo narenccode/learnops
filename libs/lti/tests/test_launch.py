@@ -8,7 +8,9 @@ data is synthetic test data (root CLAUDE.md §2.4).
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -331,6 +333,8 @@ def test_invalid_deployment_is_refused(
         ("sub", "token_invalid"),  # required by the decoder
         ("exp", "token_invalid"),
         ("nonce", "token_invalid"),
+        ("iat", "token_invalid"),
+        ("aud", "token_invalid"),  # LTI-04: missing audience
         (CLAIM + "resource_link", "resource_link_missing"),
     ],
 )
@@ -484,3 +488,75 @@ def test_optional_claims_follow_the_shared_vectors(
     else:
         assert result["name"] == result["email"] == result["context"]["title"] == value
     assert_schema_valid(result)
+
+
+# --- findings of the independent review of launch.py (ADR 0001 §12) ---------------------------
+
+
+def test_non_ascii_nonce_is_a_normal_refusal(validator: LaunchValidator) -> None:
+    state, _ = login(validator)
+    assert refused(validator, sign(claims("né")), state).reason == "nonce_invalid"
+
+
+def test_a_nonce_that_was_already_used_is_refused_even_if_a_login_expects_it(
+    validator: LaunchValidator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two logins get the same nonce, so only the used-nonce memory can refuse the second one.
+    values = iter(["state-1", "same-nonce", "state-2", "same-nonce"])
+    monkeypatch.setattr("lti.launch.secrets.token_urlsafe", lambda _n: next(values))
+    first_state, nonce = login(validator)
+    second_state, second_nonce = login(validator)
+    assert nonce == second_nonce
+    validator.launch(sign(claims(nonce)), first_state)
+    assert refused(validator, sign(claims(nonce)), second_state).reason == (
+        "nonce_invalid"
+    )
+
+
+def test_concurrent_replay_lets_one_launch_succeed(validator: LaunchValidator) -> None:
+    """LTI-20. Every thread has passed the signature check before any may use up the state."""
+    threads = 8
+    barrier = threading.Barrier(threads)
+    resolve = validator._resolve_key
+
+    def resolve_together(registration: Registration, token: str) -> Any:
+        barrier.wait(timeout=10)
+        return resolve(registration, token)
+
+    validator._resolve_key = resolve_together
+    state, nonce = login(validator)
+    token = sign(claims(nonce))
+
+    def attempt(_: int) -> str:
+        try:
+            validator.launch(token, state)
+        except LaunchRefused as failure:
+            return failure.reason
+        return "accepted"
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        outcomes = list(pool.map(attempt, range(threads)))
+    assert sorted(outcomes) == ["accepted"] + ["state_invalid"] * (threads - 1)
+
+
+@pytest.mark.parametrize(
+    ("override", "reason"),
+    [
+        ({CLAIM + "roles": [ROLE_LEARNER]}, "role_learner"),
+        ({CLAIM + "roles": []}, "role_none"),
+        ({CLAIM + "context": DROP}, "context_invalid"),
+        ({CLAIM + "context": {"id": "007"}}, "context_invalid"),
+        ({CLAIM + "deployment_id": "2"}, "deployment_invalid"),
+        ({CLAIM + "version": DROP}, "version_invalid"),
+        ({CLAIM + "resource_link": DROP}, "resource_link_missing"),
+    ],
+)
+def test_our_own_refusal_uses_up_the_state_and_nonce(
+    validator: LaunchValidator, override: dict[str, Any], reason: str
+) -> None:
+    """LTI-14 and LTI-28: refused by LearnOps' own decision, then retried with a good token."""
+    state, nonce = login(validator)
+    assert refused(validator, sign(claims(nonce, **override)), state).reason == reason
+    assert state not in validator._pending
+    assert nonce in validator._used_nonces
+    assert refused(validator, sign(claims(nonce)), state).reason == "state_invalid"

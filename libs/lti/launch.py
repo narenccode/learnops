@@ -192,7 +192,7 @@ class LaunchValidator:
             nonce = claims.get("nonce")
             if (
                 not isinstance(nonce, str)
-                or not secrets.compare_digest(nonce, pending.nonce)
+                or not _same(nonce, pending.nonce)
                 or nonce in self._used_nonces
             ):
                 raise LaunchRefused("auth", "nonce_invalid")
@@ -244,6 +244,14 @@ class LaunchValidator:
             n for n, t in self._used_nonces.items() if now - t > NONCE_MEMORY_SECONDS
         ]:
             del self._used_nonces[nonce]
+
+
+def _same(left: str, right: str) -> bool:
+    """Constant-time equality for any text. `compare_digest` raises TypeError on non-ASCII
+    strings, and these values come from outside, so compare their bytes."""
+    return secrets.compare_digest(
+        left.encode("utf-8", "surrogatepass"), right.encode("utf-8", "surrogatepass")
+    )
 
 
 def normalised_result(
