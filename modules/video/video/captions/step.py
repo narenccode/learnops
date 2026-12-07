@@ -64,6 +64,17 @@ def utc_stamp() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
+def free_stamp(store: MediaStore, lesson: str, stamp: str) -> str:
+    """A stamp under which no backup exists yet: the time is only to the second, and a second re-run
+    inside it must not overwrite the first. Both files get the same one, so they stay a pair."""
+    free, number = stamp, 2
+    while any(
+        store.exists(trash_key(lesson, name, free)) for name in (TRANSCRIPT, CAPTIONS)
+    ):
+        free, number = f"{stamp}-{number}", number + 1
+    return free
+
+
 def refuse_unready(store: MediaStore, lesson: str) -> None:
     if store.exists(key(lesson, MANIFEST)):
         raise CaptionsError(messages.PUBLISHED)
@@ -118,6 +129,7 @@ def _write(
     }
     # Copies first: if this fails, nothing in the lesson folder has been touched.
     trashed = []
+    stamp = free_stamp(store, lesson, stamp)
     for name, data in old.items():
         store.put_bytes(trash_key(lesson, name, stamp), data)
         trashed.append(trash_key(lesson, name, stamp))

@@ -132,7 +132,7 @@ def _dry_run(store: MediaStore, lesson: str, env: Mapping[str, str]) -> str:
     files = f"{step.TRANSCRIPT} and {step.CAPTIONS}"
     provider = env.get("SPEECH_PROVIDER", "").strip() or "(not set)"
     lines = [messages.DRY_RUN.format(lesson=lesson, provider=provider, files=files)]
-    stamp = step.utc_stamp()
+    stamp = step.free_stamp(store, lesson, step.utc_stamp())
     old = [
         step.trash_key(lesson, name, stamp)
         for name in (step.TRANSCRIPT, step.CAPTIONS)

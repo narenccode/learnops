@@ -81,6 +81,9 @@ python -m video.captions <lesson> --check        # read only: exit 0 when both f
 python -m video.captions --config captions.yaml  # YAML keys: lesson, dry-run, check
 ```
 
+It is a **temporary development command**: design section 6 does not list it, and `video process` will
+call this step once the pipeline exists.
+
 It reads the lesson's `720p.mp4` from the media store, takes out its sound (16 kHz mono) with ffmpeg in a
 temporary folder, sends that audio to the speech provider through `model_interface.transcribe(audio_path,
 language="en")`, and writes `transcript.en.json` and `captions.en.vtt`. The temporary folder is always
@@ -93,8 +96,9 @@ deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command
 - **Caption limits (PROPOSED, not in the PRD):** 42 characters a line, 2 lines, 7 seconds a caption. A
   longer word is cut into 42-character pieces.
 - **Never a partial result:** both files are built and checked first. On a re-run the old two files are
-  copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt`, then overwritten; if
-  the second write fails, the old content is put back.
+  copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt` (with `-2`, `-3` and
+  so on when that name is taken, so no backup is overwritten), then overwritten; if the second write
+  fails, the old content is put back.
 - **AI drafts:** a mentor must check the captions before the lesson is approved (C-09).
 
 **Undo.** First run: delete `<lesson>/transcript.en.json` and `<lesson>/captions.en.vtt`. Re-run: move the
@@ -104,6 +108,44 @@ The `.trash/` copies are not removed automatically yet.
 **NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
 speech provider. Outside a test run the command stops with the speech interface's clear error, because
 the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
+
+## Chapters step (part of FR-V-05)
+
+`python -m video.chapters <lesson> [--duration-s N] [--dry-run | --check] [--config FILE]` reads
+`transcript.en.json` from a lesson folder in the media store, asks the model for chapters and writes
+`chapters.json`. `<lesson>` is the lesson's relative folder, for example
+`courses/intro/01-basics/01-welcome`. It is a **temporary development command**: design section 6
+does not list it, and `video process` will call this step once the pipeline exists.
+
+- **Model:** only through `libs/model_interface` (task `video_chapters`, prompt
+  `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
+  left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
+  transcript, stops the step before any model call.
+- **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
+  any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
+  mentor's approval through the `.pending/` flow of design section 9, which is not built yet (C-09).
+  `--check` still works on it.
+- **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
+  `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
+  `--duration-s` when given, otherwise the transcript's `duration_s`. `model.run()` already retries
+  once when the answer breaks the schema; this step runs the model once more when the chapter rules
+  fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
+  needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
+- **AI draft:** the file is a draft, not reviewed by a mentor (C-09). Mentor title editing and approval
+  are **not built yet**.
+- `--dry-run` reads the transcript and says what would be sent and written; it calls no model.
+  `--check` is read only: exit 0 when `chapters.json` is valid, 1 when it is missing or breaks a rule.
+  `--config` is a YAML file with the keys `lesson`, `duration-s`, `dry-run` and `check`; the command
+  line wins (decision 0020). Exit code 2 is an error.
+- **Re-run and undo:** a re-run overwrites `chapters.json` (a step overwrites its own output), after
+  copying the old file to `.trash/<lesson>/chapters.<UTC time>.json` (with `-2`, `-3` and so on when
+  that name is taken, so no backup is overwritten). If the new run fails, the old
+  file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
+  `.trash/` copy the command printed back to `chapters.json`.
+
+**NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
+cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
+`shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
 
 ## Logs
 

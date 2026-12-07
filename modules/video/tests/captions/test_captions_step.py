@@ -143,6 +143,25 @@ def test_a_rerun_copies_the_old_files_to_trash_then_overwrites(store: LocalStore
     assert read(store, "captions.en.vtt").startswith(b"WEBVTT")
 
 
+def test_two_reruns_in_the_same_second_keep_both_backups(store: LocalStore,
+        runner: FakeRunner, tmp_path: Path, scratch: Path, test_run: InMemoryCallLogger) -> None:  # fmt: skip
+    store.put_bytes(f"{LESSON}/transcript.en.json", b"old transcript")
+    store.put_bytes(f"{LESSON}/captions.en.vtt", b"old captions")
+    first = run(
+        store, runner, FakeSpeechProvider([reply(SEGMENTS)]), tmp_path, test_run
+    )
+    second = run(
+        store, runner, FakeSpeechProvider([reply(SEGMENTS)]), tmp_path, test_run
+    )
+    assert store.read_bytes(first.trashed[0]) == b"old transcript"
+    assert store.read_bytes(first.trashed[1]) == b"old captions"
+    trash = f".trash/{LESSON}"
+    assert second.trashed == [
+        f"{trash}/transcript.en.20261207T120000Z-2.json",
+        f"{trash}/captions.en.20261207T120000Z-2.vtt",
+    ]
+
+
 class FailingSecondWrite(LocalStore):
     """Fails when the captions file is written, after the transcript was already replaced."""
 
