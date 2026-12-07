@@ -1,7 +1,7 @@
-"""Shared Moodle web-services client (PRD B4). Release 0 skeleton; no real transport yet.
+"""Shared Moodle web-services client (PRD B4). Only reads were tried on a lab site (README).
 
-    from moodle_ws import create_client
-    client = create_client("moodle45", transport)
+    from moodle_ws import HttpTransport, create_client
+    client = create_client("moodle53", HttpTransport())
     client.call("mod_assign_get_assignments", params)
 
 Every web-services call in LearnOps goes through MoodleClient. See README.md in this folder.
@@ -11,6 +11,7 @@ from . import messages
 from .allowlist import AllowList, load_allowlist
 from .client import MoodleClient, create_client
 from .config import Site, SiteSettings, load_site
+from .courses import Course, find_course
 from .errors import (
     FunctionNotAllowed,
     GradeWriteNotAllowed,
@@ -33,14 +34,17 @@ from .grade_write import (
     write_draft_grade,
 )
 from .grades import grade_in_range, parse_grade
+from .http_transport import HttpTransport, TransportLimits, load_limits
 from .redact import RedactingFilter, redact, safe_url, sanitize, sanitize_value
 from .secrets import Token
 from .transport import MoodleTransport
 
 __all__ = [
     "AllowList",
+    "Course",
     "FunctionNotAllowed",
     "GradeWriteNotAllowed",
+    "HttpTransport",
     "InvalidParameters",
     "MoodleClient",
     "MoodleConfigError",
@@ -55,13 +59,16 @@ __all__ = [
     "SiteSettings",
     "Token",
     "TokenInvalid",
+    "TransportLimits",
     "UnexpectedResponse",
     "WorkflowStateNotAllowed",
     "WriteResult",
     "create_client",
+    "find_course",
     "grade_in_range",
     "grading_status",
     "load_allowlist",
+    "load_limits",
     "load_site",
     "messages",
     "parse_grade",

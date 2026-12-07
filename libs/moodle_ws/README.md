@@ -3,23 +3,77 @@
 Every Moodle web-services call in LearnOps goes through this library (PRD B4, C-02). No module calls
 Moodle directly.
 
-**Status: Release 0 skeleton.** It enforces the allow-list and the draft rule, and keeps tokens out of
-logs and errors. **It cannot call a real Moodle yet.** See [Not implemented](#not-implemented).
+**Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
+out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
+Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)), and **it refuses every grade write** until B4 R16 to R18
+are enforced. See [Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
-`contracts/examples/moodle-ws.v1.functions.json`. Nothing in it is verified on a Moodle site yet.
+`contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
+(decision 0019); this library's own transport was not part of that run.
+
+## Checked on the lab
+
+7 December 2026, Moodle 5.3 lab, fictional data, temporary token, over the lab-only plain-http
+setting, run by hand:
+
+- the seven read functions of the allow-list answered through `HttpTransport`;
+- `find_course()` found a course by id and by shortname, and gave `None` for a missing id;
+- a wrong token raised `TokenInvalid`;
+- `mod_assign_get_grades` returned a warning (code 3) for each assignment with no grades.
+
+**NOT VERIFIED:** every other error code, HTTPS, a shortname containing `&`, `<` or `>`, and any
+grade write.
 
 ## Calling it
 
 ```python
-from moodle_ws import create_client
+from moodle_ws import HttpTransport, create_client
 
-client = create_client("moodle45", transport)
+client = create_client("moodle53", HttpTransport())
 answer = client.call("mod_assign_get_assignments", params)
 ```
 
-`create_client()` raises `NotSupported` without a transport, because no real one exists. Tests pass
-their own. `call()` returns the transport's answer unchanged.
+`create_client()` raises `NotSupported` without a transport, so nothing opens a connection by
+accident. Tests pass their own. `call()` returns the transport's answer unchanged.
+
+## The HTTP transport
+
+`HttpTransport` sends one `POST` per call to `<site>/webservice/rest/server.php`, with the token in the
+request body, never in the address. It uses only the standard library.
+
+- No redirect is followed: a 3xx answer is `UnexpectedResponse`.
+- No proxy is used, whatever the `*_proxy` environment variables say.
+- Certificates are always checked; there is no option to turn that off.
+- It never retries.
+- **It sends no grade write.** `write_draft_grade()` with this transport raises `GradeWriteNotAllowed`
+  before the first read, and `mod_assign_save_grade` is refused by the transport itself.
+- Each socket operation has a timeout, and the reading of the answer has an overall deadline.
+  **Limitation:** the deadline cannot interrupt connecting or reading the response headers; only the
+  per-operation timeout bounds those.
+- An answer larger than the size limit is `UnexpectedResponse`.
+- A network failure, timeout or other HTTP error status becomes `MoodleUnreachable`.
+- Moodle's `errorcode` values are mapped to the classes below. They are read from Moodle's source;
+  only `invalidtoken` was observed on a site. An unknown code is `UnexpectedResponse`.
+
+**Undo:** the transport stores nothing and writes no grade, so there is nothing to undo.
+
+## Looking up a course
+
+```python
+from moodle_ws import find_course
+
+course = find_course(client, course_id=12)           # or shortname="DEMO-AI-101"
+```
+
+Pass exactly one of `course_id` or `shortname`. The result is `Course(id, shortname, fullname)`
+(the grading design calls this model `CourseV1`), or `None`: **not found or not visible to the
+service account**. A warning, more than one course, a missing or wrongly typed field, or another id
+or shortname than asked for raises `UnexpectedResponse`. Nothing is written to `shared.course_link`.
+
+The answer's shape comes from the Moodle 5.3 source and was accepted on the lab site. That
+source formats the returned names for display, so treat them as untrusted text. A shortname
+containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
 
 ## What it refuses, before anything is sent
 
@@ -144,6 +198,9 @@ function makes the check and the write one step, and no second pre-write read is
 | `MOODLE45_URL`, `MOODLE53_URL` | Site address |
 | `MOODLE45_WS_TOKEN`, `MOODLE53_WS_TOKEN` | Service-account token for that site. Environment only. The two must differ: the same value for both sites is refused |
 | `MOODLE_WS_UNSAFE_ALLOW_PLAIN_HTTP_LAB_ONLY` | Normally unset. Set to `true` only for a lab site that has no https. It exists so the token is not sent unencrypted by mistake; never use it for a real site |
+| `MOODLE_WS_TIMEOUT_S` | Optional. Seconds allowed for each socket operation (default 30) |
+| `MOODLE_WS_DEADLINE_S` | Optional. Overall deadline in seconds, checked while the answer is read (default 120) |
+| `MOODLE_WS_MAX_RESPONSE_BYTES` | Optional. Largest answer accepted, a whole number (default 10485760) |
 
 A missing value, or the `CHANGE_ME` placeholder from `.env.example`, raises `MoodleConfigError`. The
 error names the variable, never the value.
@@ -172,8 +229,8 @@ error names the two variables, never the value.
 - `call()` keeps the error class from a transport but replaces its text with a fixed message, and
   raises it outside the `except` block, so the original is not kept as `__cause__` or `__context__`.
   `raise ... from None` would only hide it.
-- Only the token as written and percent-encoded is matched. Other encodings are not, because no
-  transport requires one yet. Check this when a real transport is written.
+- Only the token as written and percent-encoded is matched. `HttpTransport` sends it form-encoded in
+  the request body, which for a Moodle token (letters and digits) is the token as written.
 
 ## Errors
 
@@ -207,17 +264,18 @@ This shows the guards work. It shows nothing about Moodle.
 
 ## Not implemented
 
-Each of these waits for the lab checks in `contracts/moodle-ws.v1.md` §5:
-
-- A real transport: the endpoint, how the token is sent, and the response format.
-- Mapping Moodle's error answers to these classes.
+- **B4 R16, R17 and R18:** no refusal yet for a learner who already has a grade
+  (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
+  separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
+  writes. The guarded write runs against fake transports only.
+- A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
 - Normalized models (`docs/design/grading.md` §4.1). Until they exist, `call()` returns data as is.
-- The file download, and the capability list.
+- The file download and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
-No function here has been called against a real Moodle.
+No grade write has been sent to a real Moodle through this library.
 
 ## Undo
 
