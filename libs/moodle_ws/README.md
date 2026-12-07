@@ -208,6 +208,9 @@ Results are values, not exceptions, so a caller's loop continues with the next l
 mentor's approval and the follow-up after `NOT_VERIFIED` belong to the grading module (FR-G-01, FR-G-06,
 Release 4).
 
+**Moodle 4.5** is not supported (decision 0017). The two paragraphs below were written before that
+decision and are kept as they were; the 4.5 parts are not pursued.
+
 **On 4.5 and 5.3:** the tests use `tests/source_fake.py`, which behaves as the Moodle **source**
 says: 5.3 keeps a locked grade while the call looks successful, 4.5 overwrites it, and both ignore an
 out-of-range grade. None of this is lab-verified (lab checks 4 and 12 to 16).
@@ -221,10 +224,19 @@ function makes the check and the write one step, and no second pre-write read is
 
 ## Configuration
 
+**Sites.** A site is named by its `site_id`, the value from its platform registration (decision 0015,
+item 2). The only site used is `moodle53`, the lab site: LearnOps supports Moodle 5.3 only (decision
+0017). The `moodle45` site stays because the frozen B4 contract (section 1) names its token variable,
+`MOODLE45_WS_TOKEN`; `MOODLE45_URL` stays because `config.py` gives every site an address variable.
+Both can be left unset. If `MOODLE45_WS_TOKEN` is set, it is still compared with the 5.3 token and
+refused if they are the same. The library does **not** refuse a `moodle45` site that is configured;
+nothing in LearnOps chooses it. The list of sites is fixed in `config.py`, so a further site would
+need a library change.
+
 | Variable | Meaning |
 |---|---|
-| `MOODLE45_URL`, `MOODLE53_URL` | Site address |
-| `MOODLE45_WS_TOKEN`, `MOODLE53_WS_TOKEN` | Service-account token for that site. Environment only. The two must differ: the same value for both sites is refused |
+| `MOODLE53_URL` | Site address. `MOODLE45_URL` exists but is not used |
+| `MOODLE53_WS_TOKEN` | Service-account token for the site. Environment only. `MOODLE45_WS_TOKEN` is for the unused 4.5 site; if it is set, it must differ: the same value for both sites is refused |
 | `MOODLE_WS_UNSAFE_ALLOW_PLAIN_HTTP_LAB_ONLY` | Normally unset. Set to `true` only for a lab site that has no https. It exists so the token is not sent unencrypted by mistake; never use it for a real site |
 | `MOODLE_WS_TIMEOUT_S` | Optional. Seconds allowed for each socket operation (default 30) |
 | `MOODLE_WS_DEADLINE_S` | Optional. Overall deadline in seconds, checked while the answer is read (default 120) |
