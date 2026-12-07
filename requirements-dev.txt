@@ -14,5 +14,5 @@ types-jsonschema==4.26.0.20261006  # Apache-2.0 (typeshed)
 # CI dependency vulnerability scanner (ADR 0001 §0 condition 1).
 pip-audit==2.10.1                 # Apache-2.0
 
-# FastAPI's TestClient needs it (modules/video/tests). Same pin as requirements-video-demo.txt.
+# FastAPI's TestClient needs it (modules/studio/tests, modules/video/tests). Same pin as requirements-video-demo.txt.
 httpx==0.28.1                      # BSD-3-Clause
