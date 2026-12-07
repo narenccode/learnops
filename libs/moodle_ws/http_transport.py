@@ -5,9 +5,9 @@ Endpoint `<site url>/webservice/rest/server.php`, one POST per call, form-encode
 No redirect is followed and no proxy is read from the environment: either could hand the token to
 another server. Certificate checking is Python's default and there is no option to turn it off.
 
-NOT VERIFIED on a lab site: this transport has not been run against Moodle, and the error codes
-below are read from Moodle's source, not observed. An unknown error answer fails closed as
-UnexpectedResponse.
+Reads were tried once on the Moodle 5.3 lab (README). Of the error codes below only invalidtoken
+was observed; the others are read from Moodle's source: NOT VERIFIED. An unknown error answer fails
+closed as UnexpectedResponse.
 
 Grade writes are refused: this library does not yet enforce B4 R16 to R18, and without R16 a write
 could replace a mentor's own unreleased grade.
@@ -57,7 +57,7 @@ _CHUNK_BYTES: Final = 64 * 1024
 
 _NOT_JSON: Final = object()
 
-# Moodle's errorcode values (read from the Moodle source: NOT VERIFIED on a lab site).
+# Moodle's errorcode values (from the Moodle source; only invalidtoken seen on a site).
 _ERROR_CLASSES: Final[Mapping[str, type[MoodleError]]] = {
     "invalidtoken": TokenInvalid,
     "accessexception": PermissionDenied,
