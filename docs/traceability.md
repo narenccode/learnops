@@ -1272,3 +1272,16 @@ Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or
 | One course by id or shortname, never by idnumber; only `field` and `value` are sent | B4 §2b; FR-C-09, FR-G-01 (support) | `libs/moodle_ws/tests/test_courses.py`: `test_lookup_by_id_sends_field_and_value`, `test_lookup_by_shortname_sends_field_and_value`, `test_unknown_fields_are_ignored` |
 | Bad arguments are refused before anything is sent | B4 §2b | `test_courses.py`: `test_bad_arguments_are_refused_before_anything_is_sent` |
 | `None` only for a well-formed empty answer; a malformed or different answer is refused | Agreed with the checker's owner | `test_courses.py`: `test_a_well_formed_empty_answer_is_none`, `test_a_malformed_answer_is_never_a_course_or_none`, `test_a_course_with_another_id_is_refused`, `test_a_course_with_another_shortname_is_refused` |
+
+## Video ffmpeg helper (FR-V-03, part only), Release 3
+
+`modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
+or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
+PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
+(the LGPL build) is answered.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
+| Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
