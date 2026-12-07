@@ -6,6 +6,7 @@ files are run directly, in the order `libs/db_migrate` would run them (decision 
 itself is not imported, because it is not on `main` yet (PR #303).
 """
 
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -17,6 +18,12 @@ from test_video_migrations_static import COLUMNS, STATE_LISTS
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 URL = os.environ.get("TEST_DATABASE_URL", "")
+VECTORS = (
+    Path(__file__).resolve().parents[3]
+    / "contracts"
+    / "test-vectors"
+    / "relative-path.v1.json"
+)
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 psycopg = pytest.importorskip("psycopg") if URL else None
@@ -275,10 +282,11 @@ def test_attempt_counts_cannot_be_negative(conn: Any) -> None:
             )
 
 
-def test_a_lesson_with_uploads_or_jobs_cannot_be_deleted(conn: Any) -> None:
+@pytest.mark.parametrize("child", ["upload", "job"])
+def test_a_lesson_with_uploads_or_jobs_cannot_be_deleted(conn: Any, child: str) -> None:
     with conn.transaction(force_rollback=True):
         lesson = _lesson(conn)
-        _insert(conn, "upload", _upload(lesson))
+        _insert(conn, child, _upload(lesson) if child == "upload" else _job(lesson))
         with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
             conn.execute("DELETE FROM video.lesson WHERE id = %s", [lesson])
 
@@ -312,6 +320,15 @@ def test_relative_paths_are_accepted(conn: Any, path: str) -> None:
         "../outside",
         "raw/../../etc",
         "raw/..",
+        # Found in the review of #311: each is refused by the B6 relative_path rule.
+        "C:/Users/x/a.mp4",
+        "file:/srv/a.mp4",
+        "data:video/mp4;base64,AAA",
+        "raw/a.mp4?token=x",
+        "raw/a b.mp4",
+        "raw//a",
+        "./a",
+        "raw/%2e%2e/a",
     ],
 )
 def test_paths_that_are_not_relative_are_refused(conn: Any, path: str) -> None:
@@ -321,6 +338,21 @@ def test_paths_that_are_not_relative_are_refused(conn: Any, path: str) -> None:
         lesson = _lesson(conn)
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             _insert(conn, "upload", _upload(lesson, storage_key=path))
+
+
+def test_the_database_rule_agrees_with_the_shared_b6_path_vectors(conn: Any) -> None:
+    """contracts/test-vectors/relative-path.v1.json is the shared truth for B6.3 relative paths."""
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
+    wrong = []
+    for group, expected in (("valid", True), ("invalid", False)):
+        for case in vectors[group]:
+            path = case["path"]
+            if chr(0) in path:  # PostgreSQL text cannot hold a NUL at all
+                continue
+            row = conn.execute("SELECT video.is_relative_path(%s)", [path]).fetchone()
+            if row[0] is not expected:
+                wrong.append((group, ascii(path)))
+    assert wrong == []
 
 
 def test_indexes_for_resuming_and_claiming_exist(conn: Any) -> None:
