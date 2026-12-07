@@ -337,6 +337,8 @@ Structural schema validation only. These tests do not implement CK-01 to CK-13. 
 | `source.timezone` is checked at run time with `zoneinfo.ZoneInfo`, by `validate_course_model()` (schema plus time zone, one `ValidationReport`): `Asia/Kolkata`, `Asia/Calcutta`, `UTC`, `Etc/GMT-5` pass; `UTC+5:30`, `Mars/olympus`, empty and malformed values fail; an `.mbz` null stays valid. `SITE_TIMEZONE` is required for a package model, has no default and fails closed (decision 0003 #20) | B2, B.0 rule 4 | `test_a_name_zoneinfo_resolves_is_accepted`, `test_a_name_zoneinfo_cannot_resolve_is_rejected`, `test_an_mbz_model_with_a_null_timezone_stays_valid`, `test_a_missing_site_timezone_fails_closed_and_never_defaults` |
 | Activity types use B1 names. The mapping `assign` to `assignment`, `h5pactivity` to `h5p`, `page`, `url`, `label` is applied before any rule, so a source `assign` is checked as `assignment` and needs the marking fields. The raw Moodle aliases are rejected in `type`; any other type (for example `quiz`) keeps its Moodle name, is structurally valid and is reported as not checked by the checker (decision 0003 #6) | B2, C2.8 | `test_raw_moodle_alias_type_is_rejected`, `test_unknown_activity_type_is_structurally_valid`, `test_h5p_type_is_valid`, `test_assignment_type_is_valid_and_still_needs_marking_fields`, `test_non_assignment_needs_no_marking_fields` |
 | `source.mode` is required for every source. A package source may use `full` or `sections-only` (values from B1.4); a `.mbz` source must use `full`, because a backup represents a whole course (decision 0003 #22) | B1.4, B2 | `test_package_source_without_mode_is_rejected`, `test_package_source_accepts_both_modes`, `test_mbz_example_states_the_full_mode`, `test_mbz_source_without_mode_is_rejected`, `test_mbz_source_with_null_mode_is_rejected`, `test_mbz_source_must_use_the_full_mode`, `test_wrong_type_or_value_is_rejected` |
+| An assignment whose grade is None has `grade_item: null` (text only: no model builder exists yet; decision 0003 #26) | B1.2 rule 4, B2 | `test_an_assignment_with_grade_none_has_a_null_grade_item` |
+| `max_grade` says how CK-03 compares points: exact decimals, no tolerance (text only: CK-03 is not built; guide, 29 November, decision 0003 section 3) | B2 | `test_max_grade_says_how_ck03_compares_points` |
 | The package example matches the B1 example, including `completion: submit` and an unlock date at 00:00 in the site timezone | B1, B2 | `test_package_example_matches_b1_example`, `test_package_example_unlock_rule_matches_b1_example` |
 | The examples contain every field in the CK-rule-to-field mapping (`CK_FIELDS` in the test file). The mapping is **proposed and unapproved**, because the PRD's rules do not name model fields. Presence only. | C2.3 | `test_examples_carry_the_fields_a_rule_needs` |
 
@@ -480,10 +482,13 @@ a write, marking workflow off, and a lost answer with a matching read-back (R12 
 
 Files: `libs/moodle_ws/`. The library has no requirement ID of its own (design Q7, Q43, open), so no
 row in the table above maps to it. Interim, per design §2: read side under FR-G-01, write side under
-FR-G-06. Neither requirement is implemented by this skeleton.
+FR-G-06. Neither requirement is implemented by this skeleton. `HttpTransport` is the connection that
+FR-C-09 (through the checker's course lookup) and FR-G-01 will use; it implements neither by itself.
 
 | Rule | Source | Test |
 |---|---|---|
+| The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (codes NOT VERIFIED on a site) | SEC-03, R11 | `test_http_transport.py` |
+| No grade write goes over HTTP while B4 R16 to R18 are not enforced: refused before the first read, and again by the transport | B4 R16, R17, R18; C-09 | `test_http_transport.py` |
 | Only allow-listed functions are sent; the list comes from the contract example | B4 §2a, guide on Q1 | `test_allowlist.py` |
 | A grade write sends `readyforrelease`, never `released` | B4 §3, C-09 | `test_client.py` |
 | One token per site, from the environment only | B4 §1, Q24, SEC-03, C-06 | `test_config.py` |
@@ -1215,6 +1220,45 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
+
+## Video service skeleton (`modules/video`), Release 3
+
+Files: `modules/video/video/`, `modules/video/Dockerfile`, `compose.yaml`, tests in `modules/video/tests/`.
+Skeleton only: **no Video feature requirement (FR-V) is claimed here.** On 7 December the image build, `docker compose up`,
+both container health checks and `GET /health` were run **on the author's Windows laptop** (Docker Engine 29.9.2). The first run
+failed to build (`useradd video`: the base image already has that group), which the user name `learnops` fixes
+(`test_the_image_user_does_not_reuse_a_group_of_the_base_image`). **NOT VERIFIED on the lab tools host.**
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| `compose.yaml` has `video-web` and `video-worker`, each with a health check; only the web port is published, on `127.0.0.1` only; no secret in the file | OPS-01 | `test_compose_has_a_video_web_and_a_video_worker_service`, `test_both_services_have_a_health_check`, `test_only_the_web_service_publishes_a_port_and_only_on_localhost`, `test_no_secret_value_is_written_into_the_compose_file`, `test_the_host_port_default_does_not_collide_with_studio` |
+| Configuration comes from `VIDEO_*` environment variables with safe defaults; a bad value is refused with a message that names the variable and says what to set; other modules' variables are ignored | OPS-02, UI-05 | `test_defaults_when_nothing_is_set`, `test_values_are_read_from_the_environment`, `test_a_bad_value_is_refused_and_the_message_names_the_variable`, `test_an_empty_value_counts_as_not_set`, `test_other_modules_variables_are_ignored` |
+| Every `VIDEO_*` variable the code or Compose reads is in `.env.example`, and none is a secret | OPS-02, C-06 | `test_every_variable_the_module_reads_is_in_env_example`, `test_env_example_holds_no_secret_for_this_module` |
+| The web service and the worker answer `GET /health` with status, service and version | OPS-03 | `test_health_returns_status_service_and_version`, `test_the_worker_health_route_reports_status_service_and_version`, `test_the_worker_health_server_answers_only_health` |
+| Logs are JSON with request id, action, status, duration, and empty `user` and `course` until LTI exists; fields off the allow-list and exception text never appear | OPS-04 | `test_each_line_is_one_json_object_with_the_required_fields`, `test_fields_that_are_not_on_the_allow_list_are_dropped`, `test_an_exception_logs_its_class_only_never_its_text`, `test_the_level_filters_lines`, `test_configuring_twice_does_not_duplicate_lines` |
+| The access log holds the route template, never the path, query string or headers; a valid request id is kept and an invalid one replaced; an unhandled error is a 500 logged by class only | OPS-04, SEC-03 | `test_every_request_is_logged_with_id_action_and_status`, `test_query_strings_and_headers_never_reach_the_log`, `test_an_unknown_path_is_logged_as_unmatched_without_the_path`, `test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text`, `test_a_valid_request_id_is_kept_and_an_invalid_one_is_replaced` |
+| The image runs uvicorn without its own access log and not as root; no interactive docs; no media route exists, so nothing under `.pending/` or `.trash/` can be served | OPS-04, design §9 | `test_the_image_starts_uvicorn_without_its_own_access_log`, `test_the_image_does_not_run_as_root`, `test_the_interactive_docs_are_not_exposed`, `test_the_skeleton_serves_no_media_and_no_pending_or_trash_paths` |
+| **NOT YET IMPLEMENTED (foundation only).** The worker is a separate process and Compose service that takes no jobs. There is no job queue, no heavy work and nothing that shows a worker running on another host by configuration; they come with the later queue work (design work row 6) | OPS-10 | None. No test here is evidence for OPS-10 (`test_the_worker_stops_cleanly_when_asked` shows only a clean stop) |
+| Process behaviour found in the peer review of the Studio skeleton (#296), which this skeleton follows: uvicorn's lines are JSON and its access log is off; the worker refuses any argument (exit 2) without repeating it; a busy health port or a bad setting ends with one JSON line and exit 2, no traceback; Compose passes the worker health port through | OPS-02, OPS-04 | `test_video_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` |
+| The README gives install, configure, run, check and undo steps | OPS-09 | Read by a reviewer; no test |
+
+## Video storage adapter (`modules/video/video/storage`), Release 3
+
+Files: `modules/video/video/storage/`, tests in `modules/video/tests/storage/`. The adapter is not used by any
+service yet. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
+The two symlink tests skip on a Windows machine without symlink rights; they run in CI.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The backend is chosen by `MEDIA_STORAGE`; `local` is the default; the S3 settings are ignored by the local backend; a wrong or missing value is refused with a message that names the variable | FR-V-12, EXT-04, OPS-02, UI-05 | `test_local_is_the_default_with_the_documented_root`, `test_the_local_backend_is_chosen_by_configuration`, `test_the_s3_backend_is_chosen_by_configuration`, `test_a_bad_setting_is_refused_and_the_message_names_the_variable`, `test_the_s3_settings_are_ignored_by_the_local_backend` |
+| Both backends behave the same: round trip, replace, exists, delete (repeatable), move, list by whole folders, missing key, size cap for `read_bytes` | FR-V-12, EXT-04 | `test_storage_contract.py` (every test runs on both backends) |
+| A key is a relative path only: full URLs, absolute paths, `..`, backslashes, drive or scheme prefixes, empty parts and non-text are refused before any storage access, and the key is not echoed | C-08, OPS-04 | `test_anything_else_is_refused_before_any_storage_is_touched`, `test_a_key_that_is_not_text_is_refused`, `test_the_error_does_not_repeat_the_key`, `test_every_method_refuses_a_bad_key` |
+| Nothing under `.pending/` or `.trash/` is servable as media | design section 9, C-09 | `test_nothing_under_pending_or_trash_is_servable_as_media`, `test_normal_keys_are_servable`, `test_an_invalid_key_is_not_servable` |
+| Local writes are atomic: a failed write leaves the old content and no temporary file; a symlink out of the root is refused for reads, writes and listing | C4.5, SEC-05 | `test_a_failed_write_leaves_no_partial_file_and_no_temporary_file`, `test_a_symlink_that_leaves_the_root_is_refused`, `test_listing_does_not_follow_a_symlink_out_of_the_root`, `test_temporary_files_are_never_listed` |
+| Large files are streamed (S3 multipart upload, chunked local copy), never held in memory | FR-V-01 (4 GB) | `test_a_file_round_trips_and_is_streamed_not_held_in_memory`, `test_a_large_file_goes_through_the_streaming_upload` |
+| S3 errors are reported by their short code only; a failed copy does not delete the source; long listings are read page by page; the real client is built for an S3-compatible endpoint (path-style) without network | FR-V-12, OPS-04 | `test_a_service_error_is_a_storage_error_named_by_its_code_not_its_text`, `test_a_failed_copy_does_not_delete_the_source`, `test_a_long_listing_is_read_page_by_page`, `test_the_real_client_is_built_for_an_s3_compatible_endpoint_without_network`, `test_a_failed_managed_upload_is_a_safe_storage_error`, `test_a_failed_managed_download_is_a_safe_storage_error_and_leaves_no_file`, `test_a_failed_managed_copy_is_a_safe_storage_error_and_keeps_the_source` |
+| Secrets stay out of `repr`, `str` and error messages; error messages show no root folder | C-06, OPS-04 | `test_secrets_stay_out_of_repr_and_str`, `test_a_secret_never_appears_in_an_error_message`, `test_error_messages_do_not_show_the_root_folder` |
+| Every `MEDIA_*` variable the code reads is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `test_storage_env_example.py` |
 
 ## Video transcode step (FR-V-03), Release 3
 

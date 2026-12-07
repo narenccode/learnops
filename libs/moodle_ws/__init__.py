@@ -1,7 +1,7 @@
-"""Shared Moodle web-services client (PRD B4). Release 0 skeleton; no real transport yet.
+"""Shared Moodle web-services client (PRD B4). HttpTransport is not yet verified on a lab site.
 
-    from moodle_ws import create_client
-    client = create_client("moodle45", transport)
+    from moodle_ws import HttpTransport, create_client
+    client = create_client("moodle53", HttpTransport())
     client.call("mod_assign_get_assignments", params)
 
 Every web-services call in LearnOps goes through MoodleClient. See README.md in this folder.
@@ -33,6 +33,7 @@ from .grade_write import (
     write_draft_grade,
 )
 from .grades import grade_in_range, parse_grade
+from .http_transport import HttpTransport, TransportLimits, load_limits
 from .redact import RedactingFilter, redact, safe_url, sanitize, sanitize_value
 from .secrets import Token
 from .transport import MoodleTransport
@@ -41,6 +42,7 @@ __all__ = [
     "AllowList",
     "FunctionNotAllowed",
     "GradeWriteNotAllowed",
+    "HttpTransport",
     "InvalidParameters",
     "MoodleClient",
     "MoodleConfigError",
@@ -55,6 +57,7 @@ __all__ = [
     "SiteSettings",
     "Token",
     "TokenInvalid",
+    "TransportLimits",
     "UnexpectedResponse",
     "WorkflowStateNotAllowed",
     "WriteResult",
@@ -62,6 +65,7 @@ __all__ = [
     "grade_in_range",
     "grading_status",
     "load_allowlist",
+    "load_limits",
     "load_site",
     "messages",
     "parse_grade",
