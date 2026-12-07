@@ -398,3 +398,122 @@ def test_an_external_file_is_kept_without_a_path(settings: SiteSettings) -> None
     moodle, _ = client(settings, _files(entry))
     stored = get_submissions(moodle, [32])[32][0].files[0]
     assert (stored.external, stored.path) == (True, None)
+
+
+# --- review on #318: what Moodle's source returns (MOODLE_503_STABLE, mod/assign/externallib.php) --
+
+
+def no_submissions_warning(assignment_id: int = 32) -> dict[str, Any]:
+    return {
+        "item": "assignment",
+        "itemid": assignment_id,
+        "warningcode": "3",
+        "message": "No submissions found",
+    }
+
+
+def test_no_submissions_comes_with_warning_3_and_is_an_empty_list(
+    settings: SiteSettings,
+) -> None:
+    answer = submissions_answer()
+    answer["warnings"] = [no_submissions_warning()]
+    moodle, _ = client(settings, answer)
+    assert get_submissions(moodle, [32]) == {32: []}
+
+
+def test_warning_3_for_one_assignment_does_not_block_the_others(
+    settings: SiteSettings,
+) -> None:
+    answer = {
+        "assignments": [
+            {"assignmentid": 32, "submissions": [submission_row()]},
+            {"assignmentid": 33, "submissions": []},
+        ],
+        "warnings": [no_submissions_warning(33)],
+    }
+    moodle, _ = client(settings, answer)
+    found = get_submissions(moodle, [32, 33])
+    assert (len(found[32]), found[33]) == (1, [])
+
+
+@pytest.mark.parametrize(
+    "warning",
+    [
+        no_submissions_warning(99),  # not an assignment asked for
+        {**no_submissions_warning(), "warningcode": "1"},  # the account may not view it
+        {**no_submissions_warning(), "itemid": "32"},
+        {"warningcode": "3"},
+    ],
+)
+def test_any_other_warning_still_refuses_the_read(
+    settings: SiteSettings, warning: Any
+) -> None:
+    answer = submissions_answer()
+    answer["warnings"] = [warning]
+    moodle, _ = client(settings, answer)
+    with pytest.raises(UnexpectedResponse):
+        get_submissions(moodle, [32])
+
+
+def test_warning_3_with_rows_is_refused(settings: SiteSettings) -> None:
+    answer = submissions_answer(submission_row())
+    answer["warnings"] = [no_submissions_warning()]
+    moodle, _ = client(settings, answer)
+    with pytest.raises(UnexpectedResponse):
+        get_submissions(moodle, [32])
+
+
+def test_a_hidden_description_is_none_and_does_not_block_the_course(
+    settings: SiteSettings,
+) -> None:
+    hidden = assignment_row(id=33, cmid=85)
+    del hidden["intro"], hidden["introformat"]
+    moodle, _ = client(settings, assignments_answer(assignment_row(), hidden))
+    found = get_assignments(moodle, COURSE)
+    assert found[0].description is not None
+    assert (found[1].description, found[1].description_format) == (None, None)
+
+
+@pytest.mark.parametrize("missing", ["intro", "introformat"])
+def test_half_a_description_is_refused(settings: SiteSettings, missing: str) -> None:
+    row = assignment_row()
+    del row[missing]
+    moodle, _ = client(settings, assignments_answer(row))
+    with pytest.raises(UnexpectedResponse):
+        get_assignments(moodle, COURSE)
+
+
+def test_a_course_id_that_is_not_a_whole_number_is_refused(
+    settings: SiteSettings,
+) -> None:
+    moodle, _ = client(settings, assignments_answer(assignment_row(course=6.0)))
+    with pytest.raises(UnexpectedResponse):
+        get_assignments(moodle, COURSE)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/webservice/pluginfile.php/1/a/%2e%2e/%2e%2e/x",
+        "/webservice/pluginfile.php/1/a%2f..%2fx",
+        "/webservice/pluginfile.php/1/%2E/x",
+        "/webservice/pluginfile.php/1/a%2Fb",
+    ],
+)
+def test_encoded_dot_and_slash_parts_are_refused(
+    settings: SiteSettings, path: str
+) -> None:
+    moodle, _ = client(settings, _files(file_entry(fileurl=FAKE_URL + path)))
+    with pytest.raises(UnexpectedResponse):
+        get_submissions(moodle, [32])
+
+
+@pytest.mark.parametrize(
+    "fileurl", ["http://[bad", "https://moodle45.lab.invalid:99999/x"]
+)
+def test_a_malformed_file_address_is_unexpected_not_a_crash(
+    settings: SiteSettings, fileurl: str
+) -> None:
+    moodle, _ = client(settings, _files(file_entry(fileurl=fileurl)))
+    with pytest.raises(UnexpectedResponse):
+        get_submissions(moodle, [32])

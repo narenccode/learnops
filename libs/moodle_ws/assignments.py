@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from . import messages
 from .client import MoodleClient
@@ -23,6 +23,9 @@ from .errors import InvalidParameters, UnexpectedResponse
 
 ASSIGNMENTS_FUNCTION: Final = "mod_assign_get_assignments"
 SUBMISSIONS_FUNCTION: Final = "mod_assign_get_submissions"
+# Moodle's warning "No submissions found" for an assignment with no submission records; the entry
+# is still returned, with an empty list (MOODLE_503_STABLE, mod/assign/externallib.php).
+NO_SUBMISSIONS_WARNING: Final = "3"
 HTML_FORMAT: Final = (
     1  # Moodle's FORMAT_HTML; the 5.3 editor sends it (decision 0019, check 7)
 )
@@ -36,8 +39,10 @@ class Assignment:
     cmid: int  # the key grading maps to the B1 idnumber (guide, #186, 25 Nov)
     course_id: int
     name: str
-    description: str  # holds the marking table; untrusted text
-    description_format: int
+    # Holds the marking table; untrusted text. None when Moodle does not show the description yet
+    # ("Always show description" off and submissions not open): Moodle then leaves both fields out.
+    description: str | None
+    description_format: int | None
     max_grade: int  # meaningful only when grading_type is "points"
     grading_type: GradingType  # from the sign of `grade` (decision 0019, check 2)
     marking_workflow: bool
@@ -102,8 +107,11 @@ def get_submissions(
         raise InvalidParameters(messages.ASSIGNMENT_READ_ARGUMENTS)
     asked = list(assignment_ids)
     answer = client.call(SUBMISSIONS_FUNCTION, {"assignmentids": asked})
+    if not isinstance(answer, dict):
+        raise _unexpected()
+    empty = _no_submissions(_list(answer.get("warnings")), asked)
     found: dict[int, list[Submission]] = {}
-    for entry in _without_warnings(answer, "assignments"):
+    for entry in _list(answer.get("assignments")):
         if not isinstance(entry, dict):
             raise _unexpected()
         number = entry.get("assignmentid")
@@ -115,6 +123,8 @@ def get_submissions(
         found[number] = [
             _submission(row, number, site) for row in _list(entry.get("submissions"))
         ]
+        if number in empty and found[number]:
+            raise _unexpected()  # "no submissions found" next to submissions
     if set(found) != set(asked):  # on the lab every assignment asked for was returned
         raise _unexpected()
     return {number: found[number] for number in asked}
@@ -129,6 +139,10 @@ def _unexpected() -> UnexpectedResponse:
 
 def _is_id(value: object) -> bool:
     return type(value) is int and value > 0
+
+
+def _same(value: object, expected: int) -> bool:
+    return type(value) is int and value == expected
 
 
 def _int(value: object, minimum: int | None = 0) -> int:
@@ -155,6 +169,25 @@ def _list(value: object) -> list[Any]:
     return value
 
 
+def _no_submissions(warnings: list[Any], asked: list[int]) -> set[int]:
+    """The assignments a "no submissions found" warning names. Any other warning, including
+    code 1 for an assignment the account may not view, refuses the whole read (fail closed)."""
+    named: set[int] = set()
+    for warning in warnings:
+        if not isinstance(warning, dict):
+            raise _unexpected()
+        item = warning.get("itemid")
+        if (
+            warning.get("warningcode") != NO_SUBMISSIONS_WARNING
+            or type(item) is not int
+        ):
+            raise _unexpected()
+        if item not in asked:
+            raise _unexpected()
+        named.add(item)
+    return named
+
+
 def _without_warnings(answer: Any, key: str) -> list[Any]:
     if not isinstance(answer, dict) or _list(answer.get("warnings")):
         raise _unexpected()
@@ -162,8 +195,13 @@ def _without_warnings(answer: Any, key: str) -> list[Any]:
 
 
 def _assignment(row: Any, course_id: int) -> Assignment:
-    if not isinstance(row, dict) or row.get("course") != course_id:
+    if not isinstance(row, dict) or not _same(row.get("course"), course_id):
         raise _unexpected()
+    description: str | None = None
+    description_format: int | None = None
+    if "intro" in row or "introformat" in row:  # both, or neither (Moodle hides both)
+        description = _text(row.get("intro"))
+        description_format = _int(row.get("introformat"))
     grade = _int(row.get("grade"), None)
     kind: GradingType = "points" if grade > 0 else "scale" if grade < 0 else "none"
     return Assignment(
@@ -171,8 +209,8 @@ def _assignment(row: Any, course_id: int) -> Assignment:
         cmid=_int(row.get("cmid"), 1),
         course_id=course_id,
         name=_text(row.get("name")),
-        description=_text(row.get("intro")),
-        description_format=_int(row.get("introformat")),
+        description=description,
+        description_format=description_format,
         max_grade=grade,
         grading_type=kind,
         marking_workflow=_flag(row.get("markingworkflow")),
@@ -256,8 +294,13 @@ def _files(areas: object, site: str) -> list[SubmittedFile]:
 
 def _site_path(url: str, site: str) -> str:
     """The part of `url` after the site address. Another host, scheme or port, a query, a
-    fragment or a `..` segment is refused: the token must only ever go to the site itself."""
-    file_parts, site_parts = urlsplit(url), urlsplit(site)
+    fragment, or an empty, `.` or `..` part, also percent-encoded (`%2e%2e`, `%2f`), is refused:
+    the token must only ever go to the site itself."""
+    try:
+        file_parts, site_parts = urlsplit(url), urlsplit(site)
+        file_parts.port, site_parts.port  # noqa: B018  # raise on a malformed port
+    except ValueError:
+        raise _unexpected() from None
     base = site_parts.path.rstrip("/") + "/"
     if (
         (file_parts.scheme, file_parts.netloc) != (site_parts.scheme, site_parts.netloc)
@@ -267,6 +310,13 @@ def _site_path(url: str, site: str) -> str:
     ):
         raise _unexpected()
     relative = file_parts.path[len(base) :]
-    if not relative or any(part in ("", ".", "..") for part in relative.split("/")):
+    decoded = unquote(relative)
+    if (
+        "%2f" in relative.lower() or "%5c" in relative.lower()
+    ):  # no file name holds / or \
+        raise _unexpected()
+    if not relative or any(
+        part in ("", ".", "..") for part in [*relative.split("/"), *decoded.split("/")]
+    ):
         raise _unexpected()
     return relative
