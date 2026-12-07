@@ -30,5 +30,5 @@ uvicorn==0.34.0    # BSD-3-Clause
 boto3==1.44.19                     # Apache-2.0
 
 # Course Checker browser automation (FR-C-06; checker design section 8). The browser itself is fetched with
-# `playwright install chromium` and is not committed. It brings pyee (MIT) and greenlet (MIT AND PSF-2.0).
+# `playwright install chromium` and is not committed. It brings greenlet (MIT AND PSF-2.0).
 playwright==1.65.2                 # Apache-2.0

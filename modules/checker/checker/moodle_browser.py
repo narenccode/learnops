@@ -103,7 +103,10 @@ class BrowserSite:
         if form.count() != 1 or full_name not in page.inner_text("[role='main']"):
             raise UsageError(messages.ACCOUNTS_NO_CONFIRMATION.format(name=full_name))
         with page.expect_navigation():
-            form.locator("button[type='submit'], input[type='submit']").click()
+            # A button with no type attribute also submits.
+            form.locator(
+                "button:not([type='button']):not([type='reset']), input[type='submit']"
+            ).click()
 
     def _admin_page(self) -> Any:
         if self._admin is None:
