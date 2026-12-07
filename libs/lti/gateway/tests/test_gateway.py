@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +18,17 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from lti.gateway import messages
-from lti.gateway.app import SESSION_COOKIE, STATE_COOKIE, create_app
+from lti.gateway.app import SESSION_COOKIE, STATE_COOKIE, app_from_env, create_app
 from lti.gateway.config import GatewayConfig, GatewayConfigError, config_from_env
 from lti.gateway.jwks import KeysetError, load_keyset
 from lti.gateway.routing import Tool
-from lti.gateway.sessions import IDLE_LIMIT_SECONDS, InMemorySessionStore
-from lti.gateway.verifier import LaunchRefused, LoginRedirect
+from lti.gateway.sessions import (
+    IDLE_LIMIT_SECONDS,
+    InMemorySessionStore,
+    Session,
+    SessionRefused,
+)
+from lti.gateway.verifier import LaunchRefused, LaunchResult, LoginRedirect
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 EXAMPLES = REPO_ROOT / "contracts" / "examples" / "lti-launch.v1"
@@ -37,7 +43,10 @@ ENV = {
     "LTI_PLATFORM_JWKS_URL": "https://moodle45.test/mod/lti/certs.php",
     "VIDEO_APP_URL": "https://gateway.test/video/",
     "GRADING_APP_URL": "https://gateway.test/grading/",
+    "LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY": "true",
 }
+
+LAB_SETTING = "LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY"
 
 
 def mentor_launch() -> dict[str, Any]:
@@ -197,7 +206,7 @@ def test_jwks_publishes_only_the_public_key(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         )
     )
-    cfg = GatewayConfig(config.base_url, config.platform, config.destinations, path)
+    cfg = replace(config, public_key_path=path)  # keep the other settings
     keys = client_for(cfg, FakeVerifier()).get("/lti/jwks").json()["keys"]
     assert len(keys) == 1
     assert keys[0]["kty"] == "RSA" and keys[0]["alg"] == "RS256" and keys[0]["kid"]
@@ -412,3 +421,48 @@ def test_new_launch_replaces_the_earlier_session(config: GatewayConfig) -> None:
     fresh = TestClient(client.app, base_url="https://gateway.test")
     fresh.cookies.set(SESSION_COOKIE, second)
     assert fresh.get("/lti/session").status_code == 200
+
+
+# --- findings of the independent review (ADR 0001 §12; OI-06, OI-07) ---------------------
+
+
+def test_non_ascii_state_is_a_normal_refusal(config: GatewayConfig) -> None:
+    verifier = FakeVerifier()
+    client = client_for(config, verifier)
+    client.cookies.set(STATE_COOKIE, "s")
+    response = client.post(
+        "/lti/launch/video", data={"id_token": "x.y.z", "state": "sé"}
+    )
+    assert response.status_code == 401
+    assert response.json()["error"] == "launch_auth"
+    assert verifier.launch_calls == 0
+
+
+@pytest.mark.parametrize("setting", [None, "", "false", "1", "yes"])
+def test_the_memory_store_is_refused_without_the_lab_setting(
+    setting: str | None,
+) -> None:
+    env = {k: v for k, v in ENV.items() if k != LAB_SETTING}
+    if setting is not None:
+        env[LAB_SETTING] = setting
+    config = config_from_env(env)
+    for store in (None, InMemorySessionStore()):
+        with pytest.raises(GatewayConfigError, match=LAB_SETTING):
+            create_app(config, store=store)
+    with pytest.raises(GatewayConfigError, match=LAB_SETTING):
+        app_from_env(env)
+
+
+def test_another_session_store_needs_no_lab_setting() -> None:
+    class DurableStore:
+        def create(self, launch: LaunchResult, tool: Tool) -> str:
+            return "token"
+
+        def use(self, token: str) -> Session:
+            raise SessionRefused("ended")
+
+        def end(self, token: str) -> None:
+            return None
+
+    env = {k: v for k, v in ENV.items() if k != LAB_SETTING}
+    create_app(config_from_env(env), store=DurableStore())

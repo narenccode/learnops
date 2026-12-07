@@ -25,3 +25,7 @@ NOT_SET_UP = (
     "Moodle sign-in is not set up on this server yet. Ask the LearnOps administrator to "
     "finish the LTI setup."
 )
+MEMORY_STORE_REFUSED = (
+    "The gateway did not start: it only has an in-memory session store, which loses sessions on "
+    "restart and works in one process only. For a local test or the lab, set {variable}=true."
+)
