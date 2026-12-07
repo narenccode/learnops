@@ -132,7 +132,7 @@ The baseline (Releases 0–5) is built so these plug in without rework (§A9).
 | C-02 | Tools connect to Moodle **only** through: Moodle backup files restored with Moodle's own Restore; Moodle's standard web-services API; LTI 1.3 External tool launches; a browser (tests only). |
 | C-03 | Everything works on **Moodle 5.3**. |
 | C-04 | Generated course content follows the course pattern in §B1.2 and never alters protected activities (§B1.4). |
-| C-05 | Every command-line tool supports `--dry-run`, `--check` and has a documented undo. For a grade written to Moodle the undo is manual: the mentor changes it in Moodle while it is unreleased (README steps); LearnOps does not write it back. |
+| C-05 | Every command-line tool supports `--dry-run`, `--check` and has a documented undo. For a grade written to Moodle the undo is manual: the mentor changes or clears it in Moodle while it is unreleased (README steps); LearnOps does not write it back. |
 | C-06 | No secrets (API keys, tokens, passwords) in the repository. Configuration through environment variables; `.env.example` documents them. |
 | C-07 | Test data only (§B8). |
 | C-08 | Any media URL stored by a tool is a **relative path**, never a full fixed URL (media may be served through expiring signed links). |
@@ -264,7 +264,7 @@ Moodle sites have: completion tracking on; web services enabled with a dedicated
 | SEC-03 | The Moodle service-account token has only the capabilities listed in §B4 and is stored only in the environment. |
 | SEC-04 | Untrusted learner code (Module 3) runs only in an isolated sandbox (§C3.5): no network, non-root, CPU/memory/time limits, read-only base image, destroyed after each run, on a host that runs no other LearnOps service. |
 | SEC-05 | Uploads: size limit, type check by content (not only extension), virus-free assumption documented, stored outside any web root until processed. |
-| SEC-06 | No personal data beyond what LTI provides (name, email if shared, role) and what a requirement needs from the B4 functions (for grading: the Moodle user id, submissions and grade state). Test data only in the lab (C-07). |
+| SEC-06 | No personal data beyond what LTI provides (name, email if shared, role). Test data only in the lab (C-07). |
 | SEC-07 | Data sent to a hosted AI API is limited to what the task needs; the provider and data sent are documented in the data map (§E6). |
 | SEC-08 | Dependencies scanned in CI; no known critical vulnerabilities at release. |
 | SEC-09 | CSRF protection on all state-changing web requests; secure, same-site cookies for LTI sessions. |
@@ -1055,16 +1055,8 @@ and the supporting tables of the grading design (marking-table snapshots, submis
 excerpts, check runs, draft sets, write attempts, assignment keys, similarity fingerprints and flags,
 worker heartbeats).
 
-**What is kept:** no submission files and no cloned repositories. Check evidence and excerpts are
-size-capped and removed after a configured retention period. Before excerpts are stored or sent to a
-model, email addresses, phone-number patterns and URLs containing credentials are removed on a
-best-effort basis; names in free text cannot be removed reliably, and the data map (E6) says so.
-
 **Similarity (FR-G-04):** submissions are compared only within the same cohort, using fingerprints of
 repository code and report text. A flag is an indicator for the mentor, never a plagiarism decision.
-
-**Moodle semantics (v1):** only submitted work is graded; group submissions are not supported; the
-grade type must be points; suspended learners are skipped and listed.
 
 ### C3.6 Contracts
 Provides: B4, B5. Uses: B1 (marking table), B3, B8.4, B8.6.
@@ -1077,8 +1069,9 @@ Provides: B4, B5. Uses: B1 (marking table), B3, B8.4, B8.6.
 - [ ] No grade visible to a test learner before the mentor releases it in Moodle (verified by a role test).
 - [ ] A malicious test repository (network access attempt, fork bomb, file-system write outside work dir) is contained and reported.
 - [ ] Comparison report delivered with all three measures for both providers.
-- [ ] Write safety: a stale, conflicting, released, scale-mismatched or unconfirmed write is never
-      reported as written.
+- [ ] Write safety: any write that B4 refuses (R3, R9, R12, R13, R15 to R18) or the design refuses
+      (stale, conflict, scale mismatch), or that cannot be verified (R8, R11, R14), is never reported
+      as written (R10).
 - [ ] Retries and concurrent actions create no duplicate draft, write or approval; approvals are
       append-only.
 - [ ] No token, prompt text, model output or excerpt text appears in logs or errors; the data map
@@ -1086,14 +1079,15 @@ Provides: B4, B5. Uses: B1 (marking table), B3, B8.4, B8.6.
 
 ### C3.8 Error handling
 Clone/check failures recorded per check and shown as evidence; AI output invalid → one retry, then
-"draft unavailable, grade manually"; Moodle write failure → draft kept as approved-not-written with a
-retry button; never partial writes. A write whose outcome is unknown or not verified is never retried
-automatically: the result is read back and the mentor decides (B4). The full list of failure cases is
-in `docs/design/grading.md` §10.2.
+"draft unavailable, grade manually"; Moodle write failure → draft kept as approved-not-written, with a
+retry button only for a write known not to have reached Moodle; never partial writes. A write whose
+outcome is uncertain (B4 R11, R14) is never sent again automatically: the result is read back and the
+mentor decides. A write whose read-back fails (R8) is never repeated; only the read-back is retried.
+The failure cases are listed in `docs/design/grading.md` §10.2.
 
 ### C3.9 Metrics
 Agreement rate; minutes per submission; edits per draft; check failure rate; cost per submission.
-Definitions and the timing protocol are in `docs/design/grading.md` §11.2 (provisional for the pilot).
+Definitions and the timing protocol are listed in `docs/design/grading.md` §11.2 (provisional for the pilot).
 
 ### C3.10 Releases
 Release 3 (model and speech interface libraries, first used by Video); Release 4 (grading assistant, comparison report).
