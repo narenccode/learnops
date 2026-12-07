@@ -4,7 +4,6 @@ The tables `video.lesson`, `video.upload`, `video.job` and `video.step` (PRD C4.
 `docs/design/video.md` section 5. Plain SQL `up` and `down` files (design Q7), laid out as
 [decision 0024](../../../docs/decisions/0024-shared-migrations-layout-and-driver.md) says: numbered from `0001`
 without gaps, the first creates the `video` schema, and each touches only that schema.
-Decision 0024 and the runner arrive with PR #303: merge that one first, or the link above does not resolve.
 
 | File | Creates |
 |---|---|
@@ -16,7 +15,7 @@ Decision 0024 and the runner arrive with PR #303: merge that one first, or the l
 
 ## Run, check and undo
 
-They are applied by the shared runner `libs/db_migrate` (PR #303, not merged yet) with `DATABASE_URL` set:
+They are applied by the shared runner `libs/db_migrate` with `DATABASE_URL` set:
 
 ```
 PYTHONPATH=libs python -m db_migrate up --dry-run

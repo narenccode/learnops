@@ -1146,11 +1146,13 @@ reported by `pytest -rs`, when ffmpeg or ffprobe is not installed.
 ## Video data model migrations (`modules/video/migrations`), Release 3, work row 6 part A
 
 `video.lesson`, `video.upload`, `video.job` and `video.step` as in `docs/design/video.md` section 5 (Q4, Q7,
-Q17), in plain SQL `up`/`down` files laid out as decision 0024 says (`libs/db_migrate`, PR #303, not merged; the
-runner is not used by these tests). Only the tables: the job queue and worker loop (part B) are not built here.
+Q17), in plain SQL `up`/`down` files laid out as decision 0024 says (`libs/db_migrate`; these tests run the SQL files
+directly, not through the runner). Only the tables: the job queue and worker loop (part B) are not built here.
 Tests are in `modules/video/tests/`. The PostgreSQL tests skip without `TEST_DATABASE_URL`, and CI has no
 PostgreSQL. Student 4 ran them on 2026-12-06 on PostgreSQL 16.16 (a throwaway `postgres:16` container, psycopg
-3.3.6): 90 passed, none skipped; output in the pull request. **Any later change to the SQL or to those tests has
+3.3.6): 90 passed, none skipped; output in the pull request. Run again on 2026-12-07 with `main` merged in:
+all `modules/video` tests 336 passed, 2 skipped (storage symlink tests), and `db_migrate` applied and reverted
+the five Video migrations on the same kind of container. **Any later change to the SQL or to those tests has
 not run on a server until it is run again.**
 
 Demonstration step: none on its own; the tables carry PRD E5 step 3 (upload, processing status). Bloom level:
