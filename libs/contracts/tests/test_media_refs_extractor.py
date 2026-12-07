@@ -87,3 +87,22 @@ def test_an_attribute_that_does_not_belong_to_the_element_is_not_listed() -> Non
 
 def test_unfinished_html_does_not_crash() -> None:
     assert isinstance(extract_media_refs('<img src="a.png" <video', "html"), list)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "![alt [with] brackets](https://h.invalid/a.png)",
+        r"![a \] b](https://h.invalid/a.png)",
+        "![paren title](https://h.invalid/a.png (title))",
+        r'![x](https://h.invalid/a.png "a \" quote")',
+    ],
+    ids=["balanced brackets", "escaped bracket", "title in brackets", "escaped quote"],
+)
+def test_commonmark_alt_text_and_title_forms_are_images(text: str) -> None:
+    assert extract_media_refs(text, "markdown") == ["https://h.invalid/a.png"]
+
+
+def test_a_reference_style_image_with_brackets_in_the_alt_text() -> None:
+    text = "![a [b] c][fig]\n\n[fig]: media/a.png\n"
+    assert extract_media_refs(text, "markdown") == ["media/a.png"]

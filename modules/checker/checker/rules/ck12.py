@@ -16,7 +16,7 @@ _SCHEME = re.compile(r"[a-z][a-z0-9+.\-]*:", re.IGNORECASE)
 
 def is_full_url(reference: str) -> bool:
     text = reference.strip()
-    if text.startswith("//"):
+    if text.replace("\\", "/").startswith("//"):  # browsers read `\\host` like `//host`
         return True
     scheme = _SCHEME.match(text)
     return scheme is not None and scheme.group().lower() != "data:"

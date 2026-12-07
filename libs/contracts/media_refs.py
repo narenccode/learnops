@@ -35,10 +35,11 @@ SRCSET_ATTRIBUTES: dict[str, tuple[str, ...]] = {
     "source": ("srcset",),
 }
 
-_INLINE = re.compile(
-    r"!\[[^\]]*\]\(\s*(?:<([^>\n]*)>|([^\s)]*))(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
-)
-_REFERENCE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?(?![\[(])")
+# Alt text may hold escaped brackets and one level of balanced ones; a title may be in "", '' or ().
+_ALT = r"(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\])*"
+_TITLE = r"(?:\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))"
+_INLINE = re.compile(rf"!\[{_ALT}\]\(\s*(?:<([^>\n]*)>|([^\s)]*))(?:\s+{_TITLE})?\s*\)")
+_REFERENCE = re.compile(rf"!\[({_ALT})\](?:\[([^\]]*)\])?(?![\[(])")
 _DEFINITION = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))", re.MULTILINE
 )

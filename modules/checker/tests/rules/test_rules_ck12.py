@@ -108,6 +108,7 @@ def test_sections_are_never_judged(mbz: Doc) -> None:
         "file:///srv/a.png",
         "HTTPS://EXAMPLE.INVALID/a.png",
         "//cdn.example.invalid/a.png",
+        "\\\\cdn.example.invalid\\a.png",
         "  http://example.invalid/a.png",
     ],
 )
