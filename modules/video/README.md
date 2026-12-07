@@ -63,12 +63,47 @@ limit, and `probe.py` reads a video's size, codecs and length through ffprobe. E
 
 **FR-V-03 is not done.** The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`), its settings and
 its command line are in draft PR #309. This helper has no command line and writes nothing, so there
-is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Two of its messages
-name `FFMPEG_PATH` and `FFMPEG_TIMEOUT_SECONDS`; those settings are read by the step in #309.
+is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Its settings, `FFMPEG_PATH`,
+`FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`; the
+transcode step in #309 must use that file too.
 
 **NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
 program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
 waits for design question Q10.
+
+## Captions step (FR-V-04)
+
+```powershell
+$env:PYTHONPATH = "modules/video;libs"
+python -m video.captions courses/<course>/<nn>-<module>/<nn>-<lesson>   # make the captions
+python -m video.captions <lesson> --dry-run      # say what would happen; runs and changes nothing
+python -m video.captions <lesson> --check        # read only: exit 0 when both files are valid, 1 if not
+python -m video.captions --config captions.yaml  # YAML keys: lesson, dry-run, check
+```
+
+It reads the lesson's `720p.mp4` from the media store, takes out its sound (16 kHz mono) with ffmpeg in a
+temporary folder, sends that audio to the speech provider through `model_interface.transcribe(audio_path,
+language="en")`, and writes `transcript.en.json` and `captions.en.vtt`. The temporary folder is always
+deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command line wins over the
+`--config` file (decision 0020); ffmpeg settings and `SPEECH_PROVIDER` come from the environment.
+
+- **Refused, nothing changed:** a lesson that has `lesson.json` (published; changing it waits for the
+  re-process flow), a lesson without `720p.mp4`, a video without a sound track.
+- **No speech:** an empty transcript and a caption file with only `WEBVTT`, and a warning to check the sound.
+- **Caption limits (PROPOSED, not in the PRD):** 42 characters a line, 2 lines, 7 seconds a caption. A
+  longer word is cut into 42-character pieces.
+- **Never a partial result:** both files are built and checked first. On a re-run the old two files are
+  copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt`, then overwritten; if
+  the second write fails, the old content is put back.
+- **AI drafts:** a mentor must check the captions before the lesson is approved (C-09).
+
+**Undo.** First run: delete `<lesson>/transcript.en.json` and `<lesson>/captions.en.vtt`. Re-run: move the
+two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
+The `.trash/` copies are not removed automatically yet.
+
+**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
+speech provider. Outside a test run the command stops with the speech interface's clear error, because
+the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
 
 ## Logs
 
