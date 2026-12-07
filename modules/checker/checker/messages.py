@@ -117,3 +117,67 @@ CK12_ABSENT = (
     "The model does not list the media {name} refers to, so its media references were not "
     "checked. Build the model from the package or backup with the model builder."
 )
+
+COURSE_COMPLETION = "course completion"
+BADGE = "badge '{name}'"
+BADGES = "badges"
+
+CK07_MISSING = "The protected item {idnumber} is missing."
+CK07_DUPLICATE = "The protected item {idnumber} is present {count} times."
+CK07_CHANGED = "The protected item {idnumber} is changed: {changes}."
+CK07_CHANGE = "{field} was {old}, now {new}"
+CK07_CRITERIA = "The criteria of the {where} differ from the template: {changes}."
+CK07_REMOVED = "{criterion} was removed"
+CK07_ADDED = "{criterion} was added"
+CK07_GONE = "The template's {where} is missing from the course."
+CK07_FIX = (
+    "Restore the protected item from the template course. LearnOps never generates or changes "
+    "protected items (PRD B1.4)."
+)
+CK07_NO_REFERENCE = (
+    "The protected item {idnumber} was not compared: no template course model was given. Give "
+    "one to compare it."
+)
+CK07_NO_REFERENCE_CRITERIA = (
+    "The completion and badge criteria were not compared: no template course model was given. "
+    "Give one to compare them."
+)
+CK07_NOT_IN_TEMPLATE = (
+    "The protected item {idnumber} was not compared: the template model does not hold it exactly "
+    "once. Check that it is the right template."
+)
+CK07_TEMPLATE_BROKEN = (
+    "The criteria of the {where} were not compared: the template's own criteria name a missing "
+    "activity. Fix the template."
+)
+CK07_CRITERIA_ABSENT = (
+    "The criteria of the {where} were not compared: this backup does not carry them. Make a full "
+    "course backup and try again."
+)
+CK07_UNREAD = (
+    "Part of the protected item {idnumber} could not be compared ({field}). Compare it with the "
+    "template in Moodle."
+)
+CK07_PACKAGE = (
+    "A package never holds protected items, so there is nothing to compare. Check the .mbz "
+    "backup of the restored course."
+)
+
+CK08_FINDING = "The {where} criteria name {reference}, which is not in the course."
+CK08_FIX = "Point the criteria at activities that exist, or remove the stale criterion."
+CK08_PACKAGE = (
+    "A package carries no completion or badge criteria. Check the .mbz backup of the restored "
+    "course."
+)
+CK08_ABSENT = (
+    "This backup does not carry the {what}, so its criteria were not checked. Make a full course "
+    "backup and try again."
+)
+CK07_NOT_APPLIED = (
+    "Not applied: the course holds no protected item and no template course model was given. "
+    "Give the template model if this course was made from it."
+)
+CK08_NO_CRITERIA = (
+    "Not applied: the course has no completion or badge criteria. Nothing to do unless it "
+    "should have them."
+)
