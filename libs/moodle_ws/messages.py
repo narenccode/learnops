@@ -27,6 +27,10 @@ WRITE_NEEDS_HELPER: Final = (
     "learner's state and marking workflow and reads the result back, so nothing was sent to "
     "Moodle. Call write_draft_grade() instead."
 )
+GRADE_WRITES_NOT_ENABLED: Final = (
+    "Grade writes over HTTP are switched off until LearnOps enforces B4 rules R16 to R18, so "
+    "nothing was sent to Moodle. Enter the grade in Moodle."
+)
 ATTEMPT_REQUIRED: Final = (
     "mod_assign_save_grade needs the explicit attempt being graded (a whole number from 0, never "
     "-1), so nothing was sent to Moodle. Pass the attempt number you graded."
@@ -130,8 +134,13 @@ LOG_NOT_CLEANED: Final = (
     "A log entry could not be cleaned, so it was removed. Check the calling code."
 )
 NOT_INTEGRATED: Final = (
-    "No real Moodle transport exists yet: it waits for the lab checks in contracts/moodle-ws.v1.md "
-    "§5. Pass a transport in tests."
+    "No Moodle transport was given, so nothing can be sent. Pass HttpTransport(), or a fake "
+    "transport in tests."
 )
+TRANSPORT_PARAMETER_REFUSED: Final = (
+    "A parameter cannot be sent to Moodle in its form fields, so nothing was sent. Use lists "
+    "instead of sets."
+)
+INVALID_LIMIT: Final = "{variable} must be a number greater than 0 (whole for bytes). Correct it or leave it unset."
 UNREACHABLE: Final = "Moodle site '{site}' did not answer. Try again in a few minutes."
 UNEXPECTED: Final = "Moodle site '{site}' gave an answer that could not be understood. Ask your administrator."

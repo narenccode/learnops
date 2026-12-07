@@ -154,8 +154,8 @@ CK09_FIX = (
     "assignment's points."
 )
 CK09_UNGRADED = (
-    "{name} is not graded. Whether it needs a marking table is not decided yet, so it was not "
-    "checked."
+    "{name} is not graded. The marking-table rule is for graded assignments, and the course "
+    "package contract does not say so yet, so it was not checked."
 )
 CK09_UNKNOWN = "The model does not say whether {name} has a marking table. Check the task in Moodle."
 CK09_INEXACT = "The points of {name} could not be read as exact decimal numbers, so they were not compared."

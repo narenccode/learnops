@@ -6,19 +6,21 @@ from typing import Any
 from .. import messages
 from .items import Entry
 from .result import Result, State
-from .unlock import SECTION, WAITS_FOR_COMPLETION, Node, Wait, nodes, waits
+from .unlock import SECTION, Node, Wait, nodes, waits
 
 RULE = "CK-05"
+COMPLETE = 1  # Moodle's `e`: waits for "complete"
 Graph = dict[Node, set[Node]]
 
 
 def ck05(model: Mapping[str, Any]) -> list[Result]:
     """A circle is a finding only when every condition in it is required: "so none of them can
     open" is not proven for a circle that has an "or" or a negated group in it. That one is
-    `not checked`. An activity also waits for its section to open."""
+    `not checked`, and so is one that waits for "passed" or "failed" (`e` 2 or 3): the design
+    has not settled how those are evaluated. An activity also waits for its section to open."""
     course = nodes(model)
     found = waits(model)
-    required = [w for w in found if w.required and w.expected in WAITS_FOR_COMPLETION]
+    required = [w for w in found if w.required and w.expected == COMPLETE]
     possible = [w for w in found if w.expected != 0]
     results: list[Result] = []
     proven: set[Node] = set()
@@ -36,18 +38,18 @@ def ck05(model: Mapping[str, Any]) -> list[Result]:
     involved = set(proven)
     for circle in _circles(_graph(course, possible)):
         involved |= circle
-        if circle & proven:
-            continue
-        first = _holders(course, possible, circle)[0]
-        results.append(
-            Result(
-                RULE,
-                State.NOT_CHECKED,
-                first.item,
-                messages.CK05_UNSURE.format(name=first.name),
-                reason_code="unsupported_condition",
+        # Every item of the circle that is not already in a proven one gets its own result, so
+        # none disappears from the report.
+        for entry in _holders(course, possible, circle - proven, circle):
+            results.append(
+                Result(
+                    RULE,
+                    State.NOT_CHECKED,
+                    entry.item,
+                    messages.CK05_UNSURE.format(name=entry.name),
+                    reason_code="unsupported_condition",
+                )
             )
-        )
     for node in dict.fromkeys(w.holder for w in found):
         if node not in involved:
             results.append(Result(RULE, State.PASS, course[node].item))
@@ -90,11 +92,15 @@ def _reachable(graph: Graph, start: Node) -> set[Node]:
 
 
 def _holders(
-    course: dict[Node, Entry], conditions: list[Wait], circle: set[Node]
+    course: dict[Node, Entry],
+    conditions: list[Wait],
+    wanted: set[Node],
+    circle: set[Node] | None = None,
 ) -> list[Entry]:
-    """The items of the circle whose own condition is part of it, in course order."""
+    """The `wanted` items whose own condition is part of the circle, in course order."""
+    inside = wanted if circle is None else circle
     holding = {
-        w.holder for w in conditions if w.holder in circle and w.target in circle
+        w.holder for w in conditions if w.holder in wanted and w.target in inside
     }
     return [entry for node, entry in course.items() if node in holding]
 

@@ -613,7 +613,9 @@ A normalised JSON description of a course, read by the checker. Produced from a 
 Key fields: course (shortname, completion enabled), sections (number, idnumber, visibility,
 availability rules), activities (type, idnumber, visibility, availability rules, completion rule,
 grade item and max grade, marking-workflow flag, presence of a marking table), course completion
-criteria, badges (criteria), H5P activities (graded or not). The schema in `/contracts/course-model.v1.json`
+criteria, badges (criteria), H5P activities (graded or not). An assignment whose grade is None has no grade item in the model
+(`grade_item` is null), even when Moodle keeps a text-type grade item for its feedback (B1.2 rule 4).
+The schema in `/contracts/course-model.v1.json`
 is the authority; availability rules are kept in Moodle's own availability JSON form so no
 information is lost.
 

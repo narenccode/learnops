@@ -139,8 +139,12 @@ def test_ck05_a_circle_with_a_way_out_is_not_proven(mbz: Doc, op: str) -> None:
     activity(mbz, 101)["availability"] = after(103, op=op)
     activity(mbz, 103)["availability"] = after(101)
     assert of(mbz, "CK-05") == []
-    (result,) = of(mbz, "CK-05", State.NOT_CHECKED)
-    assert result.reason_code == "unsupported_condition"
+    results = of(mbz, "CK-05", State.NOT_CHECKED)
+    assert [r.item.idnumber for r in results if r.item is not None] == [
+        activity(mbz, 101)["idnumber"],
+        activity(mbz, 103)["idnumber"],
+    ]
+    assert {r.reason_code for r in results} == {"unsupported_condition"}
 
 
 def test_ck05_waiting_for_not_complete_is_no_circle(mbz: Doc) -> None:
@@ -172,3 +176,30 @@ def test_ck13_a_waited_for_activity_without_tracking(mbz: Doc) -> None:
     (finding,) = of(mbz, "CK-13")
     assert finding.item is not None and finding.item.idnumber == "wk-01-task"
     assert finding.message is not None and "section 2" in finding.message
+
+
+@pytest.mark.parametrize("e", [2, 3])
+def test_ck05_a_circle_that_waits_for_passed_or_failed_is_not_proven(
+    mbz: Doc, e: int
+) -> None:
+    activity(mbz, 101)["availability"] = after(103, e=e)
+    activity(mbz, 103)["availability"] = after(101)
+    assert of(mbz, "CK-05") == []
+    assert len(of(mbz, "CK-05", State.NOT_CHECKED)) == 2
+
+
+def test_ck05_an_item_of_a_larger_circle_is_not_dropped(mbz: Doc) -> None:
+    # 101 and 103 wait for each other (proven); 105 joins them only through an "or" group.
+    activity(mbz, 101)["availability"] = after(103)
+    activity(mbz, 103)["availability"] = {
+        "op": "&",
+        "c": [after(101)["c"][0], {"op": "|", "c": [after(105)["c"][0]]}],
+        "showc": [True, True],
+    }
+    activity(mbz, 105)["availability"] = after(103)
+    assert len(of(mbz, "CK-05")) == 1
+    left = of(mbz, "CK-05", State.NOT_CHECKED)
+    # The example section 2 also waits inside the same circle, so it is listed too.
+    assert activity(mbz, 105)["idnumber"] in [
+        r.item.idnumber for r in left if r.item is not None
+    ]

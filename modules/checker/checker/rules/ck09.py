@@ -1,5 +1,9 @@
 """CK-09: no valid marking table, or its points differ from the assignment's (checker design
-§3.4; PRD B1.3)."""
+§3.4; PRD B1.3).
+
+A Scale assignment has no points to compare, but B2 does not say which grade type an assignment
+uses (`grade_item` holds `max_grade` only), so this rule cannot tell one from a points assignment.
+That needs an optional B2 field, a contract change for the guide."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -20,7 +24,8 @@ def _judge(entry: Entry) -> Result:
     grade = entry.data["grade_item"]
     table = entry.data.get("marking_table")
     if grade is None:
-        # Open question for the guide: FR-C-03 says "assignment", the proposal is graded only.
+        # The guide (issue #112, 5 December 2026): graded assignments only. B1.3 still says every
+        # assignment has a table, so this stays `not checked` until that contract change merges.
         return _not_checked(entry, messages.CK09_UNGRADED, "ungraded_assignment")
     if table is None:
         return _not_checked(entry, messages.CK09_UNKNOWN, "null_value")
