@@ -209,6 +209,9 @@ class MoodleClient:
 
         The checks and the read-back are grade_write's; the send is created here, inside this one
         call, and works once, so it cannot be imported or reused to skip them."""
+        # Before the first read: a transport that cannot send the write must not start one.
+        if getattr(self._transport, "refuses_grade_writes", False):
+            raise GradeWriteNotAllowed(messages.GRADE_WRITES_NOT_ENABLED)
         # Imported here, not at the top: grade_write imports this module.
         from . import grade_write
 
