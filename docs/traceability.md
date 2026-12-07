@@ -1411,3 +1411,16 @@ Moodle 5.3 lab on 7 December 2026.
 | A file keeps only its path relative to the site; another host, scheme, port, a malformed address, a query, a fragment, or an empty, `.` or `..` part, also percent-encoded, is refused; an external file has no path | C-08, SEC-03 | `test_a_site_under_a_folder_keeps_the_path_after_it`, `test_a_submissions_answer_that_does_not_fit_is_refused`, `test_an_external_file_is_kept_without_a_path`, `test_encoded_dot_and_slash_parts_are_refused`, `test_a_malformed_file_address_is_unexpected_not_a_crash` |
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
+
+## Video slide index step (FR-V-07), Release 3
+
+`python -m video.slides` (`modules/video/video/slides/`). Tests use a fake ffmpeg: the step is **NOT
+VERIFIED** with a real ffmpeg or real lecture slides. Threshold 0.3 and 2 s gap are **PROPOSED**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/slides/test_slides_step.py` |
+|---|---|---|
+| Valid `slides.json` and thumbnails, 320 px wide | FR-V-07, B6.2 | `test_writes_a_valid_index_and_its_thumbnails`, `test_the_command_is_an_argument_list_with_320_px_thumbnails` |
+| A failure leaves nothing partial; old slides kept | C4.5, C4.8 | `test_a_bad_result_writes_nothing`, `test_a_failed_write_puts_the_old_slides_back`, `test_a_rerun_keeps_the_old_index_and_removes_extra_thumbnails` |
+| Published lesson or missing video refused | FR-V-08, C-05 | `test_published_or_missing_video_is_refused` |
+| Feature flag, on by default | EXT-05, B6.2 | `test_switched_off_changes_nothing_and_default_is_on` |
+| `--dry-run`, `--check`, `--config`, bad options | OPS-05, C-05, decision 0020 | `test_dry_run_runs_nothing`, `test_check_finds_a_missing_thumbnail`, `test_bad_options_are_refused`, `test_config_file` |
