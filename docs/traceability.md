@@ -1314,3 +1314,26 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 |---|---|---|
 | ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
 | Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
+
+## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
+
+Files: `modules/studio/studio/`, `modules/studio/Dockerfile`, `compose.yaml`, `modules/studio/README.md`;
+tests in `modules/studio/tests/`. Design: `docs/design/studio.md` section 13, row 1. Skeleton only: no
+feature behaviour, no database, no LTI sign-in and no builds. Demo step: none yet; the harness smoke test
+is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1.12.
+
+| Requirement | Test(s) | Notes |
+|---|---|---|
+| OPS-02 All configuration through environment variables; defaults and clear errors | `test_studio_config.py`: `test_defaults_when_nothing_is_set`, `test_values_are_read_from_the_environment`, `test_a_bad_value_is_refused_and_the_message_names_the_variable`, `test_an_empty_value_counts_as_not_set` | Messages name the variable and say what to set (UI-05) |
+| OPS-02 `.env.example` lists every variable | `test_studio_env_example.py`: `test_every_variable_the_module_reads_is_in_env_example` | Scans the module code and `compose.yaml` |
+| OPS-03 Each service exposes `GET /health` with status and version | `test_studio_web.py`: `test_health_returns_status_service_and_version`; `test_studio_worker.py`: `test_the_worker_health_route_reports_status_service_and_version`, `test_the_worker_health_server_answers_only_health` | The worker's route is for its container health check; Compose does not publish its port (design says the worker takes no inbound requests: update proposed) |
+| OPS-04 JSON logs to stdout with request id, user, course, action | `test_studio_logs.py`: `test_each_line_is_one_json_object_with_the_required_fields`; `test_studio_web.py`: `test_every_request_is_logged_with_id_action_and_status`, `test_a_valid_request_id_is_kept_and_an_invalid_one_is_replaced` | `user` (LTI `sub`) and `course` (LTI context id) are empty until LTI is wired |
+| OPS-04 No secrets or file contents in logs | `test_studio_logs.py`: `test_fields_that_are_not_on_the_allow_list_are_dropped`, `test_an_exception_logs_its_class_only_never_its_text`; `test_studio_web.py`: `test_query_strings_and_headers_never_reach_the_log`, `test_an_unknown_path_is_logged_as_unmatched_without_the_path`, `test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text`, `test_the_image_starts_uvicorn_without_its_own_access_log` | Allow-list of fields; route template instead of the raw path; uvicorn's own access line (raw path and query) is switched off |
+| OPS-02, OPS-04 Process behaviour found in peer review of the skeleton | `test_studio_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2` | uvicorn lines are JSON; the worker refuses arguments without repeating them (it is not an OPS-05 CLI yet); a bad setting or a busy health port ends with exit code 2 and no traceback |
+| OPS-01 One `docker compose up` starts the services | By hand, 2 December 2026: `docker compose up --build -d` built both images and started both services; `docker compose ps` showed both `healthy`; `GET /health` answered on `127.0.0.1:8000`; the worker's `/health` answered inside its container and its port is not published; the services run as a non-root user | **Partly met.** Only the Studio services exist in `compose.yaml`; other modules add theirs. Not an automated test |
+| OPS-09 README with install, configure, run, check and undo | `modules/studio/README.md` has the five sections | Not tested by a program; the guide's adoption test reads it |
+
+### Not met yet, and not verified
+
+- The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
+- The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
