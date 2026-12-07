@@ -32,6 +32,7 @@ OVERLAP = {
     ]
 }
 TOO_LONG = {"chapters": [{"start": 0, "end": 61, "title": "All"}]}
+EMPTY: dict[str, list[Any]] = {"chapters": []}
 
 
 def put_transcript(
@@ -133,7 +134,9 @@ def test_broken_chapter_rules_get_one_more_run(store: LocalStore) -> None:
     assert written(store)[1]["title"] == "Commits"
 
 
-@pytest.mark.parametrize("bad", [OVERLAP, TOO_LONG], ids=["overlap", "past-the-end"])
+@pytest.mark.parametrize(
+    "bad", [OVERLAP, TOO_LONG, EMPTY], ids=["overlap", "past-the-end", "no-chapters"]
+)
 def test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays(
     store: LocalStore, bad: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -166,6 +169,31 @@ def test_output_that_breaks_the_schema_is_not_retried_a_second_time(
     assert run(store) == 2
     assert len(fake.requests) == 2
     assert not store.exists(f"{LESSON}/chapters.json")
+
+
+@pytest.mark.parametrize("mode", [[], ["--dry-run"]], ids=["run", "dry-run"])
+def test_a_published_lesson_stops_before_any_model_call_and_changes_nothing(
+    store: LocalStore, mode: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # C-09: new AI chapters for a published lesson need the .pending/ approval flow (not built).
+    put_transcript(store, SEGMENTS)
+    store.put_bytes(f"{LESSON}/chapters.json", b"[]")
+    store.put_bytes(f"{LESSON}/lesson.json", b"{}")
+    before = {key: store.read_bytes(key) for key in store.list_keys("")}
+    fake = answer(GOOD)
+    assert run(store, *mode) == 2
+    assert fake.requests == []
+    assert {key: store.read_bytes(key) for key in store.list_keys("")} == before
+    assert "lesson.json" in capsys.readouterr().err
+
+
+def test_check_still_works_for_a_published_lesson(store: LocalStore) -> None:
+    put_transcript(store, SEGMENTS)
+    store.put_bytes(f"{LESSON}/chapters.json", json.dumps(GOOD["chapters"]).encode())
+    store.put_bytes(f"{LESSON}/lesson.json", b"{}")
+    before = store.list_keys("")
+    assert run(store, "--check") == 0
+    assert store.list_keys("") == before
 
 
 def test_a_provider_failure_writes_nothing(store: LocalStore) -> None:

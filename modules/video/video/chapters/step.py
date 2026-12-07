@@ -25,11 +25,18 @@ from video.storage.base import MediaStore, NotFoundError, StorageError
 TASK: Final = "video_chapters"
 TRANSCRIPT_FILE: Final = "transcript.en.json"
 CHAPTERS_FILE: Final = "chapters.json"
+MANIFEST_FILE: Final = "lesson.json"
 TRASH: Final = ".trash"
 TRANSCRIPT_MAX_BYTES: Final = (
     50_000_000  # a 90-minute transcript with word timings fits easily
 )
 RUNS: Final = 2  # one more run when the chapter rules fail
+NO_CHAPTERS: Final = Issue(
+    code="no_chapters",
+    rule="FR-V-05",
+    message=messages.NO_CHAPTERS,
+    fix_hint=messages.NO_CHAPTERS_HINT,
+)
 
 INPUT_SCHEMA: Final = {
     "type": "object",
@@ -80,6 +87,15 @@ def task_spec() -> model.TaskSpec:
 
 class StepError(Exception):
     """The step stopped; the message says why and what to do, and holds no transcript text."""
+
+
+def refuse_published(store: MediaStore, lesson: str) -> None:
+    """A lesson with lesson.json is published: new AI chapters for it must wait for a mentor's
+    approval (C-09, design section 9, the .pending/ flow, not built yet), so nothing is done."""
+    if store.exists(f"{lesson}/{MANIFEST_FILE}"):
+        raise StepError(
+            messages.LESSON_PUBLISHED.format(key=f"{lesson}/{MANIFEST_FILE}")
+        )
 
 
 @dataclass(frozen=True)
@@ -153,7 +169,9 @@ def draft_chapters(transcript: Transcript, limit: float) -> list[dict[str, Any]]
             {"start": c["start"], "end": c["end"], "title": c["title"]}
             for c in result.data["chapters"]
         ]
-        issues = chapter_issues(chapters, limit)
+        # The contract allows [], but an answer without chapters is no use for a lecture
+        # that has speech, so it counts as a broken rule.
+        issues = chapter_issues(chapters, limit) if chapters else [NO_CHAPTERS]
         if not issues:
             return chapters
     codes = ", ".join(sorted({issue.code for issue in issues}))

@@ -82,11 +82,16 @@ waits for design question Q10.
   `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
+- **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
+  any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
+  mentor's approval through the `.pending/` flow of design section 9, which is not built yet (C-09).
+  `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
   `--duration-s` when given, otherwise the transcript's `duration_s`. `model.run()` already retries
   once when the answer breaks the schema; this step runs the model once more when the chapter rules
-  fail. **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
+  fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
+  needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
 - **AI draft:** the file is a draft, not reviewed by a mentor (C-09). Mentor title editing and approval
   are **not built yet**.
 - `--dry-run` reads the transcript and says what would be sent and written; it calls no model.

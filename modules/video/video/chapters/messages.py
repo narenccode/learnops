@@ -18,6 +18,13 @@ TRANSCRIPT_EMPTY = (
     "{key} has no speech (no segment with text), so chapters can't be made and nothing was "
     "sent to the model. Check the recording and its transcription."
 )
+LESSON_PUBLISHED = (
+    "{key} exists, so this lesson is published and nothing was done: new AI chapters for a "
+    "published lesson must wait for a mentor's approval, and that flow (.pending/) is not built "
+    "yet. Nothing was sent to the model or written. Use --check to check its chapters.json."
+)
+NO_CHAPTERS = "The model's answer has no chapters."
+NO_CHAPTERS_HINT = "Run the chapters step again."
 CHAPTERS_BROKEN = (
     "The model's chapters broke the chapter rules twice ({codes}), so nothing was written. "
     "Run the step again later; if it keeps failing, report the prompt version {prompt_version}."

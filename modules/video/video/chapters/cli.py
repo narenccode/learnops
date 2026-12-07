@@ -122,6 +122,7 @@ def _limit(store: MediaStore, lesson: str, duration: float | None) -> tuple[floa
 
 
 def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+    step.refuse_published(store, lesson)
     transcript = step.read_transcript(store, lesson)
     limit, source = (
         (duration, messages.LIMIT_FROM_OPTION)
@@ -182,6 +183,7 @@ def _check(store: MediaStore, lesson: str, duration: float | None) -> int:
 
 
 def _run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+    step.refuse_published(store, lesson)
     transcript = step.read_transcript(store, lesson)
     limit = duration if duration is not None else transcript.duration_s
     chapters = step.draft_chapters(transcript, limit)
