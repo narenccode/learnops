@@ -103,9 +103,7 @@ ALLOW_LIST_INVALID: Final = "The B4 allow-list file {file} does not match its sc
 ALLOW_LIST_DUPLICATE: Final = (
     "The B4 allow-list file {file} lists '{function}' twice. Remove the duplicate."
 )
-VERSION_NOT_SUPPORTED: Final = (
-    "That is not a version B4 supports, so nothing was sent. Use Moodle 4.5 or 5.3."
-)
+VERSION_NOT_SUPPORTED: Final = "That is not a version B4 supports, so nothing was sent. LearnOps supports Moodle 5.3 only."
 TOKEN_NOT_PICKLABLE: Final = (
     "A Token cannot be pickled. Read it from the environment instead."
 )

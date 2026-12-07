@@ -25,6 +25,11 @@ ALLOW_PLAIN_HTTP_VARIABLE: Final = "MOODLE_WS_UNSAFE_ALLOW_PLAIN_HTTP_LAB_ONLY"
 
 
 class Site(StrEnum):
+    """The site_id of a registered Moodle platform (decision 0015, item 2). moodle53 is the lab
+    site, the only one used: LearnOps supports Moodle 5.3 only (decision 0017). moodle45 is not
+    used; it stays because the frozen B4 contract (section 1) names its two variables. A further
+    site would need a new entry here."""
+
     MOODLE45 = "moodle45"
     MOODLE53 = "moodle53"
 
