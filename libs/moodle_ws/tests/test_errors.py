@@ -133,7 +133,8 @@ def test_a_refused_version_is_not_repeated(value: str) -> None:
     with pytest.raises(NotSupported) as caught:
         load_allowlist().resolve("core_course_get_contents", value)
     assert value not in visible(caught.value)
-    assert "4.5 or 5.3" in str(caught.value)
+    assert "Moodle 5.3" in str(caught.value)
+    assert "4.5" not in str(caught.value)
 
 
 @pytest.mark.parametrize("value", [FAKE_TOKEN, UNSAFE_VALUE, "moodle40"])
