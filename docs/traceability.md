@@ -1272,3 +1272,16 @@ Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or
 | One course by id or shortname, never by idnumber; only `field` and `value` are sent | B4 §2b; FR-C-09, FR-G-01 (support) | `libs/moodle_ws/tests/test_courses.py`: `test_lookup_by_id_sends_field_and_value`, `test_lookup_by_shortname_sends_field_and_value`, `test_unknown_fields_are_ignored` |
 | Bad arguments are refused before anything is sent | B4 §2b | `test_courses.py`: `test_bad_arguments_are_refused_before_anything_is_sent` |
 | `None` only for a well-formed empty answer; a malformed or different answer is refused | Agreed with the checker's owner | `test_courses.py`: `test_a_well_formed_empty_answer_is_none`, `test_a_malformed_answer_is_never_a_course_or_none`, `test_a_course_with_another_id_is_refused`, `test_a_course_with_another_shortname_is_refused` |
+
+## `libs/moodle_ws` assignment and submission reads (support for FR-G-01)
+
+Files: `libs/moodle_ws/assignments.py`, tests in `libs/moodle_ws/tests/test_assignments.py`. FR-G-01 is
+not implemented by these reads; the fetch command uses them. Fictional answers in the shape seen on the
+Moodle 5.3 lab on 7 December 2026.
+
+| Rule | Source | Test |
+|---|---|---|
+| `get_assignments` sends `courseids` for one course and returns typed `Assignment` rows: `cmid`, description, maximum grade, grading type from the sign of `grade`, marking workflow, team submission, enabled submission types | Design §4.1, decision 0019 checks 2 and 18; FR-G-01 (support) | `test_an_assignment_is_read_into_its_model`, `test_the_grading_type_comes_from_the_sign_of_grade`, `test_workflow_off_and_team_submission_are_reported`, `test_a_course_with_no_assignments_is_an_empty_list` |
+| `get_submissions` sends `assignmentids` and returns typed `Submission` rows with online text and files; an assignment with no rows is an empty list | Design §4.1, decision 0019 checks 3, 7, 8; FR-G-01 (support) | `test_a_submission_is_read_with_its_text_and_file`, `test_a_new_row_has_no_text_and_no_files`, `test_an_assignment_with_no_rows_is_an_empty_list` |
+| A file keeps only its path relative to the site; another host, scheme, port, a query, a fragment or `..` is refused; an external file has no path | C-08, SEC-03 | `test_a_site_under_a_folder_keeps_the_path_after_it`, `test_a_submissions_answer_that_does_not_fit_is_refused`, `test_an_external_file_is_kept_without_a_path` |
+| Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
