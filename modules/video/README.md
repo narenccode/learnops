@@ -22,7 +22,7 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 | Variable | Default | Meaning |
 |---|---|---|
 | `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `VIDEO_WEB_PORT` | `8000` | port on the tools host; published on `127.0.0.1` only |
+| `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
 | `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
@@ -38,7 +38,7 @@ through to the worker and to its health check, so a value in `.env` takes effect
 ```powershell
 # from the repository root, with modules/video on the path
 $env:PYTHONPATH = "modules/video"
-python -m uvicorn video.web:create_app --factory --no-access-log --port 8000
+python -m uvicorn video.web:create_app --factory --no-access-log --port 8010
 python -m video.worker
 ```
 

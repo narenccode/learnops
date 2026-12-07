@@ -32,6 +32,12 @@ def test_only_the_web_service_publishes_a_port_and_only_on_localhost() -> None:
     assert all(str(p).startswith("127.0.0.1:") for p in ports)
 
 
+def test_the_host_port_default_does_not_collide_with_studio() -> None:
+    # Studio (#296) takes host port 8000; the port inside the container stays 8000.
+    ports = services()["video-web"]["ports"]
+    assert ports == ["127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"]
+
+
 def test_no_secret_value_is_written_into_the_compose_file() -> None:
     text = (REPO / "compose.yaml").read_text(encoding="utf-8")
     for word in ("SECRET", "PASSWORD", "TOKEN"):

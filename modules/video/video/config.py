@@ -14,7 +14,7 @@ from video import messages
 from video.logs import configure_logging
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
-DEFAULT_WEB_PORT = 8000
+DEFAULT_WEB_PORT = 8010
 DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
 

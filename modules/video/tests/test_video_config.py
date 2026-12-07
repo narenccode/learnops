@@ -8,7 +8,7 @@ from video.config import ConfigError, Settings
 def test_defaults_when_nothing_is_set() -> None:
     settings = Settings.from_env({})
     assert settings.log_level == "INFO"
-    assert settings.web_port == 8000
+    assert settings.web_port == 8010
     assert settings.worker_poll_seconds == 5.0
     assert settings.worker_health_port == 8001
 
@@ -54,9 +54,9 @@ def test_a_bad_value_is_refused_and_the_message_names_the_variable(
 
 
 def test_an_empty_value_counts_as_not_set() -> None:
-    assert Settings.from_env({"VIDEO_WEB_PORT": ""}).web_port == 8000
+    assert Settings.from_env({"VIDEO_WEB_PORT": ""}).web_port == 8010
 
 
 def test_other_modules_variables_are_ignored() -> None:
     # The Studio skeleton reads STUDIO_*; a shared .env must not make Video fail.
-    assert Settings.from_env({"STUDIO_WEB_PORT": "abc"}).web_port == 8000
+    assert Settings.from_env({"STUDIO_WEB_PORT": "abc"}).web_port == 8010
