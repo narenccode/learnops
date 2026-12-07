@@ -1,4 +1,4 @@
-"""OPS-03 for the worker, and the skeleton's promise that it takes no jobs yet (OPS-10)."""
+"""OPS-03 for the worker, and the skeleton's promise that it takes no jobs yet. Not OPS-10 evidence."""
 
 import json
 import threading
