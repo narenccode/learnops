@@ -1,4 +1,4 @@
-# Keep the Docker build context small: the images need only requirements.txt and modules/studio.
+# Keep the Docker build context small: the images need only requirements.txt and the module folder.
 .git
 .venv
 **/__pycache__

@@ -1,8 +1,9 @@
 # Course Checker (PRD C2, Release 1)
 
-**State: skeleton only.** The commands and their options exist; **no command is built yet**. No rule runs,
-no input is read and no report is produced. A run that is not a dry run exits with `2`, so it can never be
-mistaken for a passed check.
+**State:** the commands and their options exist, but **no command is built yet**: no input is read and no
+report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
+check. Rules CK-06, CK-10 and CK-11 exist as a library (`checker.rules.run_rules`, which takes a B2 course
+model); no command calls them yet.
 
 ## Install
 

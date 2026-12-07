@@ -1,5 +1,5 @@
 # One `docker compose up` starts the LearnOps services on the tools host (PRD OPS-01).
-# Only the Course Studio services exist so far; each module adds its own here.
+# Each module adds its own services here.
 # Configuration comes from the environment (copy .env.example to .env, never commit .env).
 
 services:
@@ -31,6 +31,39 @@ services:
     # No ports: the worker's /health is for this container's own health check only.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['STUDIO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  video-web:
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+    ports:
+      # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
+      - "127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  video-worker:
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["python", "-m", "video.worker"]
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
+      VIDEO_WORKER_HEALTH_PORT: ${VIDEO_WORKER_HEALTH_PORT:-8001}
+    # No ports: the worker's /health is for this container's own health check only.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['VIDEO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
