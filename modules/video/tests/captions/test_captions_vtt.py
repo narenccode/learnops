@@ -122,3 +122,57 @@ def test_overlapping_segments_give_captions_in_start_order() -> None:
     )
     for cue in cues:
         assert cue.end - cue.start <= MAX_CUE_SECONDS + 1e-9
+
+
+def spans(*segments: dict[str, Any]) -> list[tuple[float, float, tuple[str, ...]]]:
+    return [(c.start, c.end, c.lines) for c in build_cues(doc(*segments))]
+
+
+def test_segments_that_start_together_share_one_caption() -> None:
+    both = spans(segment(1.0, 3.0, "Yes."), segment(1.0, 4.0, "No, wait."))
+    assert both == [(1.0, 4.0, ("Yes.", "No, wait."))]
+
+
+def test_segments_that_start_nearly_together_are_not_cut_to_a_flash() -> None:
+    both = spans(segment(1.0, 3.0, "Yes."), segment(1.02, 3.0, "No."))
+    assert both == [(1.0, 3.0, ("Yes.", "No."))]
+
+
+def test_short_captions_close_together_without_an_overlap_stay_separate() -> None:
+    apart = spans(segment(0.0, 0.3, "Yes."), segment(0.5, 0.8, "No."))
+    assert apart == [(0.0, 0.3, ("Yes.",)), (0.5, 0.8, ("No.",))]
+
+
+def test_too_much_simultaneous_text_follows_one_another_without_overlap() -> None:
+    first = " ".join(["alpha"] * 12)  # two full lines
+    second = " ".join(["bravo"] * 12)
+    cues = build_cues(
+        doc(
+            segment(0.0, 6.0, first, words=False),
+            segment(0.0, 6.0, second, words=False),
+            segment(6.0, 7.0, "next"),
+        )
+    )
+    assert [(c.start, c.end) for c in cues] == [(0.0, 3.0), (3.0, 6.0), (6.0, 7.0)]
+    assert all(len(c.lines) <= MAX_LINES for c in cues)
+    assert " ".join(" ".join(c.lines) for c in cues) == f"{first} {second} next"
+
+
+def test_simultaneous_captions_end_where_the_next_one_starts() -> None:
+    cues = spans(
+        segment(0.0, 5.0, "one"), segment(0.0, 5.0, "two"), segment(2.0, 3.0, "three")
+    )
+    assert cues == [(0.0, 2.0, ("one", "two")), (2.0, 3.0, ("three",))]
+
+
+def test_uneven_simultaneous_captions_each_keep_the_time_limit() -> None:
+    long_text = " ".join(["alpha"] * 12)  # two full lines
+    cues = build_cues(
+        doc(
+            segment(0.0, 7.0, long_text, words=False),
+            segment(0.0, 7.0, long_text, words=False),
+            segment(0.9, 7.9, "ok", words=False),
+        )
+    )
+    assert all(0 < c.end - c.start <= MAX_CUE_SECONDS + 1e-9 for c in cues)
+    assert " ".join(" ".join(c.lines) for c in cues) == f"{long_text} {long_text} ok"

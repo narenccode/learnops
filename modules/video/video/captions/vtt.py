@@ -12,8 +12,10 @@ from typing import Any
 MAX_LINE_CHARS = 42  # PROPOSED
 MAX_LINES = 2  # PROPOSED
 MAX_CUE_SECONDS = 7.0  # PROPOSED
-# A segment may end where it starts (B5.4); WebVTT needs end after start, so it is shown this long.
+# A segment may end where it starts (B5.4); WebVTT needs end after start. A caption shorter than
+# SHORTEST_CUE_SECONDS cannot be seen (or rounds to nothing), so it is given MIN_CUE_SECONDS.
 MIN_CUE_SECONDS = 1.0
+SHORTEST_CUE_SECONDS = 0.1  # PROPOSED
 
 HEADER = "WEBVTT"
 TIMING = re.compile(
@@ -94,23 +96,63 @@ def _cues_of(tokens: list[Token]) -> list[Cue]:
     return cues
 
 
+def _bounded(cue: Cue) -> Cue:
+    """The caption long enough to be seen and no longer than the limit."""
+    seen = cue.end - cue.start >= SHORTEST_CUE_SECONDS
+    end = cue.end if seen else cue.start + MIN_CUE_SECONDS
+    # One word (or a segment without word timings) can last longer than the limit.
+    return Cue(cue.start, min(end, cue.start + MAX_CUE_SECONDS), cue.lines)
+
+
+def _together(cues: list[Cue]) -> list[list[Cue]]:
+    """Group captions that start together: they overlap and start less than MIN_CUE_SECONDS apart,
+    so cutting the earlier one would leave it on screen too briefly to read, or not at all."""
+    groups: list[list[Cue]] = []
+    for cue in cues:
+        group = groups[-1] if groups else []
+        if (
+            group
+            and cue.start - group[0].start < MIN_CUE_SECONDS
+            and cue.start < max(c.end for c in group)
+        ):
+            group.append(cue)
+        else:
+            groups.append([cue])
+    return groups
+
+
+def _one_after_another(group: list[Cue], following: float | None) -> list[Cue]:
+    """Show a group's lines with no overlap and no word dropped: one caption when they fit,
+    otherwise captions that share the group's time in proportion to their length."""
+    lines = [line for cue in group for line in cue.lines]
+    blocks = [lines[i : i + MAX_LINES] for i in range(0, len(lines), MAX_LINES)]
+    start = group[0].start
+    end = min(max(c.end for c in group), start + MAX_CUE_SECONDS * len(blocks))
+    if following is not None:
+        end = min(end, following)
+    shares = _share_time(start, end, ["\n".join(block) for block in blocks])
+    cues = [Cue(s.start, s.end, tuple(s.text.split("\n"))) for s in shares]
+    # A share by length can pass the limit when the blocks are uneven.
+    return [Cue(c.start, min(c.end, c.start + MAX_CUE_SECONDS), c.lines) for c in cues]
+
+
 def build_cues(transcript: Mapping[str, Any]) -> list[Cue]:
-    """Captions in time order. Segments may arrive in any order (B5.4); empty text is skipped."""
+    """Captions in time order, never overlapping. Segments may arrive in any order (B5.4); empty
+    text is skipped. Segments that start together keep the order they arrived in."""
     # Sorted after splitting: captions of overlapping segments interleave in time.
     cues = sorted(
-        (cue for seg in transcript["segments"] for cue in _cues_of(_tokens(seg))),
-        key=lambda c: (c.start, c.end),
+        (
+            _bounded(cue)
+            for seg in transcript["segments"]
+            for cue in _cues_of(_tokens(seg))
+        ),
+        key=lambda c: c.start,
     )
+    groups = _together(cues)
     fixed: list[Cue] = []
-    for index, cue in enumerate(cues):
-        end = cue.end if cue.end > cue.start else cue.start + MIN_CUE_SECONDS
-        # One word (or a segment without word timings) can last longer than the limit.
-        end = min(end, cue.start + MAX_CUE_SECONDS)
-        following = cues[index + 1].start if index + 1 < len(cues) else None
-        # Cut an overlap only when the caption keeps some time; otherwise both stay on screen.
-        if following is not None and cue.start < following < end:
-            end = following
-        fixed.append(Cue(cue.start, end, cue.lines))
+    for index, group in enumerate(groups):
+        following = groups[index + 1][0].start if index + 1 < len(groups) else None
+        fixed.extend(_one_after_another(group, following))
     return fixed
 
 

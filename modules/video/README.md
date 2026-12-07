@@ -99,6 +99,14 @@ deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command
   copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt` (with `-2`, `-3` and
   so on when that name is taken, so no backup is overwritten), then overwritten; if the second write
   fails, the old content is put back.
+- **Overlapping speech:** captions never overlap. When one starts while an earlier one is still showing,
+  the earlier one is cut there. When they start less than 1 second apart (also at the same moment), their
+  lines are put together in one caption, or in captions that follow one another when there are more than
+  2 lines; no word is dropped. A caption that would show for less than 0.1 s is given 1 s, or until
+  the next one starts (**PROPOSED**).
+- **What `--check` checks:** that both files are present and readable: the transcript against B5.4, and
+  the caption file's header, time lines, end after start, and text. It does **not** enforce the proposed
+  limits or look for overlaps, so captions a mentor corrects by hand are not reported as broken because of them.
 - **AI drafts:** a mentor must check the captions before the lesson is approved (C-09).
 
 **Undo.** First run: delete `<lesson>/transcript.en.json` and `<lesson>/captions.en.vtt`. Re-run: move the
