@@ -1,9 +1,12 @@
 """FR-V-12: what is specific to the S3-compatible backend. The client is a fake: NOT VERIFIED on a real bucket."""
 
+import traceback
 from pathlib import Path
 
 import pytest
+from boto3 import exceptions as boto3_errors
 from botocore.exceptions import ClientError
+from s3transfer import exceptions as s3transfer_errors
 from fake_s3 import FakeS3Client
 
 from video.storage.base import StorageError
@@ -87,3 +90,78 @@ def test_the_real_client_is_built_for_an_s3_compatible_endpoint_without_network(
     assert client.meta.region_name == "us-east-1"
     # Path-style addressing: S3-compatible servers often have no wildcard DNS for bucket names.
     assert client.meta.config.s3["addressing_style"] == "path"
+
+
+# boto3's managed transfer has its own exception types, which share no base class with ClientError or
+# BotoCoreError (review of #307). Their text holds the local path, the bucket and the service's words.
+LEAKY = "Failed to upload C:/secret/place/video.mp4 to private-bucket/key: AccessDenied for AKIAEXAMPLE"
+
+TRANSFER_ERRORS = [
+    boto3_errors.S3UploadFailedError(LEAKY),
+    boto3_errors.S3TransferFailedError(LEAKY),
+    boto3_errors.RetriesExceededError(OSError(LEAKY)),
+    s3transfer_errors.S3UploadFailedError(LEAKY),
+    s3transfer_errors.S3DownloadFailedError(LEAKY),
+    s3transfer_errors.S3CopyFailedError(LEAKY),
+    s3transfer_errors.RetriesExceededError(OSError(LEAKY)),
+]
+
+
+def _assert_safe(error: StorageError) -> None:
+    shown = "".join(traceback.format_exception(error))
+    for secret in ("private-bucket", "AKIAEXAMPLE", "secret/place", "AccessDenied"):
+        assert secret not in shown
+
+
+@pytest.mark.parametrize(
+    "raised", TRANSFER_ERRORS, ids=lambda e: type(e).__module__ + "." + type(e).__name__
+)
+def test_a_failed_managed_upload_is_a_safe_storage_error(
+    tmp_path: Path, raised: Exception
+) -> None:
+    class Broken(FakeS3Client):
+        def upload_file(self, Filename: str, Bucket: str, Key: str) -> None:
+            raise raised
+
+    source = tmp_path / "video.mp4"
+    source.write_bytes(b"x")
+    with pytest.raises(StorageError) as error:
+        S3Store(Broken(), "test-bucket").put_file("a/video.mp4", source)
+    _assert_safe(error.value)
+
+
+@pytest.mark.parametrize(
+    "raised", TRANSFER_ERRORS, ids=lambda e: type(e).__module__ + "." + type(e).__name__
+)
+def test_a_failed_managed_download_is_a_safe_storage_error_and_leaves_no_file(
+    tmp_path: Path, raised: Exception
+) -> None:
+    class Broken(FakeS3Client):
+        def download_file(self, Bucket: str, Key: str, Filename: str) -> None:
+            Path(Filename).write_bytes(b"half")
+            raise raised
+
+    client = Broken()
+    client.objects["a/video.mp4"] = b"x"
+    with pytest.raises(StorageError) as error:
+        S3Store(client, "test-bucket").get_file("a/video.mp4", tmp_path / "out.mp4")
+    _assert_safe(error.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "raised", TRANSFER_ERRORS, ids=lambda e: type(e).__module__ + "." + type(e).__name__
+)
+def test_a_failed_managed_copy_is_a_safe_storage_error_and_keeps_the_source(
+    raised: Exception,
+) -> None:
+    class Broken(FakeS3Client):
+        def copy(self, CopySource: dict[str, str], Bucket: str, Key: str) -> None:
+            raise raised
+
+    client = Broken()
+    client.objects["a/one"] = b"x"
+    with pytest.raises(StorageError) as error:
+        S3Store(client, "test-bucket").move("a/one", "a/two")
+    _assert_safe(error.value)
+    assert client.objects == {"a/one": b"x"}

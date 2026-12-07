@@ -10,7 +10,9 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from boto3.exceptions import Boto3Error
 from botocore.exceptions import BotoCoreError, ClientError
+from s3transfer import exceptions as s3transfer_errors
 
 from video.storage import messages
 from video.storage.base import (
@@ -25,6 +27,16 @@ if TYPE_CHECKING:
     from video.storage.config import StorageSettings
 
 NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
+
+# The managed transfer (upload_file, download_file, copy) raises its own types, which share no base
+# class with ClientError or BotoCoreError. Their text holds paths, the bucket and the service's words.
+TRANSFER_ERRORS = (
+    Boto3Error,
+    s3transfer_errors.RetriesExceededError,
+    s3transfer_errors.S3CopyFailedError,
+    s3transfer_errors.S3DownloadFailedError,
+    s3transfer_errors.S3UploadFailedError,
+)
 
 
 def _code(error: ClientError) -> str:
@@ -64,7 +76,7 @@ class S3Store:
         check_key(key)
         try:
             self._client.upload_file(Filename=str(source), Bucket=self._bucket, Key=key)
-        except (ClientError, BotoCoreError, OSError) as error:
+        except (ClientError, BotoCoreError, OSError, *TRANSFER_ERRORS) as error:
             raise _fail(error) from None
 
     def read_bytes(self, key: str, max_bytes: int = DEFAULT_READ_LIMIT) -> bytes:
@@ -94,7 +106,7 @@ class S3Store:
             if _code(error) in NOT_FOUND_CODES:
                 raise NotFoundError(messages.NOT_FOUND) from None
             raise _fail(error) from None
-        except (BotoCoreError, OSError) as error:
+        except (BotoCoreError, OSError, *TRANSFER_ERRORS) as error:
             raise _fail(error) from None
         finally:
             temp.unlink(missing_ok=True)
@@ -126,7 +138,7 @@ class S3Store:
                 Bucket=self._bucket,
                 Key=destination_key,
             )
-        except (ClientError, BotoCoreError) as error:
+        except (ClientError, BotoCoreError, *TRANSFER_ERRORS) as error:
             raise _fail(error) from None
         self.delete(source_key)
 
