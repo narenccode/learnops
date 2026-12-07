@@ -1288,3 +1288,15 @@ report file, reads the marking table or stores anything yet.
 | FR-G-01 (part), B1.5 rule 4: a `Report:` section wins over a file; only `report.md` then `report.txt`, names exact; empty text misses every part | `test_a_report_section_wins_over_a_report_file`, `test_other_files_are_ignored_and_names_are_exact`, `test_empty_online_text_misses_every_part` | — | Apply |
 | B1.5 "Not defined in v1": any other HTML element, any character reference (such as `&amp;`) and a no-break space in a report file are refused with a reason, and the message repeats no learner text. Following the B8.4 stand-in reader; a carriage return, an empty label value and trailing white space follow that reader and stay open | `test_undefined_html_is_refused_with_a_reason`, `test_a_no_break_space_in_a_report_file_is_refused`, `test_an_ampersand_in_plain_text_is_just_text`, `test_an_unknown_format_is_refused` | — | Analyse |
 | A large submission (200,000 words) is read | `test_a_large_submission_is_read` | — | Apply |
+## Video ffmpeg helper (FR-V-03, part only), Release 3
+
+`modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
+or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
+PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
+(the LGPL build) is answered.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
+| Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
