@@ -150,3 +150,12 @@ COURSE_ANSWER_INVALID: Final = (
     "Moodle's answer to the course lookup could not be understood, or was not the course asked "
     "for. Ask your administrator."
 )
+DOWNLOAD_ARGUMENTS: Final = (
+    "A file download needs the file's path on the site, starting webservice/pluginfile.php/, "
+    "and a size limit of 1 byte or more, so nothing was sent to Moodle. Pass the path Moodle "
+    "gave for the file."
+)
+DOWNLOAD_NOT_SUPPORTED: Final = (
+    "This transport cannot download files, so nothing was sent. Use HttpTransport, or a fake "
+    "transport with a download method in tests."
+)

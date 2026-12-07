@@ -51,6 +51,8 @@ GRADE_PARAMETER: Final = "grade"  # PRD B4 parameter table
 PINNED_ZERO_PARAMETERS: Final = ("applytoall", "addattempt")
 READY_FOR_RELEASE: Final = "readyforrelease"
 RELEASED: Final = "released"
+# Submitted files are served here, with the token in the address (B4 §2, lab check 10).
+FILE_PREFIX: Final = "webservice/pluginfile.php/"
 MAX_DEPTH: Final = 32  # a local safety limit on nesting, not a Moodle rule
 _PLAIN_VALUES: Final = (str, int, float, bool, type(None))
 _PLAIN_KEYS: Final = (str, int)
@@ -133,6 +135,19 @@ def _check_draft_rule(function: str, params: dict[str, Any]) -> None:
                 function=function, state=READY_FOR_RELEASE
             )
         )
+
+
+def is_file_path(value: object) -> bool:
+    """A file path relative to the site (PRD C-08): under FILE_PREFIX, printable ASCII only, no
+    query, fragment, backslash, scheme or empty, `.` or `..` part. It is joined to the site address,
+    so it can never name another host."""
+    if not isinstance(value, str) or not value.startswith(FILE_PREFIX):
+        return False
+    if any(not 33 <= ord(char) < 127 or char in "?#\\" for char in value):
+        return False
+    return "://" not in value and all(
+        part not in ("", ".", "..") for part in value.split("/")
+    )
 
 
 def is_explicit_attempt(value: object) -> bool:
@@ -234,6 +249,29 @@ class MoodleClient:
             raise failure  # outside the except block, as in _send
 
         return grade_write._checked_write(self, params, max_grade, send_once)
+
+    def download(self, path: str, max_bytes: int) -> bytes:
+        """The bytes of one submitted file, at most `max_bytes` (B4 §2 "Submission files").
+
+        `path` is relative to the site, as Moodle gave it. Errors carry a fixed message and never
+        the address, which holds the token."""
+        if not is_file_path(path) or type(max_bytes) is not int or max_bytes <= 0:
+            raise InvalidParameters(messages.DOWNLOAD_ARGUMENTS)
+        download = getattr(self._transport, "download", None)
+        if not callable(download):
+            raise NotSupported(messages.DOWNLOAD_NOT_SUPPORTED)
+        settings = self._settings
+        failure: MoodleError | None = None
+        data: object = None
+        try:
+            data = download(settings, path, max_bytes)
+        except Exception as error:
+            failure = _failure_for(error, settings)
+        if failure is not None:
+            raise failure  # outside the except block, as in _send
+        if not isinstance(data, bytes):
+            raise UnexpectedResponse(messages.UNEXPECTED.format(site=settings.site))
+        return data
 
     def _send(self, function: str, values: dict[str, Any]) -> Any:
         settings = self._settings

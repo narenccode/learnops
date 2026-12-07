@@ -37,7 +37,7 @@ from urllib.request import (
 )
 
 from . import messages
-from .client import SAVE_GRADE
+from .client import SAVE_GRADE, is_file_path
 from .config import SiteSettings
 from .errors import (
     GradeWriteNotAllowed,
@@ -230,7 +230,36 @@ class HttpTransport:
             raise error
         return answer
 
-    def _exchange(self, request: Request, settings: SiteSettings) -> bytes:
+    def download(self, settings: SiteSettings, path: str, max_bytes: int) -> bytes:
+        """One GET of a submitted file, with the token in the site's own file address (B4 §2,
+        lab check 10). The address is never raised or logged: any network failure becomes a
+        ConnectionError without it. A JSON error answer becomes the typed error. NOT VERIFIED on
+        a lab site."""
+        if not is_file_path(path):
+            raise _unexpected(settings)
+        query = urlencode([("token", settings.token.reveal())])
+        request = Request(f"{settings.url.rstrip('/')}/{path}?{query}", method="GET")
+        failed = False
+        raw = b""
+        try:
+            raw = self._exchange(request, settings, max_bytes)
+        except OSError:  # HTTPError, URLError and TimeoutError may hold the address
+            failed = True
+        if failed:
+            raise ConnectionError("the file could not be downloaded")
+        if raw[:1] == b"{":
+            try:
+                answer = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError, RecursionError):
+                answer = None
+            error = _error_for(answer, settings)
+            if error is not None:
+                raise error
+        return raw
+
+    def _exchange(
+        self, request: Request, settings: SiteSettings, max_bytes: int | None = None
+    ) -> bytes:
         """Send once and read the answer. OSError (network, timeout, HTTP status) passes up: the
         client turns it into MoodleUnreachable with a fixed message."""
         limits = self._limits
@@ -238,7 +267,7 @@ class HttpTransport:
         try:
             timeout = min(limits.timeout_s, limits.deadline_s)
             with self._opener(request, timeout) as response:
-                return self._read(response, deadline, settings)
+                return self._read(response, deadline, settings, max_bytes)
         except HTTPError as error:
             error.close()  # it still holds the open response
             if not 300 <= error.code < 400:
@@ -248,7 +277,11 @@ class HttpTransport:
         raise _unexpected(settings)
 
     def _read(
-        self, response: _Response, deadline: float, settings: SiteSettings
+        self,
+        response: _Response,
+        deadline: float,
+        settings: SiteSettings,
+        max_bytes: int | None = None,
     ) -> bytes:
         """read1 returns as soon as some bytes arrive, so a slow trickle cannot hide inside one
         read and outlast the deadline."""
@@ -260,7 +293,8 @@ class HttpTransport:
             if not piece:
                 return bytes(body)
             body += piece
-            if len(body) > self._limits.max_response_bytes:
+            limit = self._limits.max_response_bytes if max_bytes is None else max_bytes
+            if len(body) > limit:
                 raise _unexpected(settings)
 
 

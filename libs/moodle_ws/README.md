@@ -75,6 +75,28 @@ The answer's shape comes from the Moodle 5.3 source and was accepted on the lab 
 source formats the returned names for display, so treat them as untrusted text. A shortname
 containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
 
+## Downloading a submitted file
+
+```python
+data = client.download(path, max_bytes=1_000_000)   # path as Moodle gave it, relative to the site
+```
+
+B4 as written (§2 "Submission files", lab check 10): one GET to `<site>/<path>?token=…`, the token in
+the site's own file address. The same protections as calls: no redirect, no proxy, certificates
+checked, per-operation timeout, overall deadline, no retry.
+
+- The path must start `webservice/pluginfile.php/`, in printable ASCII, with no query, fragment,
+  backslash, scheme, or empty, `.` or `..` part. It is joined to the site address, so it cannot name
+  another host (PRD C-08). Anything else is `InvalidParameters`, before anything is sent.
+- A file larger than `max_bytes` is `UnexpectedResponse`; the call size limit does not apply.
+- **The address is never raised or logged**, because it holds the token: any network failure becomes
+  `MoodleUnreachable` with a fixed message and no original error attached.
+- A JSON answer holding `exception` is Moodle's error and becomes the typed error; any other content,
+  JSON or not, is the file.
+
+**NOT VERIFIED on a lab site** (planned for block L4): the exact request Moodle 5.3 accepts, the form of
+its error answer, and whether it also takes the token outside the address.
+
 ## What it refuses, before anything is sent
 
 - **Any function outside the allow-list.** The list is read from the contract, and matching is exact.
@@ -284,7 +306,7 @@ This shows the guards work. It shows nothing about Moodle.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
 - Normalized models (`docs/design/grading.md` §4.1). Until they exist, `call()` returns data as is.
-- The file download and the capability list.
+- A run of the file download on a lab site, and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
 No grade write has been sent to a real Moodle through this library.
