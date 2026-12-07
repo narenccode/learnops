@@ -190,8 +190,9 @@ section has only the README heading and fence vectors.
 | The open points are written down, not decided: B1.5 says "Not defined in v1", this section lists each open decision with who decides it, and no vector covers one (no carriage return, empty label value, HTML entity (including `&nbsp;`), link or element other than `<p>` and `<br>` (element names in any letter case, so `<DIV>` is caught and `<P>` is allowed), no-break space in a report file, or trailing whitespace; URLs only on `example.org`) | B1.5 | `test_prd_b15_says_what_v1_does_not_define`, `test_traceability_lists_the_open_decisions_and_who_decides_them`, `test_case_does_not_decide_an_open_point` (every case), `test_the_open_point_check_catches_what_it_exists_for` (one negative control for each kind of open point listed, including `<DIV>` in capitals), `test_the_open_point_check_allows_p_and_br_in_capitals` |
 | **B1.5 rule 5 on Moodle 5.3** (decided by the guide on #186, 2026-11-26, after decision 0019 check 7; Student 1 through `/contract-change`, Harshitha approves as the M3 owner): `<p>` and `<br>` / `<br />` each end a line; a no-break space in online text counts as a space for rules 1 and 2 and `word_count`; pasted text that becomes one paragraph is not repaired (rule 6), and rule 9 says to put each label on its own line. Moodle 4.5 is out of scope (decision 0017) | B1.5 | `test_case_has_the_required_shape_and_consistent_expected_values` and `test_case_does_not_decide_an_open_point` (for `labels-in-html`, `html-br-line-breaks`, `html-no-break-spaces`, `plain-no-break-spaces`, `html-pasted-one-paragraph`), `test_prd_b15_has_nine_numbered_rules_and_both_reason_codes`, `test_the_stand_in_reader_gives_the_expected_parts_of_every_submission_vector` |
 
-**Not enforced (no submission reader exists).** The submission extractor (Module 3, Release 4) is not
-written; it must pass these vectors, and B8.4 (PR #31) must use the same vectors. The marking-table
+**Submission reader.** Module 3's reader (`modules/grading/grading/submission_content.py`, FR-G-01,
+Release 4) passes every submission vector; see "Grading: submission content" below. B8.4 (PR #31)
+uses the same vectors. The marking-table
 parser exists (`libs/contracts/marking_table.py`, see "B1.3 marking-table parser" below) but is not
 wired into the validator, so the held rules `marking_table_not_checked` and
 `check_vocabulary_not_checked` stay held (CK-09, Release 1). The HTML expected results
@@ -1273,6 +1274,21 @@ Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or
 | Bad arguments are refused before anything is sent | B4 §2b | `test_courses.py`: `test_bad_arguments_are_refused_before_anything_is_sent` |
 | `None` only for a well-formed empty answer; a malformed or different answer is refused | Agreed with the checker's owner | `test_courses.py`: `test_a_well_formed_empty_answer_is_none`, `test_a_malformed_answer_is_never_a_course_or_none`, `test_a_course_with_another_id_is_refused`, `test_a_course_with_another_shortname_is_refused` |
 
+## Grading: submission content (`modules/grading`), Release 4
+
+Files: `modules/grading/grading/submission_content.py`, tests in
+`modules/grading/tests/test_submission_content.py`. Part of FR-G-01: **FR-G-01 is not complete.** This
+reads the parts of one submission from text it is given; nothing fetches from Moodle, downloads a
+report file, reads the marking table or stores anything yet.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01 (part), B1.5 rules 1 to 7: every shared submission vector gives its expected repository, demo and report, with the report's source and word count | `test_every_shared_vector_gives_its_expected_parts`, `test_all_twenty_vectors_are_run` | E5 step 4 (later) | Apply |
+| FR-G-01 (part), B1.5 rule 5: editor HTML shaped like the Moodle 5.3 lab answers of 7 December 2026 (paragraph attributes, line breaks, one pasted paragraph not repaired, capital `<P>` and `<BR>`) | `test_a_paragraph_with_attributes_and_line_breaks`, `test_one_pasted_paragraph_is_not_repaired`, `test_capital_p_and_br_are_allowed` | — | Apply |
+| FR-G-01 (part), B1.5 rule 4: a `Report:` section wins over a file; only `report.md` then `report.txt`, names exact; empty text misses every part | `test_a_report_section_wins_over_a_report_file`, `test_other_files_are_ignored_and_names_are_exact`, `test_empty_online_text_misses_every_part` | — | Apply |
+| B1.5 "Not defined in v1": any other HTML element, any character reference (such as `&amp;`) and a no-break space in a report file are refused with a reason, and the message repeats no learner text. Following the B8.4 stand-in reader; a carriage return, an empty label value and trailing white space follow that reader and stay open | `test_undefined_html_is_refused_with_a_reason`, `test_a_no_break_space_in_a_report_file_is_refused`, `test_an_ampersand_in_plain_text_is_just_text`, `test_an_unknown_format_is_refused` | — | Analyse |
+| A large submission (200,000 words) is read; 50,000 unclosed `<` are read in under half a second (review on #317) | `test_a_large_submission_is_read`, `test_many_unclosed_angle_brackets_are_read_quickly` | — | Apply |
+| B1.5 rules 1 and 6: a label is matched in ASCII only, so a look-alike letter (long s, dotted capital I, combining dot, Kelvin sign) is not a label and does not crash the reader (review on #317) | `test_a_look_alike_label_is_not_a_label_and_does_not_crash` | — | Analyse |
 ## Video ffmpeg helper (FR-V-03, part only), Release 3
 
 `modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
