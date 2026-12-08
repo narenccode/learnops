@@ -111,6 +111,45 @@ The field names come from the answers on the Moodle 5.3 lab of 7 December 2026; 
 fictional answers in that shape. **Not seen on the lab:** a course with no assignments, a submission
 with an external file, and an assignment the account cannot see.
 
+## Downloading a submitted file
+
+```python
+data = client.download(file.path, max_bytes=1_000_000, expected_size=file.size)
+```
+
+**The external service needs "Can download files"** (Site administration → Server → Web services →
+External services → the service → Show more). Without it Moodle answers with an access exception and
+nothing is downloaded (seen on the 5.3 lab, 8 Dec 2026).
+
+B4 as written (§2 "Submission files", lab check 10): one GET to `<site>/<path>?token=…`, the token in
+the site's own file address. The same protections as calls: no redirect, no proxy, certificates
+checked, per-operation timeout, overall deadline, no retry.
+
+- The path must start `webservice/pluginfile.php/` and pass the library's one path rule,
+  `is_site_relative_path()`, which the submission read uses too: printable ASCII, no query, fragment,
+  backslash or scheme, no empty, `.` or `..` part, also percent-encoded, and no `%2f` or `%5c`. It is
+  joined to the site address, so it cannot name another host (PRD C-08). Anything else is
+  `InvalidParameters`, before anything is sent.
+- **An answer cut off before its `Content-Length`** is a network failure (`MoodleUnreachable`, so it
+  can be fetched again), for calls and files alike: a shortened report is never returned as the whole
+  one. A cut-off or garbled HTTP answer never leaves the transport as `http.client`'s own error.
+- A file larger than `max_bytes` is `UnexpectedResponse`; the call size limit does not apply.
+- `expected_size`, the size Moodle listed for the file, is optional; if given, any other length is
+  `UnexpectedResponse`.
+- **The address is never raised or logged**, because it holds the token. An HTTP status becomes its own
+  error: 404 is `FileNotFound` (not retried; fetch the submission again), 401 and 403 `PermissionDenied`,
+  another 4xx `UnexpectedResponse`; a server error or network failure is `MoodleUnreachable`. Each has a
+  fixed message and no original error attached.
+- A JSON answer holding `exception` or `errorcode` is Moodle's error and becomes the typed error, never
+  the file. A download Moodle refuses comes back as HTTP 200 with
+  `{"error": …, "errorcode": "accessexception", …}` (5.3 lab, 8 Dec 2026). Any other content is the
+  file; a learner's own JSON file holding `errorcode` is refused too (fail closed).
+
+**Checked on the 5.3 lab, 8 Dec 2026** (by hand, fictional data): with "Can download files" on, a
+66-byte file came back whole and its size matched. **Not verified:** which HTTP status Moodle gives for
+a missing file (a bad path gave a failure the code reported as unreachable, probably 404), and whether
+Moodle also takes the token outside the address.
+
 ## What it refuses, before anything is sent
 
 - **Any function outside the allow-list.** The list is read from the contract, and matching is exact.
@@ -296,6 +335,7 @@ All derive from `MoodleError`, with a `code` and a `retryable` flag.
 | `GradeWriteNotAllowed` | `grade_write_not_allowed` | no |
 | `InvalidParameters` | `invalid_parameters` | no |
 | `MoodleConfigError` | `moodle_config_error` | no |
+| `FileNotFound` | `file_not_found` | no |
 
 The first five are from `docs/design/grading.md` §4.1. All are library documentation, not contract
 text (guide on Q37, PR #27). `call()` turns an `OSError` from a transport into `MoodleUnreachable`, and
@@ -321,7 +361,7 @@ This shows the guards work. It shows nothing about Moodle.
   comments is unknown.
 - The other normalized models of `docs/design/grading.md` §4.1 (submission status, grade state, grade
   write request and result). `call()` still returns data as is.
-- The file download and the capability list.
+- The HTTP status Moodle gives for a missing file, and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
 No grade write has been sent to a real Moodle through this library.

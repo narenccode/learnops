@@ -150,6 +150,15 @@ COURSE_ANSWER_INVALID: Final = (
     "Moodle's answer to the course lookup could not be understood, or was not the course asked "
     "for. Ask your administrator."
 )
+DOWNLOAD_ARGUMENTS: Final = (
+    "A file download needs the file's path on the site, starting webservice/pluginfile.php/, "
+    "and a size limit of 1 byte or more, so nothing was sent to Moodle. Pass the path Moodle "
+    "gave for the file."
+)
+DOWNLOAD_NOT_SUPPORTED: Final = (
+    "This transport cannot download files, so nothing was sent. Use HttpTransport, or a fake "
+    "transport with a download method in tests."
+)
 ASSIGNMENT_READ_ARGUMENTS: Final = (
     "Reading assignments needs a course id, and reading submissions a list of different "
     "assignment ids, each a whole number from 1, so nothing was sent to Moodle. Pass them."
@@ -157,4 +166,8 @@ ASSIGNMENT_READ_ARGUMENTS: Final = (
 READ_ANSWER_INVALID: Final = (
     "Moodle's answer about assignments or submissions could not be understood, so none of it was "
     "used. Ask your administrator."
+)
+FILE_NOT_FOUND: Final = (
+    "Moodle site '{site}' has no file at that path any more, so nothing was downloaded. Fetch the "
+    "submission again."
 )
