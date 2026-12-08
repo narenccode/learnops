@@ -1246,6 +1246,12 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## PRD amendments from the grading design (§12.2), text only
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06, C3.5 "What is kept" (Q34) and C3.5 "Moodle semantics (v1)" (Q50) | None: text change only; nothing new is built or tested | — | — |
+
 ## Course Checker command line skeleton (`modules/checker`), Release 1
 
 Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
@@ -1272,6 +1278,20 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
+
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
+report or command; no B8.3 planted error has been run). Tests:
+`modules/checker/tests/rules/test_rules_ck03_04_05_09_13.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| CK-03: the graded sum equals an independent target, as exact decimals; a package without one uses 100, a backup without one is `not checked` | FR-C-03, B1.2 rule 3 | `test_ck03_a_backup_without_a_target_is_not_checked`, `test_ck03_compares_the_graded_sum_with_the_target`, `test_ck03_a_package_without_a_target_uses_100`, `test_ck03_and_ck09_compare_exact_decimals`, `test_ck03_and_ck09_never_compare_a_float` |
+| CK-04: a completion condition on a missing activity, or on a previous activity that does not exist | FR-C-03 | `test_ck04_a_condition_on_a_missing_activity`, `test_ck04_previous_activity_that_resolves_to_nothing` |
+| CK-05: items that wait for each other; a circle with a way out, or one that waits for passed or failed, is `not checked`, and every item left over from a proven circle is listed | FR-C-03 | `test_ck05_the_unproven_message_also_names_passed_and_failed`, `test_ck05_an_item_beside_a_circle_still_gets_a_result`, `test_ck05_two_sections_that_wait_for_each_other`, `test_ck05_an_item_that_waits_for_itself`, `test_ck05_a_circle_with_a_way_out_is_not_proven`, `test_ck05_waiting_for_not_complete_is_no_circle`, `test_ck05_a_circle_that_waits_for_passed_or_failed_is_not_proven`, `test_ck05_an_item_of_a_larger_circle_is_not_dropped` |
+| CK-09: a graded assignment without a marking table that adds up to its points; ungraded is `not checked` until the B1.3 contract change (guide, issue #112, 5 December 2026). A protected item is `not checked` (guide, issue #112, 7 December 2026). A Scale assignment cannot yet be told from a points one: B2 has no grade type | FR-C-03, B1.3, B1.4 | `test_ck09_a_protected_item_is_not_checked`, `test_ck09_points_that_differ_a_missing_table_and_no_total`, `test_ck09_an_ungraded_assignment_is_not_checked` |
+| CK-13: an activity named in an unlock rule has no completion tracking | FR-C-03, B1.2 rule 5 | `test_ck13_a_waited_for_activity_without_tracking` |
 
 ## Shared database migrations (`libs/db_migrate`), Release 1
 
@@ -1366,6 +1386,34 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 | ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
 | Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
 
+## Video captions step (FR-V-04), Release 3
+
+`python -m video.captions <lesson>` (`modules/video/video/captions/`) takes the sound out of the
+lesson's `720p.mp4` with ffmpeg, transcribes it through `model_interface.transcribe(audio_path,
+language="en")` and writes `transcript.en.json` and `captions.en.vtt`. Every test uses a **fake
+ffmpeg runner and the fake speech provider**: the step is **NOT VERIFIED** with a real ffmpeg or a
+real speech service, and outside a test run it stops with the speech interface's error, because no
+real speech provider and no `shared.model_calls` logger exist yet. The caption limits (42 characters
+a line, 2 lines, 7 seconds) are **PROPOSED**, not set by the PRD.
+
+**Call shape of `transcribe` for captions: decided by owner and peer, 7 December 2026** (point 1 of the
+peer's proposal; the peer owns `libs/model_interface`:
+[reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068),
+[review](https://github.com/narenccode/learnops/pull/324#issuecomment-7490719107)). `audio_path` is a
+local file, times count from the start of the original audio, and Video writes `transcript.en.json` and
+builds `captions.en.vtt` itself.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Both files are written; the transcript is valid against the B5 schema; `"en"` is asked for; the ffmpeg command is an argument list (16 kHz mono, output last) | FR-V-04, B5.4 | `modules/video/tests/captions/test_captions_step.py`: `test_writes_a_valid_transcript_and_captions`, `test_the_audio_command_is_an_argument_list_with_the_output_last` |
+| The temporary audio and video copy are deleted after success and after every failure | FR-V-04; design §9 | `test_writes_a_valid_transcript_and_captions`, `test_a_video_without_sound_is_refused_before_speech`, `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files` |
+| Never a partial result: an ffmpeg or speech failure writes nothing; a failed second write puts the old files back; a re-run copies the old files to `.trash/` before overwriting | C4.5, B5.2, C-05 | `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files`, `test_a_failed_second_write_puts_everything_back`, `test_a_rerun_copies_the_old_files_to_trash_then_overwrites`, `test_two_reruns_in_the_same_second_keep_both_backups` |
+| No sound track: refused before speech is called. Silent audio: empty transcript and a header-only caption file, with a warning | B5.4 | `test_a_video_without_sound_is_refused_before_speech`, `test_silent_audio_writes_an_empty_transcript_and_header_only` |
+| A published lesson (`lesson.json`) is never changed; a missing `720p.mp4` is refused | FR-V-08, C-09 | `test_a_published_lesson_is_refused`, `test_a_missing_video_is_refused`; `modules/video/tests/captions/test_captions_cli.py`: `test_a_published_lesson_stops_run_and_dry_run_but_not_check` |
+| Caption limits (PROPOSED): 42 characters, 2 lines, 7 seconds, also for a word longer than a line or longer than 7 s; captions in start order and never overlapping (speech that starts together is combined or shown one after another, no word dropped); `&`, `<`, `>` escaped. `--check` does not enforce these limits | FR-V-04 | `modules/video/tests/captions/test_captions_vtt.py`: all tests |
+| `--dry-run` changes and calls nothing; `--check` is read only (exit 0 or 1); `--config` YAML, the command line wins, bad files and options exit 2 | C-05, OPS-05, decision 0020 | `modules/video/tests/captions/test_captions_cli.py`: all tests |
+| ffmpeg settings from the environment; `FFMPEG_TIMEOUT_SECONDS` default 7200, a bad value is refused | OPS-02 | `test_ffmpeg_settings_come_from_the_environment` |
+
 ## Video chapters step (FR-V-05, part only), Release 3
 
 `python -m video.chapters` (`modules/video/video/chapters/`). **FR-V-05 is in part:** chapters are
@@ -1423,6 +1471,20 @@ is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1
 - The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
 - The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
 
+## FR-S-04: the marking table as HTML (`libs/contracts/marking_table_html.py`), Release 2
+
+Demo step: render the B1 example task body, show the HTML with `data-marking-table="v1"`, read it back,
+then change one point and show the refusal. Bloom level: Apply. Not wired into a Studio service, the
+preview or the `.mbz` build yet (FR-S-05, FR-S-06). **NOT VERIFIED:** the rendered table has not been
+restored into Moodle; decision 0019 shows only that Moodle keeps the attribute and the comments.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every task table of the B1 examples and the B8.2 course renders and reads back unchanged; the attribute and both marker comments are written; the `Check` column has one form | FR-S-04, B1.3, B8.2 | `test_every_example_and_sample_table_reads_back_unchanged`, `test_the_html_keeps_the_attribute_and_the_marker_comments`, `test_the_check_column_is_written_in_one_form` |
+| Cell text cannot become markup | SEC-05 | `test_cell_text_is_never_read_as_markup` |
+| No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
+| HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
+
 ## Course Studio database tables (`modules/studio/migrations`), Release 2
 
 PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
@@ -1466,3 +1528,23 @@ CI).
 | `--dry-run` and `--check` change nothing; a second run creates nothing | OPS-05 | `test_dry_run_touches_nothing`, `test_check_is_read_only`, `test_a_second_run_creates_nothing` |
 | `--remove` deletes only what the script made; an existing account is never taken over | OPS-05, C-05 | `test_remove_deletes_only_what_it_made`, `test_remove_leaves_an_account_whose_password_no_longer_works`, `test_an_account_the_script_did_not_make_is_never_taken_over` |
 | Passwords and the lab address are never printed; the record is private and outside the repository | C-06, OPS-04 | `test_create_records_the_accounts_in_a_private_file`, `test_a_crash_keeps_the_record_and_hides_the_address`, `test_the_record_may_not_be_inside_the_repository` |
+
+## Video summary step (FR-V-06), Release 3
+
+`python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
+with a real model. **FR-V-06 in part:** the command only previews and checks; it writes nothing until an
+audit entry can be recorded (OPS-06). Mentor approval (C-09) is not built. The 4000-character limit was
+agreed on 7 December 2026 ([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068));
+the call shape is **PROPOSED**, not yet confirmed: task `video_summary`, input `{"segments": [...]}`,
+output `{"summary_md": string}`.
+
+| Rule | PRD | Test(s) in `modules/video/tests/summary/test_summary_step.py` |
+|---|---|---|
+| Summary written as a draft from sorted spoken segments | FR-V-06, B5.1 | `test_writes_the_summary_as_a_draft`, `test_only_sorted_spoken_segments_are_sent` |
+| Call shape; task names unique | B5.1 | `test_the_call_shape_proposed_for_video_summary`, `test_task_names_are_unique_with_the_chapters_task` |
+| A bad answer or transcript writes nothing | B5.2, UI-05 | `test_an_answer_that_breaks_the_shape_writes_nothing`, `test_no_usable_transcript_stops_before_the_model` |
+| The command writes nothing without an audit entry | OPS-06 | `test_the_command_writes_nothing_until_audit_logging_exists` |
+| HTML, links, images and web addresses refused | C-09, B5.2 | `test_html_links_and_images_are_refused`, `test_ordinary_markdown_is_kept` |
+| Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
+| Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
+| `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
