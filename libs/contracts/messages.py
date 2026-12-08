@@ -604,3 +604,7 @@ HTML_NESTED_TABLE = (
     "The marking table has another table inside it.",
     "Remove the inner table and write its text in the cell.",
 )
+
+MEDIA_REFS_FORMAT = (
+    "The body format must be one of: {formats}. Pass 'markdown' or 'html'."
+)
