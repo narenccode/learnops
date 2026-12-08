@@ -1246,6 +1246,12 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## PRD amendments from the grading design (§12.2), text only
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06, C3.5 "What is kept" (Q34) and C3.5 "Moodle semantics (v1)" (Q50) | None: text change only; nothing new is built or tested | — | — |
+
 ## Course Checker command line skeleton (`modules/checker`), Release 1
 
 Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
@@ -1272,6 +1278,20 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-06: a shared or wrongly formed idnumber is a finding; a missing one is not judged | FR-C-03, B1.2 rule 6 | `test_ck06_a_shared_idnumber_is_one_finding_naming_every_item`, `test_ck06_a_section_and_an_activity_may_not_share_an_idnumber`, `test_ck06_an_idnumber_in_the_wrong_form_is_a_finding`, `test_ck06_a_shared_invalid_idnumber_is_reported_for_both_reasons`, `test_ck06_missing_idnumbers_are_not_judged`, `test_ck06_two_identical_items_give_one_finding`, `test_ck06_holders_with_the_same_title_are_told_apart_by_section` |
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
+
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
+report or command; no B8.3 planted error has been run). Tests:
+`modules/checker/tests/rules/test_rules_ck03_04_05_09_13.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| CK-03: the graded sum equals an independent target, as exact decimals; a package without one uses 100, a backup without one is `not checked` | FR-C-03, B1.2 rule 3 | `test_ck03_a_backup_without_a_target_is_not_checked`, `test_ck03_compares_the_graded_sum_with_the_target`, `test_ck03_a_package_without_a_target_uses_100`, `test_ck03_and_ck09_compare_exact_decimals`, `test_ck03_and_ck09_never_compare_a_float` |
+| CK-04: a completion condition on a missing activity, or on a previous activity that does not exist | FR-C-03 | `test_ck04_a_condition_on_a_missing_activity`, `test_ck04_previous_activity_that_resolves_to_nothing` |
+| CK-05: items that wait for each other; a circle with a way out, or one that waits for passed or failed, is `not checked`, and every item left over from a proven circle is listed | FR-C-03 | `test_ck05_the_unproven_message_also_names_passed_and_failed`, `test_ck05_an_item_beside_a_circle_still_gets_a_result`, `test_ck05_two_sections_that_wait_for_each_other`, `test_ck05_an_item_that_waits_for_itself`, `test_ck05_a_circle_with_a_way_out_is_not_proven`, `test_ck05_waiting_for_not_complete_is_no_circle`, `test_ck05_a_circle_that_waits_for_passed_or_failed_is_not_proven`, `test_ck05_an_item_of_a_larger_circle_is_not_dropped` |
+| CK-09: a graded assignment without a marking table that adds up to its points; ungraded is `not checked` until the B1.3 contract change (guide, issue #112, 5 December 2026). A protected item is `not checked` (guide, issue #112, 7 December 2026). A Scale assignment cannot yet be told from a points one: B2 has no grade type | FR-C-03, B1.3, B1.4 | `test_ck09_a_protected_item_is_not_checked`, `test_ck09_points_that_differ_a_missing_table_and_no_total`, `test_ck09_an_ungraded_assignment_is_not_checked` |
+| CK-13: an activity named in an unlock rule has no completion tracking | FR-C-03, B1.2 rule 5 | `test_ck13_a_waited_for_activity_without_tracking` |
 
 ## Shared database migrations (`libs/db_migrate`), Release 1
 
@@ -1506,3 +1526,23 @@ been compared with how Moodle shows the same page. Tests: `modules/studio/tests/
 | Unsafe content is removed and listed | SEC-05 | `test_unsafe_content_is_removed_and_listed`, `test_a_removed_thing_is_listed_once` |
 | Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
 | The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
+
+## Video summary step (FR-V-06), Release 3
+
+`python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
+with a real model. **FR-V-06 in part:** the command only previews and checks; it writes nothing until an
+audit entry can be recorded (OPS-06). Mentor approval (C-09) is not built. The 4000-character limit was
+agreed on 7 December 2026 ([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068));
+the call shape is **PROPOSED**, not yet confirmed: task `video_summary`, input `{"segments": [...]}`,
+output `{"summary_md": string}`.
+
+| Rule | PRD | Test(s) in `modules/video/tests/summary/test_summary_step.py` |
+|---|---|---|
+| Summary written as a draft from sorted spoken segments | FR-V-06, B5.1 | `test_writes_the_summary_as_a_draft`, `test_only_sorted_spoken_segments_are_sent` |
+| Call shape; task names unique | B5.1 | `test_the_call_shape_proposed_for_video_summary`, `test_task_names_are_unique_with_the_chapters_task` |
+| A bad answer or transcript writes nothing | B5.2, UI-05 | `test_an_answer_that_breaks_the_shape_writes_nothing`, `test_no_usable_transcript_stops_before_the_model` |
+| The command writes nothing without an audit entry | OPS-06 | `test_the_command_writes_nothing_until_audit_logging_exists` |
+| HTML, links, images and web addresses refused | C-09, B5.2 | `test_html_links_and_images_are_refused`, `test_ordinary_markdown_is_kept` |
+| Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
+| Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
+| `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
