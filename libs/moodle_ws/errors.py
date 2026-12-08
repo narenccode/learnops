@@ -49,6 +49,13 @@ class NotSupported(MoodleError):
     code = "not_supported"
 
 
+class FileNotFound(MoodleError):
+    """A file download found nothing at that path (HTTP 404). Retrying does not help; fetch the
+    submission again to get the file's current path."""
+
+    code = "file_not_found"
+
+
 class FunctionNotAllowed(MoodleError):
     """The function is not in the B4 allow-list. Nothing was sent to Moodle."""
 

@@ -1416,8 +1416,8 @@ Moodle 5.3 lab on 7 December 2026.
 
 Files: `libs/moodle_ws/client.py`, `libs/moodle_ws/http_transport.py`, tests in
 `libs/moodle_ws/tests/test_file_download.py`. FR-G-01 reads the report file through it; FR-G-01 is not
-implemented by it. B4 as written: the token in the site's own file address (lab check 10). **NOT
-VERIFIED on a lab site.**
+implemented by it. B4 as written: the token in the site's own file address (lab check 10). A 66-byte
+file was downloaded on the 5.3 lab on 8 Dec 2026, once the service had "Can download files".
 
 | Rule | Source | Test |
 |---|---|---|
@@ -1425,3 +1425,4 @@ VERIFIED on a lab site.**
 | A path outside `webservice/pluginfile.php/`, or with a query, fragment, backslash, scheme, white space or an empty, `.` or `..` part, and a bad size limit, are refused before anything is sent | C-08, SEC-03 | `test_a_bad_path_is_refused_before_anything_is_sent`, `test_a_bad_size_limit_is_refused` |
 | The address, which holds the token, is never in an error, and no original error is attached | SEC-03, C-06 | `test_a_failed_download_never_shows_the_address_or_the_token`, `test_the_transport_alone_never_raises_the_address` |
 | No redirect; size limit of the caller's own; overall deadline; a JSON error answer is typed, a JSON file is a file; a transport without download is `NotSupported` | SEC-03, B4 | `test_a_redirect_is_never_followed`, `test_a_file_larger_than_the_limit_is_refused`, `test_the_call_size_limit_does_not_apply_to_a_file`, `test_a_slow_trickle_is_abandoned_at_the_deadline`, `test_an_error_answer_instead_of_the_file_is_a_typed_error`, `test_a_json_file_without_an_exception_is_just_a_file`, `test_a_transport_without_download_is_not_supported` |
+| Found on the 5.3 lab (8 Dec 2026): Moodle's refusal `{"error": …, "errorcode": "accessexception"}` (HTTP 200, 125 bytes) is `PermissionDenied`, never the file; any `errorcode` answer is an error; an expected size that differs is refused; 404 is `FileNotFound` (not retried), 401 and 403 `PermissionDenied`, another 4xx `UnexpectedResponse`, all without the address | SEC-03, B4 §2, lab 8 Dec | `test_the_labs_access_exception_is_an_error_never_the_file`, `test_an_errorcode_answer_is_moodles_error`, `test_an_http_status_gives_its_own_error_without_the_address`, `test_a_missing_file_is_not_retryable`, `test_an_expected_size_that_differs_is_refused`, `test_a_bad_expected_size_is_refused_before_sending` |

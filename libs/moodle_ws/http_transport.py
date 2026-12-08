@@ -40,6 +40,7 @@ from . import messages
 from .client import SAVE_GRADE, is_file_path
 from .config import SiteSettings
 from .errors import (
+    FileNotFound,
     GradeWriteNotAllowed,
     MoodleConfigError,
     MoodleError,
@@ -232,29 +233,29 @@ class HttpTransport:
 
     def download(self, settings: SiteSettings, path: str, max_bytes: int) -> bytes:
         """One GET of a submitted file, with the token in the site's own file address (B4 §2,
-        lab check 10). The address is never raised or logged: any network failure becomes a
-        ConnectionError without it. A JSON error answer becomes the typed error. NOT VERIFIED on
-        a lab site."""
+        lab check 10). The address is never raised or logged: an HTTP status becomes its own
+        error (404 FileNotFound, 401 and 403 PermissionDenied, another 4xx UnexpectedResponse),
+        any other failure a ConnectionError, none of them holding the address. A JSON answer with
+        `exception` or `errorcode` is Moodle's error, never the file: on the 5.3 lab (8 Dec 2026)
+        a download the service may not make came back as HTTP 200 with
+        {"error": ..., "errorcode": "accessexception"}. The service needs "Can download files"."""
         if not is_file_path(path):
             raise _unexpected(settings)
         query = urlencode([("token", settings.token.reveal())])
         request = Request(f"{settings.url.rstrip('/')}/{path}?{query}", method="GET")
-        failed = False
+        failure: Exception | None = None
         raw = b""
         try:
             raw = self._exchange(request, settings, max_bytes)
-        except OSError:  # HTTPError, URLError and TimeoutError may hold the address
-            failed = True
-        if failed:
-            raise ConnectionError("the file could not be downloaded")
-        if raw[:1] == b"{":
-            try:
-                answer = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError, RecursionError):
-                answer = None
-            error = _error_for(answer, settings)
-            if error is not None:
-                raise error
+        except HTTPError as error:  # holds the address; only its status is kept
+            failure = _status_error(error.code, settings)
+        except OSError:  # URLError and TimeoutError may hold the address
+            failure = ConnectionError("the file could not be downloaded")
+        if failure is not None:
+            raise failure  # outside the except block, so the original is not kept
+        refusal = _download_error(raw, settings)
+        if refusal is not None:
+            raise refusal
         return raw
 
     def _exchange(
@@ -296,6 +297,33 @@ class HttpTransport:
             limit = self._limits.max_response_bytes if max_bytes is None else max_bytes
             if len(body) > limit:
                 raise _unexpected(settings)
+
+
+def _status_error(status: int, settings: SiteSettings) -> Exception:
+    text = messages.UNEXPECTED.format(site=settings.site)
+    if status == 404:
+        return FileNotFound(text)
+    if status in (401, 403):
+        return PermissionDenied(text)
+    if 400 <= status < 500:
+        return UnexpectedResponse(text)
+    return ConnectionError("the file could not be downloaded")
+
+
+def _download_error(raw: bytes, settings: SiteSettings) -> MoodleError | None:
+    """Moodle's error, if the answer is a JSON object holding `exception` or `errorcode`."""
+    if raw.lstrip()[:1] != b"{":
+        return None
+    try:
+        answer = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not isinstance(answer, dict) or not (
+        "exception" in answer or "errorcode" in answer
+    ):
+        return None
+    kind = _ERROR_CLASSES.get(str(answer.get("errorcode", "")), UnexpectedResponse)
+    return kind(messages.UNEXPECTED.format(site=settings.site))
 
 
 def _unexpected(settings: SiteSettings) -> UnexpectedResponse:

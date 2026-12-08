@@ -20,6 +20,7 @@ from . import messages
 from .allowlist import AllowList, load_allowlist
 from .config import Site, SiteSettings, load_site
 from .errors import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -63,6 +64,7 @@ _PUBLIC_MESSAGES: Final = {
     TokenInvalid.code: messages.TOKEN_REJECTED,
     PermissionDenied.code: messages.PERMISSION_REFUSED,
     NotSupported.code: messages.SITE_CANNOT_DO_THIS,
+    FileNotFound.code: messages.FILE_NOT_FOUND,
 }
 
 
@@ -250,12 +252,20 @@ class MoodleClient:
 
         return grade_write._checked_write(self, params, max_grade, send_once)
 
-    def download(self, path: str, max_bytes: int) -> bytes:
+    def download(
+        self, path: str, max_bytes: int, expected_size: int | None = None
+    ) -> bytes:
         """The bytes of one submitted file, at most `max_bytes` (B4 §2 "Submission files").
 
-        `path` is relative to the site, as Moodle gave it. Errors carry a fixed message and never
-        the address, which holds the token."""
+        `path` is relative to the site, as Moodle gave it. `expected_size` is the size Moodle
+        listed for the file; if given, any other length is refused (on the lab, 8 Dec 2026, an
+        error answer of 125 bytes came back for a 66-byte file). Errors carry a fixed message and
+        never the address, which holds the token."""
         if not is_file_path(path) or type(max_bytes) is not int or max_bytes <= 0:
+            raise InvalidParameters(messages.DOWNLOAD_ARGUMENTS)
+        if expected_size is not None and (
+            type(expected_size) is not int or expected_size < 0
+        ):
             raise InvalidParameters(messages.DOWNLOAD_ARGUMENTS)
         download = getattr(self._transport, "download", None)
         if not callable(download):
@@ -269,7 +279,9 @@ class MoodleClient:
             failure = _failure_for(error, settings)
         if failure is not None:
             raise failure  # outside the except block, as in _send
-        if not isinstance(data, bytes):
+        if not isinstance(data, bytes) or (
+            expected_size is not None and len(data) != expected_size
+        ):
             raise UnexpectedResponse(messages.UNEXPECTED.format(site=settings.site))
         return data
 

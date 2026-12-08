@@ -10,6 +10,7 @@ import pytest
 
 import moodle_ws
 from moodle_ws import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -43,6 +44,7 @@ CLASSES: list[type[MoodleError]] = [
     GradeWriteNotAllowed,
     MoodleConfigError,
     InvalidParameters,
+    FileNotFound,
 ]
 
 

@@ -167,3 +167,7 @@ READ_ANSWER_INVALID: Final = (
     "Moodle's answer about assignments or submissions could not be understood, so none of it was "
     "used. Ask your administrator."
 )
+FILE_NOT_FOUND: Final = (
+    "Moodle site '{site}' has no file at that path any more, so nothing was downloaded. Fetch the "
+    "submission again."
+)
