@@ -1423,6 +1423,20 @@ is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1
 - The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
 - The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
 
+## FR-S-04: the marking table as HTML (`libs/contracts/marking_table_html.py`), Release 2
+
+Demo step: render the B1 example task body, show the HTML with `data-marking-table="v1"`, read it back,
+then change one point and show the refusal. Bloom level: Apply. Not wired into a Studio service, the
+preview or the `.mbz` build yet (FR-S-05, FR-S-06). **NOT VERIFIED:** the rendered table has not been
+restored into Moodle; decision 0019 shows only that Moodle keeps the attribute and the comments.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every task table of the B1 examples and the B8.2 course renders and reads back unchanged; the attribute and both marker comments are written; the `Check` column has one form | FR-S-04, B1.3, B8.2 | `test_every_example_and_sample_table_reads_back_unchanged`, `test_the_html_keeps_the_attribute_and_the_marker_comments`, `test_the_check_column_is_written_in_one_form` |
+| Cell text cannot become markup | SEC-05 | `test_cell_text_is_never_read_as_markup` |
+| No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
+| HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
+
 ## Course Studio database tables (`modules/studio/migrations`), Release 2
 
 PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
