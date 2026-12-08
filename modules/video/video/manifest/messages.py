@@ -39,7 +39,11 @@ WRITE_FAILED = (
 STORE_FAILED = "The media store could not be used ({detail}). Check the storage settings and try again."
 CONFIG_FAILED = (
     "The --config file was refused. It must be a YAML mapping using only lesson and title (text), "
-    "dry-run and check (true or false). Fix the file, or leave out --config."
+    "dry-run and check (true or false), each once. Fix the file, or leave out --config."
+)
+UNEXPECTED = (
+    "The manifest step stopped on an unexpected error ({error}). Check the lesson with --check, "
+    "then try again; if it repeats, report the error name."
 )
 BAD_OPTIONS = "The options were not understood. Run with --help to see them."
 BOTH_MODES = "Choose --dry-run or --check, not both. Nothing was done."

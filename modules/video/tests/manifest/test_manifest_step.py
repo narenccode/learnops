@@ -8,7 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from fake_ffmpeg import FakeRunner, probe_json
-from video.manifest import cli
+from video.manifest import cli, step
 from video.storage.local import LocalStore
 
 REPO = Path(__file__).resolve().parents[4]
@@ -206,3 +206,42 @@ def test_title_is_required_and_config_can_give_it(
     args = ["--config", str(config)]
     assert cli.main(args, store=store, runner=runner(), env={}) == 0
     assert manifest(store)["title"] == "From file"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"dry-run: true\ndry-run: false\n",  # the last value would switch the dry run off
+        b"lesson: \xff\xfe\n",  # not UTF-8
+        b"dry-run: !!bool s3cretvalue\n",  # the YAML loader itself fails
+        b"check: !!timestamp s3cretvalue\n",
+        b"s3cretvalue: true\n",  # a value pasted where a key goes
+    ],
+    ids=["repeated-key", "not-utf8", "bad-bool", "bad-timestamp", "unknown-key"],
+)
+def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
+    tmp_path: Path, content: bytes, capsys: pytest.CaptureFixture[str]
+) -> None:
+    media = LocalStore(tmp_path / "media")
+    config = tmp_path / "step.yaml"
+    config.write_bytes(content)
+    assert cli.main([LESSON, "--config", str(config)], store=media, env={}) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "config" in output.err.lower()
+    assert not media.exists(f"{LESSON}/lesson.json")
+
+
+def test_an_unexpected_error_is_exit_2_without_its_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("s3cretvalue")
+
+    monkeypatch.setattr(step, "build", boom)
+    media = LocalStore(tmp_path / "media")
+    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env={}) == 2
+    err = capsys.readouterr().err
+    assert "s3cretvalue" not in err and "RuntimeError" in err
