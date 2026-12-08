@@ -1512,8 +1512,8 @@ Moodle 5.3 lab on 7 December 2026.
 
 Files: `libs/moodle_ws/grade_write.py`, `libs/moodle_ws/client.py`, tests in
 `libs/moodle_ws/tests/test_grade_rules_r16_r18.py`. FR-G-06 is not implemented by these rules; the
-write worker uses them. Run only against fakes that follow the Moodle source and the 5.3 lab shapes;
-no grade write has been sent to a site through the library.
+write worker uses them. Tests use fakes that follow the Moodle source and the 5.3 lab shapes. One write
+was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then undone by hand (README).
 
 | Rule | Source | Test |
 |---|---|---|

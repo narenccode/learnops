@@ -6,7 +6,7 @@ Moodle directly.
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
 out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
 Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)). Grade writes enforce B4 R1 to R18,
-but **no grade write has been sent to a Moodle site through this library yet**. See
+and **one draft grade write was run on the 5.3 lab on 8 Dec 2026** (below). See
 [Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
@@ -329,9 +329,7 @@ This shows the guards work. It shows nothing about Moodle.
 
 ## Not implemented
 
-- **A grade write to a Moodle site** through `HttpTransport` (planned for lab block L4). The guarded
-  write, with R16 to R18, has run only against fakes that follow the Moodle source and the lab
-  shapes. Separate-groups mode has never been seen on a site.
+- Separate-groups mode (R18) has never been seen on a site.
 - A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
@@ -340,8 +338,15 @@ This shows the guards work. It shows nothing about Moodle.
 - The file download and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
-No grade write has been sent to a real Moodle through this library.
+**Checked on the 5.3 lab, 8 Dec 2026** (by hand, fictional data): `write_draft_grade` with R16 to R18
+wrote grade 8 with a feedback comment for a submitted learner in state `notmarked` with no grade:
+outcome `VERIFIED`; Moodle's grading screen showed 8.00/10.00, "Ready for release" and the comment;
+the learner saw no grade and no feedback (assignment page, and the Grades report viewed as the user).
 
 ## Undo
 
-This library has no CLI and stores nothing, so it has nothing to undo.
+This library has no CLI and stores nothing. **A written draft grade is undone by hand in Moodle while it
+is unreleased** (checked on the 5.3 lab, 8 Dec 2026): the assignment → View all submissions → the
+learner's menu → Grade → clear the grade, delete the feedback comment, set Marking workflow state to
+"Not marked" → Save changes. Moodle then reads back state `notmarked` and an empty grade, which R16
+treats as no grade.
