@@ -150,3 +150,11 @@ COURSE_ANSWER_INVALID: Final = (
     "Moodle's answer to the course lookup could not be understood, or was not the course asked "
     "for. Ask your administrator."
 )
+ASSIGNMENT_READ_ARGUMENTS: Final = (
+    "Reading assignments needs a course id, and reading submissions a list of different "
+    "assignment ids, each a whole number from 1, so nothing was sent to Moodle. Pass them."
+)
+READ_ANSWER_INVALID: Final = (
+    "Moodle's answer about assignments or submissions could not be understood, so none of it was "
+    "used. Ask your administrator."
+)
