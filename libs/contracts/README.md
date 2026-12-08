@@ -99,7 +99,23 @@ and a table outside the exact form is refused with a reason and the row, never r
 part of `validate_package`: that validator still lists the marking table as not checked, and wiring the
 reader in is CK-09 work (Release 1). Where B1.3 is silent the parser makes one choice, each pinned by a
 test and listed in `docs/traceability.md` ("B1.3 marking-table parser"); it does not decide the counting
-and matching rules of `word_count` and `readme_sections`, criterion keys, a table hash or the HTML form.
+and matching rules of `word_count` and `readme_sections`, criterion keys or a table hash.
+
+### The HTML form (FR-S-04)
+
+```python
+from contracts import read_marking_table, read_marking_table_html, render_marking_table_html
+
+result = render_marking_table_html(read_marking_table(body), assignment_points)
+if result.html is None:
+    print(result.problem.message, result.problem.fix_hint)
+back = read_marking_table_html(description_html)   # the same result type as read_marking_table
+```
+
+The HTML keeps `data-marking-table="v1"` and the two marker comments. Rendering is refused when there
+is no readable table or its points differ from the assignment's. Reading accepts the markup an editor
+adds inside a cell and refuses a changed shape. Cell text is plain text: Markdown inside a cell is not
+rendered. The choices are listed at the top of `marking_table_html.py`.
 
 ## What is not checked (always listed in `report.not_checked`)
 

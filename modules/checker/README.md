@@ -2,8 +2,8 @@
 
 **State:** the commands and their options exist, and **only `diff` is built**: `checker check` reads no input
 and produces no report yet. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
-check. Rules CK-06, CK-10, CK-11 and CK-12 exist as a library (`checker.rules.run_rules`, which takes a B2 course
-model); no command calls them yet.
+check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
+takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
 
 ## Compare two course models
 

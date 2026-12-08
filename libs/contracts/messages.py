@@ -550,6 +550,61 @@ TABLE_INVALID_CHECK = (
     "{hint}",
 )
 
+# --- the marking table as HTML (marking_table_html.py, FR-S-04) ---------------------------------
+
+TABLE_RENDER_NO_TABLE = (
+    "The assignment body has no marking table.",
+    "Add the table between <!-- marking-table v1 --> and <!-- /marking-table --> (PRD B1.3).",
+)
+TABLE_POINTS_MISMATCH = (
+    "The marking table points add up to {total}; the assignment is worth {points}.",
+    "Change the Points in the table or the assignment's points so that they match.",
+)
+HTML_UNREADABLE = (
+    "The HTML could not be read.",
+    "Build the course again from its package, or repair the HTML of the assignment description.",
+)
+HTML_SEVERAL = (
+    "The description has more than one marking table.",
+    'Keep one table with data-marking-table="v1" in the assignment description.',
+)
+HTML_UNKNOWN_VERSION = (
+    "The marking table has a version this tool does not read.",
+    'Use a table with data-marking-table="v1".',
+)
+HTML_ATTRIBUTE_MISSING = (
+    'The description has the marking-table comment, but no table with data-marking-table="v1".',
+    "The table was probably retyped in the editor. Build the course again from its package.",
+)
+HTML_NOT_CLOSED = (
+    "The marking table starts but never ends.",
+    "Add the closing </table> tag, or build the course again from its package.",
+)
+HTML_BAD_HEADER = (
+    "The first row of the marking table is not Criterion, Points, Full marks when, Check.",
+    "Use exactly those four column names, in that order.",
+)
+HTML_WRONG_CELLS = (
+    "Criterion row {row} has {count} cells; it needs exactly 4.",
+    "Keep the four cells Criterion, Points, Full marks when and Check, and remove empty rows.",
+)
+HTML_MERGED_CELLS = (
+    "Criterion row {row} has merged cells.",
+    "Split the cells so that each row has four separate cells.",
+)
+HTML_UNEXPECTED_TEXT = (
+    "The marking table has text outside its cells.",
+    "Move the text into a cell, or out of the table.",
+)
+HTML_FOOTER_ROW = (
+    "The marking table has a row in its footer.",
+    "Remove the footer row, such as a total. The points are added up automatically.",
+)
+HTML_NESTED_TABLE = (
+    "The marking table has another table inside it.",
+    "Remove the inner table and write its text in the cell.",
+)
+
 MEDIA_REFS_FORMAT = (
     "The body format must be one of: {formats}. Pass 'markdown' or 'html'."
 )

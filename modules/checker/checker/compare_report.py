@@ -17,6 +17,7 @@ from . import messages
 from .compare import Comparison, Difference, compare
 from .errors import UsageError
 from .rules.ck12 import shown_address
+from .rules.numbers import parse_model
 from .rules.result import Item
 
 VALUE_LIMIT = 120  # characters of one value in the text report
@@ -34,8 +35,7 @@ def run_diff(path_a: str, path_b: str, as_json: bool) -> int:
 def load_model(path: str) -> Mapping[str, Any]:
     """A valid B2 model with its numbers kept exact. Errors never quote the file."""
     try:
-        # Points are compared as exact decimals, never as floats (design §3.2).
-        model = json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Decimal)
+        model = parse_model(Path(path).read_text(encoding="utf-8"))
     except OSError as error:
         raise UsageError(
             messages.DIFF_UNREADABLE.format(path=path, reason=type(error).__name__)
