@@ -41,6 +41,10 @@ NO_SPEECH = (
 )
 TRASHED = "The old files were copied to {keys}."
 FAILED = "Captions were not made. {detail}"
+UNEXPECTED = (
+    "Captions stopped on an unexpected error ({error}). Check the lesson with --check, then try "
+    "again; if it repeats, report the error name."
+)
 
 DRY_RUN = (
     "Dry run, nothing changed. For {lesson}: would read 720p.mp4, take out its sound with "
@@ -66,5 +70,6 @@ BOTH_MODES = "Use --dry-run or --check, not both."
 CONFIG_FAILED = "The --config file was refused: {detail} Fix the file and try again."
 CONFIG_NOT_READABLE = "it could not be read as YAML."
 CONFIG_NOT_MAPPING = "it must hold 'key: value' lines."
-CONFIG_UNKNOWN_KEY = "'{key}' is not an option; use lesson, dry-run or check."
+CONFIG_UNKNOWN_KEY = "it has a key that is not an option; use lesson, dry-run or check."
+CONFIG_REPEATED_KEY = "a key appears twice; keep one of them."
 CONFIG_BAD_TYPE = "'{key}' must be {kind}."

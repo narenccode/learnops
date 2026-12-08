@@ -1,7 +1,8 @@
 """Turn a B5.4 transcript into WebVTT captions (FR-V-04).
 
 The limits below are PROPOSED, not set by the PRD: they follow common subtitle practice
-(42 characters a line, 2 lines, 7 seconds). A caption never spans two segments.
+(42 characters a line, 2 lines, 7 seconds). A caption holds text of one segment only, except
+when segments start together (see _together).
 """
 
 import re

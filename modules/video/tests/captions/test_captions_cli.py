@@ -101,3 +101,39 @@ def test_a_bad_config_file_is_refused(store: LocalStore, runner: FakeRunner, tmp
     config.write_text(text, encoding="utf-8")
     assert main([LESSON, "--config", str(config)], store, runner) == 2
     assert "config" in capsys.readouterr().err.lower()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"dry-run: true\ndry-run: false\n",  # the last value would switch the dry run off
+        b"lesson: \xff\xfe\n",  # not UTF-8
+        b"dry-run: !!bool s3cretvalue\n",  # the YAML loader itself fails
+        b"check: !!timestamp s3cretvalue\n",
+        b"s3cretvalue: true\n",  # a value pasted where a key goes
+    ],
+    ids=["repeated-key", "not-utf8", "bad-bool", "bad-timestamp", "unknown-key"],
+)
+def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
+        store: LocalStore, runner: FakeRunner, tmp_path: Path, content: bytes,
+        capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    config = tmp_path / "captions.yaml"
+    config.write_bytes(content)
+    fake = FakeSpeechProvider()
+    assert main([LESSON, "--config", str(config)], store, runner, fake) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "config" in output.err.lower()
+    assert fake.calls == 0 and not store.exists(f"{LESSON}/captions.en.vtt")
+
+
+def test_an_unexpected_error_is_exit_2_without_its_text(store: LocalStore,
+        runner: FakeRunner, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("s3cretvalue")
+
+    monkeypatch.setattr(cli.step, "run", boom)
+    assert main([LESSON], store, runner) == 2
+    err = capsys.readouterr().err
+    assert "s3cretvalue" not in err and "RuntimeError" in err

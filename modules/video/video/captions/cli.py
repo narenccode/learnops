@@ -9,7 +9,7 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -45,6 +45,25 @@ class Refused(Exception):
     pass
 
 
+class _Loader(yaml.SafeLoader):
+    """SafeLoader that refuses a repeated key: keeping the last value could switch a dry run off."""
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, Any]:
+        seen: set[str] = set()
+        for key_node, _ in node.value:
+            if isinstance(key_node, yaml.ScalarNode):
+                if key_node.value in seen:
+                    raise Refused(
+                        messages.CONFIG_FAILED.format(
+                            detail=messages.CONFIG_REPEATED_KEY
+                        )
+                    )
+                seen.add(key_node.value)
+        return super().construct_mapping(node, deep=deep)
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # argparse's own text repeats what was typed, which may be a secret pasted by mistake.
@@ -66,8 +85,13 @@ def _parser() -> _Parser:
 
 def _read_config(path: Path) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        text = path.read_text(encoding="utf-8")
+        loaded = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
+    except Refused:
+        raise
+    except Exception:
+        # Not only YAMLError: bad UTF-8 and bad tags raise other types, whose text can quote
+        # the file.
         raise Refused(
             messages.CONFIG_FAILED.format(detail=messages.CONFIG_NOT_READABLE)
         ) from None
@@ -75,8 +99,10 @@ def _read_config(path: Path) -> dict[str, Any]:
         raise Refused(messages.CONFIG_FAILED.format(detail=messages.CONFIG_NOT_MAPPING))
     for name, value in loaded.items():
         if name not in CONFIG_TYPES:
-            detail = messages.CONFIG_UNKNOWN_KEY.format(key=name)
-            raise Refused(messages.CONFIG_FAILED.format(detail=detail))
+            # The key is not repeated back: it may be a secret pasted by mistake.
+            raise Refused(
+                messages.CONFIG_FAILED.format(detail=messages.CONFIG_UNKNOWN_KEY)
+            )
         kind, words = CONFIG_TYPES[name]
         if not isinstance(value, kind):
             detail = messages.CONFIG_BAD_TYPE.format(key=name, kind=words)
@@ -185,6 +211,11 @@ def main(
             ModelError, ModelConfigError) as error:  # fmt: skip
         # Every one of these says what to do and holds no path, secret or spoken text.
         print(messages.FAILED.format(detail=error), file=sys.stderr)
+        return 2
+    except Exception as error:
+        # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
+        # is shown: the text of an unforeseen error can hold paths or spoken words.
+        print(messages.UNEXPECTED.format(error=type(error).__name__), file=sys.stderr)
         return 2
     print(_report(lesson, outcome))
     return 0
