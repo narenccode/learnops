@@ -108,6 +108,16 @@ CK11_FIX = (
     "graded (PRD B7)."
 )
 
+CK12_FINDING = "{name} refers to media by a full address: {urls}."
+CK12_FIX = (
+    "Store the media file with the course and refer to it by a relative path, for example "
+    "media/week-01/diagram.png (PRD C-08)."
+)
+CK12_ABSENT = (
+    "The model does not list the media {name} refers to, so its media references were not "
+    "checked. Build the model from the package or backup with the model builder."
+)
+
 # --- The test-account script (checker.accounts, FR-C-06). Never format the address or a password in.
 ACCOUNTS_HELP = "Create, check or remove the fixed test accounts of the role tests."
 ACCOUNTS_HELP_REMOVE = "delete the accounts this script created, and no other"

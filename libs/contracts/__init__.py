@@ -11,7 +11,7 @@ Public API: `validate_package` with `DirectorySource` (a package folder; `Packag
 plus time zone), `site_timezone` (reads SITE_TIMEZONE from a mapping), `timezone_issues` and
 `is_known_timezone`. For the B1.3 marking table: `parse_check_cell` (one `Check` cell) and
 `read_marking_table` (a strict reader of the exact table form), with `Check`, `CheckCell`,
-`CheckProblem`, `Criterion`, `MarkingTable`, `TableProblem` and `KNOWN_CHECKS`.
+`CheckProblem`, `Criterion`, `MarkingTable`, `TableProblem` and `KNOWN_CHECKS`. For B2 `media_refs`: `extract_media_refs` (the one shared extractor).
 """
 
 from .config import ConfigError, ValidationConfig
@@ -34,6 +34,7 @@ from .marking_table import (
     parse_check_cell,
     read_marking_table,
 )
+from .media_refs import extract_media_refs
 from .report import Issue, ValidationReport
 from .source import DirectorySource, FileState, PackageSource
 from .timezones import is_known_timezone, site_timezone, timezone_issues
@@ -56,6 +57,7 @@ __all__ = [
     "ValidationReport",
     "check_within_duration",
     "cue_is_required",
+    "extract_media_refs",
     "is_known_timezone",
     "parse_check_cell",
     "readable_cues",
