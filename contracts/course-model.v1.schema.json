@@ -189,6 +189,10 @@
           "type": "number",
           "minimum": 0,
           "description": "Maximum grade. A number, not restricted to an integer. CK-03 compares points as exact decimals, built from the stored text and never from a float, with no tolerance (decision 0003 section 3)."
+        },
+        "type": {
+          "enum": ["point", "scale"],
+          "description": "Optional. Moodle's grade type: point means max_grade is points; scale means the grade is a value from a Moodle scale, so max_grade is not points and a rule that compares points does not judge it. Absent means the source does not state it (decision 0003 #27)."
         }
       }
     },
