@@ -1246,6 +1246,12 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## PRD amendments from the grading design (§12.2), text only
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06, C3.5 "What is kept" (Q34) and C3.5 "Moodle semantics (v1)" (Q50) | None: text change only; nothing new is built or tested | — | — |
+
 ## Course Checker command line skeleton (`modules/checker`), Release 1
 
 Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
@@ -1507,6 +1513,26 @@ Moodle 5.3 lab on 7 December 2026.
 | A file keeps only its path relative to the site; another host, scheme, port, a malformed address, a query, a fragment, or an empty, `.` or `..` part, also percent-encoded, is refused; an external file has no path | C-08, SEC-03 | `test_a_site_under_a_folder_keeps_the_path_after_it`, `test_a_submissions_answer_that_does_not_fit_is_refused`, `test_an_external_file_is_kept_without_a_path`, `test_encoded_dot_and_slash_parts_are_refused`, `test_a_malformed_file_address_is_unexpected_not_a_crash` |
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
+
+## Video summary step (FR-V-06), Release 3
+
+`python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
+with a real model. **FR-V-06 in part:** the command only previews and checks; it writes nothing until an
+audit entry can be recorded (OPS-06). Mentor approval (C-09) is not built. The 4000-character limit was
+agreed on 7 December 2026 ([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068));
+the call shape is **PROPOSED**, not yet confirmed: task `video_summary`, input `{"segments": [...]}`,
+output `{"summary_md": string}`.
+
+| Rule | PRD | Test(s) in `modules/video/tests/summary/test_summary_step.py` |
+|---|---|---|
+| Summary written as a draft from sorted spoken segments | FR-V-06, B5.1 | `test_writes_the_summary_as_a_draft`, `test_only_sorted_spoken_segments_are_sent` |
+| Call shape; task names unique | B5.1 | `test_the_call_shape_proposed_for_video_summary`, `test_task_names_are_unique_with_the_chapters_task` |
+| A bad answer or transcript writes nothing | B5.2, UI-05 | `test_an_answer_that_breaks_the_shape_writes_nothing`, `test_no_usable_transcript_stops_before_the_model` |
+| The command writes nothing without an audit entry | OPS-06 | `test_the_command_writes_nothing_until_audit_logging_exists` |
+| HTML, links, images and web addresses refused | C-09, B5.2 | `test_html_links_and_images_are_refused`, `test_ordinary_markdown_is_kept` |
+| Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
+| Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
+| `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
 
 ## Video manifest step (FR-V-08), Release 3
 
