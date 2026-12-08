@@ -4,9 +4,28 @@ Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
 **Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
-`GET /health`, a build worker that starts and waits, JSON logging and configuration. It has **no editor, no
-packages, no database, no LTI sign-in and no builds yet**. The worker takes no jobs. Nothing here reads
+`GET /health`, a build worker that starts and waits, JSON logging, configuration, and a library that reads and
+writes course package zips (not reachable from the service yet). It has **no editor, no stored packages, no database, no LTI sign-in and no builds yet**. The worker takes no jobs. Nothing here reads
 or changes Moodle.
+
+## Course package zips (FR-S-02, library only)
+
+`studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
+yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+
+- `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
+  package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
+  or inside its one folder.
+- `export_zip(folder, archive)` writes sorted entries with fixed dates, so the same files give the same bytes
+  (with the same zlib). It does not validate the package.
+- `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
+- A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
+  link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
+- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files.
+
+**Assumption (SEC-05):** uploaded files are not scanned for viruses.
+
+**Undo:** delete the folder or zip that was written. Nothing else is changed.
 
 ## Install
 
