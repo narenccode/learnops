@@ -1533,3 +1533,15 @@ output `{"summary_md": string}`.
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+
+## B1.2 rule 1: one guide Page and one task Assignment per week (`libs/contracts`), Release 2
+
+Supports FR-S-03, which is **not implemented** (no editor or route yet). Demo step: remove the guide page from a
+copy of the B8.2 package and validate it. Bloom level: Apply. In `full` mode the assignment count of every week
+but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_validate_week_structure.py`.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
+| One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
+| The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |

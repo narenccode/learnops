@@ -54,15 +54,13 @@ def test_held_rules_are_reported_as_not_checked_never_skipped_silently(
         assert issue.rule and issue.message and issue.fix_hint
 
 
-def test_a_document_with_weekly_structure_problems_is_not_judged_here(
+def test_a_document_with_weekly_structure_problems_is_reported(
     example_doc: Doc,
 ) -> None:
-    # Held: whether a week has exactly one Page and one Assignment is not decided yet, so this
-    # validator must not report an error for it (and must not claim to have checked it).
     del example_doc["sections"][0]["activities"][0]  # week 1 has no guide page
     report = validate_course_document(example_doc)
-    assert report.errors == ()
-    assert "week_structure_not_checked" in not_checked_codes(report)
+    assert [i.code for i in report.errors] == ["week_page_count"]
+    assert "week_structure_not_checked" not in not_checked_codes(report)
 
 
 # --- the schema stage -----------------------------------------------------------------------
