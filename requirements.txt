@@ -31,5 +31,5 @@ boto3==1.44.19                     # Apache-2.0
 
 # LTI gateway (libs/lti/gateway).
 pydantic==2.14.4                   # MIT. Models for the B3 launch result
-python-multipart==0.0.20           # Apache-2.0. Reads the launch form Moodle posts
+python-multipart==0.0.34           # Apache-2.0. Reads the launch form Moodle posts
 idna==3.20                         # BSD-3-Clause. Comes in through anyio/httpx; pinned because it makes jsonschema check idn-hostname (libs/contracts/README.md)
