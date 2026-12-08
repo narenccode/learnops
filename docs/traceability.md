@@ -190,8 +190,9 @@ section has only the README heading and fence vectors.
 | The open points are written down, not decided: B1.5 says "Not defined in v1", this section lists each open decision with who decides it, and no vector covers one (no carriage return, empty label value, HTML entity (including `&nbsp;`), link or element other than `<p>` and `<br>` (element names in any letter case, so `<DIV>` is caught and `<P>` is allowed), no-break space in a report file, or trailing whitespace; URLs only on `example.org`) | B1.5 | `test_prd_b15_says_what_v1_does_not_define`, `test_traceability_lists_the_open_decisions_and_who_decides_them`, `test_case_does_not_decide_an_open_point` (every case), `test_the_open_point_check_catches_what_it_exists_for` (one negative control for each kind of open point listed, including `<DIV>` in capitals), `test_the_open_point_check_allows_p_and_br_in_capitals` |
 | **B1.5 rule 5 on Moodle 5.3** (decided by the guide on #186, 2026-11-26, after decision 0019 check 7; Student 1 through `/contract-change`, Harshitha approves as the M3 owner): `<p>` and `<br>` / `<br />` each end a line; a no-break space in online text counts as a space for rules 1 and 2 and `word_count`; pasted text that becomes one paragraph is not repaired (rule 6), and rule 9 says to put each label on its own line. Moodle 4.5 is out of scope (decision 0017) | B1.5 | `test_case_has_the_required_shape_and_consistent_expected_values` and `test_case_does_not_decide_an_open_point` (for `labels-in-html`, `html-br-line-breaks`, `html-no-break-spaces`, `plain-no-break-spaces`, `html-pasted-one-paragraph`), `test_prd_b15_has_nine_numbered_rules_and_both_reason_codes`, `test_the_stand_in_reader_gives_the_expected_parts_of_every_submission_vector` |
 
-**Not enforced (no submission reader exists).** The submission extractor (Module 3, Release 4) is not
-written; it must pass these vectors, and B8.4 (PR #31) must use the same vectors. The marking-table
+**Submission reader.** Module 3's reader (`modules/grading/grading/submission_content.py`, FR-G-01,
+Release 4) passes every submission vector; see "Grading: submission content" below. B8.4 (PR #31)
+uses the same vectors. The marking-table
 parser exists (`libs/contracts/marking_table.py`, see "B1.3 marking-table parser" below) but is not
 wired into the validator, so the held rules `marking_table_not_checked` and
 `check_vocabulary_not_checked` stay held (CK-09, Release 1). The HTML expected results
@@ -375,8 +376,8 @@ Files: `contracts/test-vectors/media-refs.v1.json` (24 cases) and
 does not name `media_refs`, so no PRD text changes. The vectors keep two steps apart: extraction
 (`media_refs` lists every in-scope reference as written) and flagging (CK-12 flags only `http://`,
 `https://` and protocol-relative `//host/`; relative paths, `@@PLUGINFILE@@` and `data:` are listed
-and not flagged). The tests check the vectors as data and text only. No extractor and no CK-12
-exist, so nothing here shows that a media reference is found or reported.
+and not flagged). The tests in this section check the vectors as data and text only; the extractor
+and CK-12 are tested in "Shared media extractor and CK-12 (FR-C-01, FR-C-03)" below.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -389,11 +390,36 @@ exist, so nothing here shows that a media reference is found or reported.
 
 Not claimed:
 
-- The extractor (one implementation in the FR-C-01 model builder, reused by Course Studio) is not
-  implemented; it must pass these vectors. CK-12 itself is FR-C-03, Release 1.
-- One point is undecided: whether CK-12 flags a URI scheme other than `http:`, `https:` and `data:`
-  (decision 0003, section 3).
+- The tests above do not run the extractor; the next section does.
+- The guide has since decided that CK-12 flags every URI scheme except `data:` (issue #112, comment
+  7439377092, 5 December 2026). The vector case `other-uri-scheme-flagging-is-open`, the B2
+  description and decisions 0003 and 0023 still say "open": that is a `/contract-change` after the
+  freeze (a separate pull request), not made here.
 - Akshita's formal approval of the B2 contract change is given on the pull request, not here.
+
+### Shared media extractor and CK-12 (FR-C-01, FR-C-03), Release 1
+
+Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: standard-library
+`html.parser`), `modules/checker/checker/rules/ck12.py`, tests in
+`libs/contracts/tests/test_media_refs_extractor.py` and
+`modules/checker/tests/rules/test_rules_ck12.py`. No contract changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Code written before an image does not hide it, a marked section does not stop the run, and a finding leaves out query and fragment | Review of #312 (Student 1) | `test_code_before_an_image_does_not_hide_it`, `test_a_backtick_in_an_attribute_does_not_hide_or_repeat_an_image`, `test_a_marked_section_does_not_crash_and_the_next_image_is_read`, `test_a_finding_leaves_out_the_query_and_fragment` |
+| The extractor returns exactly the vector's `media_refs` for all 24 cases | Guide, issue #232 point 6; Akshita, issue #232 | `test_extractor_lists_exactly_the_vector_references` (one per case) |
+| Reference-style images need a definition and match labels ignoring case; collapsed and shortcut forms work; inline images allow a title and `<...>`; order is the document's; HTML case, quoting, entities and attribute order are read; an srcset keeps a `data:` address whole | Guide, issue #232 point 6 (extraction as written) | `test_a_reference_style_image_without_a_definition_is_not_listed`, `test_reference_labels_ignore_case_and_collapsed_and_shortcut_forms_work`, `test_a_markdown_inline_image_with_a_title_and_angle_brackets`, `test_references_come_in_document_order_across_markdown_and_html`, `test_html_tag_and_attribute_case_quotes_and_entities_are_read`, `test_srcset_urls_are_separate_entries_without_descriptors`, `test_a_data_uri_with_a_comma_stays_one_entry_in_srcset`, `test_commonmark_alt_text_and_title_forms_are_images`, `test_a_reference_style_image_with_brackets_in_the_alt_text` |
+| Empty values, other elements and attributes, and unfinished HTML give no reference and no crash; an unknown body format is refused | Guide, issue #232 point 6 | `test_an_empty_attribute_gives_no_reference`, `test_other_attributes_and_elements_are_not_listed`, `test_an_attribute_that_does_not_belong_to_the_element_is_not_listed`, `test_unfinished_html_does_not_crash`, `test_an_unknown_format_is_refused` |
+| CK-12 flags every URI scheme except `data:` (guide, issue #112, 5 December 2026) and `//host/`; relative, `@@PLUGINFILE@@` and `data:` pass; several full addresses are one finding per activity; an absent `media_refs` is `not checked` (`media_refs_absent`); sections are not judged | Checker design §3.4, §3.4a; decision 0003 #16 | `test_the_flagged_part_of_every_decided_vector`, `test_every_scheme_except_data_is_a_fixed_location`, `test_data_uris_relative_paths_and_pluginfile_are_not_fixed`, `test_a_full_address_is_a_finding_that_names_it`, `test_several_full_addresses_are_one_finding_for_the_activity`, `test_relative_pluginfile_and_data_references_pass`, `test_an_empty_list_passes`, `test_an_absent_media_refs_is_not_checked_with_a_reason`, `test_sections_are_never_judged` |
+
+Not claimed:
+
+- The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
+  from a real package is the next FR-C-01 pull request.
+- Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
+  nested parentheses in an inline image address, and more than one level of brackets in alt text.
+  `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
+  checker's own output, not a contract.
 
 ### B2: Not mapped
 
@@ -579,7 +605,7 @@ Rows that say "example only" check the example package, not packages in general.
 | A video checkpoint goes directly after the Page that embeds the lesson video, after the practice run if that Page is the guide Page | B7 (decision 9) | A rule for Course Studio and the video pipeline, not a validation error: nothing can tell which Page embeds a video (guide, Issue #186) |
 | Several checkpoints for one video form one run directly after the Page that embeds the video, in chapter order (the order of `activities`), with nothing between them; on the guide Page, after the practice run | B7 section 4, decision 11 (raised in Nagashree's review of #250; confirmed by the guide on Issue #186, 2026-11-26) | A rule for Course Studio and the video pipeline, not a validation error. The text is checked by `test_text_pins_the_types_and_has_no_open_decision_left` |
 | A practice (H5P) activity has no grade item | B7 | CK-11 (FR-C-03, Release 1), on the course model (B2) |
-| Media referenced by a full fixed URL instead of a relative path | C-08 | CK-12 (FR-C-03, Release 1) |
+| Media referenced by a full fixed URL instead of a relative path | C-08 | CK-12 (FR-C-03, Release 1); built, see "Shared media extractor and CK-12" |
 | The file named by `file` exists, is valid, and uses one of the pinned libraries at its pinned version | B7 | Held rule `h5p_files_not_checked`, listed in every report; no check exists (`test_h5p_files_are_listed_as_not_checked_and_never_looked_for`) |
 | Interactive video only in lab demonstrations | B7 | A rule of the contract text, named in the same held rule; no check exists |
 | AI-drafted items are approved by a mentor before they reach learners | C-09, FR-S-12 | A process rule of Studio, not a data rule |
@@ -1142,6 +1168,32 @@ reported by `pytest -rs`, when ffmpeg or ffprobe is not installed.
 | FR-V-03 (R3) | **In part** | Always converts the upload to `720p.mp4` (H.264/AAC, 720 lines high; it does not check whether the source already qualifies) and extracts `poster.jpg` from 10 % into the video. It checks the result is H.264, 720 lines, AAC when the source has audio, and within 2 s of the source length. **Not implemented:** the optional `360p.mp4` copy and its feature flag, and "when needed" (no skip when the source is already 720p H.264/AAC). | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned` |
 | FR-V-08 (R3) | **In part** | Writes `lesson.json` last, in a temporary folder, only when `720p.mp4`, `poster.jpg`, `captions.en.vtt`, `transcript.en.json` and `chapters.json` exist and the manifest validates against the B6.3 schema; then moves the folder into place with one rename. A failed run leaves no lesson folder. **Not met in full:** three of the required files are empty placeholders, `slides`, `cues` and `summary` are not produced, and the step is not a retryable job. | `test_end_to_end_conversion_poster_manifest`, `test_truncated_video_leaves_no_lesson`, `test_real_ffmpeg_failure_cleans_up`, `test_ffmpeg_failure_is_reported_and_cleaned`, `test_manifest_without_required_field_is_rejected`, `test_list_lessons_ignores_unfinished_folder`, `test_second_lesson_does_not_overwrite_first` |
 
+## Video data model migrations (`modules/video/migrations`), Release 3, work row 6 part A
+
+`video.lesson`, `video.upload`, `video.job` and `video.step` as in `docs/design/video.md` section 5 (Q4, Q7,
+Q17), in plain SQL `up`/`down` files laid out as decision 0024 says (`libs/db_migrate`; these tests run the SQL files
+directly, not through the runner). Only the tables: the job queue and worker loop (part B) are not built here.
+Tests are in `modules/video/tests/`. The PostgreSQL tests skip without `TEST_DATABASE_URL`, and CI has no
+PostgreSQL. Student 4 ran them on 2026-12-06 on PostgreSQL 16.16 (a throwaway `postgres:16` container, psycopg
+3.3.6): 90 passed, none skipped; output in the pull request. Run again on 2026-12-07 with `main` merged in:
+all `modules/video` tests 336 passed, 2 skipped (storage symlink tests), and `db_migrate` applied and reverted
+the five Video migrations on the same kind of container. **Any later change to the SQL or to those tests has
+not run on a server until it is run again.**
+
+Demonstration step: none on its own; the tables carry PRD E5 step 3 (upload, processing status). Bloom level:
+Design (L6) and Develop (L3), PRD C4.12.
+
+| Rule | PRD | Test(s) in `modules/video/tests/` |
+|---|---|---|
+| Versioned and reversible: files `NNNN_words.up/down.sql`, numbered from 0001 without gaps, every up has a down, each down drops exactly what its up creates, no CASCADE; the first creates the `video` schema | OPS-07, decision 0024 | `test_every_file_name_follows_decision_0024`, `test_every_up_has_a_down_and_every_down_an_up`, `test_numbers_start_at_0001_without_gaps_or_repeats`, `test_each_down_drops_exactly_what_its_up_creates`, `test_down_scripts_never_cascade`, `test_the_first_migration_creates_the_video_schema` |
+| The four tables of C4.5 with exactly the columns of design section 5; uuid keys; every time `timestamptz` | C4.5 | `test_the_four_tables_of_c4_5_exist`, `test_every_column_of_the_design_is_present_and_no_other`, `test_primary_key_is_a_generated_uuid`, `test_every_time_is_timestamptz` |
+| Every state list of design section 5 is a CHECK with exactly its values | C4.5, FR-V-10 | `test_every_state_list_is_a_check_with_exactly_the_design_values` |
+| Unique (course_slug, lesson_id), source_ref where set, tus_id, (job_id, name); indexes for resuming an upload and claiming a job | C4.5, FR-V-01, FR-V-09 | `test_required_unique_constraints`, `test_required_indexes` |
+| Only a `bbb_poll` job has no lesson and no pipeline version | C4.5, C4.8 | `test_job_lesson_and_pipeline_version_rules` |
+| Media paths follow the B6 relative-path rule, checked in the database against the shared B6 vectors; no URL column; no GRANT; nothing outside the `video` schema | C-08, B6.3, decision 0024 | `test_paths_that_are_not_relative_are_refused` and `test_the_database_rule_agrees_with_the_shared_b6_path_vectors` (both need PostgreSQL), `test_relative_path_checks_on_lesson_id_and_storage_key`, `test_no_url_columns_and_no_full_urls`, `test_no_grants_and_no_reference_to_shared`, `test_migrations_touch_only_the_video_schema` |
+| On PostgreSQL 16: up, down, up; columns and types; defaults; every bad state, duplicate, bad job shape, bad offset or count and non-relative path refused, and `notes..txt` accepted; a lesson with uploads cannot be deleted; the claim query runs (**skipped without a database**) | C4.5, OPS-07, C-08 | `test_video_migrations_postgres.py` (all tests) |
+| The database tests refuse a database that is not empty | C-07 | `conn` fixture in `test_video_migrations_postgres.py` |
+
 ## FR-M-02 speech interface library (skeleton, partial), built early for Release 3
 
 FR-M-02 ("Speech interface library (B5.4)", R3) is partial: the call, the provider rules and the
@@ -1221,6 +1273,33 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
 
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
+report or command; no B8.3 planted error has been run). Tests:
+`modules/checker/tests/rules/test_rules_ck03_04_05_09_13.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| CK-03: the graded sum equals an independent target, as exact decimals; a package without one uses 100, a backup without one is `not checked` | FR-C-03, B1.2 rule 3 | `test_ck03_a_backup_without_a_target_is_not_checked`, `test_ck03_compares_the_graded_sum_with_the_target`, `test_ck03_a_package_without_a_target_uses_100`, `test_ck03_and_ck09_compare_exact_decimals`, `test_ck03_and_ck09_never_compare_a_float` |
+| CK-04: a completion condition on a missing activity, or on a previous activity that does not exist | FR-C-03 | `test_ck04_a_condition_on_a_missing_activity`, `test_ck04_previous_activity_that_resolves_to_nothing` |
+| CK-05: items that wait for each other; a circle with a way out, or one that waits for passed or failed, is `not checked`, and every item left over from a proven circle is listed | FR-C-03 | `test_ck05_the_unproven_message_also_names_passed_and_failed`, `test_ck05_an_item_beside_a_circle_still_gets_a_result`, `test_ck05_two_sections_that_wait_for_each_other`, `test_ck05_an_item_that_waits_for_itself`, `test_ck05_a_circle_with_a_way_out_is_not_proven`, `test_ck05_waiting_for_not_complete_is_no_circle`, `test_ck05_a_circle_that_waits_for_passed_or_failed_is_not_proven`, `test_ck05_an_item_of_a_larger_circle_is_not_dropped` |
+| CK-09: a graded assignment without a marking table that adds up to its points; ungraded is `not checked` until the B1.3 contract change (guide, issue #112, 5 December 2026). A protected item is `not checked` (guide, issue #112, 7 December 2026). A Scale assignment cannot yet be told from a points one: B2 has no grade type | FR-C-03, B1.3, B1.4 | `test_ck09_a_protected_item_is_not_checked`, `test_ck09_points_that_differ_a_missing_table_and_no_total`, `test_ck09_an_ungraded_assignment_is_not_checked` |
+| CK-13: an activity named in an unlock rule has no completion tracking | FR-C-03, B1.2 rule 5 | `test_ck13_a_waited_for_activity_without_tracking` |
+
+## Shared database migrations (`libs/db_migrate`), Release 1
+
+Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. The tests in `test_postgres.py` skip without
+`TEST_DATABASE_URL`, and CI has no PostgreSQL. Student 1 ran them at `b26fc8f` on PostgreSQL 16.16 (23 passed);
+**the changes to the SQL and to those tests since then have not run on a server.**
+
+| Rule | PRD | Test(s) in `libs/db_migrate/tests/` |
+|---|---|---|
+| Migrations are versioned and reversible: names, numbering and a down file are enforced; shared runs first; `down` reverts one step of one area; a changed or missing applied migration is refused | OPS-07 | `test_shared_runs_first_then_modules_by_name_each_in_number_order`, `test_a_wrong_migration_folder_is_refused`, `test_up_applies_only_what_is_pending`, `test_down_reverts_the_newest_of_one_area_only`, `test_shared_cannot_be_reverted_while_a_module_is_applied`, `test_a_changed_applied_migration_is_refused`, `test_an_applied_migration_that_is_gone_is_refused` |
+| The command line has `--dry-run`, `--check`, `--config` and an undo; the database address is never printed or read from the file | OPS-05, C-06 | `test_dry_run_changes_nothing`, `test_check_is_1_while_pending_and_0_when_done`, `test_down_needs_an_area_and_dry_run_reverts_nothing`, `test_a_missing_database_url_is_exit_2`, `test_a_database_error_is_exit_2_without_the_address`, `test_the_config_file_follows_decision_0020`, `test_up_names_what_was_applied_and_what_failed`, `test_down_check_speaks_about_the_revert`, `test_a_repeated_config_key_is_refused_and_nothing_runs`, `test_an_unknown_argument_is_refused_without_repeating_its_value` |
+| The database tests refuse a database that is not empty | C-07 | `test_empty_guard.py` |
+| On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated and always name the issuer (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed`, `test_audit_log_needs_the_issuer`, `test_audit_log_allows_an_action_with_no_course` |
+
 ## Video service skeleton (`modules/video`), Release 3
 
 Files: `modules/video/video/`, `modules/video/Dockerfile`, `compose.yaml`, tests in `modules/video/tests/`.
@@ -1272,6 +1351,162 @@ Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or
 | One course by id or shortname, never by idnumber; only `field` and `value` are sent | B4 §2b; FR-C-09, FR-G-01 (support) | `libs/moodle_ws/tests/test_courses.py`: `test_lookup_by_id_sends_field_and_value`, `test_lookup_by_shortname_sends_field_and_value`, `test_unknown_fields_are_ignored` |
 | Bad arguments are refused before anything is sent | B4 §2b | `test_courses.py`: `test_bad_arguments_are_refused_before_anything_is_sent` |
 | `None` only for a well-formed empty answer; a malformed or different answer is refused | Agreed with the checker's owner | `test_courses.py`: `test_a_well_formed_empty_answer_is_none`, `test_a_malformed_answer_is_never_a_course_or_none`, `test_a_course_with_another_id_is_refused`, `test_a_course_with_another_shortname_is_refused` |
+
+## Grading: submission content (`modules/grading`), Release 4
+
+Files: `modules/grading/grading/submission_content.py`, tests in
+`modules/grading/tests/test_submission_content.py`. Part of FR-G-01: **FR-G-01 is not complete.** This
+reads the parts of one submission from text it is given; nothing fetches from Moodle, downloads a
+report file, reads the marking table or stores anything yet.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01 (part), B1.5 rules 1 to 7: every shared submission vector gives its expected repository, demo and report, with the report's source and word count | `test_every_shared_vector_gives_its_expected_parts`, `test_all_twenty_vectors_are_run` | E5 step 4 (later) | Apply |
+| FR-G-01 (part), B1.5 rule 5: editor HTML shaped like the Moodle 5.3 lab answers of 7 December 2026 (paragraph attributes, line breaks, one pasted paragraph not repaired, capital `<P>` and `<BR>`) | `test_a_paragraph_with_attributes_and_line_breaks`, `test_one_pasted_paragraph_is_not_repaired`, `test_capital_p_and_br_are_allowed` | — | Apply |
+| FR-G-01 (part), B1.5 rule 4: a `Report:` section wins over a file; only `report.md` then `report.txt`, names exact; empty text misses every part | `test_a_report_section_wins_over_a_report_file`, `test_other_files_are_ignored_and_names_are_exact`, `test_empty_online_text_misses_every_part` | — | Apply |
+| B1.5 "Not defined in v1": any other HTML element, any character reference (such as `&amp;`) and a no-break space in a report file are refused with a reason, and the message repeats no learner text. Following the B8.4 stand-in reader; a carriage return, an empty label value and trailing white space follow that reader and stay open | `test_undefined_html_is_refused_with_a_reason`, `test_a_no_break_space_in_a_report_file_is_refused`, `test_an_ampersand_in_plain_text_is_just_text`, `test_an_unknown_format_is_refused` | — | Analyse |
+| A large submission (200,000 words) is read; 50,000 unclosed `<` are read in under half a second (review on #317) | `test_a_large_submission_is_read`, `test_many_unclosed_angle_brackets_are_read_quickly` | — | Apply |
+| B1.5 rules 1 and 6: a label is matched in ASCII only, so a look-alike letter (long s, dotted capital I, combining dot, Kelvin sign) is not a label and does not crash the reader (review on #317) | `test_a_look_alike_label_is_not_a_label_and_does_not_crash` | — | Analyse |
+## Video ffmpeg helper (FR-V-03, part only), Release 3
+
+`modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
+or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
+PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
+(the LGPL build) is answered.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
+| Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
+
+## Video captions step (FR-V-04), Release 3
+
+`python -m video.captions <lesson>` (`modules/video/video/captions/`) takes the sound out of the
+lesson's `720p.mp4` with ffmpeg, transcribes it through `model_interface.transcribe(audio_path,
+language="en")` and writes `transcript.en.json` and `captions.en.vtt`. Every test uses a **fake
+ffmpeg runner and the fake speech provider**: the step is **NOT VERIFIED** with a real ffmpeg or a
+real speech service, and outside a test run it stops with the speech interface's error, because no
+real speech provider and no `shared.model_calls` logger exist yet. The caption limits (42 characters
+a line, 2 lines, 7 seconds) are **PROPOSED**, not set by the PRD.
+
+**Call shape of `transcribe` for captions: decided by owner and peer, 7 December 2026** (point 1 of the
+peer's proposal; the peer owns `libs/model_interface`:
+[reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068),
+[review](https://github.com/narenccode/learnops/pull/324#issuecomment-7490719107)). `audio_path` is a
+local file, times count from the start of the original audio, and Video writes `transcript.en.json` and
+builds `captions.en.vtt` itself.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Both files are written; the transcript is valid against the B5 schema; `"en"` is asked for; the ffmpeg command is an argument list (16 kHz mono, output last) | FR-V-04, B5.4 | `modules/video/tests/captions/test_captions_step.py`: `test_writes_a_valid_transcript_and_captions`, `test_the_audio_command_is_an_argument_list_with_the_output_last` |
+| The temporary audio and video copy are deleted after success and after every failure | FR-V-04; design §9 | `test_writes_a_valid_transcript_and_captions`, `test_a_video_without_sound_is_refused_before_speech`, `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files` |
+| Never a partial result: an ffmpeg or speech failure writes nothing; a failed second write puts the old files back; a re-run copies the old files to `.trash/` before overwriting | C4.5, B5.2, C-05 | `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files`, `test_a_failed_second_write_puts_everything_back`, `test_a_rerun_copies_the_old_files_to_trash_then_overwrites`, `test_two_reruns_in_the_same_second_keep_both_backups` |
+| No sound track: refused before speech is called. Silent audio: empty transcript and a header-only caption file, with a warning | B5.4 | `test_a_video_without_sound_is_refused_before_speech`, `test_silent_audio_writes_an_empty_transcript_and_header_only` |
+| A published lesson (`lesson.json`) is never changed; a missing `720p.mp4` is refused | FR-V-08, C-09 | `test_a_published_lesson_is_refused`, `test_a_missing_video_is_refused`; `modules/video/tests/captions/test_captions_cli.py`: `test_a_published_lesson_stops_run_and_dry_run_but_not_check` |
+| Caption limits (PROPOSED): 42 characters, 2 lines, 7 seconds, also for a word longer than a line or longer than 7 s; captions in start order and never overlapping (speech that starts together is combined or shown one after another, no word dropped); `&`, `<`, `>` escaped. `--check` does not enforce these limits | FR-V-04 | `modules/video/tests/captions/test_captions_vtt.py`: all tests |
+| `--dry-run` changes and calls nothing; `--check` is read only (exit 0 or 1); `--config` YAML, the command line wins, bad files and options exit 2 | C-05, OPS-05, decision 0020 | `modules/video/tests/captions/test_captions_cli.py`: all tests |
+| ffmpeg settings from the environment; `FFMPEG_TIMEOUT_SECONDS` default 7200, a bad value is refused | OPS-02 | `test_ffmpeg_settings_come_from_the_environment` |
+
+## Video chapters step (FR-V-05, part only), Release 3
+
+`python -m video.chapters` (`modules/video/video/chapters/`). **FR-V-05 is in part:** chapters are
+drafted and written; mentor title editing and approval (C-09) are not built. Every test uses the
+**fake model provider**: no real model was called, so the step is **NOT VERIFIED** with a real model.
+
+**Call shape of `video_chapters`: decided by owner and peer, 7 December 2026.** The peer, who owns
+`libs/model_interface`, proposed it; the Video owner agreed with the clarifications below
+([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068)), and the peer confirmed the
+agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment-7490719107)). Call:
+`run("video_chapters", {duration_s, segments: [{start, end, text}]}, {chapters: [B6 chapter item]})`, prompt
+`libs/model_interface/prompts/video_chapters/v1.md`.
+
+- Video also checks that chapters are in order and do not overlap (B6.2).
+- When the chapter rules fail or the list is empty, Video calls `run()` once more before failing: at most 4 model
+  calls. Nothing is repaired silently.
+- Only `start`, `end` and `title` are written.
+- The task is registered on first use, not at import.
+- Segments are sorted by `start` and blank ones left out. No name fields or paths are sent; spoken text can contain
+  names (`docs/data-map.md`).
+- For the summary task (FR-V-06, not built yet): at most 4000 characters.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Chapters come from the transcript through the model interface and are written as `[{start, end, title}]` only; the output says it is an AI draft | FR-V-05, B5.1, B6.2, C-09 | `modules/video/tests/chapters/test_chapters_step.py`: `test_writes_valid_chapters_as_a_draft` |
+| Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. The call shape is **decided by owner and peer** (below) | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
+| Segments are sorted by `start`, blank ones left out, no word timings sent | B5.4 | `test_segments_are_sorted_and_blank_ones_left_out_before_sending` |
+| An empty, missing or invalid transcript stops the step before any model call | FR-V-05, B5.4, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call`, `test_a_bad_transcript_stops_before_any_model_call`, `test_a_missing_transcript_is_an_error` |
+| Chapters that break the B6.2 rules, end past the video length or are an empty list: one more run, then a clear error; nothing written, old file kept | B5.2, B6.2 | `test_broken_chapter_rules_get_one_more_run`, `test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays`, `test_duration_option_is_the_limit_instead_of_the_transcript` |
+| Output that breaks the schema is retried by `model.run()` only (no second retry here); a provider failure writes nothing | B5.2 | `test_output_that_breaks_the_schema_is_not_retried_a_second_time`, `test_a_provider_failure_writes_nothing`, `test_outside_a_test_run_the_missing_model_connection_is_a_clear_error` |
+| A published lesson (`lesson.json` exists) stops the step and `--dry-run` before any model call and changes nothing; `--check` still works | C-09 | `test_a_published_lesson_stops_before_any_model_call_and_changes_nothing`, `test_check_still_works_for_a_published_lesson` |
+| A re-run overwrites its own output after keeping the old copy under `.trash/` (undo) | C4.5, C-05 | `test_a_rerun_overwrites_after_keeping_the_old_copy_in_trash`, `test_two_reruns_in_the_same_second_keep_both_backups` |
+| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused` |
+
+## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
+
+Files: `modules/studio/studio/`, `modules/studio/Dockerfile`, `compose.yaml`, `modules/studio/README.md`;
+tests in `modules/studio/tests/`. Design: `docs/design/studio.md` section 13, row 1. Skeleton only: no
+feature behaviour, no database, no LTI sign-in and no builds. Demo step: none yet; the harness smoke test
+is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1.12.
+
+| Requirement | Test(s) | Notes |
+|---|---|---|
+| OPS-02 All configuration through environment variables; defaults and clear errors | `test_studio_config.py`: `test_defaults_when_nothing_is_set`, `test_values_are_read_from_the_environment`, `test_a_bad_value_is_refused_and_the_message_names_the_variable`, `test_an_empty_value_counts_as_not_set` | Messages name the variable and say what to set (UI-05) |
+| OPS-02 `.env.example` lists every variable | `test_studio_env_example.py`: `test_every_variable_the_module_reads_is_in_env_example` | Scans the module code and `compose.yaml` |
+| OPS-03 Each service exposes `GET /health` with status and version | `test_studio_web.py`: `test_health_returns_status_service_and_version`; `test_studio_worker.py`: `test_the_worker_health_route_reports_status_service_and_version`, `test_the_worker_health_server_answers_only_health` | The worker's route is for its container health check; Compose does not publish its port (design says the worker takes no inbound requests: update proposed) |
+| OPS-04 JSON logs to stdout with request id, user, course, action | `test_studio_logs.py`: `test_each_line_is_one_json_object_with_the_required_fields`; `test_studio_web.py`: `test_every_request_is_logged_with_id_action_and_status`, `test_a_valid_request_id_is_kept_and_an_invalid_one_is_replaced` | `user` (LTI `sub`) and `course` (LTI context id) are empty until LTI is wired |
+| OPS-04 No secrets or file contents in logs | `test_studio_logs.py`: `test_fields_that_are_not_on_the_allow_list_are_dropped`, `test_an_exception_logs_its_class_only_never_its_text`; `test_studio_web.py`: `test_query_strings_and_headers_never_reach_the_log`, `test_an_unknown_path_is_logged_as_unmatched_without_the_path`, `test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text`, `test_the_image_starts_uvicorn_without_its_own_access_log` | Allow-list of fields; route template instead of the raw path; uvicorn's own access line (raw path and query) is switched off |
+| OPS-02, OPS-04 Process behaviour found in peer review of the skeleton | `test_studio_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2` | uvicorn lines are JSON; the worker refuses arguments without repeating them (it is not an OPS-05 CLI yet); a bad setting or a busy health port ends with exit code 2 and no traceback |
+| OPS-01 One `docker compose up` starts the services | By hand, 2 December 2026: `docker compose up --build -d` built both images and started both services; `docker compose ps` showed both `healthy`; `GET /health` answered on `127.0.0.1:8000`; the worker's `/health` answered inside its container and its port is not published; the services run as a non-root user | **Partly met.** Only the Studio services exist in `compose.yaml`; other modules add theirs. Not an automated test |
+| OPS-09 README with install, configure, run, check and undo | `modules/studio/README.md` has the five sections | Not tested by a program; the guide's adoption test reads it |
+
+### Not met yet, and not verified
+
+- The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
+- The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
+
+## FR-S-04: the marking table as HTML (`libs/contracts/marking_table_html.py`), Release 2
+
+Demo step: render the B1 example task body, show the HTML with `data-marking-table="v1"`, read it back,
+then change one point and show the refusal. Bloom level: Apply. Not wired into a Studio service, the
+preview or the `.mbz` build yet (FR-S-05, FR-S-06). **NOT VERIFIED:** the rendered table has not been
+restored into Moodle; decision 0019 shows only that Moodle keeps the attribute and the comments.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every task table of the B1 examples and the B8.2 course renders and reads back unchanged; the attribute and both marker comments are written; the `Check` column has one form | FR-S-04, B1.3, B8.2 | `test_every_example_and_sample_table_reads_back_unchanged`, `test_the_html_keeps_the_attribute_and_the_marker_comments`, `test_the_check_column_is_written_in_one_form` |
+| Cell text cannot become markup | SEC-05 | `test_cell_text_is_never_read_as_markup` |
+| No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
+| HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
+
+## Course Studio database tables (`modules/studio/migrations`), Release 2
+
+PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
+tables yet. Demo step: `up --dry-run`, `up`, `down studio`, `up`. Bloom level: Apply. The SQL tests need
+`TEST_DATABASE_URL`, so **CI skips them**; they were run by hand on PostgreSQL 16. Not here: job queue columns
+(lease, heartbeat), a validation job table, database roles and retention.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The runner finds the migration after the shared ones; up, down and up work, and down removes only the `studio` schema | OPS-07 | `test_the_runner_finds_the_studio_migration_after_the_shared_ones`, `test_up_down_up_and_down_removes_only_the_studio_schema` |
+| A slug has the B1 form and is used once per course; a course that has a package cannot be deleted | B1.1, design §5 | `test_a_slug_is_used_once_per_course`, `test_a_slug_that_b1_forbids_is_refused`, `test_a_course_link_that_has_a_package_cannot_be_deleted` |
+| A version number is used once per package; the hash is SHA-256 hex; the author has an issuer and a `sub`; the current version belongs to its package | FR-S-09, SEC-06 | `test_a_version_number_is_used_once_per_package`, `test_a_version_with_a_wrong_value_is_refused`, `test_the_current_version_belongs_to_its_package` |
+| Only the listed modes and states are stored; a generated build has its file; a new build is queued and not yet restore-tested | FR-S-09, design §5 | `test_a_build_with_a_wrong_value_is_refused`, `test_a_generated_build_with_its_file_is_stored`, `test_a_package_a_version_and_a_build_can_be_stored` |
+| Stored paths are relative, never a full address | C-08 | `test_a_storage_path_is_relative`, `test_an_mbz_path_is_relative` |
+
+## `libs/moodle_ws` assignment and submission reads (support for FR-G-01)
+
+Files: `libs/moodle_ws/assignments.py`, tests in `libs/moodle_ws/tests/test_assignments.py`. FR-G-01 is
+not implemented by these reads; the fetch command uses them. Fictional answers in the shape seen on the
+Moodle 5.3 lab on 7 December 2026.
+
+| Rule | Source | Test |
+|---|---|---|
+| `get_assignments` sends `courseids` for one course and returns typed `Assignment` rows: `cmid`, description, maximum grade, grading type from the sign of `grade`, marking workflow, team submission, enabled submission types | Design §4.1, decision 0019 checks 2 and 18; FR-G-01 (support) | `test_an_assignment_is_read_into_its_model`, `test_the_grading_type_comes_from_the_sign_of_grade`, `test_workflow_off_and_team_submission_are_reported`, `test_a_course_with_no_assignments_is_an_empty_list` |
+| `get_submissions` sends `assignmentids` and returns typed `Submission` rows with online text and files; an assignment with no rows is an empty list | Design §4.1, decision 0019 checks 3, 7, 8; FR-G-01 (support) | `test_a_submission_is_read_with_its_text_and_file`, `test_a_new_row_has_no_text_and_no_files`, `test_an_assignment_with_no_rows_is_an_empty_list` |
+| A file keeps only its path relative to the site; another host, scheme, port, a malformed address, a query, a fragment, or an empty, `.` or `..` part, also percent-encoded, is refused; an external file has no path | C-08, SEC-03 | `test_a_site_under_a_folder_keeps_the_path_after_it`, `test_a_submissions_answer_that_does_not_fit_is_refused`, `test_an_external_file_is_kept_without_a_path`, `test_encoded_dot_and_slash_parts_are_refused`, `test_a_malformed_file_address_is_unexpected_not_a_crash` |
+| Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
+| Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 

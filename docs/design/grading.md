@@ -26,8 +26,10 @@ document has been checked against a live Moodle or Moodle's own documentation. L
 only from `docs/literature-grading.md`, and the owner has verified all six sources against the original PDFs.
 
 **Current state.** This is the single revision summary. Earlier revision notes were folded into it, and the
-history is in the pull request description. Nothing in this document is approved. Tests exist for the merged contracts and libraries (§4, §11, §13); no
-grading-module test has been written or run, and no sandbox container, image or host has been built or run.
+history is in the pull request description. The guide approved this document on 27 Nov 2026 (§14), except section 9.2 (the
+sandbox), the rows about it (Q57, Q58, Q62, Q66) and the Release 4 comparison note in §12.5; statements labelled (proposed),
+(guide), (lab) or (provisional) stay what their label says, and the approval does not decide them. Tests exist for the merged contracts and libraries (§4, §11, §13); no
+grading-module code is on `main` apart from the submission-content reader (FR-G-01, part, #317) and its tests, and no sandbox container, image or host has been built or run.
 
 - **Sandbox:** one container per submission, as PRD §C3.5 says: clone, remove the network, verify, then run
   learner code (Student 3's proposed decision, not guide-approved; Q57, Q58, Q66 and Q68 stay open). Two
