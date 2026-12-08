@@ -414,8 +414,7 @@ Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: sta
 
 Not claimed:
 
-- The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
-  from a real package is the next FR-C-01 pull request.
+- The B8.3 `ck-12-full-url-media` variant is run by hand only, with the package builder below.
 - Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
   nested parentheses in an inline image address, and more than one level of brackets in alt text.
   `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
@@ -435,6 +434,7 @@ null, #17 and #25 total points, #19 `submit`), applied as written.
 | An unlock date is 00:00 in the site time zone; an unknown zone is refused; after-only, date-only and no unlock give the right availability | Decision 0003 #8, #20, #23 | `test_the_timezone_decides_the_unlock_date`, `test_an_unknown_timezone_is_refused`, `test_unlock_after_only_and_start_date_only`, `test_no_unlock_means_no_availability` |
 | `total_points` is copied, default 100; an assignment's `grade_item` is its points, practice and pages have none; `completion: submit` is automatic with `submit`; `marking_workflow` stays null | Decision 0003 #16, #17, #19, #25; B1.2 rule 4 | `test_total_points_default_to_100_and_a_declared_value_is_copied`, `test_the_grade_item_follows_the_points_and_practice_has_none`, `test_the_h5p_practice_example` |
 | `marking_table` is read from the body with the shared B1.3 reader; `media_refs` with the shared extractor, also for the planted CK-12 variant | B1.3; decision 0003 #15, #16 | `test_the_marking_table_is_read_from_the_body`, `test_media_refs_come_from_the_body_with_the_shared_extractor`, `test_the_planted_ck12_variant_lists_its_full_address` |
+| A body that is not UTF-8 text builds no model and is named; a byte order mark is ignored; whole numbers written as `50.0` become integers | PRD B1.1, UI-05; design §3.2 | `test_a_body_that_is_not_utf8_is_refused_by_name`, `test_a_byte_order_mark_does_not_hide_the_marking_table`, `test_whole_numbers_written_with_a_decimal_point_become_integers` |
 | A package that fails B1, or has no course.yaml, builds no model (every rule is then `not checked`) | Guide, issue #112, 23 November 2026; design §12 item 17 | `test_a_package_that_fails_b1_builds_no_model`, `test_a_missing_course_yaml_builds_no_model` |
 | A sections-only reference to an activity outside the package invents no condition and is returned in `unresolved` | Decision 0003 #23, #24 | `test_sections_only_keeps_its_mode_and_a_reference_outside_the_package_is_reported` |
 | The builder reads the package and never changes it; the same input gives the same model | PRD OPS-05 (read-only) | `test_the_builder_does_not_change_the_package`, `test_the_builder_does_not_change_its_output_between_runs` |
@@ -446,9 +446,9 @@ Not claimed:
   the guide's 5 December answer: CK-07's criteria comparison and CK-08 report `not checked`).
 - A package assignment with `points: 0` becomes a `grade_item` with `max_grade` 0; whether that
   means "ungraded" is not decided (B1.2 rule 4).
-- Checked by hand on 8 December 2026, not by a test: with the rules on `main` (CK-06, 10, 11, 12) the
-  B8.2 sample package gives no finding and the B8.3 CK-12 package gives its one finding. The CK-03 and
-  CK-09 variants are not run: those rules are in an unmerged pull request.
+- Checked by hand on 8 December 2026, not by a test: with the rules on `main` the B8.2 sample package
+  gives no finding, and the B8.3 CK-03, CK-09 and CK-12 packages each give their one finding. The CK-02
+  package gives none, because CK-02 is not on `main`.
 
 ### B2: Not mapped
 

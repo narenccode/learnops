@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 from contracts import (
+    Issue,
     PackageSource,
     ValidationConfig,
     ValidationReport,
@@ -63,9 +64,10 @@ def build_package_model(
         raise PackageInvalid(report)
     doc = yaml.safe_load(source.read_text(COURSE_YAML))
     cmids = _cmids(doc)
+    bodies = _bodies(doc, source)
     unresolved: list[str] = []
     sections = [
-        _section(section, doc, source, cmids, timezone, unresolved)
+        _section(section, bodies, cmids, timezone, unresolved)
         for section in doc["sections"]
     ]
     course = doc["course"]
@@ -76,7 +78,9 @@ def build_package_model(
             "shortname": course["shortname"],
             "fullname": course["fullname"],
             "completion_enabled": None,
-            "total_points": course.get("total_points", DEFAULT_TOTAL_POINTS),
+            # B1 says integer, which YAML may still hand over as 100.0: a float would leave
+            # the points rules `not checked`.
+            "total_points": int(course.get("total_points", DEFAULT_TOTAL_POINTS)),
         },
         "sections": sections,
         "course_completion": None,
@@ -94,23 +98,53 @@ def _cmids(doc: dict[str, Any]) -> dict[str, int]:
     return {a["idnumber"]: number for number, a in enumerate(activities, start=1)}
 
 
+def _bodies(doc: dict[str, Any], source: PackageSource) -> dict[str, str]:
+    """The body text of each activity that has one, by idnumber. B1 only checks that the file
+    exists, so one that is not UTF-8 text is refused here."""
+    bodies: dict[str, str] = {}
+    problems: list[Issue] = []
+    for activity in (a for s in doc["sections"] for a in s["activities"]):
+        if "body" not in activity:
+            continue
+        try:
+            text = source.read_text(activity["body"])
+        except UnicodeDecodeError:
+            text = None
+        # UTF-16 without a byte order mark decodes, but is full of null characters.
+        if text is None or "\0" in text:
+            problems.append(
+                Issue(
+                    code="body_not_utf8",
+                    rule="B1.1",
+                    message=messages.BUILD_BODY_NOT_UTF8.format(path=activity["body"]),
+                    fix_hint=messages.BUILD_BODY_NOT_UTF8_FIX,
+                    idnumber=activity["idnumber"],
+                )
+            )
+        else:
+            # A byte order mark would hide a marking table that starts on the first line.
+            bodies[activity["idnumber"]] = text.removeprefix("\ufeff")
+    if problems:
+        raise PackageInvalid(ValidationReport(errors=tuple(problems)))
+    return bodies
+
+
 def _section(
     section: dict[str, Any],
-    doc: dict[str, Any],
-    source: PackageSource,
+    bodies: dict[str, str],
     cmids: dict[str, int],
     timezone: str,
     unresolved: list[str],
 ) -> dict[str, Any]:
     return {
-        "number": section["number"],
+        "number": int(section["number"]),
         "idnumber": section.get("idnumber"),
         "title": section["title"],
         "visible": None,
         "availability": _availability(
             section.get("unlock"), cmids, timezone, unresolved
         ),
-        "activities": [_activity(a, source, cmids) for a in section["activities"]],
+        "activities": [_activity(a, bodies, cmids) for a in section["activities"]],
     }
 
 
@@ -141,10 +175,10 @@ def _midnight(day: str, timezone: str) -> int:
 
 
 def _activity(
-    data: dict[str, Any], source: PackageSource, cmids: dict[str, int]
+    data: dict[str, Any], bodies: dict[str, str], cmids: dict[str, int]
 ) -> dict[str, Any]:
     kind = data["type"]
-    body = source.read_text(data["body"]) if "body" in data else None
+    body = bodies.get(data["idnumber"])
     activity: dict[str, Any] = {
         "type": kind,
         "idnumber": data["idnumber"],
@@ -153,7 +187,9 @@ def _activity(
         "visible": None,
         "availability": None,
         "completion": _completion(data),
-        "grade_item": {"max_grade": data["points"]} if kind == "assignment" else None,
+        "grade_item": {"max_grade": int(data["points"])}
+        if kind == "assignment"
+        else None,
         "media_refs": extract_media_refs(body, "markdown") if body is not None else [],
     }
     if kind == "assignment":

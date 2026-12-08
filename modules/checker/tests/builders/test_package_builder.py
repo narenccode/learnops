@@ -241,3 +241,59 @@ def test_the_builder_does_not_change_the_package(package: Path) -> None:
 
 def test_the_builder_does_not_change_its_output_between_runs() -> None:
     assert build(PACKAGE) == copy.deepcopy(build(PACKAGE))
+
+
+def first_body(folder: Path, kind: str) -> Path:
+    doc = yaml.safe_load((folder / "course.yaml").read_text(encoding="utf-8"))
+    activities = (a for s in doc["sections"] for a in s["activities"])
+    return folder / next(a["body"] for a in activities if a["type"] == kind)
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "utf-16-le"])
+def test_a_body_that_is_not_utf8_is_refused_by_name(
+    package: Path, encoding: str
+) -> None:
+    body = first_body(package, "assignment")
+    body.write_bytes("A caf\u00e9 task.".encode(encoding))
+    with pytest.raises(PackageInvalid) as caught:
+        build(package)
+    assert body.relative_to(package).as_posix() in str(caught.value)
+    assert [issue.code for issue in caught.value.report.errors] == ["body_not_utf8"]
+
+
+def test_a_byte_order_mark_does_not_hide_the_marking_table(package: Path) -> None:
+    body = first_body(package, "assignment")
+    text = body.read_text(encoding="utf-8")
+    table = text[text.index("<!-- marking-table") :]
+    body.write_text(table, encoding="utf-8-sig")
+    tables = [
+        a["marking_table"]
+        for s in build(package)["sections"]
+        for a in s["activities"]
+        if a["type"] == "assignment"
+    ]
+    assert all(t["present"] and t["points_total"] is not None for t in tables)
+
+
+def test_whole_numbers_written_with_a_decimal_point_become_integers(
+    package: Path,
+) -> None:
+    def change(doc: Doc) -> None:
+        doc["course"]["total_points"] = 100.0
+        for section in doc["sections"]:
+            section["number"] = float(section["number"])
+            for activity in section["activities"]:
+                if "points" in activity:
+                    activity["points"] = float(activity["points"])
+
+    edit_course(package, change)
+    model = build(package)
+    numbers = [model["course"]["total_points"]]
+    numbers += [s["number"] for s in model["sections"]]
+    numbers += [
+        a["grade_item"]["max_grade"]
+        for s in model["sections"]
+        for a in s["activities"]
+        if a["grade_item"]
+    ]
+    assert all(type(n) is int for n in numbers)
