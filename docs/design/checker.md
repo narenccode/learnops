@@ -348,12 +348,14 @@ compare with this rule; decision 0003 #17 and #25 still say `cannot judge` for C
 
 ### 3.7 Course-model comparison (FR-C-05) (Proposal, review A9; §12 item 30)
 
-Module 1's reverse-import test builds a course, checks it, imports it back and compares the two models, so the comparison needs a definition. All of it is a Proposal until FR-C-05's pull request.
+Module 1's reverse-import test builds a course, checks it, imports it back and compares the two models, so the comparison needs a definition. Student 1 confirmed it on 8 December 2026 with the two changes written into it below.
 
 - **Input:** two B2 course models (JSON, validated against the schema first).
 - **Matching:** **sections by `number`** and **activities by `idnumber`**, never by `cmid` and never by position inside a section (decision 0003 #4 and #14). A section has no `idnumber` in an `.mbz` model (Moodle's `course_sections` has no such field), so its `number` is its identity, as in a restore and a reverse import; a package model's section `idnumber`, when both sides have one, is compared as an ordinary field. **When a section number differs** between the two models, the section is reported as `removed` at the old number and `added` at the new one: sections are never paired by title, and the activities inside it are reported as `moved` (their `idnumber` is found in the other model under another section number). An activity with no `idnumber` in a model cannot be matched: it is listed under `unmatched` for that model, and the comparison never guesses a match.
-- **Compared:** type, title, `visible`, the `number` of the section that holds the item, `availability` and `completion` (each `cm` turned into an `idnumber` inside its own model), `grade_item` (`max_grade` and grading type), `marking_workflow`, `marking_table` (`present`, `points_total`), `course.total_points`, the protected-item flag, and the course-completion and badge criteria (by `{type, idnumber}`). The sequence of `idnumber` values in a section is compared too, and a change of order is reported as `moved`.
-- **Ignored:** `cmid` and every other numeric id, timestamps, and `source` (kind, file name, hash). Points are compared as exact decimals (§3.2, §12 item 27).
+- **Compared, for sections:** `title`, `visible`, `availability` (B1 puts a week's unlock rule on its section) and `idnumber` where both models are packages. **Also:** `course.fullname`, `course.completion_enabled`, and `media_refs` when both models come from the same kind of input.
+- **Not compared** (listed with a reason, and not a difference): a value one model does not state (`visible`, `completion_enabled`, `marking_workflow`, course completion, badges, an absent optional field), media between different kinds of input, an unlock reference that names no single activity, and database ids inside a condition.
+- **Compared, for activities:** type, title, `visible`, the `number` of the section that holds the item, `availability` and `completion` (each `cm` turned into an `idnumber` inside its own model), `grade_item` (`max_grade` and grading type), `marking_workflow`, `marking_table` (`present`, `points_total`), `course.total_points`, the protected-item flag, and the course-completion and badge criteria (by `{type, idnumber}`). The sequence of `idnumber` values in a section is compared too, and a change of order is reported as `moved`.
+- **Ignored:** `cmid` and every other database id, and `source` (kind, file name, hash). A date inside an `availability` condition is part of the rule and **is** compared. Points are compared as exact decimals (§3.2, §12 item 27).
 - **Output:** a text report and JSON: `{"differences": [{"kind": "added|removed|changed|moved", "item": {"section": 2, "idnumber": "wk-02-task", "title": "Week 2 task"}, "field": "grade_item.max_grade", "a": 25, "b": 20}], "unmatched": {"a": [], "b": []}, "summary": {"differences": 1, "unmatched": 0}}`.
 - **Exit code (OPS-05):** `0` when there is no difference and nothing is unmatched, `1` when there is any difference or any unmatched item, `2` when the comparison could not run (an unreadable or invalid model).
 
@@ -451,7 +453,7 @@ Proposed command structure:
 
 ```text
 checker check <input> [--reference-model <path>] [--as-of <date>] [--config <file>]
-checker diff <model-a> <model-b> [--config <file>]
+checker diff <model-a> <model-b> [--json] [--config <file>]
 checker roles [--config <file>]
 checker integration [--config <file>]
 checker integration --undo <run-id> [--config <file>]

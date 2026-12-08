@@ -1,9 +1,9 @@
 """The `checker` command line (PRD OPS-05; checker design §6.2).
 
 Options common to every command: --dry-run, --check and --config (decision 0020: the command line
-wins over the config file). No command is built yet, so every run that is not a dry run exits
-with 2: an unbuilt check must never look like a passed one. Nothing is read except the --config
-file, and nothing is written, so there is nothing to undo.
+wins over the config file). `diff` is built; every other command exits with 2 when it is not a
+dry run: an unbuilt check must never look like a passed one. Nothing is written, so there is
+nothing to undo.
 """
 
 import argparse
@@ -61,6 +61,10 @@ def _add_command(
             parser.add_argument(option.name, nargs="?", help=option.help)
         else:
             parser.add_argument(f"--{option.name}", dest=option.name, help=option.help)
+    for flag in command.flags:
+        parser.add_argument(
+            f"--{flag.name}", dest=flag.name, action="store_true", help=flag.help
+        )
     parser.add_argument(
         "--dry-run", dest="dry-run", action="store_true", help=messages.HELP_DRY_RUN
     )
@@ -75,6 +79,7 @@ def settings_for(arguments: argparse.Namespace) -> dict[str, ConfigValue]:
     command: Command = arguments.command
     allowed: dict[str, type] = {option.name: str for option in command.options}
     allowed.update({mode: bool for mode in MODES})
+    allowed.update({flag.name: bool for flag in command.flags})
     settings: dict[str, ConfigValue] = {}
     if arguments.config is not None:
         settings = load_config(arguments.config, allowed)
@@ -151,8 +156,11 @@ def _run(arguments: argparse.Namespace) -> int:
     settings = settings_for(arguments)
     if settings.get("dry-run"):
         plan = plan_for(command, settings)
-        print(messages.DRY_RUN.format(plan=plan, requirement=command.requirement))
+        template = messages.DRY_RUN if command.run is None else messages.DRY_RUN_BUILT
+        print(template.format(plan=plan, requirement=command.requirement))
         return EXIT_OK
+    if command.run is not None:
+        return command.run(settings)
     text = messages.NOT_BUILT.format(
         command=command.name, requirement=command.requirement
     )

@@ -4,10 +4,22 @@ This table drives both the argument parser and the keys a --config file may use,
 cannot drift apart. A later pull request that builds a command adds its handler here.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from . import messages
+from .config import ConfigValue
+
+Settings = Mapping[str, ConfigValue]
+
+
+def _diff(settings: Settings) -> int:
+    # Imported here so that the other commands need nothing from libs/.
+    from .compare_report import run_diff
+
+    return run_diff(
+        str(settings["model-a"]), str(settings["model-b"]), bool(settings.get("json"))
+    )
 
 
 @dataclass(frozen=True)
@@ -25,6 +37,8 @@ class Command:
     requirement: str
     plan: str
     options: tuple[Option, ...] = ()
+    flags: tuple[Option, ...] = ()  # on or off, also --config keys
+    run: Callable[[Settings], int] | None = None  # None: not built yet
 
     @property
     def name(self) -> str:
@@ -52,6 +66,8 @@ COMMANDS: tuple[Command, ...] = (
             Option("model-a", messages.HELP_MODEL_A, positional=True, required=True),
             Option("model-b", messages.HELP_MODEL_B, positional=True, required=True),
         ),
+        flags=(Option("json", messages.HELP_JSON),),
+        run=_diff,
     ),
     Command(
         words=("roles",),

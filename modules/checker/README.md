@@ -1,9 +1,20 @@
 # Course Checker (PRD C2, Release 1)
 
-**State:** the commands and their options exist, but **no command is built yet**: no input is read and no
-report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
+**State:** the commands and their options exist, and **only `diff` is built**: `checker check` reads no input
+and produces no report yet. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
 check. Rules CK-06, CK-10, CK-11 and CK-12 exist as a library (`checker.rules.run_rules`, which takes a B2 course
 model); no command calls them yet.
+
+## Compare two course models
+
+```bash
+PYTHONPATH=modules/checker:libs python -m checker diff before.json after.json [--json]
+```
+
+Exit `0` = no difference, `1` = a difference or an item that could not be matched, `2` = a file could not be
+read or is not a valid course model. The report also lists what was not compared and why. It changes nothing,
+so there is nothing to undo. B2 holds no body text, marking-table rows or submission types, so a change there
+is not seen.
 
 ## Install
 
