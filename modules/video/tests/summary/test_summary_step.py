@@ -175,3 +175,45 @@ def test_config_file_and_bad_options(store: LocalStore, tmp_path: Path) -> None:
     assert cli.main(["--config", str(config)], store=store) == 2
     for args in ([], ["../outside"], [".trash/x"], [LESSON, "--dry-run", "--check"]):
         assert cli.main(args, store=store) == 2
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"dry-run: true\ndry-run: false\n",  # the last value would switch the dry run off
+        b"lesson: \xff\xfe\n",  # not UTF-8
+        b"dry-run: !!bool s3cretvalue\n",  # the YAML loader itself fails
+        b"check: !!timestamp s3cretvalue\n",
+        b"s3cretvalue: true\n",  # a value pasted where a key goes
+    ],
+    ids=["repeated-key", "not-utf8", "bad-bool", "bad-timestamp", "unknown-key"],
+)
+def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
+    store: LocalStore,
+    tmp_path: Path,
+    content: bytes,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    put_transcript(store)
+    fake = answer(GOOD)
+    config = tmp_path / "summary.yaml"
+    config.write_bytes(content)
+    assert run(store, "--config", str(config)) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "config" in output.err.lower()
+    assert fake.requests == [] and not store.exists(TARGET)
+
+
+def test_an_unexpected_error_is_exit_2_without_its_text(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*args: object) -> None:
+        raise RuntimeError("s3cretvalue")
+
+    monkeypatch.setattr(step, "read_inputs", boom)
+    assert run(store) == 2
+    err = capsys.readouterr().err
+    assert "s3cretvalue" not in err and "RuntimeError" in err

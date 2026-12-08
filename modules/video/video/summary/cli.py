@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
@@ -36,6 +36,21 @@ class _Refused(Exception):
     pass
 
 
+class _Loader(yaml.SafeLoader):
+    """SafeLoader that refuses a repeated key: keeping the last value could switch a dry run off."""
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, Any]:
+        seen: set[str] = set()
+        for key_node, _ in node.value:
+            if isinstance(key_node, yaml.ScalarNode):
+                if key_node.value in seen:
+                    raise _Refused(messages.CONFIG_FAILED)
+                seen.add(key_node.value)
+        return super().construct_mapping(node, deep=deep)
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # argparse's own text can repeat what was typed, which may be a secret pasted by mistake.
@@ -53,8 +68,12 @@ def _parser() -> _Parser:
 
 def _read_config(path: Path) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
+        text = path.read_text(encoding="utf-8")
+        loaded = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
+    except _Refused:
+        raise
+    except Exception:
+        # Not only YAMLError: bad tags raise other types, whose text can quote the file.
         raise _Refused(messages.CONFIG_FAILED) from None
     if not isinstance(loaded, dict) or not all(
         key in CONFIG_TYPES and isinstance(value, CONFIG_TYPES[key])
@@ -161,4 +180,8 @@ def main(
             messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
             file=sys.stderr,
         )
+    except Exception as error:
+        # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
+        # is shown: the text of an unforeseen error can hold paths or spoken words.
+        print(messages.UNEXPECTED.format(error=type(error).__name__), file=sys.stderr)
     return 2

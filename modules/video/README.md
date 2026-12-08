@@ -117,6 +117,8 @@ at most 4000 characters. It is a **temporary development command**: design secti
 - **Switched off by default:** set `FEATURE_SUMMARIES=true`. When off, a run changes nothing and exits 0.
 - **Published lesson** (`lesson.json` exists): refused before any model call; exit 2.
 - **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- **No audit entry yet (OPS-06):** this temporary command writes none. **PROPOSED:** the job runner that
+  will call the step writes it, when it is built.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
 - **Undo:** first run: delete `summary.en.md`. Re-run: move the `.trash/<lesson>/summary.en.<UTC>.md`
   copy the command printed back (`-2`, `-3` and so on are added so no backup is overwritten).
