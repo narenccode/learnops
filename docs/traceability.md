@@ -1414,9 +1414,11 @@ Moodle 5.3 lab on 7 December 2026.
 
 ## Course Checker test accounts (`modules/checker/checker/accounts.py`), Release 1
 
-Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet) and nothing here has been run on a Moodle
-site. Tests: `modules/checker/tests/test_test_accounts.py` (fake site) and `test_moodle_browser.py` (imitation
-pages; skipped where Chromium is not installed, including CI).
+Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet). The script was run on the Moodle 5.3+
+lab on 8 December 2026 by the module owner (reported, no machine evidence in the repository): create, a second
+create, check, undo and create again behaved as described. Tests: `modules/checker/tests/test_test_accounts.py`
+(fake site) and `test_moodle_browser.py` (imitation pages; skipped where Chromium is not installed, including
+CI).
 
 | Statement | Requirement | Test |
 |---|---|---|

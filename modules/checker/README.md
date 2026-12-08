@@ -66,7 +66,8 @@ PYTHONPATH=modules/checker python -m checker.accounts --remove
 Creating and removing open a window where an administrator signs in; `--check` needs no administrator.
 **Undo:** `--remove` deletes only accounts whose recorded password still signs in; `--remove --check` exits `1`
 while any is recorded. Exit codes: `0` OK, `1` something missing or left, `2` error.
-The browser steps are tested against imitation pages only until a lab run is recorded.
+Lab run on Moodle 5.3+ (8 December 2026, run and reported by the module owner): create, a second create,
+`--check`, `--remove`, `--remove --check` and create again behaved as described. CI runs imitation pages only.
 
 ## Check
 
