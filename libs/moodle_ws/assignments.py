@@ -15,10 +15,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from . import messages
-from .client import MoodleClient
+from .client import MoodleClient, is_site_relative_path
 from .errors import InvalidParameters, UnexpectedResponse
 
 ASSIGNMENTS_FUNCTION: Final = "mod_assign_get_assignments"
@@ -310,13 +310,6 @@ def _site_path(url: str, site: str) -> str:
     ):
         raise _unexpected()
     relative = file_parts.path[len(base) :]
-    decoded = unquote(relative)
-    if (
-        "%2f" in relative.lower() or "%5c" in relative.lower()
-    ):  # no file name holds / or \
-        raise _unexpected()
-    if not relative or any(
-        part in ("", ".", "..") for part in [*relative.split("/"), *decoded.split("/")]
-    ):
+    if not is_site_relative_path(relative):  # the library's one path rule (client.py)
         raise _unexpected()
     return relative

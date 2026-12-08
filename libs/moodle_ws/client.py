@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
+from urllib.parse import unquote
 
 from . import messages
 from .allowlist import AllowList, load_allowlist
@@ -139,16 +140,29 @@ def _check_draft_rule(function: str, params: dict[str, Any]) -> None:
         )
 
 
-def is_file_path(value: object) -> bool:
-    """A file path relative to the site (PRD C-08): under FILE_PREFIX, printable ASCII only, no
-    query, fragment, backslash, scheme or empty, `.` or `..` part. It is joined to the site address,
-    so it can never name another host."""
-    if not isinstance(value, str) or not value.startswith(FILE_PREFIX):
+def is_site_relative_path(value: object) -> bool:
+    """The one path rule of the library, for a path that the token may be sent to (PRD C-08):
+    printable ASCII only; no query, fragment, backslash or scheme; no empty, `.` or `..` part,
+    also percent-encoded (`%2e%2e`); no encoded slash or backslash (`%2f`, `%5c`), which no file
+    name holds. Used by the file download and by the submission read (review on #322)."""
+    if not isinstance(value, str) or not value:
         return False
     if any(not 33 <= ord(char) < 127 or char in "?#\\" for char in value):
         return False
-    return "://" not in value and all(
-        part not in ("", ".", "..") for part in value.split("/")
+    lowered = value.lower()
+    if "://" in value or "%2f" in lowered or "%5c" in lowered:
+        return False
+    parts = [*value.split("/"), *unquote(value).split("/")]
+    return all(part not in ("", ".", "..") for part in parts)
+
+
+def is_file_path(value: object) -> bool:
+    """A file path for the download: under FILE_PREFIX and safe by is_site_relative_path. It is
+    joined to the site address, so it can never name another host."""
+    return (
+        isinstance(value, str)
+        and value.startswith(FILE_PREFIX)
+        and is_site_relative_path(value)
     )
 
 

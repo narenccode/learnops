@@ -125,9 +125,14 @@ B4 as written (§2 "Submission files", lab check 10): one GET to `<site>/<path>?
 the site's own file address. The same protections as calls: no redirect, no proxy, certificates
 checked, per-operation timeout, overall deadline, no retry.
 
-- The path must start `webservice/pluginfile.php/`, in printable ASCII, with no query, fragment,
-  backslash, scheme, or empty, `.` or `..` part. It is joined to the site address, so it cannot name
-  another host (PRD C-08). Anything else is `InvalidParameters`, before anything is sent.
+- The path must start `webservice/pluginfile.php/` and pass the library's one path rule,
+  `is_site_relative_path()`, which the submission read uses too: printable ASCII, no query, fragment,
+  backslash or scheme, no empty, `.` or `..` part, also percent-encoded, and no `%2f` or `%5c`. It is
+  joined to the site address, so it cannot name another host (PRD C-08). Anything else is
+  `InvalidParameters`, before anything is sent.
+- **An answer cut off before its `Content-Length`** is a network failure (`MoodleUnreachable`, so it
+  can be fetched again), for calls and files alike: a shortened report is never returned as the whole
+  one. A cut-off or garbled HTTP answer never leaves the transport as `http.client`'s own error.
 - A file larger than `max_bytes` is `UnexpectedResponse`; the call size limit does not apply.
 - `expected_size`, the size Moodle listed for the file, is optional; if given, any other length is
   `UnexpectedResponse`.

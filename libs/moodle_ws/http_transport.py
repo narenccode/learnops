@@ -18,6 +18,7 @@ one, and the messages raised here never hold the token, the URL or a parameter.
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -249,7 +250,9 @@ class HttpTransport:
             raw = self._exchange(request, settings, max_bytes)
         except HTTPError as error:  # holds the address; only its status is kept
             failure = _status_error(error.code, settings)
-        except OSError:  # URLError and TimeoutError may hold the address
+        except (OSError, http.client.HTTPException):
+            # URLError and TimeoutError may hold the address; IncompleteRead and BadStatusLine
+            # (a cut-off or garbled answer) are not OSError but are network failures too.
             failure = ConnectionError("the file could not be downloaded")
         if failure is not None:
             raise failure  # outside the except block, so the original is not kept
@@ -285,13 +288,18 @@ class HttpTransport:
         max_bytes: int | None = None,
     ) -> bytes:
         """read1 returns as soon as some bytes arrive, so a slow trickle cannot hide inside one
-        read and outlast the deadline."""
+        read and outlast the deadline. An answer that ends before its Content-Length is a
+        network failure (http.client leaves `length` above 0 and raises nothing): a cut-off file
+        must never be returned as the whole one (review on #322)."""
         body = bytearray()
         while True:
             if self._clock() > deadline:
                 raise TimeoutError("the overall deadline of the call passed")
             piece = response.read1(_CHUNK_BYTES)
             if not piece:
+                missing = getattr(response, "length", None)
+                if type(missing) is int and missing > 0:
+                    raise ConnectionError("the answer ended before its declared length")
                 return bytes(body)
             body += piece
             limit = self._limits.max_response_bytes if max_bytes is None else max_bytes

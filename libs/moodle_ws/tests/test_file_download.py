@@ -300,3 +300,125 @@ def test_a_bad_expected_size_is_refused_before_sending(
     with pytest.raises(InvalidParameters):
         client(settings, opener).download(PATH, max_bytes=1000, expected_size=expected)
     assert opener.requests == []
+
+
+# --- review on #322 (8 Dec): a cut-off answer, broken HTTP, one shared path rule -----------------
+
+
+class _Cut:
+    """What http.client leaves when the body ends before its Content-Length: read1 returns b""
+    and `length` still counts the missing bytes."""
+
+    def __init__(self, body: bytes, declared: int) -> None:
+        self._body = body
+        self.length = declared
+
+    def read1(self, amt: int = -1, /) -> bytes:
+        part, self._body = self._body[:amt], self._body[amt:]
+        self.length -= len(part)
+        return part
+
+    def __enter__(self) -> _Cut:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def test_a_cut_off_file_is_unreachable_not_returned(settings: SiteSettings) -> None:
+    transport = HttpTransport(lambda request, timeout: _Cut(b"x" * 10, 100))
+    with pytest.raises(MoodleUnreachable):
+        MoodleClient(settings, transport).download(PATH, max_bytes=1000)
+
+
+def test_a_cut_off_call_answer_is_unreachable_too(settings: SiteSettings) -> None:
+    transport = HttpTransport(lambda request, timeout: _Cut(b"[1,2]", 100))
+    with pytest.raises(MoodleUnreachable):
+        MoodleClient(settings, transport).call(
+            "core_course_get_contents", {"courseid": 6}
+        )
+
+
+def test_a_whole_answer_with_its_length_is_returned(settings: SiteSettings) -> None:
+    transport = HttpTransport(lambda request, timeout: _Cut(b"x" * 10, 10))
+    assert MoodleClient(settings, transport).download(PATH, max_bytes=1000) == b"x" * 10
+
+
+def test_a_real_server_that_stops_early_is_caught(
+    settings: SiteSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A local server sends Content-Length: 100, then 10 bytes, and closes (the review's case).
+    The conftest blocks sockets, so this test lifts the block for one loopback server only."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from urllib.request import HTTPHandler
+
+    monkeypatch.undo()
+
+    class Short(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"0123456789")
+            self.close_connection = True
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Short)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    local = replace(
+        settings, url=f"http://127.0.0.1:{server.server_port}", allow_plain_http=True
+    )
+    transport = HttpTransport(build_moodle_opener(HTTPHandler()))
+    try:
+        with pytest.raises(MoodleUnreachable):
+            MoodleClient(local, transport).download(PATH, max_bytes=1000)
+    finally:
+        server.server_close()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        __import__("http.client").client.IncompleteRead(b"x", 5),
+        __import__("http.client").client.BadStatusLine("x"),
+    ],
+)
+def test_broken_http_never_leaves_the_transport_as_itself(
+    settings: SiteSettings, failure: Exception
+) -> None:
+    with pytest.raises(ConnectionError) as raised:
+        HttpTransport(Opener(failure=failure)).download(settings, PATH, 10)
+    assert raised.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "webservice/pluginfile.php/1/a/%2e%2e/%2e%2e/x",
+        "webservice/pluginfile.php/1/a%2F..%2Fx",
+        "webservice/pluginfile.php/1/..%5cx",
+        "webservice/pluginfile.php/1/%2E/x",
+        "webservice/pluginfile.php/1/a%2fb",
+    ],
+)
+def test_encoded_dot_and_slash_parts_are_refused_before_sending(
+    settings: SiteSettings, path: str
+) -> None:
+    opener = Opener()
+    with pytest.raises(InvalidParameters):
+        client(settings, opener).download(path, max_bytes=10)
+    assert opener.requests == []
+
+
+def test_the_download_and_the_submission_read_share_one_path_rule() -> None:
+    import inspect
+
+    from moodle_ws import assignments
+    from moodle_ws.client import is_file_path, is_site_relative_path
+
+    assert "is_site_relative_path(" in inspect.getsource(is_file_path)
+    assert is_site_relative_path("a/b") and not is_site_relative_path("a/%2e%2e/b")
+    assert "is_site_relative_path(" in inspect.getsource(assignments._site_path)
