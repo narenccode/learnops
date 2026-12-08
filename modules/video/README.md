@@ -63,12 +63,62 @@ limit, and `probe.py` reads a video's size, codecs and length through ffprobe. E
 
 **FR-V-03 is not done.** The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`), its settings and
 its command line are in draft PR #309. This helper has no command line and writes nothing, so there
-is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Two of its messages
-name `FFMPEG_PATH` and `FFMPEG_TIMEOUT_SECONDS`; those settings are read by the step in #309.
+is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Its settings, `FFMPEG_PATH`,
+`FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`; the
+transcode step in #309 must use that file too.
 
 **NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
 program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
 waits for design question Q10.
+
+## Captions step (FR-V-04)
+
+```powershell
+$env:PYTHONPATH = "modules/video;libs"
+python -m video.captions courses/<course>/<nn>-<module>/<nn>-<lesson>   # make the captions
+python -m video.captions <lesson> --dry-run      # say what would happen; runs and changes nothing
+python -m video.captions <lesson> --check        # read only: exit 0 when both files are valid, 1 if not
+python -m video.captions --config captions.yaml  # YAML keys: lesson, dry-run, check
+```
+
+It is a **temporary development command**: design section 6 does not list it, and `video process` will
+call this step once the pipeline exists.
+
+It reads the lesson's `720p.mp4` from the media store, takes out its sound (16 kHz mono) with ffmpeg in a
+temporary folder, sends that audio to the speech provider through `model_interface.transcribe(audio_path,
+language="en")`, and writes `transcript.en.json` and `captions.en.vtt`. The temporary folder is always
+deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command line wins over the
+`--config` file (decision 0020); ffmpeg settings and `SPEECH_PROVIDER` come from the environment.
+
+- **Refused, nothing changed:** a lesson that has `lesson.json` (published; changing it waits for the
+  re-process flow), a lesson without `720p.mp4`, a video without a sound track.
+- **No speech:** an empty transcript and a caption file with only `WEBVTT`, and a warning to check the sound.
+- **Caption limits (PROPOSED, not in the PRD):** 42 characters a line, 2 lines, 7 seconds a caption. A
+  longer word is cut into 42-character pieces.
+- **Never a partial result:** both files are built and checked first. On a re-run the old two files are
+  copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt` (with `-2`, `-3` and
+  so on when that name is taken, so no backup is overwritten), then overwritten; if the second write
+  fails, the old content is put back.
+- **Overlapping speech:** captions never overlap. When one starts while an earlier one is still showing,
+  the earlier one is cut there. When they start less than 1 second apart (also at the same moment), their
+  lines are put together in one caption, or in captions that follow one another when there are more than
+  2 lines; no word is dropped. A caption that would show for less than 0.1 s is given 1 s, or until
+  the next one starts (**PROPOSED**). Captions that share a group's time have no minimum show time: when
+  the next speech starts soon, one can be too short to read, so a mentor should check overlapping speech.
+- **What `--check` checks:** that both files are present and readable: the transcript against B5.4, and
+  the caption file's header, time lines, end after start, and text. It does **not** enforce the proposed
+  limits or look for overlaps, so captions a mentor corrects by hand are not reported as broken because of them.
+- **No audit entry yet (OPS-06):** this temporary command writes none. **PROPOSED:** the job runner that
+  will call the step writes it, when it is built.
+- **AI drafts:** a mentor must check the captions before the lesson is approved (C-09).
+
+**Undo.** First run: delete `<lesson>/transcript.en.json` and `<lesson>/captions.en.vtt`. Re-run: move the
+two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
+The `.trash/` copies are not removed automatically yet.
+
+**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
+speech provider. Outside a test run the command stops with the speech interface's clear error, because
+the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
 
 ## Chapters step (part of FR-V-05)
 
@@ -107,6 +157,27 @@ does not list it, and `video process` will call this step once the pipeline exis
 **NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
 cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
 `shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+
+## Summary step (FR-V-06)
+
+`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
+of a lesson. It is a **temporary development command**: design section 6 does not list it.
+
+- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
+  before the store or the model is touched, because no audit entry can be recorded: the
+  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
+- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
+  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+  **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
+- **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
+- **Published lesson** (`lesson.json` exists): refused; exit 2.
+- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
+- **Undo:** the command changes nothing, so there is nothing to undo.
+
+**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
+no `shared.model_calls` logger yet.
 
 ## Logs
 

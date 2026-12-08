@@ -5,7 +5,8 @@ with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.
 
 **Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
 `GET /health`, a build worker that starts and waits, JSON logging and configuration. It has **no editor, no
-packages, no database, no LTI sign-in and no builds yet**. The worker takes no jobs. Nothing here reads
+packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service
+reads or writes them yet. The worker takes no jobs. Nothing here reads
 or changes Moodle.
 
 ## Install
@@ -73,6 +74,29 @@ Logs are one JSON object per line on standard output, with `request_id`, `user`,
 `user` and `course` stay empty until LTI sign-in exists. Query strings, headers, file contents and
 exception text are never logged.
 
+## Database
+
+Studio's tables are `studio.package`, `studio.package_version` and `studio.build`
+(`modules/studio/migrations/`). The shared runner applies them, after the shared tables, with the account in
+`DATABASE_URL` ([libs/db_migrate](../../libs/db_migrate/README.md)):
+
+```bash
+PYTHONPATH=libs python -m db_migrate up --dry-run
+PYTHONPATH=libs python -m db_migrate up
+PYTHONPATH=libs python -m db_migrate up --check
+```
+
+The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
+otherwise, and CI has no database yet.
+
+**Undo, which deletes every package, version and build row.** Back the schema up first:
+
+```bash
+pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+PYTHONPATH=libs python -m db_migrate down studio --dry-run
+PYTHONPATH=libs python -m db_migrate down studio
+```
+
 ## Undo
 
 The skeleton keeps no data, so undoing it is stopping it:
@@ -82,4 +106,5 @@ docker compose down
 ```
 
 To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
-Later pull requests add a database and stored packages; their undo steps are added here with them.
+The database undo is under Database above. Later pull requests add stored packages; their undo steps are
+added here with them.
