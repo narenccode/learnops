@@ -24,9 +24,12 @@ def ck05(model: Mapping[str, Any]) -> list[Result]:
     possible = [w for w in found if w.expected != 0]
     results: list[Result] = []
     proven: set[Node] = set()
+    reported: set[Node] = set()  # named in a finding or given its own `not checked`
     for circle in _circles(_graph(course, required)):
         proven |= circle
-        names = _holders(course, required, circle)
+        holders = _holders(course, required, circle)
+        reported.update(holders)
+        names = [course[node] for node in holders]
         text = (
             messages.CK05_SELF.format(name=names[0].name)
             if len(names) == 1
@@ -35,12 +38,12 @@ def ck05(model: Mapping[str, Any]) -> list[Result]:
         results.append(
             Result(RULE, State.FINDING, names[0].item, text, messages.CK05_FIX)
         )
-    involved = set(proven)
     for circle in _circles(_graph(course, possible)):
-        involved |= circle
         # Every item of the circle that is not already in a proven one gets its own result, so
         # none disappears from the report.
-        for entry in _holders(course, possible, circle - proven, circle):
+        for node in _holders(course, possible, circle - proven, circle):
+            reported.add(node)
+            entry = course[node]
             results.append(
                 Result(
                     RULE,
@@ -51,7 +54,7 @@ def ck05(model: Mapping[str, Any]) -> list[Result]:
                 )
             )
     for node in dict.fromkeys(w.holder for w in found):
-        if node not in involved:
+        if node not in reported:
             results.append(Result(RULE, State.PASS, course[node].item))
     return results
 
@@ -96,13 +99,13 @@ def _holders(
     conditions: list[Wait],
     wanted: set[Node],
     circle: set[Node] | None = None,
-) -> list[Entry]:
+) -> list[Node]:
     """The `wanted` items whose own condition is part of the circle, in course order."""
     inside = wanted if circle is None else circle
     holding = {
         w.holder for w in conditions if w.holder in wanted and w.target in inside
     }
-    return [entry for node, entry in course.items() if node in holding]
+    return [node for node in course if node in holding]
 
 
 def _listed(names: list[str]) -> str:

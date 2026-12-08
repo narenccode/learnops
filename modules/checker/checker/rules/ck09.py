@@ -1,15 +1,17 @@
 """CK-09: no valid marking table, or its points differ from the assignment's (checker design
 §3.4; PRD B1.3).
 
-A Scale assignment has no points to compare, but B2 does not say which grade type an assignment
-uses (`grade_item` holds `max_grade` only), so this rule cannot tell one from a points assignment.
-That needs an optional B2 field, a contract change for the guide."""
+A protected item is `not checked` (guide, issue #112, 7 December 2026).
+
+A Scale assignment has no points to compare, but `grade_item` holds `max_grade` only, so this rule
+cannot yet tell one from a points assignment. The guide approved an optional B2 `grade_item.type`
+on 7 December 2026; once it exists, a Scale assignment is `not checked`."""
 
 from collections.abc import Mapping
 from typing import Any
 
 from .. import messages
-from .items import Entry, activities
+from .items import PROTECTED, Entry, activities
 from .numbers import exact, shown
 from .result import Result, State
 
@@ -23,6 +25,8 @@ def ck09(model: Mapping[str, Any]) -> list[Result]:
 def _judge(entry: Entry) -> Result:
     grade = entry.data["grade_item"]
     table = entry.data.get("marking_table")
+    if entry.item.idnumber in PROTECTED:
+        return _not_checked(entry, messages.CK09_PROTECTED, "protected_item")
     if grade is None:
         # The guide (issue #112, 5 December 2026): graded assignments only. B1.3 still says every
         # assignment has a table, so this stays `not checked` until that contract change merges.

@@ -135,13 +135,17 @@ CK04_FINDING = (
 CK04_FIX = "Point the condition at an activity that exists in this course, or remove the condition."
 
 CK05_FINDING = "{names} wait for each other in a circle, so none of them can open."
-CK05_SELF = "{name} waits for its own completion, directly or through its section, so it can never open."
+CK05_SELF = (
+    "{name} waits for something that can only be completed after it opens (itself, or an "
+    "activity inside it), so it can never open."
+)
 CK05_FIX = (
     "Remove one condition from the circle so at least one of these items opens first."
 )
 CK05_UNSURE = (
-    "{name} is in a circle of unlock rules that also has an 'or' or a negated condition, so it "
-    "was not proven that it can never open. Check the access conditions in Moodle."
+    "{name} is in a circle of unlock rules with an 'or', a negated condition or a wait for "
+    "'passed' or 'failed', so it was not proven that it can never open. Check the access "
+    "conditions in Moodle."
 )
 
 CK09_NO_TABLE = "{name} has no marking table."
@@ -156,6 +160,10 @@ CK09_FIX = (
 CK09_UNGRADED = (
     "{name} is not graded. The marking-table rule is for graded assignments, and the course "
     "package contract does not say so yet, so it was not checked."
+)
+CK09_PROTECTED = (
+    "{name} is a protected item, which LearnOps never changes, so its marking table was not "
+    "checked."
 )
 CK09_UNKNOWN = "The model does not say whether {name} has a marking table. Check the task in Moodle."
 CK09_INEXACT = "The points of {name} could not be read as exact decimal numbers, so they were not compared."

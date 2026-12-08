@@ -18,7 +18,6 @@ Node = tuple[
 ]  # section position, activity position (SECTION for the section itself)
 SECTION = -1
 # Moodle's `e` values (decision 0022): 1 complete, 2 passed, 3 failed. 0 waits for "not complete".
-WAITS_FOR_COMPLETION = (1, 2, 3)
 
 
 @dataclass(frozen=True)

@@ -93,7 +93,10 @@ def test_ck03_and_ck09_never_compare_a_float(mbz: Doc) -> None:
     mbz["course"]["total_points"] = 100.0
     activity(mbz, 103)["grade_item"]["max_grade"] = 40.0
     assert len(of(mbz, "CK-03", State.NOT_CHECKED)) == 1
-    assert len(of(mbz, "CK-09", State.NOT_CHECKED)) == 1
+    assert [r.reason_code for r in of(mbz, "CK-09", State.NOT_CHECKED)] == [
+        "null_value",
+        "protected_item",
+    ]
 
 
 def test_ck04_a_condition_on_a_missing_activity(mbz: Doc) -> None:
@@ -130,7 +133,7 @@ def test_ck05_an_item_that_waits_for_itself(mbz: Doc, target: int) -> None:
     (finding,) = of(mbz, "CK-05")
     assert (
         finding.message is not None
-        and "waits for its own completion" in finding.message
+        and "can only be completed after it opens" in finding.message
     )
 
 
@@ -157,6 +160,7 @@ def test_ck09_points_that_differ_a_missing_table_and_no_total(mbz: Doc) -> None:
     activity(mbz, 103)["marking_table"] = {"present": True, "points_total": 20}
     activity(mbz, 105)["marking_table"] = {"present": False, "points_total": None}
     activity(mbz, 106)["marking_table"] = {"present": True, "points_total": None}
+    activity(mbz, 106)["idnumber"] = "wk-03-task"  # not a protected item
     messages = [r.message or "" for r in of(mbz, "CK-09")]
     assert "worth 20 points but is graded out of 40" in messages[0]
     assert "has no marking table" in messages[1]
@@ -167,7 +171,7 @@ def test_ck09_an_ungraded_assignment_is_not_checked(mbz: Doc) -> None:
     activity(mbz, 103)["grade_item"] = None
     activity(mbz, 103)["marking_table"] = {"present": False}
     assert of(mbz, "CK-09") == []
-    (result,) = of(mbz, "CK-09", State.NOT_CHECKED)
+    result = of(mbz, "CK-09", State.NOT_CHECKED)[0]
     assert result.reason_code == "ungraded_assignment"
 
 
@@ -203,3 +207,37 @@ def test_ck05_an_item_of_a_larger_circle_is_not_dropped(mbz: Doc) -> None:
     assert activity(mbz, 105)["idnumber"] in [
         r.item.idnumber for r in left if r.item is not None
     ]
+
+
+@pytest.mark.parametrize("e", [2, 3], ids=["passed", "failed"])
+def test_ck05_the_unproven_message_also_names_passed_and_failed(
+    mbz: Doc, e: int
+) -> None:
+    activity(mbz, 101)["availability"] = after(103, e=e)
+    activity(mbz, 103)["availability"] = after(101, e=e)
+    results = of(mbz, "CK-05", State.NOT_CHECKED)
+    assert results
+    assert all("'passed' or 'failed'" in (r.message or "") for r in results)
+
+
+def test_ck05_an_item_beside_a_circle_still_gets_a_result(mbz: Doc) -> None:
+    # Section 1 waits for its own activity 101, which itself waits for something outside.
+    mbz["sections"][2]["availability"] = None
+    mbz["sections"][3]["availability"] = None
+    mbz["sections"][1]["availability"] = after(101)
+    activity(mbz, 101)["availability"] = after(106)
+    assert len(of(mbz, "CK-05")) == 1
+    task = activity(mbz, 101)["idnumber"]
+    assert [
+        r for r in of(mbz, "CK-05", State.PASS) if r.item and r.item.idnumber == task
+    ]
+
+
+@pytest.mark.parametrize("idnumber", ["final-project", "course-feedback"])
+def test_ck09_a_protected_item_is_not_checked(mbz: Doc, idnumber: str) -> None:
+    activity(mbz, 106)["idnumber"] = "wk-03-task"
+    activity(mbz, 103)["idnumber"] = idnumber
+    activity(mbz, 103)["marking_table"] = {"present": False, "points_total": None}
+    assert of(mbz, "CK-09") == []
+    (result,) = of(mbz, "CK-09", State.NOT_CHECKED)
+    assert result.reason_code == "protected_item"
