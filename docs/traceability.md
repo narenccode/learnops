@@ -376,8 +376,8 @@ Files: `contracts/test-vectors/media-refs.v1.json` (24 cases) and
 does not name `media_refs`, so no PRD text changes. The vectors keep two steps apart: extraction
 (`media_refs` lists every in-scope reference as written) and flagging (CK-12 flags only `http://`,
 `https://` and protocol-relative `//host/`; relative paths, `@@PLUGINFILE@@` and `data:` are listed
-and not flagged). The tests check the vectors as data and text only. No extractor and no CK-12
-exist, so nothing here shows that a media reference is found or reported.
+and not flagged). The tests in this section check the vectors as data and text only; the extractor
+and CK-12 are tested in "Shared media extractor and CK-12 (FR-C-01, FR-C-03)" below.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -390,11 +390,36 @@ exist, so nothing here shows that a media reference is found or reported.
 
 Not claimed:
 
-- The extractor (one implementation in the FR-C-01 model builder, reused by Course Studio) is not
-  implemented; it must pass these vectors. CK-12 itself is FR-C-03, Release 1.
-- One point is undecided: whether CK-12 flags a URI scheme other than `http:`, `https:` and `data:`
-  (decision 0003, section 3).
+- The tests above do not run the extractor; the next section does.
+- The guide has since decided that CK-12 flags every URI scheme except `data:` (issue #112, comment
+  7439377092, 5 December 2026). The vector case `other-uri-scheme-flagging-is-open`, the B2
+  description and decisions 0003 and 0023 still say "open": that is a `/contract-change` after the
+  freeze (a separate pull request), not made here.
 - Akshita's formal approval of the B2 contract change is given on the pull request, not here.
+
+### Shared media extractor and CK-12 (FR-C-01, FR-C-03), Release 1
+
+Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: standard-library
+`html.parser`), `modules/checker/checker/rules/ck12.py`, tests in
+`libs/contracts/tests/test_media_refs_extractor.py` and
+`modules/checker/tests/rules/test_rules_ck12.py`. No contract changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Code written before an image does not hide it, a marked section does not stop the run, and a finding leaves out query and fragment | Review of #312 (Student 1) | `test_code_before_an_image_does_not_hide_it`, `test_a_backtick_in_an_attribute_does_not_hide_or_repeat_an_image`, `test_a_marked_section_does_not_crash_and_the_next_image_is_read`, `test_a_finding_leaves_out_the_query_and_fragment` |
+| The extractor returns exactly the vector's `media_refs` for all 24 cases | Guide, issue #232 point 6; Akshita, issue #232 | `test_extractor_lists_exactly_the_vector_references` (one per case) |
+| Reference-style images need a definition and match labels ignoring case; collapsed and shortcut forms work; inline images allow a title and `<...>`; order is the document's; HTML case, quoting, entities and attribute order are read; an srcset keeps a `data:` address whole | Guide, issue #232 point 6 (extraction as written) | `test_a_reference_style_image_without_a_definition_is_not_listed`, `test_reference_labels_ignore_case_and_collapsed_and_shortcut_forms_work`, `test_a_markdown_inline_image_with_a_title_and_angle_brackets`, `test_references_come_in_document_order_across_markdown_and_html`, `test_html_tag_and_attribute_case_quotes_and_entities_are_read`, `test_srcset_urls_are_separate_entries_without_descriptors`, `test_a_data_uri_with_a_comma_stays_one_entry_in_srcset`, `test_commonmark_alt_text_and_title_forms_are_images`, `test_a_reference_style_image_with_brackets_in_the_alt_text` |
+| Empty values, other elements and attributes, and unfinished HTML give no reference and no crash; an unknown body format is refused | Guide, issue #232 point 6 | `test_an_empty_attribute_gives_no_reference`, `test_other_attributes_and_elements_are_not_listed`, `test_an_attribute_that_does_not_belong_to_the_element_is_not_listed`, `test_unfinished_html_does_not_crash`, `test_an_unknown_format_is_refused` |
+| CK-12 flags every URI scheme except `data:` (guide, issue #112, 5 December 2026) and `//host/`; relative, `@@PLUGINFILE@@` and `data:` pass; several full addresses are one finding per activity; an absent `media_refs` is `not checked` (`media_refs_absent`); sections are not judged | Checker design §3.4, §3.4a; decision 0003 #16 | `test_the_flagged_part_of_every_decided_vector`, `test_every_scheme_except_data_is_a_fixed_location`, `test_data_uris_relative_paths_and_pluginfile_are_not_fixed`, `test_a_full_address_is_a_finding_that_names_it`, `test_several_full_addresses_are_one_finding_for_the_activity`, `test_relative_pluginfile_and_data_references_pass`, `test_an_empty_list_passes`, `test_an_absent_media_refs_is_not_checked_with_a_reason`, `test_sections_are_never_judged` |
+
+Not claimed:
+
+- The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
+  from a real package is the next FR-C-01 pull request.
+- Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
+  nested parentheses in an inline image address, and more than one level of brackets in alt text.
+  `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
+  checker's own output, not a contract.
 
 ### B2: Not mapped
 
@@ -580,7 +605,7 @@ Rows that say "example only" check the example package, not packages in general.
 | A video checkpoint goes directly after the Page that embeds the lesson video, after the practice run if that Page is the guide Page | B7 (decision 9) | A rule for Course Studio and the video pipeline, not a validation error: nothing can tell which Page embeds a video (guide, Issue #186) |
 | Several checkpoints for one video form one run directly after the Page that embeds the video, in chapter order (the order of `activities`), with nothing between them; on the guide Page, after the practice run | B7 section 4, decision 11 (raised in Nagashree's review of #250; confirmed by the guide on Issue #186, 2026-11-26) | A rule for Course Studio and the video pipeline, not a validation error. The text is checked by `test_text_pins_the_types_and_has_no_open_decision_left` |
 | A practice (H5P) activity has no grade item | B7 | CK-11 (FR-C-03, Release 1), on the course model (B2) |
-| Media referenced by a full fixed URL instead of a relative path | C-08 | CK-12 (FR-C-03, Release 1) |
+| Media referenced by a full fixed URL instead of a relative path | C-08 | CK-12 (FR-C-03, Release 1); built, see "Shared media extractor and CK-12" |
 | The file named by `file` exists, is valid, and uses one of the pinned libraries at its pinned version | B7 | Held rule `h5p_files_not_checked`, listed in every report; no check exists (`test_h5p_files_are_listed_as_not_checked_and_never_looked_for`) |
 | Interactive video only in lab demonstrations | B7 | A rule of the contract text, named in the same held rule; no check exists |
 | AI-drafted items are approved by a mentor before they reach learners | C-09, FR-S-12 | A process rule of Studio, not a data rule |
@@ -1397,6 +1422,21 @@ is added with the Release 2 harness extension. Bloom level: Develop (L3), PRD C1
 
 - The worker takes no jobs (queue mechanism, design section 12 item 12), and there is no database, so `compose.yaml` has no `db` service yet.
 - The default `STUDIO_*` variables of the design that are not read yet (storage, limits, protected items) are added with the code that reads them.
+
+## Course Studio database tables (`modules/studio/migrations`), Release 2
+
+PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
+tables yet. Demo step: `up --dry-run`, `up`, `down studio`, `up`. Bloom level: Apply. The SQL tests need
+`TEST_DATABASE_URL`, so **CI skips them**; they were run by hand on PostgreSQL 16. Not here: job queue columns
+(lease, heartbeat), a validation job table, database roles and retention.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The runner finds the migration after the shared ones; up, down and up work, and down removes only the `studio` schema | OPS-07 | `test_the_runner_finds_the_studio_migration_after_the_shared_ones`, `test_up_down_up_and_down_removes_only_the_studio_schema` |
+| A slug has the B1 form and is used once per course; a course that has a package cannot be deleted | B1.1, design §5 | `test_a_slug_is_used_once_per_course`, `test_a_slug_that_b1_forbids_is_refused`, `test_a_course_link_that_has_a_package_cannot_be_deleted` |
+| A version number is used once per package; the hash is SHA-256 hex; the author has an issuer and a `sub`; the current version belongs to its package | FR-S-09, SEC-06 | `test_a_version_number_is_used_once_per_package`, `test_a_version_with_a_wrong_value_is_refused`, `test_the_current_version_belongs_to_its_package` |
+| Only the listed modes and states are stored; a generated build has its file; a new build is queued and not yet restore-tested | FR-S-09, design §5 | `test_a_build_with_a_wrong_value_is_refused`, `test_a_generated_build_with_its_file_is_stored`, `test_a_package_a_version_and_a_build_can_be_stored` |
+| Stored paths are relative, never a full address | C-08 | `test_a_storage_path_is_relative`, `test_an_mbz_path_is_relative` |
 
 ## `libs/moodle_ws` assignment and submission reads (support for FR-G-01)
 

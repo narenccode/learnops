@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 MODULE_ROOT = Path(__file__).resolve().parents[1]
-# The shared libraries (libs/contracts validates a package).
+# The shared libraries (libs/contracts validates a package, libs/db_migrate runs the migrations).
 LIBS = MODULE_ROOT.parents[1] / "libs"
 for folder in (MODULE_ROOT, LIBS):
     if str(folder) not in sys.path:

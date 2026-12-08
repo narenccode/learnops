@@ -107,3 +107,13 @@ CK11_FIX = (
     "Remove the grade from the H5P activity (set its grade type to none). Practice is never "
     "graded (PRD B7)."
 )
+
+CK12_FINDING = "{name} refers to media by a full address: {urls}."
+CK12_FIX = (
+    "Store the media file with the course and refer to it by a relative path, for example "
+    "media/week-01/diagram.png (PRD C-08)."
+)
+CK12_ABSENT = (
+    "The model does not list the media {name} refers to, so its media references were not "
+    "checked. Build the model from the package or backup with the model builder."
+)
