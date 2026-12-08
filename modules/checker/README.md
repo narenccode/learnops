@@ -5,6 +5,10 @@ report is produced. A run that is not a dry run exits with `2`, so it can never 
 check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
 takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
 
+`checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
+`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
+and there is no web report yet.
+
 ## Install
 
 Python 3.12. From the repository root, in a virtual environment:

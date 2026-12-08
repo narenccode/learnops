@@ -180,3 +180,15 @@ CK12_ABSENT = (
     "The model does not list the media {name} refers to, so its media references were not "
     "checked. Build the model from the package or backup with the model builder."
 )
+
+REPORT_HEADER = "Course checker {version}: {kind} {name}, run date {run_date}"
+REPORT_ERRORS = "Errors ({count})"
+REPORT_WARNINGS = "Warnings ({count})"
+REPORT_NOT_CHECKED = "Not checked ({count})"
+REPORT_ENTRY = "  {rule}  {text}"
+REPORT_WHERE = "         Where: {where}"
+REPORT_FIX = "         Fix: {hint}"
+REPORT_ERROR_WORD = "error"
+REPORT_WARNING_WORD = "warning"
+REPORT_SKIPPED = "{count} not checked"
+REPORT_UNPLACED = "A result of {rule} cannot be placed in the report. This is a defect of the checker: report it."
