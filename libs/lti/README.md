@@ -62,12 +62,18 @@ Sessions are held in memory so far, so the gateway **refuses to start** unless
 tests and the lab. A deployment with more than one process, or one that must survive a restart, needs a
 PostgreSQL store, which does not exist yet.
 
-## Open items (guide)
+## Not done yet
 
-- Session storage backend and migrations (ADR 0001 OI-06, OI-07). Until then
+- The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
+  and launch answer `503`. The validation code (`libs/lti/launch.py`) is a separate pull request.
+- Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
   `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
-- CSRF mechanism for later state-changing requests (OI-20).
-- The launch verifier itself (Peer 1) and ADR 0001 Stage 1 and 2 approval.
+- CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,
+  OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
+  cookie and an Origin check. Not built; the gateway has no such request yet.
+- A launch route for the course checker (only Video and Grading exist).
+- A launch from a live Moodle is **not verified**. ADR 0001 is not `Approved`, and its
+  implementation is not approved until the lab check is recorded.
 
 ## Undo
 
