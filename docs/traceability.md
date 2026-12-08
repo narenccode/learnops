@@ -1437,6 +1437,21 @@ restored into Moodle; decision 0019 shows only that Moodle keeps the attribute a
 | No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
 | HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
 
+## Course Studio database tables (`modules/studio/migrations`), Release 2
+
+PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
+tables yet. Demo step: `up --dry-run`, `up`, `down studio`, `up`. Bloom level: Apply. The SQL tests need
+`TEST_DATABASE_URL`, so **CI skips them**; they were run by hand on PostgreSQL 16. Not here: job queue columns
+(lease, heartbeat), a validation job table, database roles and retention.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The runner finds the migration after the shared ones; up, down and up work, and down removes only the `studio` schema | OPS-07 | `test_the_runner_finds_the_studio_migration_after_the_shared_ones`, `test_up_down_up_and_down_removes_only_the_studio_schema` |
+| A slug has the B1 form and is used once per course; a course that has a package cannot be deleted | B1.1, design §5 | `test_a_slug_is_used_once_per_course`, `test_a_slug_that_b1_forbids_is_refused`, `test_a_course_link_that_has_a_package_cannot_be_deleted` |
+| A version number is used once per package; the hash is SHA-256 hex; the author has an issuer and a `sub`; the current version belongs to its package | FR-S-09, SEC-06 | `test_a_version_number_is_used_once_per_package`, `test_a_version_with_a_wrong_value_is_refused`, `test_the_current_version_belongs_to_its_package` |
+| Only the listed modes and states are stored; a generated build has its file; a new build is queued and not yet restore-tested | FR-S-09, design §5 | `test_a_build_with_a_wrong_value_is_refused`, `test_a_generated_build_with_its_file_is_stored`, `test_a_package_a_version_and_a_build_can_be_stored` |
+| Stored paths are relative, never a full address | C-08 | `test_a_storage_path_is_relative`, `test_an_mbz_path_is_relative` |
+
 ## `libs/moodle_ws` assignment and submission reads (support for FR-G-01)
 
 Files: `libs/moodle_ws/assignments.py`, tests in `libs/moodle_ws/tests/test_assignments.py`. FR-G-01 is
