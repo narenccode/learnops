@@ -337,3 +337,16 @@ def test_a_template_given_for_such_a_course_reports_what_is_missing() -> None:
     model["course_completion"] = {"criteria": []}
     model["badges"] = []
     assert len(findings("CK-07", model, reference=template())) == 4
+
+
+def test_ck09_does_not_judge_a_configured_protected_item() -> None:
+    model = course()
+    task = activity(99, "capstone", "assignment", marking_table={"present": False})
+    model["sections"][0]["activities"].append(task)
+    for configured, expected in ((["capstone"], "protected_item"), ([], None)):
+        (result,) = [
+            r
+            for r in run_rules(model, protected_idnumbers=configured)
+            if r.rule == "CK-09" and r.item and r.item.idnumber == "capstone"
+        ]
+        assert result.reason_code == expected

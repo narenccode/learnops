@@ -12,11 +12,10 @@ from typing import Any
 
 from .. import messages
 from .ck08 import place
-from .items import Entry, entries
+from .items import PROTECTED, Entry, entries
 from .references import Activities, criteria_sets
 from .result import Result, State
 
-PROTECTED = ("final-project", "course-feedback")  # PRD B1.4
 FIELDS = ("type", "title", "visible", "availability", "completion", "grade_item")
 # Conditions whose `id` is a database id: it differs between two courses with the same rule.
 LOCAL_ID_CONDITIONS = frozenset({"grade", "group", "grouping"})
