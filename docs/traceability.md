@@ -1246,6 +1246,12 @@ implemented, so no row in the table above maps to it.
 - Reviewed expected outputs, a fixed rubric (Q48), measure definitions marked `open`, set size.
 - Any comparison run or result (FR-M-03, Release 4).
 
+## PRD amendments from the grading design (§12.2), text only
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06, C3.5 "What is kept" (Q34) and C3.5 "Moodle semantics (v1)" (Q50) | None: text change only; nothing new is built or tested | — | — |
+
 ## Course Checker command line skeleton (`modules/checker`), Release 1
 
 Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_cli.py`. Skeleton only:
