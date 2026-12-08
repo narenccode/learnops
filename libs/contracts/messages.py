@@ -549,3 +549,7 @@ TABLE_INVALID_CHECK = (
     "Criterion row {row}: {detail}",
     "{hint}",
 )
+
+MEDIA_REFS_FORMAT = (
+    "The body format must be one of: {formats}. Pass 'markdown' or 'html'."
+)
