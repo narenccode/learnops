@@ -1273,6 +1273,20 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
 
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+
+Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
+report or command; no B8.3 planted error has been run). Tests:
+`modules/checker/tests/rules/test_rules_ck03_04_05_09_13.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| CK-03: the graded sum equals an independent target, as exact decimals; a package without one uses 100, a backup without one is `not checked` | FR-C-03, B1.2 rule 3 | `test_ck03_a_backup_without_a_target_is_not_checked`, `test_ck03_compares_the_graded_sum_with_the_target`, `test_ck03_a_package_without_a_target_uses_100`, `test_ck03_and_ck09_compare_exact_decimals`, `test_ck03_and_ck09_never_compare_a_float` |
+| CK-04: a completion condition on a missing activity, or on a previous activity that does not exist | FR-C-03 | `test_ck04_a_condition_on_a_missing_activity`, `test_ck04_previous_activity_that_resolves_to_nothing` |
+| CK-05: items that wait for each other; a circle with a way out, or one that waits for passed or failed, is `not checked`, and every item left over from a proven circle is listed | FR-C-03 | `test_ck05_the_unproven_message_also_names_passed_and_failed`, `test_ck05_an_item_beside_a_circle_still_gets_a_result`, `test_ck05_two_sections_that_wait_for_each_other`, `test_ck05_an_item_that_waits_for_itself`, `test_ck05_a_circle_with_a_way_out_is_not_proven`, `test_ck05_waiting_for_not_complete_is_no_circle`, `test_ck05_a_circle_that_waits_for_passed_or_failed_is_not_proven`, `test_ck05_an_item_of_a_larger_circle_is_not_dropped` |
+| CK-09: a graded assignment without a marking table that adds up to its points; ungraded is `not checked` until the B1.3 contract change (guide, issue #112, 5 December 2026). A protected item is `not checked` (guide, issue #112, 7 December 2026). A Scale assignment cannot yet be told from a points one: B2 has no grade type | FR-C-03, B1.3, B1.4 | `test_ck09_a_protected_item_is_not_checked`, `test_ck09_points_that_differ_a_missing_table_and_no_total`, `test_ck09_an_ungraded_assignment_is_not_checked` |
+| CK-13: an activity named in an unlock rule has no completion tracking | FR-C-03, B1.2 rule 5 | `test_ck13_a_waited_for_activity_without_tracking` |
+
 ## Shared database migrations (`libs/db_migrate`), Release 1
 
 Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. The tests in `test_postgres.py` skip without
