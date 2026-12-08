@@ -1366,6 +1366,34 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 | ffprobe's output is read into width, height, video and audio codec and length; a file without video, without length or with unreadable output is refused | FR-V-03 (part) | `modules/video/tests/transcode/test_transcode_helper.py`: `test_parse_probe_reads_codecs_size_and_duration`, `test_parse_probe_allows_no_audio`, `test_parse_probe_rejects_a_file_without_video`, `test_parse_probe_rejects_garbage`, `test_parse_probe_rejects_a_video_without_a_length`, `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output` |
 | Programs are started as argument lists with a time limit, never shell strings; a failure is an error that shows no path or ffprobe text | FR-V-03 (part); UI-05 | `test_transcode_helper.py`: `test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output`, `test_a_failed_ffprobe_is_a_safe_error_without_path_or_ffprobe_text`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_subprocess_runner_refuses_an_empty_command`, `test_subprocess_runner_refuses_a_time_limit_that_is_not_positive` |
 
+## Video captions step (FR-V-04), Release 3
+
+`python -m video.captions <lesson>` (`modules/video/video/captions/`) takes the sound out of the
+lesson's `720p.mp4` with ffmpeg, transcribes it through `model_interface.transcribe(audio_path,
+language="en")` and writes `transcript.en.json` and `captions.en.vtt`. Every test uses a **fake
+ffmpeg runner and the fake speech provider**: the step is **NOT VERIFIED** with a real ffmpeg or a
+real speech service, and outside a test run it stops with the speech interface's error, because no
+real speech provider and no `shared.model_calls` logger exist yet. The caption limits (42 characters
+a line, 2 lines, 7 seconds) are **PROPOSED**, not set by the PRD.
+
+**Call shape of `transcribe` for captions: decided by owner and peer, 7 December 2026** (point 1 of the
+peer's proposal; the peer owns `libs/model_interface`:
+[reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068),
+[review](https://github.com/narenccode/learnops/pull/324#issuecomment-7490719107)). `audio_path` is a
+local file, times count from the start of the original audio, and Video writes `transcript.en.json` and
+builds `captions.en.vtt` itself.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Both files are written; the transcript is valid against the B5 schema; `"en"` is asked for; the ffmpeg command is an argument list (16 kHz mono, output last) | FR-V-04, B5.4 | `modules/video/tests/captions/test_captions_step.py`: `test_writes_a_valid_transcript_and_captions`, `test_the_audio_command_is_an_argument_list_with_the_output_last` |
+| The temporary audio and video copy are deleted after success and after every failure | FR-V-04; design §9 | `test_writes_a_valid_transcript_and_captions`, `test_a_video_without_sound_is_refused_before_speech`, `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files` |
+| Never a partial result: an ffmpeg or speech failure writes nothing; a failed second write puts the old files back; a re-run copies the old files to `.trash/` before overwriting | C4.5, B5.2, C-05 | `test_an_ffmpeg_failure_writes_nothing_and_shows_no_path`, `test_a_speech_failure_keeps_the_old_files`, `test_a_failed_second_write_puts_everything_back`, `test_a_rerun_copies_the_old_files_to_trash_then_overwrites`, `test_two_reruns_in_the_same_second_keep_both_backups` |
+| No sound track: refused before speech is called. Silent audio: empty transcript and a header-only caption file, with a warning | B5.4 | `test_a_video_without_sound_is_refused_before_speech`, `test_silent_audio_writes_an_empty_transcript_and_header_only` |
+| A published lesson (`lesson.json`) is never changed; a missing `720p.mp4` is refused | FR-V-08, C-09 | `test_a_published_lesson_is_refused`, `test_a_missing_video_is_refused`; `modules/video/tests/captions/test_captions_cli.py`: `test_a_published_lesson_stops_run_and_dry_run_but_not_check` |
+| Caption limits (PROPOSED): 42 characters, 2 lines, 7 seconds, also for a word longer than a line or longer than 7 s; captions in start order and never overlapping (speech that starts together is combined or shown one after another, no word dropped); `&`, `<`, `>` escaped. `--check` does not enforce these limits | FR-V-04 | `modules/video/tests/captions/test_captions_vtt.py`: all tests |
+| `--dry-run` changes and calls nothing; `--check` is read only (exit 0 or 1); `--config` YAML, the command line wins, bad files and options exit 2 | C-05, OPS-05, decision 0020 | `modules/video/tests/captions/test_captions_cli.py`: all tests |
+| ffmpeg settings from the environment; `FFMPEG_TIMEOUT_SECONDS` default 7200, a bad value is refused | OPS-02 | `test_ffmpeg_settings_come_from_the_environment` |
+
 ## Video chapters step (FR-V-05, part only), Release 3
 
 `python -m video.chapters` (`modules/video/video/chapters/`). **FR-V-05 is in part:** chapters are
