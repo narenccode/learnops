@@ -158,6 +158,27 @@ does not list it, and `video process` will call this step once the pipeline exis
 cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
 `shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
 
+## Summary step (FR-V-06)
+
+`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
+of a lesson. It is a **temporary development command**: design section 6 does not list it.
+
+- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
+  before the store or the model is touched, because no audit entry can be recorded: the
+  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
+- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
+  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+  **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
+- **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
+- **Published lesson** (`lesson.json` exists): refused; exit 2.
+- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
+- **Undo:** the command changes nothing, so there is nothing to undo.
+
+**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
+no `shared.model_calls` logger yet.
+
 ## Slide index step (FR-V-07)
 
 `python -m video.slides <lesson> [--threshold N] [--dry-run | --check] [--config FILE]` finds slide changes
