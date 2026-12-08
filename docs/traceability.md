@@ -446,8 +446,9 @@ Not claimed:
   the guide's 5 December answer: CK-07's criteria comparison and CK-08 report `not checked`).
 - A package assignment with `points: 0` becomes a `grade_item` with `max_grade` 0; whether that
   means "ungraded" is not decided (B1.2 rule 4).
-- The planted B8.3 variants are not run through the rules here: the rules that read them (CK-03,
-  CK-09, CK-12) are in other, unmerged pull requests.
+- Checked by hand on 8 December 2026, not by a test: with the rules on `main` (CK-06, 10, 11, 12) the
+  B8.2 sample package gives no finding and the B8.3 CK-12 package gives its one finding. The CK-03 and
+  CK-09 variants are not run: those rules are in an unmerged pull request.
 
 ### B2: Not mapped
 
