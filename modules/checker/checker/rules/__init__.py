@@ -1,7 +1,7 @@
 """The rule engine's rules that need only a B2 course model (FR-C-03; checker design §3.4).
 
 `run_rules` validates the model against B2 first, then returns one result per rule and item it
-applies to. CK-06, CK-10 and CK-11 are built. The other CK rules are not, so an empty list of
+applies to. CK-06, CK-10, CK-11 and CK-12 are built. The other CK rules are not, so an empty list of
 findings does not say that a course passes the checker.
 """
 
@@ -13,11 +13,17 @@ from contracts import ValidationReport, validate_course_model
 from .ck06 import ck06
 from .ck10 import ck10
 from .ck11 import ck11
+from .ck12 import ck12
 from .result import Result, State
 
 __all__ = ["InvalidModel", "Result", "State", "run_rules"]
 
-RULES: tuple[Callable[[Mapping[str, Any]], list[Result]], ...] = (ck06, ck10, ck11)
+RULES: tuple[Callable[[Mapping[str, Any]], list[Result]], ...] = (
+    ck06,
+    ck10,
+    ck11,
+    ck12,
+)
 
 
 class InvalidModel(Exception):
