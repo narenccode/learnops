@@ -170,3 +170,13 @@ CK09_INEXACT = "The points of {name} could not be read as exact decimal numbers,
 
 CK13_FINDING = "{name} unlocks {dependants} but has no completion tracking, so it can never count as complete."
 CK13_FIX = "Turn on completion tracking for {name} (PRD B1.2 rule 5)."
+
+CK12_FINDING = "{name} refers to media by a full address: {urls}."
+CK12_FIX = (
+    "Store the media file with the course and refer to it by a relative path, for example "
+    "media/week-01/diagram.png (PRD C-08)."
+)
+CK12_ABSENT = (
+    "The model does not list the media {name} refers to, so its media references were not "
+    "checked. Build the model from the package or backup with the model builder."
+)

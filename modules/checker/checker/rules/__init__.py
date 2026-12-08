@@ -1,7 +1,7 @@
 """The rule engine's rules that need only a B2 course model (FR-C-03; checker design §3.4).
 
 `run_rules` validates the model against B2 first, then returns one result per rule and item it
-applies to. CK-03 to CK-06, CK-09 to CK-11 and CK-13 are built. The other CK rules are not, so an
+applies to. CK-03 to CK-06 and CK-09 to CK-13 are built. The other CK rules are not, so an
 empty list of findings does not say that a course passes the checker. Read a model with
 `parse_model`, so that points stay exact.
 """
@@ -18,6 +18,7 @@ from .ck06 import ck06
 from .ck09 import ck09
 from .ck10 import ck10
 from .ck11 import ck11
+from .ck12 import ck12
 from .ck13 import ck13
 from .numbers import parse_model
 from .result import Result, State
@@ -32,6 +33,7 @@ RULES: tuple[Callable[[Mapping[str, Any]], list[Result]], ...] = (
     ck09,
     ck10,
     ck11,
+    ck12,
     ck13,
 )
 
