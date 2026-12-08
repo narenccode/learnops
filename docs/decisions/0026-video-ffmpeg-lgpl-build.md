@@ -1,7 +1,9 @@
 # 0026. Video pipeline: the proposed ffmpeg build (LGPL)
 
 **Date:** 2026-12-07
-**Status:** **Proposed** by Student 4 (Video). Not approved. The guide approves the licence.
+**Status:** **Proposed** by Student 4 (Video). Not yet Accepted: the guide sets that. The guide's
+[answer of 8 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7507248546) accepts it
+**for the lab and the test data only**, once this record has the additions asked there.
 **Number:** 0026, the next free number when this was written (`main` has up to 0024; open PR #308 uses 0025). Taken again
 at merge if another record merges first.
 **Requirements:** PRD C-11 (licences), FR-V-03, FR-V-04, FR-V-07; Video design Q10
@@ -19,11 +21,13 @@ record the proposed build and its `-version` output in a decision record.
 Use the **`linux64-lgpl`** (static) build of [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), from a release
 branch (8.1 chosen, not the development branch), unmodified, run as a separate program.
 
-- **Pinned download:** release
-  [`autobuild-2026-11-30-12-45`](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45), file
-  `ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz`, 56,481,012 bytes, SHA-256
-  `254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e`. Never the rolling `latest`. It is the last build
-  of November; the project's README says such builds are kept for two years, daily ones only 14 days. A copy of the file
+- **Pinned download:** release `autobuild-2026-11-30-12-45`, file
+  `ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz`, 56,481,012 bytes, from
+  <https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz>
+- **SHA-256:** `254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e`. The hash computed on the
+  downloaded file (`sha256sum -c`) matched the digest GitHub's API shows for this file.
+- The project was `BtbN/FFmpeg-Builds`; on 8 December 2026 GitHub answers for it as `FFmpeg-Builds/FFmpeg-Builds`.
+- Never the rolling `latest`. It is the last build of November; the project's README says such builds are kept for two years, daily ones only 14 days. A copy of the file
   should still be kept, because the project can change that.
 - **H.264:** `libopenh264`. **AAC:** FFmpeg's own `aac` encoder.
 - **Configuration:** `FFMPEG_PATH`, `FFPROBE_PATH` and `FFMPEG_H264_ENCODER=libopenh264` (the last is read by the
@@ -31,7 +35,10 @@ branch (8.1 chosen, not the development branch), unmodified, run as a separate p
 
 ## What was checked, and how
 
-Read on 7 December 2026. Build scripts at BtbN/FFmpeg-Builds commit `451e14d`.
+Read on 7 December 2026, and again on 8 December at the commit the release tag points to,
+`c749f2e6531ef8ff4b83c5babe7af739d5243aa6`. An earlier version of this record named `451e14d`; that commit is three
+commits later and is dated after the release was published, so it was not the right one. The four script findings
+below hold at `c749f2e`.
 
 | Point | Finding | Source |
 |---|---|---|
@@ -43,33 +50,55 @@ Read on 7 December 2026. Build scripts at BtbN/FFmpeg-Builds commit `451e14d`.
 | Native AAC encoder | Part of FFmpeg; no external library | [ffmpeg.org/ffmpeg-codecs.html](https://ffmpeg.org/ffmpeg-codecs.html) |
 | Software H.264 encoders | Only x264 (GPL) and OpenH264 are named | [ffmpeg.org/general.html](https://ffmpeg.org/general.html) |
 
-## For the guide to decide: H.264 patents
+## Where the source is
+
+- FFmpeg:
+  [`945159fc5ba05803b630b64bfe62ace6d50b85ad`](https://github.com/FFmpeg/FFmpeg/commit/945159fc5ba05803b630b64bfe62ace6d50b85ad)
+  (the `g945159fc5b` in the version).
+- Build scripts:
+  [`c749f2e`](https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6). The library
+  scripts read for this record each name a source repository and commit; OpenH264 is
+  `1bca62311e447fd9c39fc93de2c4b96cd5ce971c` of `cisco/openh264`.
+- The release has no source archive, and these are other people's repositories. If the build is put into an image or a
+  release handed to someone, the LGPL conditions (offer the source, and let them replace the library) apply to this
+  project, and it needs its own copy of the source. That has not been done.
+
+## Libraries whose licences were not checked
+
+There are more than 45 external libraries in this static build (the configure line has 46 `--enable-lib` options, and
+others without that prefix), for example `libsrt` (MPL-2.0). Their licences were **not** checked one by one. The reason
+this is accepted, in the guide's own words rather than something this record shows: FFmpeg's `configure` only allows a
+GPL or non-free library together with `--enable-gpl` or `--enable-nonfree`, and this build has neither.
+
+## H.264 patents: open before real learners
 
 - OpenH264's source is under the two-clause BSD licence ([FAQ](https://www.openh264.org/faq.html)).
 - Cisco pays patent licence fees only for **its own binary**. Whoever uses the source is responsible for any fees, and
-  this build compiles the source.
+  this build compiles the source, so the fees could fall to the project.
 - Cisco's [binary licence](https://www.openh264.org/BINARY_LICENSE.txt) is written for a binary downloaded separately to
   an end user's device, which does not obviously fit a server.
-- Student 4 is not able to say whether this is acceptable for the project. It is a patent question, separate from the
-  LGPL copyright licence.
+- **Guide, 8 December 2026:** accepted for the lab and the test data. **Not decided for real learners.**
+- **Open:** before the tool serves real learners, the guide decides again between Cisco's binary, another encoder, or
+  accepting the risk.
+- Decision 0013 (`libx264` for the demo) stays a separate, narrow exception and is not a precedent.
 
-Choices, as far as Student 4 can see them:
+## The guide's licence reading
 
-1. Accept this build for the lab and test data, with the patent point recorded.
-2. Ask for something else first: a build that uses Cisco's binary, a hardware encoder if the host has one (not checked),
-   another narrow exception, or a PRD change of codec.
+PRD C-11 allows LGPL and MPL-2.0 only as an unmodified library and does not say whether a program run as a separate
+process counts. For this unmodified build, run as a separate program and never linked (design Q10), the guide reads it
+as allowed. That reading is for this build only.
 
 ## Cost and limits
 
-- Picture quality and speed of OpenH264 are **not measured**. FR-V-03 and G-7 (90 minutes ready in 30) must be checked on
+- Picture quality and speed of OpenH264 are **not verified**. FR-V-03 and G-7 (90 minutes ready in 30) must be checked on
   the host.
 - The transcode command in #309 sets no video bitrate; it will need one, chosen from a test on this build.
-- The other libraries inside the static build have **not** had their licences checked.
 
-## Run on 7 December 2026
+## Run on 7 and 8 December 2026
 
 On a Windows laptop, in a throwaway Docker container (`python:3.12-slim`, no network, unprivileged user), after the
-SHA-256 matched. Nothing was installed.
+SHA-256 matched. Nothing was installed. **This is not the lab host's output**, which design section 8 asks for; the
+host is not set up yet. `-version` and `-encoders` were run on 7 December, `-L` and `-filters` on 8 December.
 
 `ffmpeg -version`:
 
@@ -94,15 +123,39 @@ libswresample   6.  3.104 /  6.  3.104
 ```
 
 - The configuration line has `--enable-version3`, `--disable-libx264`, `--disable-libx265` and `--disable-libfdk-aac`,
-  and neither `--enable-gpl` nor `--enable-nonfree`. `ffmpeg -L` prints the GNU Lesser General Public License,
-  version 3 or later.
+  and neither `--enable-gpl` nor `--enable-nonfree`.
 - Trial on a 5-second generated test pattern and tone: wrote H.264 (**Constrained Baseline** profile, 1280x720, 2500
-  kbit/s asked) with AAC-LC, a JPEG still and 16 kHz mono PCM audio. The `scdet`, `select` and `scale` filters are
-  present.
+  kbit/s asked) with AAC-LC, a JPEG still and 16 kHz mono PCM audio.
+
+`ffmpeg -L`:
+
+```text
+ffmpeg is free software; you can redistribute it and/or modify
+it under the terms of the GNU Lesser General Public License as published by
+the Free Software Foundation; either version 3 of the License, or
+(at your option) any later version.
+
+ffmpeg is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public License
+along with ffmpeg.  If not, see <http://www.gnu.org/licenses/>.
+```
+
+`ffmpeg -filters`, the three filters named for this pipeline:
+
+```text
+ .. scale             V->V       Scale the input video size and/or convert the image format.
+ .. scdet             V->V       Detect video scene change
+ .. select            V->N       Select video frames to pass in output.
+```
 
 ## Not verified
 
 - Not run on the tools host, which does not exist yet.
-- Only a synthetic 5-second clip was encoded. Picture quality, speed, playback in browsers and a real lecture
-  (FR-V-03, G-7) are not tested.
+- The trial recorded above used only a synthetic 5-second clip. Five of the project's test lectures were also converted
+  with this build on the same laptop on 8 December; nothing from that run is claimed here. Picture quality, speed,
+  playback in browsers and a real lecture on the host (FR-V-03, G-7) are not verified.
 - The OpenH264 encoder options in FFmpeg's documentation were read only as a summary.
