@@ -1,5 +1,8 @@
 """`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` (FR-V-06).
 
+Only --dry-run and --check work: a run that would write summary.en.md is refused until an audit
+entry can be recorded (OPS-06).
+
 Exit codes (design section 6, OPS-05): 0 done or OK, 1 problems found by --check, 2 error.
 --config is a YAML file of non-secret options; the command line wins over it (decision 0020).
 The feature flag FEATURE_SUMMARIES (default false) comes from the environment.
@@ -16,8 +19,6 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import yaml
-from model_interface import ModelError
-from model_interface.config import ConfigError as ModelConfigError
 
 from video.storage.base import (
     InvalidKeyError,
@@ -111,36 +112,26 @@ def _check(store: MediaStore, lesson: str) -> int:
         text = store.read_bytes(target).decode("utf-8").strip()
     except UnicodeDecodeError:
         text = ""
-    ok = 0 < len(text) <= step.MAX_CHARS
+    ok = 0 < len(text) <= step.MAX_CHARS and not step.UNSAFE.search(text)
     template = messages.CHECK_OK if ok else messages.CHECK_BAD
     print(template.format(target=target, limit=step.MAX_CHARS))
     return 0 if ok else 1
 
 
-def _run(store: MediaStore, lesson: str, dry_run: bool, stamp: str) -> int:
+def _preview(store: MediaStore, lesson: str, stamp: str) -> int:
     step.refuse_published(store, lesson)
     inputs = step.read_inputs(store, lesson)
     target = f"{lesson}/{step.SUMMARY_FILE}"
-    if dry_run:
-        replace = ""
-        if store.exists(target):
-            trash = step.free_trash_key(store, lesson, stamp)
-            replace = messages.DRY_RUN_REPLACE.format(trash=trash)
-        count = len(inputs["segments"])
-        print(
-            messages.DRY_RUN.format(
-                count=count, task=step.TASK, target=target, replace=replace
-            )
+    replace = ""
+    if store.exists(target):
+        trash = step.free_trash_key(store, lesson, stamp)
+        replace = messages.DRY_RUN_REPLACE.format(trash=trash)
+    count = len(inputs["segments"])
+    print(
+        messages.DRY_RUN.format(
+            count=count, task=step.TASK, target=target, replace=replace
         )
-        return 0
-    text = step.draft_summary(inputs)
-    step.refuse_published(store, lesson)  # published while the model was running
-    kept = step.write_summary(store, lesson, text, stamp)
-    print(messages.WRITTEN.format(target=target))
-    if kept is None:
-        print(messages.UNDO_FIRST.format(target=target))
-    else:
-        print(messages.UNDO_REPLACED.format(trash=kept, target=target))
+    )
     return 0
 
 
@@ -166,20 +157,19 @@ def main(
         if not enabled:
             print(messages.SWITCHED_OFF)
             return 0
+        if not (check or dry_run):
+            raise _Refused(
+                messages.NO_AUDIT
+            )  # before the store or the model is touched
         if store is None:
             store = create_store(StorageSettings.from_env(os.environ))
         if check:
             return _check(store, lesson)
-        return _run(store, lesson, dry_run, now())
+        return _preview(store, lesson, now())
     except (_Refused, step.StepError, StorageConfigError) as error:
         print(str(error), file=sys.stderr)
     except StorageError as error:
         print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
-    except (ModelError, ModelConfigError) as error:
-        print(
-            messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
-            file=sys.stderr,
-        )
     except Exception as error:
         # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
         # is shown: the text of an unforeseen error can hold paths or spoken words.

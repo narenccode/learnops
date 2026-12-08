@@ -1,12 +1,16 @@
 """Read the transcript, ask the model for a summary, write summary.en.md (FR-V-06).
 
-The call shape (task video_summary, input {"segments": [...]}, output {"summary_md": string} of at
-most 4000 characters) was agreed with the owner of libs/model_interface. model.run() retries once
-when the answer breaks the schema (PRD B5.2); there is no further retry here.
+The call shape (task video_summary, input {"segments": [...]}, output {"summary_md": string}) is
+PROPOSED: only the 4000-character limit is recorded as agreed. model.run() retries once when the
+answer breaks the schema (PRD B5.2); there is no further retry here.
+
+No command calls make_summary() yet: a caller must record the audit entry (OPS-06) first, and
+nothing on main writes one.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Final
 
 import model_interface as model
@@ -18,6 +22,9 @@ from video.summary import messages
 TASK: Final = "video_summary"
 SUMMARY_FILE: Final = "summary.en.md"
 MAX_CHARS: Final = 4000
+# HTML, Markdown links and images, and bare web addresses. The prompt forbids them, but spoken
+# words can steer a model and the file will later be shown as Markdown.
+UNSAFE: Final = re.compile(r"<[a-z/!?]|\]\(|\]:|://|\bwww\.", re.IGNORECASE)
 
 INPUT_SCHEMA: Final = {
     "type": "object",
@@ -28,6 +35,7 @@ INPUT_SCHEMA: Final = {
 OUTPUT_SCHEMA: Final = {
     "type": "object",
     "required": ["summary_md"],
+    "additionalProperties": False,
     "properties": {
         "summary_md": {"type": "string", "pattern": "\\S", "maxLength": MAX_CHARS}
     },
@@ -77,7 +85,10 @@ def read_inputs(store: MediaStore, lesson: str) -> dict[str, Any]:
 def draft_summary(inputs: dict[str, Any]) -> str:
     spec = task_spec()
     result = model.run(TASK, inputs, spec.output_schema)
-    return str(result.data["summary_md"]).strip() + "\n"
+    text = str(result.data["summary_md"]).strip()
+    if UNSAFE.search(text):
+        raise StepError(messages.ANSWER_UNSAFE)
+    return text + "\n"
 
 
 def free_trash_key(store: MediaStore, lesson: str, stamp: str) -> str:
@@ -98,3 +109,11 @@ def write_summary(store: MediaStore, lesson: str, text: str, stamp: str) -> str 
         store.put_bytes(kept, store.read_bytes(target))
     store.put_bytes(target, text.encode("utf-8"))
     return kept
+
+
+def make_summary(store: MediaStore, lesson: str, stamp: str) -> str | None:
+    """The whole step, for the future audited caller. Returns the trash key of a replaced file."""
+    refuse_published(store, lesson)
+    text = draft_summary(read_inputs(store, lesson))
+    refuse_published(store, lesson)  # published while the model was running
+    return write_summary(store, lesson, text, stamp)

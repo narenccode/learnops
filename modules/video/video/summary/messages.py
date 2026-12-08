@@ -21,9 +21,13 @@ TRANSCRIPT_EMPTY = (
 )
 SWITCHED_OFF = "Summaries are switched off, so nothing was done. Set FEATURE_SUMMARIES=true to make one."
 BAD_FLAG = "FEATURE_SUMMARIES must be true or false. Fix it and run the step again."
-MODEL_FAILED = (
-    "The model call failed ({error}), so nothing was written. {detail} "
-    "Run the step again when the model service is available."
+NO_AUDIT = (
+    "Nothing was done: this command cannot write a summary yet, because it cannot record the "
+    "audit entry that every change needs (OPS-06). Use --dry-run to preview or --check to check."
+)
+ANSWER_UNSAFE = (
+    "The model's answer held HTML, a link, an image or a web address, so nothing was written. "
+    "Check the transcript for text aimed at the model, then try again."
 )
 STORE_FAILED = (
     "The media store could not be used ({detail}), so nothing new was written. "
@@ -40,19 +44,14 @@ UNEXPECTED = (
 BAD_OPTIONS = "The options were not understood. Run with --help to see them."
 BOTH_MODES = "Choose --dry-run or --check, not both. Nothing was done."
 DRY_RUN = (
-    "Dry run: {count} segments with speech would be sent to the model (task {task}) and the "
-    "answer written to {target}{replace}. Nothing was sent or written."
+    "Dry run: a run would send {count} segments with speech to the model (task {task}) and write "
+    "the answer to {target}{replace}. Nothing was sent or written, and writing is switched off "
+    "until audit logging exists (OPS-06)."
 )
 DRY_RUN_REPLACE = "; the current file would first be copied to {trash}"
-WRITTEN = (
-    "Wrote {target}. AI draft, not reviewed by a mentor: a mentor must check it before "
-    "learners rely on it (approval is not built yet)."
-)
-UNDO_FIRST = "Undo: delete {target}."
-UNDO_REPLACED = "Undo: move {trash} back to {target}."
 CHECK_OK = "{target} is present and within the {limit}-character limit."
 CHECK_MISSING = "{target} does not exist. Run the summary step for this lesson."
 CHECK_BAD = (
-    "{target} is empty, longer than {limit} characters, or not UTF-8 text. "
-    "Run the summary step again."
+    "{target} is empty, longer than {limit} characters, not UTF-8 text, or holds HTML, a link "
+    "or a web address. It needs to be made again."
 )
