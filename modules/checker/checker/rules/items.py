@@ -7,6 +7,8 @@ from typing import Any
 from .. import messages
 from .result import Item
 
+PROTECTED = ("final-project", "course-feedback")  # PRD B1.4
+
 
 @dataclass(frozen=True)
 class Entry:
