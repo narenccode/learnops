@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from . import messages
+from .settings import FfmpegSettings
 
 ENCODER_FORM = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -35,16 +36,13 @@ class TranscodeSettings:
             raise ConfigError(messages.ERR_NEED_ENCODER)
         if not ENCODER_FORM.fullmatch(encoder):
             raise ConfigError(messages.ERR_BAD_ENCODER)
-        try:
-            timeout = int(env.get("FFMPEG_TIMEOUT_SECONDS", "7200"))
-        except ValueError:
-            raise ConfigError(messages.ERR_BAD_TIMEOUT) from None
-        if timeout <= 0:
-            raise ConfigError(messages.ERR_BAD_TIMEOUT)
+        shared = FfmpegSettings.from_env(
+            env
+        )  # the same rules as every other ffmpeg step
         return cls(
-            ffmpeg=env.get("FFMPEG_PATH", "").strip() or "ffmpeg",
-            ffprobe=env.get("FFPROBE_PATH", "").strip() or "ffprobe",
+            ffmpeg=shared.ffmpeg,
+            ffprobe=shared.ffprobe,
             encoder=encoder,
+            timeout_seconds=shared.timeout_seconds,
             lowres_360p=_flag(env, "FEATURE_LOWRES_360P"),
-            timeout_seconds=timeout,
         )

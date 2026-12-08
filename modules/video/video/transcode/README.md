@@ -12,9 +12,14 @@ Needs ffmpeg and ffprobe. They run as separate programs and are not linked or ad
 `requirements.txt`. Use the build the guide approves (Q10); `libx264` is GPL and is not approved.
 
 ## Configure
-Environment variables (or `--config <file>` with `NAME=value` lines; the file wins over the
-environment): `FFMPEG_H264_ENCODER` (required, no default), `FFMPEG_PATH`, `FFPROBE_PATH`,
+Environment variables: `FFMPEG_H264_ENCODER` (required, no default), `FFMPEG_PATH`, `FFPROBE_PATH`,
 `FFMPEG_TIMEOUT_SECONDS` (default 7200), `FEATURE_LOWRES_360P` (default `false`).
+
+`--config <file>` is a YAML file with `source`, `out-dir`, `dry-run` and `check`; the command line
+wins over it (decision 0020). A repeated or unknown key is refused.
+
+The video bitrate is 1500 kbit/s for 720p and 600 kbit/s for 360p (**PROPOSED**; picture quality not
+verified). The frame is exactly 1280x720 (or 640x360): other shapes get black bars.
 
 ## Use
 ```
@@ -28,5 +33,6 @@ Delete the files it names (`720p.mp4`, `360p.mp4`, `poster.jpg`) from the lesson
 safe: it replaces only those three files. `video remove <lesson>` will undo a whole lesson later.
 
 ## Limits
+A published lesson (`lesson.json` in the folder) is refused. No audit entry is written yet (OPS-06).
 Local folders only; it moves into object storage through the storage adapter (FR-V-12) once the job
 step wires the two together. It does not write `lesson.json` (FR-V-08 does, last).

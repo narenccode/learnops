@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from video.transcode import cli
 from video.transcode.config import ConfigError, TranscodeSettings
+from video.transcode.errors import TranscodeError
 
 from fake_ffmpeg import FakeRunner, probe_json
 
@@ -84,42 +85,68 @@ def test_missing_encoder_setting_exits_2_and_names_the_variable(
     assert "FFMPEG_H264_ENCODER" in capsys.readouterr().err
 
 
-def test_config_file_supplies_settings_and_command_environment_does_not_override_it_silently(
-    tmp_path: Path,
+def test_config_file_names_the_options(tmp_path: Path) -> None:
+    source, out = src(tmp_path), tmp_path / "lesson"
+    config = tmp_path / "t.yaml"
+    config.write_text(
+        f"source: '{source.as_posix()}'\nout-dir: '{out.as_posix()}'\ndry-run: true\n",
+        encoding="utf-8",
+    )
+    assert cli.main(["--config", str(config)], env=ENV, runner=fake()) == 0
+    assert not out.exists()
+
+
+def test_the_command_line_wins_over_the_config_file(tmp_path: Path) -> None:
+    source, out = src(tmp_path), tmp_path / "lesson"
+    config = tmp_path / "t.yaml"
+    config.write_text("out-dir: elsewhere\n", encoding="utf-8")
+    args = [str(source), str(out), "--config", str(config)]
+    assert cli.main(args, env=ENV, runner=fake()) == 0
+    assert (out / "720p.mp4").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"dry-run: true\ndry-run: false\n",  # the last value would switch the dry run off
+        b"source: \xff\xfe\n",  # not UTF-8
+        b"dry-run: !!bool s3cretvalue\n",  # the YAML loader itself fails
+        b"check: !!timestamp s3cretvalue\n",
+        b"s3cretvalue: true\n",  # a value pasted where a key goes
+        b"FFMPEG_H264_ENCODER=s3cretvalue\n",  # the old NAME=value form
+    ],
+    ids=["repeated", "not-utf8", "bad-bool", "bad-timestamp", "unknown", "old-form"],
+)
+def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
+    tmp_path: Path, content: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = tmp_path / "t.conf"
-    config.write_text("FFMPEG_H264_ENCODER=libx264\nFEATURE_LOWRES_360P=true\n")
+    config = tmp_path / "t.yaml"
+    config.write_bytes(content)
     out = tmp_path / "lesson"
-    runner = FakeRunner(
-        {
-            "upload.mov": probe_json(),
-            "720p.mp4": probe_json(width=1280, height=720),
-            "360p.mp4": probe_json(width=640, height=360),
-            "poster.jpg": probe_json(),
-        }
-    )
-    assert (
-        cli.main(
-            [str(src(tmp_path)), str(out), "--config", str(config)],
-            env={},
-            runner=runner,
-        )
-        == 0
-    )
-    assert (out / "360p.mp4").exists()
+    args = [str(src(tmp_path)), str(out), "--config", str(config)]
+    assert cli.main(args, env=ENV, runner=fake()) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "config" in output.err.lower()
+    assert not out.exists()
 
 
-def test_bad_config_file_exits_2(tmp_path: Path) -> None:
-    config = tmp_path / "t.conf"
-    config.write_text("this is not a setting\n")
-    assert (
-        cli.main(
-            [str(src(tmp_path)), str(tmp_path / "o"), "--config", str(config)],
-            env=ENV,
-            runner=fake(),
-        )
-        == 2
-    )
+def test_a_wrong_option_is_not_repeated(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["--s3cretvalue"], env=ENV, runner=fake()) == 2
+    assert "s3cretvalue" not in capsys.readouterr().err
+
+
+def test_a_published_lesson_is_not_replaced(tmp_path: Path) -> None:
+    out = tmp_path / "lesson"
+    out.mkdir()
+    (out / "lesson.json").write_bytes(b"{}")
+    (out / "720p.mp4").write_bytes(b"old")
+    for extra in ([], ["--dry-run"]):
+        args = [str(src(tmp_path)), str(out), *extra]
+        assert cli.main(args, env=ENV, runner=fake()) == 2
+    assert (out / "720p.mp4").read_bytes() == b"old"
 
 
 def test_failure_exits_2_with_a_message_and_no_traceback(
@@ -150,5 +177,5 @@ def test_settings_read_the_flag_and_defaults() -> None:
     ],
 )
 def test_bad_settings_are_rejected(bad: dict[str, str]) -> None:
-    with pytest.raises(ConfigError):
+    with pytest.raises((ConfigError, TranscodeError)):
         TranscodeSettings.from_env(bad)

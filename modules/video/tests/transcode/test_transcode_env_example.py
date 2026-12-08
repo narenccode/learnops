@@ -30,3 +30,9 @@ def test_every_variable_the_step_reads_is_in_env_example() -> None:
 def test_the_encoder_has_no_default_so_nobody_ships_a_gpl_encoder_by_accident() -> None:
     text = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert re.search(r"^FFMPEG_H264_ENCODER=$", text, flags=re.MULTILINE)
+
+
+def test_no_transcode_variable_is_listed_twice() -> None:
+    text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    names = re.findall(r"^((?:FFMPEG|FFPROBE)_[A-Z0-9_]*)=", text, flags=re.MULTILINE)
+    assert len(names) == len(set(names))

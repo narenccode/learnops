@@ -103,9 +103,7 @@ ALLOW_LIST_INVALID: Final = "The B4 allow-list file {file} does not match its sc
 ALLOW_LIST_DUPLICATE: Final = (
     "The B4 allow-list file {file} lists '{function}' twice. Remove the duplicate."
 )
-VERSION_NOT_SUPPORTED: Final = (
-    "That is not a version B4 supports, so nothing was sent. Use Moodle 4.5 or 5.3."
-)
+VERSION_NOT_SUPPORTED: Final = "That is not a version B4 supports, so nothing was sent. LearnOps supports Moodle 5.3 only."
 TOKEN_NOT_PICKLABLE: Final = (
     "A Token cannot be pickled. Read it from the environment instead."
 )
@@ -144,3 +142,19 @@ TRANSPORT_PARAMETER_REFUSED: Final = (
 INVALID_LIMIT: Final = "{variable} must be a number greater than 0 (whole for bytes). Correct it or leave it unset."
 UNREACHABLE: Final = "Moodle site '{site}' did not answer. Try again in a few minutes."
 UNEXPECTED: Final = "Moodle site '{site}' gave an answer that could not be understood. Ask your administrator."
+COURSE_LOOKUP_ARGUMENTS: Final = (
+    "A course lookup needs exactly one of a course id (a whole number from 1) or a shortname that "
+    "is not blank, so nothing was sent to Moodle. Pass one of them."
+)
+COURSE_ANSWER_INVALID: Final = (
+    "Moodle's answer to the course lookup could not be understood, or was not the course asked "
+    "for. Ask your administrator."
+)
+ASSIGNMENT_READ_ARGUMENTS: Final = (
+    "Reading assignments needs a course id, and reading submissions a list of different "
+    "assignment ids, each a whole number from 1, so nothing was sent to Moodle. Pass them."
+)
+READ_ANSWER_INVALID: Final = (
+    "Moodle's answer about assignments or submissions could not be understood, so none of it was "
+    "used. Ask your administrator."
+)

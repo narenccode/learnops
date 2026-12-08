@@ -8,9 +8,7 @@ HELP_SOURCE = "The uploaded video file."
 HELP_OUT = "The lesson folder the three files are written into."
 HELP_DRY_RUN = "Show what would be made; run no encode and write nothing."
 HELP_CHECK = "Read-only: exit 0 if every expected file is present, 1 if not."
-HELP_CONFIG = (
-    "A file of NAME=value lines that takes the place of environment variables."
-)
+HELP_CONFIG = "YAML file with source, out-dir, dry-run and check."
 
 ERROR = "Error: {message}"
 ERR_UNEXPECTED = (
@@ -25,15 +23,18 @@ ERR_BAD_ENCODER = (
     "FFMPEG_H264_ENCODER may only hold letters, digits, underscores and hyphens."
 )
 ERR_BAD_FLAG = "{name} must be true or false."
-ERR_BAD_TIMEOUT = "FFMPEG_TIMEOUT_SECONDS must be a whole number of seconds above 0."
-ERR_BAD_CONFIG_LINE = (
-    "The --config file has a line that is not NAME=value. Fix it and run again."
+ERR_CONFIG = (
+    "The --config file was refused. It must be a YAML mapping using only source and out-dir (text), "
+    "dry-run and check (true or false), each once. Fix the file, or leave out --config."
 )
-ERR_UNKNOWN_SETTING = (
-    "The --config file sets {name}, which this step does not use. Remove the line."
+ERR_BAD_OPTIONS = "The options were not understood. Run with --help to see them."
+ERR_NO_PATHS = (
+    "Name the uploaded video and the lesson folder, on the command line or as 'source' and "
+    "'out-dir' in the --config file."
 )
-ERR_CONFIG_UNREADABLE = (
-    "The --config file could not be read. Check the path and run again."
+ERR_PUBLISHED = (
+    "This lesson is published (it has lesson.json), so its video was not changed. "
+    "Re-processing a published lesson is not built yet."
 )
 
 ERR_NO_SOURCE = "The uploaded video was not found. Upload it again, then run the step."
@@ -41,7 +42,16 @@ ERR_PROBE = "The file could not be read as a video. Choose a different recording
 ERR_NO_VIDEO = "The file has no video track. Choose a different recording."
 ERR_NO_DURATION = "The video has no length. Choose a different recording."
 ERR_FFMPEG_START = "ffmpeg could not be started. Check FFMPEG_PATH and try again."
-ERR_TIMEOUT = "Converting took too long and was stopped. Try again, or raise FFMPEG_TIMEOUT_SECONDS."
+# Used by every ffmpeg step (transcode, captions), so it names no single step.
+ERR_TIMEOUT = "The ffmpeg step took too long and was stopped. Try again, or raise FFMPEG_TIMEOUT_SECONDS."
+ERR_BAD_TIMEOUT_SETTING = (
+    "FFMPEG_TIMEOUT_SECONDS is '{value}', which is not a whole number of seconds above zero. "
+    "Set it to a number such as 7200, or remove it to use {default}."
+)
+ERR_EMPTY_COMMAND = "No program was named, so nothing was run. Report this as a fault."
+ERR_BAD_TIME_LIMIT = (
+    "The time limit must be above 0 seconds. Check FFMPEG_TIMEOUT_SECONDS."
+)
 ERR_ENCODE = "Converting the video to {name} failed. The lesson folder was not changed; try again."
 ERR_POSTER = (
     "No poster picture could be made. The lesson folder was not changed; try again."

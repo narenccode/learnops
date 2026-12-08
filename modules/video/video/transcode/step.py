@@ -66,6 +66,9 @@ def run_transcode(
     out_dir: Path,
     dry_run: bool = False,
 ) -> TranscodeResult:
+    # Replacing a published video needs the re-processing flow, which is not built.
+    if (out_dir / "lesson.json").exists():
+        raise TranscodeError(messages.ERR_PUBLISHED)
     if not source.is_file():
         raise TranscodeError(messages.ERR_NO_SOURCE)
     info = probe(runner, settings.ffprobe, source)

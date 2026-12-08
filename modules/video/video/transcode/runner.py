@@ -24,9 +24,13 @@ class SubprocessRunner:
     """Starts the program with a list of arguments (never a shell string) and a time limit."""
 
     def __init__(self, timeout_seconds: int) -> None:
+        if timeout_seconds <= 0:
+            raise TranscodeError(messages.ERR_BAD_TIME_LIMIT)
         self.timeout_seconds = timeout_seconds
 
     def run(self, command: Sequence[str]) -> RunResult:
+        if not command:
+            raise TranscodeError(messages.ERR_EMPTY_COMMAND)
         try:
             done = subprocess.run(  # noqa: S603 - fixed program, argument list, no shell
                 list(command),

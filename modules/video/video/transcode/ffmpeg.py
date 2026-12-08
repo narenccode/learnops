@@ -4,6 +4,8 @@ from .probe import MediaInfo
 
 SIZES = {720: (1280, 720), 360: (640, 360)}
 POSTER_AT = 0.1  # 10% in: skips a black intro frame
+# PROPOSED: OpenH264 needs a bitrate. Picture quality at these values is NOT VERIFIED.
+VIDEO_BITRATE = {720: "1500k", 360: "600k"}
 
 
 def video_command(
@@ -18,7 +20,7 @@ def video_command(
     command = [
         ffmpeg, "-nostdin", "-y", "-v", "error", "-i", source,
         "-map", "0:v:0", "-vf", fit,
-        "-c:v", encoder, "-pix_fmt", "yuv420p",
+        "-c:v", encoder, "-b:v", VIDEO_BITRATE[height], "-pix_fmt", "yuv420p",
     ]  # fmt: skip
     if info.audio_codec:
         command += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k"]

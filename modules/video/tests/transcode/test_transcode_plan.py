@@ -1,5 +1,6 @@
 """FR-V-03: what is made from a source, and which ffmpeg commands make it."""
 
+import pytest
 from video.transcode.ffmpeg import poster_command, video_command
 from video.transcode.plan import make_plan
 from video.transcode.probe import MediaInfo, parse_probe
@@ -120,3 +121,9 @@ def test_poster_is_one_frame_ten_percent_in() -> None:
     assert command[command.index("-ss") + 1] == "60.00"
     assert command[command.index("-frames:v") + 1] == "1"
     assert command[-1] == "out/poster.jpg"
+
+
+@pytest.mark.parametrize(("height", "rate"), [(720, "1500k"), (360, "600k")])
+def test_each_size_has_a_set_video_bitrate(height: int, rate: str) -> None:
+    command = video_command("ffmpeg", "enc", info(), "in.mov", "o.mp4", height)
+    assert command[command.index("-b:v") + 1] == rate
