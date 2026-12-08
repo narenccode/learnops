@@ -69,6 +69,9 @@ class Site(Protocol):
     def sign_in(self, username: str, password: str) -> int | None:
         """The user id after signing in, or None when Moodle refuses."""
 
+    def require_admin(self) -> None:
+        """Have the administrator signed in, or raise."""
+
     def create_user(self, account: Account, password: str) -> bool:
         """Make the user as the administrator; False when the username is taken."""
 
@@ -156,6 +159,8 @@ def create(site: Site, path: Path) -> int:
             print(messages.ACCOUNTS_PRESENT.format(name=account.username))
             continue
         password = entry["password"] if entry else new_password()
+        # Before the record is written: a failed or abandoned sign-in must leave no entry.
+        site.require_admin()
         if not entry:
             # Recorded before Moodle is asked: a crash must not leave an account nobody can remove.
             record[account.role] = {"username": account.username, "password": password}

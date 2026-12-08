@@ -156,5 +156,6 @@ ACCOUNTS_SIGN_IN_NOW = "Sign in as administrator in the browser window that open
 ACCOUNTS_NO_PLAYWRIGHT = (
     "Playwright is not installed. See modules/checker/README.md, 'Test accounts'."
 )
+ACCOUNTS_NO_BROWSER = "The browser could not start ({kind}). If Chromium is not installed, run 'playwright install chromium' (see modules/checker/README.md, 'Test accounts')."
 ACCOUNTS_STEP_FAILED = "The browser step '{step}' failed ({kind}). Nothing else was tried. Report this step."
 ACCOUNTS_STOPPED = "Stopped. Run with --check to see what exists."

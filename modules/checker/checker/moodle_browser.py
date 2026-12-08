@@ -66,9 +66,21 @@ class BrowserSite:
                 browser.close()
         self._playwright.stop()
 
+    def _launch(self, *, headless: bool) -> Any:
+        try:
+            return self._playwright.chromium.launch(headless=headless)
+        except Exception as error:
+            raise UsageError(
+                messages.ACCOUNTS_NO_BROWSER.format(kind=type(error).__name__)
+            ) from None
+
+    def require_admin(self) -> None:
+        with self._steps():
+            self._admin_page()
+
     def sign_in(self, username: str, password: str) -> int | None:
         if self._quiet is None:
-            self._quiet = self._playwright.chromium.launch()
+            self._quiet = self._launch(headless=True)
         context = self._quiet.new_context()
         try:
             return self._sign_in(context, username, password)
@@ -147,7 +159,7 @@ class BrowserSite:
     def _admin_page(self) -> Any:
         if self._admin is None:
             self._step = "sign in as administrator"
-            self._window = self._playwright.chromium.launch(headless=not self._headed)
+            self._window = self._launch(headless=not self._headed)
             page = self._window.new_context().new_page()
             page.set_default_timeout(STEP_WAIT_MS)
             page.goto(f"{self._base}/login/index.php")

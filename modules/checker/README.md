@@ -63,6 +63,9 @@ PYTHONPATH=modules/checker python -m checker.accounts --check
 PYTHONPATH=modules/checker python -m checker.accounts --remove
 ```
 
+The record file holds the test passwords. On Linux and macOS only your user can read it (mode 600); on
+Windows it is not restricted this way, so keep it in a folder only you can open.
+
 Creating and removing open a window where an administrator signs in; `--check` needs no administrator.
 **Undo:** `--remove` deletes only accounts whose recorded password still signs in; `--remove --check` exits `1`
 while any is recorded. Exit codes: `0` OK, `1` something missing or left, `2` error.

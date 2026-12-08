@@ -1,5 +1,6 @@
 """The fixed test-account script (FR-C-06, PRD C2.5, OPS-05; design §6.3), against a fake site."""
 
+import os
 import stat
 from pathlib import Path
 
@@ -19,11 +20,18 @@ class FakeSite:
         self.created: list[str] = []
         self.deleted: list[str] = []
         self.fail_on_create: Exception | None = None
+        self.fail_on_admin: BaseException | None = None
+        self.admin_requests = 0
         self._next_id = 100
 
     def sign_in(self, username: str, password: str) -> int | None:
         user = self.users.get(username)
         return user[0] if user and user[1] == password else None
+
+    def require_admin(self) -> None:
+        self.admin_requests += 1
+        if self.fail_on_admin:
+            raise self.fail_on_admin
 
     def create_user(self, account: Account, password: str) -> bool:
         if self.fail_on_create:
@@ -84,7 +92,8 @@ def test_create_records_the_accounts_in_a_private_file(
 ) -> None:
     assert accounts.main([]) == 0
     assert site.created == [a.username for a in ACCOUNTS]
-    assert stat.S_IMODE(record.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no such mode bits (README, 'Test accounts').
+        assert stat.S_IMODE(record.stat().st_mode) == 0o600
     out = capsys.readouterr()
     assert not any(secret in out.out + out.err for secret in passwords(record))
     assert len(set(passwords(record))) == 3
@@ -117,6 +126,25 @@ def test_a_crash_keeps_the_record_and_hides_the_address(
     assert "RuntimeError" in err and "lab.invalid" not in err
     # Written before the site was asked, so a half-made account can still be removed.
     assert list(accounts.read_record(record)) == ["learner"]
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("timeout"), KeyboardInterrupt()])
+def test_a_failed_administrator_sign_in_records_nothing(
+    site: FakeSite, record: Path, failure: BaseException
+) -> None:
+    site.fail_on_admin = failure
+    assert accounts.main([]) == 2
+    assert not record.exists() and not site.created
+    assert accounts.main(["--remove", "--check"]) == 0
+
+
+def test_no_administrator_is_asked_for_when_nothing_is_to_be_made(
+    site: FakeSite, record: Path
+) -> None:
+    accounts.main([])
+    site.admin_requests = 0
+    assert accounts.main([]) == 0
+    assert site.admin_requests == 0
 
 
 def test_check_is_read_only(site: FakeSite, record: Path) -> None:

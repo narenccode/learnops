@@ -6,6 +6,7 @@ Skipped where Playwright or its Chromium is not installed, which includes CI tod
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -124,9 +125,9 @@ def site(moodle: Moodle) -> Iterator[Any]:
     )
     try:
         browser.sign_in("nobody", "wrong")
-    except Exception as error:
+    except UsageError as error:
         browser.close()
-        if "Executable doesn't exist" in str(error):
+        if "could not start" in str(error):
             pytest.skip("Chromium for Playwright is not installed")
         raise
     yield browser
@@ -163,3 +164,21 @@ def test_a_failing_step_is_named_without_the_address(site: Any, moodle: Moodle) 
         site.create_user(ACCOUNTS[0], "pw-1")
     assert "failed" in str(caught.value)
     assert "127.0.0.1" not in str(caught.value) and "pw-1" not in str(caught.value)
+
+
+def test_a_browser_that_cannot_start_says_how_to_install_it() -> None:
+    from checker.moodle_browser import BrowserSite
+
+    browser = BrowserSite("http://127.0.0.1:1", headed=False)
+    browser._playwright.stop()
+
+    def launch(**options: Any) -> None:
+        raise RuntimeError("Executable does not exist")
+
+    browser._playwright = SimpleNamespace(
+        chromium=SimpleNamespace(launch=launch), stop=lambda: None
+    )
+    with pytest.raises(UsageError) as caught:
+        browser.sign_in("nobody", "wrong")
+    assert "playwright install chromium" in str(caught.value)
+    browser.close()
