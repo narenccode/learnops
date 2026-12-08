@@ -1,9 +1,10 @@
 # 0026. Video pipeline: the proposed ffmpeg build (LGPL)
 
 **Date:** 2026-12-07
-**Status:** **Proposed** by Student 4 (Video). Not yet Accepted: the guide sets that. The guide's
-[answer of 8 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7507248546) accepts it
-**for the lab and the test data only**, once this record has the additions asked there.
+**Status:** **Accepted** by the guide on 8 December 2026, **for the lab and the test data only**
+([his answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7507248546), after the additions asked there were made).
+Proposed by Student 4 (Video). The H.264 patent point stays open: before the tool serves real learners the guide decides
+again between Cisco's binary, another encoder, or accepting the risk.
 **Number:** 0026, the next free number when this was written (`main` has up to 0024; open PR #308 uses 0025). Taken again
 at merge if another record merges first.
 **Requirements:** PRD C-11 (licences), FR-V-03, FR-V-04, FR-V-07; Video design Q10
