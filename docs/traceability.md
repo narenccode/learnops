@@ -414,12 +414,41 @@ Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: sta
 
 Not claimed:
 
-- The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
-  from a real package is the next FR-C-01 pull request.
+- The B8.3 `ck-12-full-url-media` variant is run by hand only, with the package builder below.
 - Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
   nested parentheses in an inline image address, and more than one level of brackets in alt text.
   `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
   checker's own output, not a contract.
+
+### Package to B2 model builder (FR-C-01), Release 1
+
+Files: `modules/checker/checker/builders/package.py`; tests in
+`modules/checker/tests/builders/test_package_builder.py`. No contract changes. The mapping is
+decision 0003 (#4 synthetic cmids, #7 nulls, #8 dates in the site time zone, #16 marking workflow
+null, #17 and #25 total points, #19 `submit`), applied as written.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The B1 example package builds exactly the hand-written B2 example model; every built model is valid B2; the B8.2 sample course builds | PRD FR-C-01; decision 0003 | `test_the_example_package_builds_the_example_model`, `test_the_built_model_is_valid_b2`, `test_the_b8_2_sample_course_builds_a_valid_model` |
+| cmids are synthetic, positive and in document order | Decision 0003 #4 | `test_cmids_are_synthetic_positive_and_in_document_order` |
+| An unlock date is 00:00 in the site time zone; an unknown zone is refused; after-only, date-only and no unlock give the right availability | Decision 0003 #8, #20, #23 | `test_the_timezone_decides_the_unlock_date`, `test_an_unknown_timezone_is_refused`, `test_unlock_after_only_and_start_date_only`, `test_no_unlock_means_no_availability` |
+| `total_points` is copied, default 100; an assignment's `grade_item` is its points, practice and pages have none; `completion: submit` is automatic with `submit`; `marking_workflow` stays null | Decision 0003 #16, #17, #19, #25; B1.2 rule 4 | `test_total_points_default_to_100_and_a_declared_value_is_copied`, `test_the_grade_item_follows_the_points_and_practice_has_none`, `test_the_h5p_practice_example` |
+| `marking_table` is read from the body with the shared B1.3 reader; `media_refs` with the shared extractor, also for the planted CK-12 variant | B1.3; decision 0003 #15, #16 | `test_the_marking_table_is_read_from_the_body`, `test_media_refs_come_from_the_body_with_the_shared_extractor`, `test_the_planted_ck12_variant_lists_its_full_address` |
+| A body that is not UTF-8 text builds no model and is named; a byte order mark is ignored; whole numbers written as `50.0` become integers | PRD B1.1, UI-05; design §3.2 | `test_a_body_that_is_not_utf8_is_refused_by_name`, `test_a_byte_order_mark_does_not_hide_the_marking_table`, `test_whole_numbers_written_with_a_decimal_point_become_integers` |
+| A package that fails B1, or has no course.yaml, builds no model (every rule is then `not checked`) | Guide, issue #112, 23 November 2026; design §12 item 17 | `test_a_package_that_fails_b1_builds_no_model`, `test_a_missing_course_yaml_builds_no_model` |
+| A sections-only reference to an activity outside the package invents no condition and is returned in `unresolved` | Decision 0003 #23, #24 | `test_sections_only_keeps_its_mode_and_a_reference_outside_the_package_is_reported` |
+| The builder reads the package and never changes it; the same input gives the same model | PRD OPS-05 (read-only) | `test_the_builder_does_not_change_the_package`, `test_the_builder_does_not_change_its_output_between_runs` |
+
+Not claimed:
+
+- No command calls the builder yet (`checker check` is a later pull request). The `.mbz` builder
+  is the next one. `course_completion` and `badges` are null for a package (decision 0003 #14 area;
+  the guide's 5 December answer: CK-07's criteria comparison and CK-08 report `not checked`).
+- A package assignment with `points: 0` becomes a `grade_item` with `max_grade` 0; whether that
+  means "ungraded" is not decided (B1.2 rule 4).
+- Checked by hand on 8 December 2026, not by a test: with the rules on `main` the B8.2 sample package
+  gives no finding, and the B8.3 CK-03, CK-09 and CK-12 packages each give their one finding. The CK-02
+  package gives none, because CK-02 is not on `main`.
 
 ### B2: Not mapped
 
@@ -1513,6 +1542,19 @@ Moodle 5.3 lab on 7 December 2026.
 | A file keeps only its path relative to the site; another host, scheme, port, a malformed address, a query, a fragment, or an empty, `.` or `..` part, also percent-encoded, is refused; an external file has no path | C-08, SEC-03 | `test_a_site_under_a_folder_keeps_the_path_after_it`, `test_a_submissions_answer_that_does_not_fit_is_refused`, `test_an_external_file_is_kept_without_a_path`, `test_encoded_dot_and_slash_parts_are_refused`, `test_a_malformed_file_address_is_unexpected_not_a_crash` |
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
+
+## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
+
+**FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
+task, then add a script to it and show what was removed. Bloom level: Apply. **NOT VERIFIED:** the result has not
+been compared with how Moodle shows the same page. Tests: `modules/studio/tests/test_page_html.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Markdown becomes HTML; every B8.2 body renders with nothing removed | FR-S-05, B8.2 | `test_markdown_becomes_html`, `test_every_sample_body_renders` |
+| Unsafe content is removed and listed | SEC-05 | `test_unsafe_content_is_removed_and_listed`, `test_a_removed_thing_is_listed_once` |
+| Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
+| The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
 
 ## Video summary step (FR-V-06), Release 3
 
