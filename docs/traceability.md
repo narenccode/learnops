@@ -1543,6 +1543,21 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## Course Checker test accounts (`modules/checker/checker/accounts.py`), Release 1
+
+Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet). The script was run on the Moodle 5.3+
+lab on 8 December 2026 by the module owner (reported, no machine evidence in the repository): create, a second
+create, check, undo and create again behaved as described. Tests: `modules/checker/tests/test_test_accounts.py`
+(fake site) and `test_moodle_browser.py` (imitation pages; skipped where Chromium is not installed, including
+CI).
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Fixed accounts for learner, mentor and non-member, with fictional names and undeliverable addresses | FR-C-06, C-07 | `test_the_three_roles_that_need_an_account` |
+| `--dry-run` and `--check` change nothing; a second run creates nothing | OPS-05 | `test_dry_run_touches_nothing`, `test_check_is_read_only`, `test_a_second_run_creates_nothing` |
+| `--remove` deletes only what the script made; an existing account is never taken over | OPS-05, C-05 | `test_remove_deletes_only_what_it_made`, `test_remove_leaves_an_account_whose_password_no_longer_works`, `test_an_account_the_script_did_not_make_is_never_taken_over` |
+| Passwords and the lab address are never printed; the record is private and outside the repository | C-06, OPS-04 | `test_create_records_the_accounts_in_a_private_file`, `test_a_crash_keeps_the_record_and_hides_the_address`, `test_the_record_may_not_be_inside_the_repository` |
+
 ## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
 
 **FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
