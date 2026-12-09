@@ -47,6 +47,8 @@ def build_report(
         if result.state == State.FINDING:
             findings.append(result)
         elif result.state == State.NOT_CHECKED:
+            if not result.reason_code:
+                raise ValueError(messages.REPORT_UNPLACED.format(rule=result.rule))
             not_checked.append(result)
         elif result.state != State.PASS:
             raise ValueError(messages.REPORT_UNPLACED.format(rule=result.rule))
@@ -132,11 +134,9 @@ def _summary(report: Report) -> str:
     if warnings:
         counts.append(_counted(warnings, messages.REPORT_WARNING_WORD))
     skipped = messages.REPORT_SKIPPED.format(count=len(report.not_checked))
-    reasons = Counter(r.reason_code for r in report.not_checked)
+    reasons = Counter(str(r.reason_code) for r in report.not_checked)
     if reasons:
-        by_code = ", ".join(
-            f"{reasons[code]} {code}" for code in sorted(map(str, reasons))
-        )
+        by_code = ", ".join(f"{reasons[code]} {code}" for code in sorted(reasons))
         skipped = f"{skipped}: {by_code}"
     return ", ".join([*counts, skipped])
 

@@ -144,6 +144,13 @@ def test_a_result_the_report_cannot_place_is_refused(bad: dict[str, Any]) -> Non
         report(finding(**bad))
 
 
+@pytest.mark.parametrize("code", [None, ""])
+def test_not_checked_without_a_reason_code_is_refused(code: str | None) -> None:
+    # Design 3.6: every `not checked` entry carries a reason code, and the summary counts by it.
+    with pytest.raises(ValueError):
+        report(Result("CK-10", State.NOT_CHECKED, TASK, reason_code=code))
+
+
 @pytest.mark.parametrize("name", ["from-mbz", "from-package"])
 def test_the_counts_match_the_lists_on_the_contract_examples(name: str) -> None:
     path = EXAMPLES / f"{name}.json"
