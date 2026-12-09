@@ -27,3 +27,9 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
 )
 
 HEALTH_OK = "ok"
+
+# --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
+PAGE_TABLE_HIDDEN = (
+    "The marking table cannot be shown, because HTML before it is not closed.",
+    "Close the HTML tag above the marking table, or remove it.",
+)

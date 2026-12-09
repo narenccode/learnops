@@ -5,6 +5,11 @@ report is produced. A run that is not a dry run exits with `2`, so it can never 
 check. Rules CK-03 to CK-13 exist as a library (`checker.rules.run_rules`, which takes a B2 course
 model read with `checker.rules.parse_model`); no command calls them yet.
 
+check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
+takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
+`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01); the
+`.mbz` builder is not built yet.
+
 ## Install
 
 Python 3.12. From the repository root, in a virtual environment:
