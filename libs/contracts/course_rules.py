@@ -1,8 +1,9 @@
 """Course-level rules on a parsed course.yaml whose structure the schema has already accepted.
 
 Implemented here: idnumbers unique within the one package being checked (PRD B1.2 rule 6, first
-half), protected idnumbers a site adds to the two defaults (B1.4), and the unlock dependency of
-each section, which depends on the package mode (B1.2 rule 2, guide-confirmed). NOT here: that an idnumber
+half), protected idnumbers a site adds to the two defaults (B1.4), the unlock dependency of
+each section, which depends on the package mode (B1.2 rule 2, guide-confirmed), and the one guide
+Page and one task Assignment of each week (B1.2 rule 1). NOT here: that an idnumber
 is never reused for a different activity across package versions (B1.2 rule 6, second half). That
 needs the previous version of the package and has no assigned owner yet. Every other course-level
 rule is also still listed in `messages.HELD_RULES`.
@@ -139,6 +140,55 @@ def check_unlock_rules(doc: Doc) -> list[Issue]:
             elif len(tasks) == 1 and after != tasks[0]:
                 issues.append(_after_not_previous_task(location, after, index))
     return issues
+
+
+def check_week_structure(doc: Doc) -> list[Issue]:
+    """B1.2 rule 1: each week section has exactly one `page` and exactly one `assignment`, in both
+    modes; url, label and h5p extras are free.
+
+    In `full` mode `check_unlock_rules` already reports the assignment count of every section but
+    the last (the next one unlocks after its task), so it is not reported a second time here."""
+    sections = doc["sections"]
+    full = doc["course"]["mode"] == "full"
+    issues: list[Issue] = []
+    for index, section in enumerate(sections):
+        location: Location = ("sections", index, "activities")
+        pages = sum(a["type"] == "page" for a in section["activities"])
+        if pages != 1:
+            issues.append(
+                _week_issue(
+                    "week_page_count",
+                    messages.WEEK_PAGE_COUNT,
+                    messages.WEEK_PAGE_COUNT_HINT,
+                    location,
+                    pages,
+                )
+            )
+        tasks = len(_tasks(section))
+        counted_by_unlock = full and index < len(sections) - 1
+        if tasks != 1 and not counted_by_unlock:
+            issues.append(
+                _week_issue(
+                    "week_task_count",
+                    messages.WEEK_TASK_COUNT,
+                    messages.WEEK_TASK_COUNT_HINT,
+                    location,
+                    tasks,
+                )
+            )
+    return issues
+
+
+def _week_issue(
+    code: str, message: str, hint: str, location: Location, count: int
+) -> Issue:
+    return Issue(
+        code=code,
+        rule="B1.2 rule 1",
+        message=message.format(where=messages.where(location), count=count),
+        fix_hint=hint,
+        location=location,
+    )
 
 
 def _tasks(section: Doc) -> list[str]:

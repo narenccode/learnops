@@ -132,6 +132,18 @@ UNLOCK_PREVIOUS_TASK_COUNT_HINT = (
     "unlock.after (PRD B1.2 rule 2)."
 )
 
+WEEK_PAGE_COUNT = (
+    "{where}: this week has {count} pages. Each week needs exactly one guide Page."
+)
+WEEK_PAGE_COUNT_HINT = (
+    "Keep exactly one activity of type page in this week; put extra material in a url or label "
+    "activity (PRD B1.2 rule 1)."
+)
+WEEK_TASK_COUNT = "{where}: this week has {count} assignments. Each week needs exactly one task Assignment."
+WEEK_TASK_COUNT_HINT = (
+    "Keep exactly one activity of type assignment in this week (PRD B1.2 rule 1)."
+)
+
 # --- site time zone (B2) ---------------------------------------------------------------------
 
 TIMEZONE_UNKNOWN = (
@@ -303,11 +315,6 @@ BODY_FILES_NOT_CHECKED_YET = (
 # Rules that are not implemented yet. Each is (code, PRD rule, what is not checked). They are
 # listed in every report so that "no errors" is not read as "fully checked".
 HELD_RULES: tuple[tuple[str, str, str], ...] = (
-    (
-        "week_structure_not_checked",
-        "B1.2 rule 1",
-        "Not checked: exactly one guide Page and one task Assignment in each week.",
-    ),
     (
         "points_total_not_checked",
         "B1.2 rule 3",
