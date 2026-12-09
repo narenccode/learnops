@@ -28,7 +28,6 @@ WEEK2_TASK = WEEK2 + ("activities", 1)
 # undecided. The validator must say so in `not_checked`, never skip them silently.
 HELD_RULE_CODES = frozenset(
     {
-        "week_structure_not_checked",
         "points_total_not_checked",
         "unlock_completion_not_checked",
         "idnumber_reuse_not_checked",

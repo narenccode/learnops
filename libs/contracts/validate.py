@@ -14,7 +14,8 @@ package it is given; that an idnumber is never reused across package versions is
 
 Errors come in a fixed order: schema errors by place (see `schema.schema_issues`); otherwise
 duplicate idnumbers in document order, then configured protected idnumbers in document order,
-then unlock rules (B1.2 rule 2) in document order, then missing body files in document order.
+then unlock rules (B1.2 rule 2) in document order, then week structure (B1.2 rule 1) in document
+order, then missing body files in document order.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from .course_rules import (
     check_extra_protected_idnumbers,
     check_unique_idnumbers,
     check_unlock_rules,
+    check_week_structure,
 )
 from .report import Issue, ValidationReport
 from .schema import model_schema_issues, schema_issues
@@ -129,6 +131,7 @@ def _run(
     errors = check_unique_idnumbers(doc)
     errors += check_extra_protected_idnumbers(doc, config.protected_idnumbers)
     errors += check_unlock_rules(doc)
+    errors += check_week_structure(doc)
     if source is not None:
         errors += check_body_files(doc, source)
     return _finish(errors, rules_ran=True, with_folder=source is not None)
