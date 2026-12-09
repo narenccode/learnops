@@ -108,6 +108,69 @@ CK11_FIX = (
     "graded (PRD B7)."
 )
 
+LIST_LAST = "{first} and {last}"
+
+CK03_FINDING = (
+    "The graded activities add up to {sum} points, but the course target is {target} "
+    "(difference {difference})."
+)
+CK03_FIX = (
+    "Change the points of the graded activities, or the course target, so they are equal. "
+    "Graded items counted: {items}."
+)
+CK03_ITEM = "{name}: {points}"
+CK03_NO_ITEMS = "none"
+CK03_NO_TARGET = (
+    "No course points target was given for this backup, so the points were not compared. Give "
+    "the declared total when the model is built."
+)
+CK03_INEXACT = (
+    "The points could not be read as exact decimal numbers, so they were not compared. Read the "
+    "model with its numbers kept as written."
+)
+
+CK04_FINDING = (
+    "The access condition of {name} waits for an activity that is not in the course."
+)
+CK04_FIX = "Point the condition at an activity that exists in this course, or remove the condition."
+
+CK05_FINDING = "{names} wait for each other in a circle, so none of them can open."
+CK05_SELF = (
+    "{name} waits for something that can only be completed after it opens (itself, or an "
+    "activity inside it), so it can never open."
+)
+CK05_FIX = (
+    "Remove one condition from the circle so at least one of these items opens first."
+)
+CK05_UNSURE = (
+    "{name} is in a circle of unlock rules with an 'or', a negated condition or a wait for "
+    "'passed' or 'failed', so it was not proven that it can never open. Check the access "
+    "conditions in Moodle."
+)
+
+CK09_NO_TABLE = "{name} has no marking table."
+CK09_NO_TOTAL = "{name} has a marking table whose points cannot be added up."
+CK09_MISMATCH = (
+    "{name} has a marking table worth {table} points but is graded out of {points}."
+)
+CK09_FIX = (
+    "Add a marking table to the task description (PRD B1.3), with rows that add up to the "
+    "assignment's points."
+)
+CK09_UNGRADED = (
+    "{name} is not graded. The marking-table rule is for graded assignments, and the course "
+    "package contract does not say so yet, so it was not checked."
+)
+CK09_PROTECTED = (
+    "{name} is a protected item, which LearnOps never changes, so its marking table was not "
+    "checked."
+)
+CK09_UNKNOWN = "The model does not say whether {name} has a marking table. Check the task in Moodle."
+CK09_INEXACT = "The points of {name} could not be read as exact decimal numbers, so they were not compared."
+
+CK13_FINDING = "{name} unlocks {dependants} but has no completion tracking, so it can never count as complete."
+CK13_FIX = "Turn on completion tracking for {name} (PRD B1.2 rule 5)."
+
 CK12_FINDING = "{name} refers to media by a full address: {urls}."
 CK12_FIX = (
     "Store the media file with the course and refer to it by a relative path, for example "
@@ -137,3 +200,16 @@ EXPECT_TOP_LEVEL = "top level"
 EXPECT_UNKNOWN_KEY = "unknown key: {keys}"
 EXPECT_MISSING_KEY = "missing key: {keys}"
 EXPECT_BAD_VALUE = "the value is not allowed here (rule '{rule}')"
+
+BUILD_TIMEZONE = (
+    "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
+    "Asia/Kolkata (see .env.example)."
+)
+BUILD_BODY_NOT_UTF8 = "{path} is not UTF-8 text, so the package was not read."
+BUILD_BODY_NOT_UTF8_FIX = (
+    "Save the file with UTF-8 encoding and check the package again."
+)
+BUILD_BAD_MODEL = (
+    "The model builder made a course model that does not match B2. This is a defect in the "
+    "checker, not in your course. Report it with the package you were checking."
+)

@@ -28,3 +28,8 @@ uvicorn==0.34.0    # BSD-3-Clause
 # Video storage adapter (modules/video/video/storage, FR-V-12, design Q12). Transitive packages were checked on 2026-12-05:
 # botocore Apache-2.0, s3transfer Apache-2.0, jmespath MIT, python-dateutil BSD-3-Clause or Apache-2.0, urllib3 MIT, six MIT.
 boto3==1.44.19                     # Apache-2.0
+
+# Course Studio page HTML (FR-S-05; studio design section 8). Licences read from the installed licence files.
+markdown-it-py==4.2.0              # MIT
+mdurl==0.1.2                       # MIT. Needed by markdown-it-py
+nh3==0.3.7                         # MIT
