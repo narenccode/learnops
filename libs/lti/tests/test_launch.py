@@ -560,3 +560,54 @@ def test_our_own_refusal_uses_up_the_state_and_nonce(
     assert state not in validator._pending
     assert nonce in validator._used_nonces
     assert refused(validator, sign(claims(nonce)), state).reason == "state_invalid"
+
+
+# --- limit on pending logins (review finding D) ---------------------------------------------
+
+
+def small_validator(clock: Clock, max_pending: int) -> LaunchValidator:
+    return LaunchValidator(
+        [REGISTRATION],
+        resolve_key=lambda _r, _t: PLATFORM_KEY.public_key(),
+        clock=clock,
+        max_pending=max_pending,
+    )
+
+
+def test_the_oldest_pending_login_is_dropped_when_the_limit_is_reached(
+    clock: Clock,
+) -> None:
+    validator = small_validator(clock, 3)
+    first_state, first_nonce = login(validator)
+    later = [login(validator) for _ in range(3)]
+
+    assert (
+        refused(validator, sign(claims(first_nonce)), first_state).reason
+        == "state_invalid"
+    )
+    for state, nonce in later:
+        assert validator.launch(sign(claims(nonce)), state)["role"] == "mentor"
+
+
+def test_pending_logins_never_exceed_the_limit(clock: Clock) -> None:
+    validator = small_validator(clock, 5)
+    for _ in range(50):
+        login(validator)
+    assert len(validator._pending) == 5
+
+
+def test_expired_logins_are_removed_and_live_ones_kept(clock: Clock) -> None:
+    validator = small_validator(clock, 100)
+    old = [login(validator) for _ in range(3)]
+    clock.now += LOGIN_TTL_SECONDS + 1
+    live_state, live_nonce = login(validator)
+
+    assert list(validator._pending) == [live_state]
+    for state, nonce in old:
+        assert refused(validator, sign(claims(nonce)), state).reason == "state_invalid"
+    assert validator.launch(sign(claims(live_nonce)), live_state)
+
+
+def test_a_limit_below_one_is_refused(clock: Clock) -> None:
+    with pytest.raises(ValueError):
+        small_validator(clock, 0)

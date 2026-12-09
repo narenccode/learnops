@@ -43,6 +43,9 @@ ROLE_LEARNER = "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"
 LOGIN_TTL_SECONDS = (
     600  # a login must finish within ten minutes (the state cookie's lifetime)
 )
+# More unfinished logins than a real Moodle site starts in ten minutes. Beyond it the oldest is
+# dropped (its user starts the login again), so memory and the cost of a login stay bounded.
+MAX_PENDING_LOGINS = 10_000
 NONCE_MEMORY_SECONDS = 2 * 60 * 60  # longer than any ID token Moodle issues is valid
 CLOCK_LEEWAY_SECONDS = 60
 
@@ -112,7 +115,11 @@ class LaunchValidator:
         *,
         resolve_key: KeyResolver | None = None,
         clock: Callable[[], float] = time.time,
+        max_pending: int = MAX_PENDING_LOGINS,
     ) -> None:
+        if max_pending < 1:
+            raise ValueError("The limit on pending logins must be at least 1.")
+        self._max_pending = max_pending
         self._registrations = {r.issuer: r for r in registrations}
         if not self._registrations:
             raise ValueError("At least one Moodle registration is needed.")
@@ -147,6 +154,8 @@ class LaunchValidator:
         state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self._lock:
             self._forget_old()
+            while len(self._pending) >= self._max_pending:
+                del self._pending[next(iter(self._pending))]  # oldest: dicts keep order
             self._pending[state] = _PendingLogin(
                 registration.issuer, nonce, redirect_uri, self._clock()
             )
@@ -236,9 +245,10 @@ class LaunchValidator:
 
     def _forget_old(self) -> None:
         now = self._clock()
-        for state in [
-            s for s, p in self._pending.items() if now - p.created > LOGIN_TTL_SECONDS
-        ]:
+        # Entries are in creation order, so stop at the first one that is still valid.
+        for state, pending in list(self._pending.items()):
+            if now - pending.created <= LOGIN_TTL_SECONDS:
+                break
             del self._pending[state]
         for nonce in [
             n for n, t in self._used_nonces.items() if now - t > NONCE_MEMORY_SECONDS
