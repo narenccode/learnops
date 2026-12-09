@@ -210,3 +210,16 @@ CK02_UNSURE = (
     "{name} completes on submission, and it is not known whether the type '{type}' takes one. "
     "Check the completion rule in Moodle."
 )
+
+BUILD_TIMEZONE = (
+    "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
+    "Asia/Kolkata (see .env.example)."
+)
+BUILD_BODY_NOT_UTF8 = "{path} is not UTF-8 text, so the package was not read."
+BUILD_BODY_NOT_UTF8_FIX = (
+    "Save the file with UTF-8 encoding and check the package again."
+)
+BUILD_BAD_MODEL = (
+    "The model builder made a course model that does not match B2. This is a defect in the "
+    "checker, not in your course. Report it with the package you were checking."
+)
