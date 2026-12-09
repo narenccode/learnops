@@ -15,6 +15,10 @@ cryptography==50.0.2           # Apache-2.0 OR BSD-3-Clause
 # requirements-dev.txt; the two must change together.
 PyYAML==6.0.3                      # MIT
 
+# Database migrations (libs/db_migrate; decision 0024). psycopg is used unmodified (PRD C-11).
+psycopg==3.3.6          # LGPL-3.0-only
+psycopg-binary==3.3.6   # LGPL-3.0-only
+
 # Web services (Course Studio and Video, PRD A10). Same pins as requirements-video-demo.txt: one version per
 # package, so the two files must change together. Starlette is pinned on purpose (see that file).
 fastapi==0.163.2   # MIT
@@ -24,3 +28,8 @@ uvicorn==0.34.0    # BSD-3-Clause
 # Video storage adapter (modules/video/video/storage, FR-V-12, design Q12). Transitive packages were checked on 2026-12-05:
 # botocore Apache-2.0, s3transfer Apache-2.0, jmespath MIT, python-dateutil BSD-3-Clause or Apache-2.0, urllib3 MIT, six MIT.
 boto3==1.44.19                     # Apache-2.0
+
+# Course Studio page HTML (FR-S-05; studio design section 8). Licences read from the installed licence files.
+markdown-it-py==4.2.0              # MIT
+mdurl==0.1.2                       # MIT. Needed by markdown-it-py
+nh3==0.3.7                         # MIT
