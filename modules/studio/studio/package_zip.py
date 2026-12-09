@@ -47,6 +47,8 @@ class Limits:
     max_upload_bytes: int = 50 * _MB
     max_unzipped_bytes: int = 200 * _MB
     max_entries: int = 5000
+    max_path_bytes: int = 1024  # one entry name, with its folders
+    max_depth: int = 20  # folders and file in one name
 
 
 class ZipRefused(Exception):
@@ -89,6 +91,7 @@ def export_zip(folder: Path, archive: Path, *, limits: Limits = Limits()) -> Non
         raise ZipRefused("archive_inside_folder", messages.ZIP_INSIDE_FOLDER)
     found = _folder_files(root)
     names = sorted(found)
+    _check_shapes(names, limits)
     _check_names(names)
     if COURSE_YAML not in found:
         raise ZipRefused("no_course_yaml", messages.ZIP_FOLDER_NO_COURSE)
@@ -119,10 +122,11 @@ def _entries(
     kept = [
         info for info in infos if not info.is_dir() and not _ignored(info.orig_filename)
     ]
+    names = [info.orig_filename for info in kept]
+    _check_shapes(names, limits)
     _check_amounts(len(kept), sum(info.file_size for info in kept), limits)
     for info in kept:
         _check_entry(info)
-    names = [info.orig_filename for info in kept]
     _check_names(names)
     prefix = _wrapper(names)
     return {info.orig_filename.removeprefix(prefix): info for info in kept}
@@ -191,6 +195,22 @@ def _check_entry(info: zipfile.ZipInfo) -> None:
         raise _unsafe(info.orig_filename)
 
 
+def _check_shapes(names: Iterable[str], limits: Limits) -> None:
+    """Refuse a name that is too long, too deep or not UTF-8 before anything walks its folders:
+    the name check grows with the square of the depth, and a very deep name overflows the
+    stack (or the operating system) when unpacked."""
+    for name in names:
+        # Characters first: that is cheap, and a name over the limit is never encoded.
+        if len(name) > limits.max_path_bytes or name.count("/") >= limits.max_depth:
+            raise _too_long(name, limits)
+        try:
+            size = len(name.encode("utf-8"))  # strict: a zip name is UTF-8
+        except UnicodeEncodeError:
+            raise _unsafe(name) from None
+        if size > limits.max_path_bytes:
+            raise _too_long(name, limits)
+
+
 def _check_names(names: Iterable[str]) -> None:
     """Each name is a safe relative path, and no two of them can collide on any system."""
     files: set[str] = set()
@@ -232,6 +252,13 @@ def _wrapper(names: list[str]) -> str:
 
 def _unsafe(name: str) -> ZipRefused:
     return ZipRefused("unsafe_entry", messages.ZIP_UNSAFE.format(entry=_shown(name)))
+
+
+def _too_long(name: str, limits: Limits) -> ZipRefused:
+    text = messages.ZIP_PATH_TOO_LONG.format(
+        entry=_shown(name), bytes=limits.max_path_bytes, depth=limits.max_depth
+    )
+    return ZipRefused("path_too_long", text)
 
 
 def _upload_too_large(limits: Limits) -> ZipRefused:

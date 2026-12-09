@@ -4,11 +4,13 @@ Only the B8.2 sample course and small files made here: test data, no real course
 """
 
 import stat
+import time
 import zipfile
 from pathlib import Path
 
 import pytest
 
+from studio import package_zip
 from studio.package_zip import Limits, ZipRefused, export_zip, import_zip
 
 SAMPLE = Path(__file__).resolve().parents[3] / "testdata/b8-2-sample-course/package"
@@ -251,3 +253,46 @@ def test_a_name_that_is_not_the_text_it_claims_is_refused(tmp_path: Path) -> Non
     archive = make_zip(tmp_path, {"course.yaml": COURSE, "é.md": b"x"})
     archive.write_bytes(archive.read_bytes().replace("é".encode(), b"\xff\xfe"))
     assert refused(tmp_path, archive) == "not_a_zip"
+
+
+@pytest.mark.parametrize("folders", [30, 1500, 3000, 30000])
+def test_a_deeply_nested_name_is_refused_quickly(tmp_path: Path, folders: int) -> None:
+    archive = make_zip(tmp_path, {"course.yaml": COURSE, "a/" * folders + "f": b"x"})
+    started = time.monotonic()
+    assert refused(tmp_path, archive) == "path_too_long"
+    assert time.monotonic() - started < 2
+
+
+def test_a_long_name_is_refused(tmp_path: Path) -> None:
+    name = "/".join(["x" * 200] * 6)  # six levels, 1205 characters
+    archive = make_zip(tmp_path, {"course.yaml": COURSE, name: b"x"})
+    assert refused(tmp_path, archive) == "path_too_long"
+
+
+def test_the_limits_on_depth_and_length_can_be_set(tmp_path: Path) -> None:
+    archive = make_zip(tmp_path, {"course.yaml": COURSE, "a/b/c.md": b"x"})
+    assert refused(tmp_path, archive, Limits(max_depth=2)) == "path_too_long"
+    assert refused(tmp_path, archive, Limits(max_path_bytes=5)) == "path_too_long"
+    import_zip(archive, tmp_path / "ok", limits=Limits(max_depth=3, max_path_bytes=11))
+
+
+def test_a_folder_nested_too_deeply_is_not_exported(tmp_path: Path) -> None:
+    folder = tmp_path / "folder"
+    deep = folder.joinpath(*["d"] * 21)
+    deep.mkdir(parents=True)
+    (folder / "course.yaml").write_bytes(COURSE)
+    (deep / "f.md").write_bytes(b"x")
+    assert export_refused(tmp_path, folder) == "path_too_long"
+
+
+def test_a_file_name_that_is_not_utf8_is_refused_on_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "course.yaml").write_bytes(COURSE)
+    # A name Linux can hold but UTF-8 cannot: the byte 0xFF as Python spells it (surrogateescape).
+    bad = b"bad\xff.md".decode("utf-8", "surrogateescape")
+    found = {"course.yaml": folder / "course.yaml", bad: folder / "course.yaml"}
+    monkeypatch.setattr(package_zip, "_folder_files", lambda _root: found)
+    assert export_refused(tmp_path, folder) == "unsafe_entry"

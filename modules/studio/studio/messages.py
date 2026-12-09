@@ -41,6 +41,10 @@ ZIP_UNSAFE = (
     "The package holds a link, or a file name that could leave the package folder or cannot be "
     "stored on every system ({entry}). Rename or remove it and create the zip again."
 )
+ZIP_PATH_TOO_LONG = (
+    "A file name in the package is longer than {bytes} bytes or has more than {depth} levels of "
+    "folders ({entry}). Shorten the name or move the file up, and create the zip again."
+)
 ZIP_DUPLICATE = (
     "Two entries of the package would be the same file ({entry}), because capital letters do not "
     "tell file names apart on every system. Rename one of them."

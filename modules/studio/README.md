@@ -22,7 +22,7 @@ yet, and the Docker image does not carry `libs/` yet, so it runs from source onl
 - `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
 - A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
   link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
-- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files.
+- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files, 1024 bytes and 20 levels in one name.
 
 **Assumption (SEC-05):** uploaded files are not scanned for viruses.
 
