@@ -1527,6 +1527,19 @@ so FR-S-02 is not met. Tests are in `modules/studio/tests/test_package_zip.py`.
 | Unsafe names, links, passwords, colliding names, unreadable or damaged zips and limits are refused with nothing left behind | SEC-05, UI-05 | `test_an_unsafe_entry_name_is_refused`, `test_a_symbolic_link_entry_is_refused`, `test_an_encrypted_entry_is_refused`, `test_names_that_cannot_both_be_files_are_refused`, `test_a_zip_that_understates_a_size_is_refused`, `test_a_zip_that_unpacks_too_large_is_refused`, `test_too_many_files_are_refused`, `test_a_large_upload_is_refused` |
 | A target with files is not overwritten; an export that could not be imported, or that would follow a link, is refused | SEC-05 | `test_a_target_with_files_is_not_overwritten`, `test_an_export_that_could_not_be_imported_is_refused`, `test_a_link_in_the_folder_is_not_exported` |
 
+## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
+
+**FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
+task, then add a script to it and show what was removed. Bloom level: Apply. **NOT VERIFIED:** the result has not
+been compared with how Moodle shows the same page. Tests: `modules/studio/tests/test_page_html.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Markdown becomes HTML; every B8.2 body renders with nothing removed | FR-S-05, B8.2 | `test_markdown_becomes_html`, `test_every_sample_body_renders` |
+| Unsafe content is removed and listed | SEC-05 | `test_unsafe_content_is_removed_and_listed`, `test_a_removed_thing_is_listed_once` |
+| Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
+| The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
+
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**

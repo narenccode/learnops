@@ -57,3 +57,9 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+
+# --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
+PAGE_TABLE_HIDDEN = (
+    "The marking table cannot be shown, because HTML before it is not closed.",
+    "Close the HTML tag above the marking table, or remove it.",
+)
