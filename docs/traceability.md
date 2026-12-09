@@ -1514,6 +1514,19 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
+
+**FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
+task, then add a script to it and show what was removed. Bloom level: Apply. **NOT VERIFIED:** the result has not
+been compared with how Moodle shows the same page. Tests: `modules/studio/tests/test_page_html.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Markdown becomes HTML; every B8.2 body renders with nothing removed | FR-S-05, B8.2 | `test_markdown_becomes_html`, `test_every_sample_body_renders` |
+| Unsafe content is removed and listed | SEC-05 | `test_unsafe_content_is_removed_and_listed`, `test_a_removed_thing_is_listed_once` |
+| Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
+| The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
+
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
