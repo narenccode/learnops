@@ -14,6 +14,7 @@ from moodle_ws import (
     Site,
     SiteSettings,
     Token,
+    WriteContext,
 )
 from moodle_ws.messages import WRITE_NEEDS_HELPER
 
@@ -31,6 +32,11 @@ VALID_WRITE: Final = {
     "workflowstate": "readyforrelease",
     "applytoall": 0,
 }
+
+# A write context for the source fake's assignment 7: comments on, no separate groups (R17, R18).
+WRITE_CONTEXT: Final = WriteContext(
+    course_id=6, assignment_id=7, comments_enabled=True, separate_groups=False
+)
 
 
 def refused_as_direct_write(client: MoodleClient, params: Any) -> MoodleError:

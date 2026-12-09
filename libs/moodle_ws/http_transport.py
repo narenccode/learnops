@@ -9,9 +9,6 @@ Reads were tried once on the Moodle 5.3 lab (README). Of the error codes below o
 was observed; the others are read from Moodle's source: NOT VERIFIED. An unknown error answer fails
 closed as UnexpectedResponse.
 
-Grade writes are refused: this library does not yet enforce B4 R16 to R18, and without R16 a write
-could replace a mentor's own unreleased grade.
-
 This is the only module that sends the token. The client replaces every error message with a fixed
 one, and the messages raised here never hold the token, the URL or a parameter.
 """
@@ -37,10 +34,8 @@ from urllib.request import (
 )
 
 from . import messages
-from .client import SAVE_GRADE
 from .config import SiteSettings
 from .errors import (
-    GradeWriteNotAllowed,
     MoodleConfigError,
     MoodleError,
     NotSupported,
@@ -186,9 +181,6 @@ class HttpTransport:
 
     Pass `opener` and `clock` in tests. Without `limits`, they are read from the environment."""
 
-    # Remove, with the check in call(), only together with B4 R16 to R18.
-    refuses_grade_writes: Final = True
-
     def __init__(
         self,
         opener: Opener | None = None,
@@ -202,10 +194,6 @@ class HttpTransport:
     def call(
         self, settings: SiteSettings, function: str, params: Mapping[str, Any]
     ) -> Any:
-        if (
-            function == SAVE_GRADE
-        ):  # also covers a wrapper that hides the attribute above
-            raise GradeWriteNotAllowed(messages.GRADE_WRITES_NOT_ENABLED)
         fields = [
             ("wstoken", settings.token.reveal()),
             ("wsfunction", function),
