@@ -181,6 +181,18 @@ CK12_ABSENT = (
     "checked. Build the model from the package or backup with the model builder."
 )
 
+REPORT_HEADER = "Course checker {version}: {kind} {name}, run date {run_date}"
+REPORT_ERRORS = "Errors ({count})"
+REPORT_WARNINGS = "Warnings ({count})"
+REPORT_NOT_CHECKED = "Not checked ({count})"
+REPORT_ENTRY = "  {rule}  {text}"
+REPORT_WHERE = "         Where: {where}"
+REPORT_FIX = "         Fix: {hint}"
+REPORT_ERROR_WORD = "error"
+REPORT_WARNING_WORD = "warning"
+REPORT_SKIPPED = "{count} not checked"
+REPORT_UNPLACED = "A result of {rule} cannot be placed in the report. This is a defect of the checker: report it."
+
 # --- The test-account script (checker.accounts, FR-C-06). Never format the address or a password in.
 ACCOUNTS_HELP = "Create, check or remove the fixed test accounts of the role tests."
 ACCOUNTS_HELP_REMOVE = "delete the accounts this script created, and no other"

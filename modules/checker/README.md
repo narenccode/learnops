@@ -7,6 +7,10 @@ takes a B2 course model read with `checker.rules.parse_model`); no command calls
 `checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01); the
 `.mbz` builder is not built yet.
 
+`checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
+`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
+and there is no web report yet.
+
 ## Install
 
 Python 3.12. From the repository root, in a virtual environment:

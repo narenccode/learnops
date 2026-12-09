@@ -1543,6 +1543,18 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## Course Checker report library (`modules/checker/checker/report.py`), Release 1
+
+**FR-C-04 is not complete:** no command calls the report, there is no web report, and unreachable items
+explained by another finding are not listed yet. Tests: `modules/checker/tests/test_report.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Text and JSON come from the same results, with the fields of design §3.6 | FR-C-04 | `test_json_has_the_fields_of_the_design`, `test_text_shows_what_where_and_how_to_fix`, `test_warnings_have_their_own_group`, `test_the_counts_match_the_lists_on_the_contract_examples` |
+| Exit `1` only when there is an error finding | FR-C-04, OPS-05 | `test_only_an_error_finding_gives_exit_1` |
+| Errors and `not checked` are always counted; nothing is called clean or dropped | FR-C-04 | `test_the_summary_line_counts_each_reason`, `test_a_result_is_never_called_clean`, `test_a_result_the_report_cannot_place_is_refused` |
+| Course text cannot control the terminal | FR-C-04, design §9.2 | `test_course_text_cannot_control_the_terminal`, `test_text_of_other_scripts_is_kept` |
+
 ## Course Checker test accounts (`modules/checker/checker/accounts.py`), Release 1
 
 Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet). The script was run on the Moodle 5.3+
