@@ -245,6 +245,60 @@ CK08_NO_CRITERIA = (
     "should have them."
 )
 
+REPORT_HEADER = "Course checker {version}: {kind} {name}, run date {run_date}"
+REPORT_ERRORS = "Errors ({count})"
+REPORT_WARNINGS = "Warnings ({count})"
+REPORT_NOT_CHECKED = "Not checked ({count})"
+REPORT_ENTRY = "  {rule}  {text}"
+REPORT_WHERE = "         Where: {where}"
+REPORT_FIX = "         Fix: {hint}"
+REPORT_ERROR_WORD = "error"
+REPORT_WARNING_WORD = "warning"
+REPORT_SKIPPED = "{count} not checked"
+REPORT_UNPLACED = "A result of {rule} cannot be placed in the report. This is a defect of the checker: report it."
+
+# --- The test-account script (checker.accounts, FR-C-06). Never format the address or a password in.
+ACCOUNTS_HELP = "Create, check or remove the fixed test accounts of the role tests."
+ACCOUNTS_HELP_REMOVE = "delete the accounts this script created, and no other"
+ACCOUNTS_PLAN_CREATE = (
+    "Would create these test accounts where missing: {names}. Nothing was changed."
+)
+ACCOUNTS_PLAN_REMOVE = "Would delete these test accounts: {names}. Nothing was changed."
+ACCOUNTS_NONE = "none"
+ACCOUNTS_NO_VARIABLE = "Set the environment variable {name} and run the command again."
+ACCOUNTS_BAD_ADDRESS = "{name} must be the lab site's address, starting with http:// or https://, with no user name, password or query in it."
+ACCOUNTS_IN_REPOSITORY = "{name} points inside the repository. Passwords must stay outside it: choose another path."
+ACCOUNTS_PLAIN_HTTP = "Note: the site uses plain http, so passwords are not encrypted on the way. Test accounts only."
+ACCOUNTS_BAD_RECORD = "The record file {path} cannot be read as this script wrote it. Restore it, or delete the test accounts in Moodle by hand and remove the file."
+ACCOUNTS_PRESENT = "{name}: already there, nothing to do."
+ACCOUNTS_CREATED = "{name}: created and can sign in."
+ACCOUNTS_READY = "{name}: ready."
+ACCOUNTS_MISSING = "{name}: missing or cannot sign in."
+ACCOUNTS_REMOVED = "{name}: deleted."
+ACCOUNTS_LEFT = "{name}: left alone, because the recorded password does not sign in. Look in Moodle's user list; if it is not there, remove its entry from {path}."
+ACCOUNTS_RECORDED = "Accounts still recorded: {count}."
+ACCOUNTS_FOREIGN = "{name} already exists and was not made by this script. It was not touched. Ask who made it before removing it in Moodle."
+ACCOUNTS_CHANGED = "{name} exists but the recorded password does not work. Delete it in Moodle by hand, then run this again."
+ACCOUNTS_NO_SIGN_IN = "{name} was created but cannot sign in. Look at the user in Moodle (for example a forced password change)."
+ACCOUNTS_NOT_GONE = (
+    "{name} can still sign in after deleting. Look in Moodle's user list."
+)
+ACCOUNTS_NO_USER_ID = (
+    "{name} signed in but the page gave no user id. Nothing was deleted; report this."
+)
+ACCOUNTS_FORM_REFUSED = "Moodle did not accept the new-user form for {name}. Create nothing by hand; report which field shows an error."
+ACCOUNTS_NO_CONFIRMATION = "The delete page for {name} did not look as expected, so nothing was deleted. Delete it in Moodle by hand and report this."
+ACCOUNTS_NOT_ADMIN = (
+    "This account cannot open the new-user page. Sign in with an administrator account."
+)
+ACCOUNTS_SIGN_IN_NOW = "Sign in as administrator in the browser window that opened. The script waits up to 10 minutes."
+ACCOUNTS_NO_PLAYWRIGHT = (
+    "Playwright is not installed. See modules/checker/README.md, 'Test accounts'."
+)
+ACCOUNTS_NO_BROWSER = "The browser could not start ({kind}). If Chromium is not installed, run 'playwright install chromium' (see modules/checker/README.md, 'Test accounts')."
+ACCOUNTS_STEP_FAILED = "The browser step '{step}' failed ({kind}). Nothing else was tried. Report this step."
+ACCOUNTS_STOPPED = "Stopped. Run with --check to see what exists."
+
 BUILD_TIMEZONE = (
     "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
     "Asia/Kolkata (see .env.example)."

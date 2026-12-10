@@ -10,6 +10,10 @@ takes a B2 course model read with `checker.rules.parse_model`); no command calls
 `checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01); the
 `.mbz` builder is not built yet.
 
+`checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
+`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
+and there is no web report yet.
+
 ## Install
 
 Python 3.12. From the repository root, in a virtual environment:
@@ -47,6 +51,35 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
   ([decision 0020](../../docs/decisions/0020-cli-config-file-and-precedence.md)).
 
 `--dry-run` and `--check` together are refused.
+
+## Test accounts (FR-C-06)
+
+The role tests use three fixed accounts (learner, mentor, non-member) with fictional names. A visitor needs no
+account; for the administrator, you sign in yourself. Install once (Ubuntu; the second line asks for your
+password to add system libraries):
+
+```
+pip install -r requirements.txt -r requirements-dev.txt
+playwright install --with-deps chromium
+```
+
+Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository), then from the root:
+
+```
+PYTHONPATH=modules/checker python -m checker.accounts --dry-run
+PYTHONPATH=modules/checker python -m checker.accounts
+PYTHONPATH=modules/checker python -m checker.accounts --check
+PYTHONPATH=modules/checker python -m checker.accounts --remove
+```
+
+The record file holds the test passwords. On Linux and macOS only your user can read it (mode 600); on
+Windows it is not restricted this way, so keep it in a folder only you can open.
+
+Creating and removing open a window where an administrator signs in; `--check` needs no administrator.
+**Undo:** `--remove` deletes only accounts whose recorded password still signs in; `--remove --check` exits `1`
+while any is recorded. Exit codes: `0` OK, `1` something missing or left, `2` error.
+Lab run on Moodle 5.3+ (8 December 2026, run and reported by the module owner): create, a second create,
+`--check`, `--remove`, `--remove --check` and create again behaved as described. CI runs imitation pages only.
 
 ## Check
 

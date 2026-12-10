@@ -1571,6 +1571,33 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## Course Checker report library (`modules/checker/checker/report.py`), Release 1
+
+**FR-C-04 is not complete:** no command calls the report, there is no web report, and unreachable items
+explained by another finding are not listed yet. Tests: `modules/checker/tests/test_report.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Text and JSON come from the same results, with the fields of design §3.6 | FR-C-04 | `test_json_has_the_fields_of_the_design`, `test_text_shows_what_where_and_how_to_fix`, `test_warnings_have_their_own_group`, `test_the_counts_match_the_lists_on_the_contract_examples` |
+| Exit `1` only when there is an error finding | FR-C-04, OPS-05 | `test_only_an_error_finding_gives_exit_1` |
+| Errors and `not checked` are always counted; nothing is called clean or dropped | FR-C-04 | `test_the_summary_line_counts_each_reason`, `test_a_result_is_never_called_clean`, `test_a_result_the_report_cannot_place_is_refused` |
+| Course text cannot control the terminal | FR-C-04, design §9.2 | `test_course_text_cannot_control_the_terminal`, `test_text_of_other_scripts_is_kept` |
+
+## Course Checker test accounts (`modules/checker/checker/accounts.py`), Release 1
+
+Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet). The script was run on the Moodle 5.3+
+lab on 8 December 2026 by the module owner (reported, no machine evidence in the repository): create, a second
+create, check, undo and create again behaved as described. Tests: `modules/checker/tests/test_test_accounts.py`
+(fake site) and `test_moodle_browser.py` (imitation pages; skipped where Chromium is not installed, including
+CI).
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Fixed accounts for learner, mentor and non-member, with fictional names and undeliverable addresses | FR-C-06, C-07 | `test_the_three_roles_that_need_an_account` |
+| `--dry-run` and `--check` change nothing; a second run creates nothing | OPS-05 | `test_dry_run_touches_nothing`, `test_check_is_read_only`, `test_a_second_run_creates_nothing` |
+| `--remove` deletes only what the script made; an existing account is never taken over | OPS-05, C-05 | `test_remove_deletes_only_what_it_made`, `test_remove_leaves_an_account_whose_password_no_longer_works`, `test_an_account_the_script_did_not_make_is_never_taken_over` |
+| Passwords and the lab address are never printed; the record is private and outside the repository | C-06, OPS-04 | `test_create_records_the_accounts_in_a_private_file`, `test_a_crash_keeps_the_record_and_hides_the_address`, `test_the_record_may_not_be_inside_the_repository` |
+
 ## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
 
 **FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
@@ -1603,3 +1630,15 @@ output `{"summary_md": string}`.
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+
+## B1.2 rule 1: one guide Page and one task Assignment per week (`libs/contracts`), Release 2
+
+Supports FR-S-03, which is **not implemented** (no editor or route yet). Demo step: remove the guide page from a
+copy of the B8.2 package and validate it. Bloom level: Apply. In `full` mode the assignment count of every week
+but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_validate_week_structure.py`.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
+| One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
+| The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
