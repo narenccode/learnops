@@ -52,7 +52,7 @@ def log_in(browser: TestClient) -> dict[str, str]:
 def post(browser: TestClient, query: dict[str, str], **overrides: object) -> int:
     body = claims(query["nonce"], **{CLAIM + "target_link_uri": VIDEO, **overrides})
     form = {"id_token": sign(body), "state": query["state"]}
-    return browser.post("/lti/launch/video", data=form).status_code
+    return int(browser.post("/lti/launch/video", data=form).status_code)
 
 
 def test_mentor_logs_in_launches_and_has_a_session() -> None:
