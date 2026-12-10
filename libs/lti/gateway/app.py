@@ -158,11 +158,15 @@ def create_app(
         ):
             return _refuse(LaunchRefused("auth", "state_cookie_mismatch"), tool)
         try:
-            result = _validated(verifier.launch(id_token, state))
+            # The posted path must be the one this login was made for, not just any tool.
+            result = _validated(
+                verifier.launch(id_token, state, config.launch_url(tool))
+            )
         except LaunchRefused as refused:
-            return _refuse(refused, tool)
+            return _refuse(refused, tool, forget_state=True)
         if not role_allowed(tool, result.role):
-            return _refuse(LaunchRefused("role", "role_not_allowed"), tool)
+            refusal = LaunchRefused("role", "role_not_allowed")
+            return _refuse(refusal, tool, forget_state=True)
 
         old_token = request.cookies.get(SESSION_COOKIE)
         if old_token:
@@ -249,16 +253,21 @@ def _validated(raw: Mapping[str, Any]) -> LaunchResult:
         raise LaunchRefused("auth", "result_invalid") from error
 
 
-def _refuse(refused: LaunchRefused, tool: Tool) -> JSONResponse:
+def _refuse(
+    refused: LaunchRefused, tool: Tool, *, forget_state: bool = False
+) -> JSONResponse:
+    """Keep the state cookie unless the post proved it belongs to this login: a cross-site
+    page can post junk here, and must not break the real launch that follows."""
     _log("launch_refused", tool=tool.value, reason=refused.reason)
     status, message = _REFUSALS[refused.kind]
     response = _error(status, f"launch_{refused.kind}", message)
-    _forget_state(response)
+    if forget_state:
+        _forget_state(response)
     return response
 
 
 def _forget_state(response: Response) -> None:
-    """The state cookie lives for one launch attempt only (ADR 0001 §8.1)."""
+    """The state cookie is for one launch of its own login (ADR 0001 §8.1)."""
     response.delete_cookie(
         STATE_COOKIE, path="/", secure=True, httponly=True, samesite="none"
     )

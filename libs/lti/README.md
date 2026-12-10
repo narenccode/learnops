@@ -40,7 +40,10 @@ Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/g
   the earlier session.
 - Login sets the OIDC state cookie `__Host-lti-state` (`Secure; HttpOnly; SameSite=None`,
   ten minutes; ADR 0001 §8.1). A launch whose form `state` does not match it is refused before
-  the verifier runs, and the cookie is deleted after every launch attempt.
+  the verifier runs. The cookie is deleted only once the posted `state` has matched it, so a
+  junk request from another site cannot break a login in progress.
+- A launch must arrive on the launch URL its login was made for; a login for Video cannot be
+  completed on the Grading URL.
 - `/lti/session` refuses a request for the other tool, and a mentor's request for another
   course (PRD SEC-02, A5).
 - The raw ID token, nonce and state never reach a tool or a log; `name` and `email` are never
@@ -65,7 +68,7 @@ PostgreSQL store, which does not exist yet.
 ## Not done yet
 
 - The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
-  and launch answer `503`. The validation code (`libs/lti/launch.py`) is a separate pull request.
+  and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
 - Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
   `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
 - CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,

@@ -68,6 +68,9 @@ class LaunchVerifier(Protocol):
         and nonce. `redirect_uri` is the gateway's launch URL for the selected tool."""
         ...
 
-    def launch(self, id_token: str, state: str) -> Mapping[str, Any]:
-        """Verify the posted launch (SEC-01) and return the normalised B3 result."""
+    def launch(self, id_token: str, state: str, redirect_uri: str) -> Mapping[str, Any]:
+        """Verify the posted launch (SEC-01) and return the normalised B3 result.
+
+        `redirect_uri` is the launch URL the post arrived on; a login made for another one
+        is refused."""
         ...

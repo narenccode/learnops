@@ -67,6 +67,7 @@ class FakeVerifier:
         self.result = result if result is not None else mentor_launch()
         self.refusal = refusal
         self.launch_calls = 0
+        self.launch_urls: list[str] = []
         self.login_calls: list[str] = []
 
     def login_redirect(
@@ -75,8 +76,9 @@ class FakeVerifier:
         self.login_calls.append(redirect_uri)
         return LoginRedirect("https://moodle45.test/mod/lti/auth.php?state=s", "s")
 
-    def launch(self, id_token: str, state: str) -> Mapping[str, Any]:
+    def launch(self, id_token: str, state: str, redirect_uri: str) -> Mapping[str, Any]:
         self.launch_calls += 1
+        self.launch_urls.append(redirect_uri)
         if self.refusal is not None:
             raise self.refusal
         return self.result
@@ -149,7 +151,7 @@ def session_cookie_set(response: Any) -> bool:
 
 
 @pytest.mark.parametrize("refusal", [None, LaunchRefused("auth", "nonce_invalid")])
-def test_state_cookie_is_deleted_after_any_launch(
+def test_state_cookie_is_deleted_after_its_own_launch(
     config: GatewayConfig, refusal: LaunchRefused | None
 ) -> None:
     response = launch(client_for(config, FakeVerifier(refusal=refusal)), "video")
@@ -159,6 +161,54 @@ def test_state_cookie_is_deleted_after_any_launch(
         if c.startswith(f"{STATE_COOKIE}=")
     ]
     assert len(state_cookies) == 1 and "max-age=0" in state_cookies[0]
+
+
+def state_cookie_touched(response: Any) -> bool:
+    return any(
+        c.startswith(f"{STATE_COOKIE}=")
+        for c in response.headers.get_list("set-cookie")
+    )
+
+
+@pytest.mark.parametrize(
+    "form",
+    [{}, {"id_token": "x.y.z"}, {"id_token": "x.y.z", "state": "forged"}],
+)
+def test_junk_post_leaves_the_login_in_progress_alone(
+    config: GatewayConfig, form: dict[str, str]
+) -> None:
+    """A cross-site page can make the browser post this; the real launch must still work."""
+    client = client_for(config, FakeVerifier())
+    client.cookies.set(STATE_COOKIE, "s")
+    junk = client.post("/lti/launch/video", data=form)
+    assert junk.status_code == 401
+    assert not state_cookie_touched(junk)
+    real = client.post("/lti/launch/video", data={"id_token": "x.y.z", "state": "s"})
+    assert real.status_code == 303
+
+
+def test_refused_login_leaves_the_state_cookie_alone(config: GatewayConfig) -> None:
+    class RefusingLogin(FakeVerifier):
+        def login_redirect(
+            self, params: Mapping[str, str], redirect_uri: str
+        ) -> LoginRedirect:
+            raise LaunchRefused("auth", "iss_unknown")
+
+    response = client_for(config, RefusingLogin()).get(
+        "/lti/login",
+        params={"target_link_uri": "https://gateway.test/lti/launch/video"},
+    )
+    assert response.status_code == 401
+    assert not state_cookie_touched(response)
+
+
+@pytest.mark.parametrize("tool", ["video", "grading"])
+def test_verifier_is_told_which_launch_url_was_posted_to(
+    config: GatewayConfig, tool: str
+) -> None:
+    verifier = FakeVerifier()
+    launch(client_for(config, verifier), tool)
+    assert verifier.launch_urls == [f"https://gateway.test/lti/launch/{tool}"]
 
 
 # --- start-up and health ----------------------------------------------------------------
