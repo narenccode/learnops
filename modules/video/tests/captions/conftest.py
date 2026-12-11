@@ -18,7 +18,7 @@ for folder in (HERE.parents[1], HERE.parents[3] / "libs", HERE.parent / "transco
 
 from model_interface import InMemoryCallLogger, configure_call_logger  # noqa: E402
 from model_interface.call_log import reset_call_logger  # noqa: E402
-from video.storage.local import LocalStore  # noqa: E402
+from media_storage.local import LocalStore  # noqa: E402
 
 from captions_helpers import LESSON  # noqa: E402
 from fake_ffmpeg import FakeRunner, probe_json  # noqa: E402

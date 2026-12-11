@@ -3,11 +3,10 @@
 from pathlib import Path
 
 import pytest
-from fake_s3 import FakeS3Client  # noqa: F401  (keeps the test folder on the path)
 
-from video.storage.config import StorageConfigError, StorageSettings, create_store
-from video.storage.local import LocalStore
-from video.storage.s3 import S3Store
+from media_storage.config import StorageConfigError, StorageSettings, create_store
+from media_storage.local import LocalStore
+from media_storage.s3 import S3Store
 
 S3_ENV = {
     "MEDIA_STORAGE": "s3",
