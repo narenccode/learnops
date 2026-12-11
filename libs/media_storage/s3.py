@@ -14,8 +14,8 @@ from boto3.exceptions import Boto3Error
 from botocore.exceptions import BotoCoreError, ClientError
 from s3transfer import exceptions as s3transfer_errors
 
-from video.storage import messages
-from video.storage.base import (
+from media_storage import messages
+from media_storage.base import (
     DEFAULT_READ_LIMIT,
     NotFoundError,
     StorageError,
@@ -24,7 +24,7 @@ from video.storage.base import (
 )
 
 if TYPE_CHECKING:
-    from video.storage.config import StorageSettings
+    from media_storage.config import StorageSettings
 
 NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
 

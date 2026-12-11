@@ -9,10 +9,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from video.storage import messages
-from video.storage.base import MediaStore
-from video.storage.local import LocalStore
-from video.storage.s3 import S3Store, create_s3_client
+from media_storage import messages
+from media_storage.base import MediaStore
+from media_storage.local import LocalStore
+from media_storage.s3 import S3Store, create_s3_client
 
 DEFAULT_ROOT = "/srv/learnops-media"
 DEFAULT_REGION = "us-east-1"

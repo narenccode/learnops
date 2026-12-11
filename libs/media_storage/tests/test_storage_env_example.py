@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 VARIABLE = re.compile(r"\bMEDIA_[A-Z0-9_]+\b")
 
 
@@ -17,7 +17,7 @@ def listed() -> dict[str, str]:
 
 def read_by_the_code() -> set[str]:
     found: set[str] = set()
-    for path in (REPO / "modules/video/video/storage").glob("*.py"):
+    for path in (REPO / "libs/media_storage").glob("*.py"):
         found |= set(VARIABLE.findall(path.read_text(encoding="utf-8")))
     return found
 

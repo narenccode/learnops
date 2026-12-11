@@ -10,7 +10,7 @@ from model_interface.providers import get_provider
 
 from video.chapters import cli, step
 from video.chapters.step import TASK, model_inputs
-from video.storage.local import LocalStore
+from media_storage.local import LocalStore
 
 LESSON = "courses/intro/01-basics/01-welcome"
 SECRET_WORDS = "PRIVATE-SPOKEN-WORDS"

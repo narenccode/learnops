@@ -1356,9 +1356,9 @@ failed to build (`useradd video`: the base image already has that group), which 
 | Process behaviour found in the peer review of the Studio skeleton (#296), which this skeleton follows: uvicorn's lines are JSON and its access log is off; the worker refuses any argument (exit 2) without repeating it; a busy health port or a bad setting ends with one JSON line and exit 2, no traceback; Compose passes the worker health port through | OPS-02, OPS-04 | `test_video_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` |
 | The README gives install, configure, run, check and undo steps | OPS-09 | Read by a reviewer; no test |
 
-## Video storage adapter (`modules/video/video/storage`), Release 3
+## Video storage adapter (`libs/media_storage`), Release 3
 
-Files: `modules/video/video/storage/`, tests in `modules/video/tests/storage/`. The adapter is not used by any
+Files: `libs/media_storage/`, tests in `libs/media_storage/tests/`. The adapter is not used by any
 service yet. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
 The two symlink tests skip on a Windows machine without symlink rights; they run in CI.
 
