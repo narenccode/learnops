@@ -14,7 +14,7 @@ HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs
 HELP_RUNS_COMMAND = "manage stored runs"
 HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
 
-HELP_INPUT = "the course package folder (.mbz backups follow in a later change)"
+HELP_INPUT = "the course package folder, or a Moodle backup file (.mbz)"
 HELP_JSON = "print the report as JSON instead of text"
 HELP_REFERENCE_MODEL = (
     "course model of the template course, used to compare protected items"
@@ -193,10 +193,14 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
-ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
+ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder or a .mbz backup file."
 ERR_INPUT_KIND = (
-    "{path} is not a folder. So far only a course package folder can be checked; "
-    ".mbz backups follow in a later change."
+    "{path} is neither a course package folder nor a .mbz backup file. "
+    "Name one of them."
+)
+ERR_LIMIT = (
+    "{name} must be a whole number above zero, for example {example}. "
+    "Correct it (see .env.example) and run the command again."
 )
 ERR_NO_TIMEZONE = (
     "{name} is not set. Set it to the site's time-zone name, for example Asia/Kolkata "

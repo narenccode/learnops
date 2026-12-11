@@ -1,8 +1,11 @@
 """`checker check` for a course package folder (FR-C-04; checker design §3.6, §6.2).
 
-One run: build the B2 model from the package, run the rules, print the report as text or JSON.
+One run: build the B2 model from the package folder or the Moodle backup (.mbz), run the rules,
+print the report as text or JSON.
 A package that fails B1 reports only the B1 errors and lists every rule as `not checked`; no model
-is built and no rule judges it (guide, issue #112, 23 November 2026). Nothing is written to disk.
+is built and no rule judges it (guide, issue #112, 23 November 2026). A backup that cannot be read
+is not a finding about the course: the run could not happen, so it exits with 2 and says why
+(design §10). Nothing is written to disk.
 Rules that are not built yet are listed as `not checked`, so a result is never read as clean.
 """
 
@@ -20,13 +23,22 @@ from zoneinfo import ZoneInfo
 from contracts import DirectorySource, ValidationReport, is_known_timezone
 
 from . import messages
-from .builders import PackageInvalid, build_package_model
+from .builders import (
+    BackupInvalid,
+    PackageInvalid,
+    build_mbz_model,
+    build_package_model,
+)
+from .builders.mbz import DEFAULT_MAX_ENTRIES, DEFAULT_MAX_UNPACKED_BYTES
 from .config import ConfigValue
 from .errors import UsageError
 from .report import Report, build_report, to_json, to_text
 from .rules import Result, State, run_rules
 
 TIMEZONE_VARIABLE = "SITE_TIMEZONE"
+MAX_UNPACKED_VARIABLE = "CHECKER_MAX_UNPACKED_MB"
+MAX_ENTRIES_VARIABLE = "CHECKER_MAX_ARCHIVE_ENTRIES"
+MEGABYTE = 1024 * 1024
 CK_RULES = tuple(f"CK-{number:02d}" for number in range(1, 14))
 # Rules whose code is not on `main` yet. Remove a rule here in the pull request that builds it.
 NOT_BUILT = ("CK-01", "CK-02", "CK-07", "CK-08")
@@ -38,10 +50,13 @@ REASON_UNRESOLVED_NAME = "unresolved_name"
 
 def run_check(settings: Mapping[str, ConfigValue]) -> int:
     """Check one package and print the report. Returns the exit code (OPS-05)."""
-    folder = _package_folder(str(settings["input"]))
+    path = _input(str(settings["input"]))
     timezone = _timezone()
     run_date = _run_date(settings.get("as-of"), timezone)
-    report = _check(folder, timezone, run_date)
+    if path.is_dir():
+        report = _check(path, timezone, run_date)
+    else:
+        report = _check_backup(path, run_date)
     _use_utf8_output()
     if settings.get("json"):
         print(json.dumps(to_json(report), indent=2, ensure_ascii=False))
@@ -80,6 +95,37 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
     )
 
 
+def _check_backup(path: Path, run_date: datetime.date) -> Report:
+    """A backup builds its model or the run stops: there is no partial model to judge."""
+    try:
+        built = build_mbz_model(
+            path,
+            max_unpacked_bytes=_limit(
+                MAX_UNPACKED_VARIABLE, DEFAULT_MAX_UNPACKED_BYTES // MEGABYTE, "500"
+            )
+            * MEGABYTE,
+            max_entries=_limit(MAX_ENTRIES_VARIABLE, DEFAULT_MAX_ENTRIES, "20000"),
+        )
+    except BackupInvalid as invalid:
+        raise UsageError(str(invalid)) from invalid
+    results = run_rules(built.model)
+    results += [
+        _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
+        for rule in NOT_BUILT
+    ]
+    return build_report(results, kind="mbz", name=path.stem, run_date=run_date)
+
+
+def _limit(variable: str, default: int, example: str) -> int:
+    """A size limit from the environment (design §7), else its default."""
+    text = os.environ.get(variable, "")
+    if not text:
+        return default
+    if text.isascii() and text.isdigit() and int(text) > 0:
+        return int(text)
+    raise UsageError(messages.ERR_LIMIT.format(name=variable, example=example))
+
+
 def _display_name(folder: Path) -> str:
     """The course folder's name. A folder just called `package` (the B8 layout) is named by its parent."""
     resolved = folder.resolve()
@@ -110,9 +156,10 @@ def _not_checked(rule: str, reason_code: str, message: str) -> Result:
     )
 
 
-def _package_folder(text: str) -> Path:
+def _input(text: str) -> Path:
+    """A package folder, or a file named *.mbz. Anything else is a usage error."""
     path = Path(text)
-    if path.is_dir():
+    if path.is_dir() or (path.is_file() and path.suffix.lower() == ".mbz"):
         return path
     raise UsageError(
         (
