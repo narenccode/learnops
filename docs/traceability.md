@@ -1554,6 +1554,18 @@ B8.3 planted error has been run. Tests: `modules/checker/tests/rules/test_rules_
 | CK-01: only a proven "never" is a finding; unknown is `not checked` with a reason code; a cause is reported once | FR-C-02, FR-C-03 | `test_ck01_a_closed_target_makes_its_dependant_a_finding_too`, `test_ck01_the_root_cause_is_reported_once`, `test_ck01_what_cannot_be_known_is_not_checked`, `test_ck01_a_closing_window_next_to_a_completion_is_not_proven`, `test_ck01_a_section_window_and_an_activity_window_must_overlap`, `test_ck01_two_sections_that_wait_for_each_other_are_explained` |
 | CK-02: a completion rule the activity can never meet | FR-C-03 | `test_ck02_a_rule_the_activity_cannot_meet`, `test_ck02_ignores_conditions_that_tracking_does_not_apply` |
 
+## Course Checker role expectations (`modules/checker/checker/expectations.py`), Release 1
+
+FR-C-07 (the data file and its loader). No role test reads it yet (FR-C-06), and Moodle's wording in the
+sample file is not confirmed on a lab. Tests: `modules/checker/tests/test_role_expectations.py`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Five roles and three screen profiles; one file per course | FR-C-06, FR-C-07, UI-02 | `test_the_five_roles_and_three_screen_profiles`, `test_a_valid_file_gives_every_role_on_every_screen`, `test_an_entry_for_one_screen_adds_to_that_screen_only` |
+| Every role has a negative check, and a positive one so an empty page cannot pass, on every screen | FR-C-07, C2.7 | `test_every_role_needs_both_kinds_of_check`, `test_a_role_that_is_not_listed_is_refused`, `test_a_screen_left_uncovered_is_refused`, `test_the_same_text_cannot_be_both_expected_and_forbidden` |
+| The file is untrusted: unknown key, wrong type, unsafe or oversized YAML is refused, naming the field and never the value | Design 6.5, 9.2 | `test_a_wrong_key_or_type_is_refused_by_name`, `test_unsafe_or_broken_yaml_is_refused`, `test_a_very_large_file_is_refused_unread`, `test_a_missing_file_is_refused`, `test_an_error_does_not_quote_the_file` |
+| The sample file names the B8.2 course and its activities | FR-C-07, B8.2 | `test_the_shipped_sample_file_matches_the_sample_package` |
+
 ## FR-S-02 (part): course package zips (`modules/studio/studio/package_zip.py`), Release 2
 
 Demo step: export the B8.2 package twice and show the two zips are identical, import one, then try a zip with
@@ -1627,6 +1639,24 @@ output `{"summary_md": string}`.
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+## LTI gateway: configuration, sessions and tool routing (B3 consumer)
+
+Files: `libs/lti/gateway/`, tests in `libs/lti/gateway/tests/test_gateway.py`. Launch validation
+(SEC-01) is not part of this change; a fake verifier stands in for it in the tests. SEC-01 and
+SEC-02 are only partly met until the verifier and each tool's own authorisation exist.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Health endpoint; settings read from the environment, a missing one named; destinations are HTTPS (HTTP only on localhost) | C-06, UI-05 | `test_health_responds`, `test_missing_settings_are_named`, `test_destination_must_be_https`, `test_http_is_allowed_on_localhost_only` |
+| Public keyset with the public key only; unreadable key fails at start-up | B3, ADR 0001 | `test_jwks_is_empty_without_a_key`, `test_jwks_publishes_only_the_public_key`, `test_unreadable_key_fails_at_start_up` |
+| Video and Grading launches go to their configured destination; secure session cookie, raw token never sent | B3 §6, §10 | `test_valid_launch_routes_to_its_tool` |
+| Unknown tool refused before verification; the browser cannot choose the destination; login only for a configured launch URL | B3 §2 | `test_unknown_tool_is_refused_before_verification`, `test_browser_cannot_choose_the_destination`, `test_login_uses_the_launch_url_of_the_target_tool`, `test_login_for_an_unknown_target_is_refused` |
+| OIDC state cookie (`SameSite=None; Secure; HttpOnly`, ten minutes) set at login, must match the posted state before the verifier runs, deleted after every launch | ADR 0001 §8.1, SEC-01 | `test_login_sets_a_short_lived_cross_site_state_cookie`, `test_launch_from_another_browser_is_refused`, `test_state_cookie_is_deleted_after_any_launch` |
+| Refused or contract-breaking launches create no session; no verifier means no session | B3 §8, §11, SEC-01, EXT-07 | `test_refused_launch_creates_no_session`, `test_result_that_breaks_the_contract_is_refused`, `test_launch_without_verifier_is_not_accepted`, `test_missing_form_fields_are_refused` |
+| Session bound to `(iss, sub, context id)`, two hours idle, missing or invalid session refused; other tool and, for a mentor, other course refused; administrator any course; a new launch ends the old session | B3 §6, §7, SEC-02, A5 | `test_session_returns_the_launch_without_any_token`, `test_missing_or_invalid_session_is_refused`, `test_session_ends_after_two_hours_idle`, `test_session_is_refused_for_the_other_tool`, `test_mentor_is_refused_another_course`, `test_administrator_may_use_any_course`, `test_new_launch_replaces_the_earlier_session` |
+| A non-ASCII posted state is a normal 401 refusal (review finding A) | SEC-01, UI-05 | `test_non_ascii_state_is_a_normal_refusal` |
+| The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
+
 
 ## LTI login initiation and launch validation (`libs/lti/launch.py`)
 
