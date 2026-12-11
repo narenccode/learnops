@@ -65,20 +65,23 @@ Sessions are held in memory so far, so the gateway **refuses to start** unless
 tests and the lab. A deployment with more than one process, or one that must survive a restart, needs a
 PostgreSQL store, which does not exist yet.
 
+## Checker and Studio launches, and CSRF
+
+`CHECKER_APP_URL` and `STUDIO_APP_URL` are optional; register `/lti/launch/checker` or
+`/lti/launch/studio` in Moodle for the tools you set. `GET /lti/session` also returns
+`csrf_token`. A tool's page sends it back in the `X-LearnOps-CSRF` header, and its web API checks
+it, and the `Origin`, with `lti.gateway.csrf.csrf_ok` (SEC-09, ADR 0001 OI-20).
+
 ## Not done yet
 
 - The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
   and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
 - Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
   `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
-- CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,
-  OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
-  cookie and an Origin check. Not built; the gateway has no such request yet.
-- A launch route for the course checker (only Video and Grading exist).
+- No tool calls `csrf_ok` yet; each web API must, on every request that changes something.
 - A rate limit on `/lti/login`. Moodle's issuer and client id are public, so a script could fill
   the 10,000 pending logins and push out a real one.
-- Both tools allow the same two roles, so the per-tool role check refuses nobody yet. Review it
-  before a third tool is added.
+- Every tool allows the same two roles, so the per-tool role check refuses nobody yet.
 - A launch from a live Moodle is **not verified**. ADR 0001 is not `Approved`, and its
   implementation is not approved until the lab check is recorded.
 
