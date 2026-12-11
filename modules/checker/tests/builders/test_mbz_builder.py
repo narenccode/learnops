@@ -355,3 +355,18 @@ def test_a_file_that_is_not_a_backup_is_refused(tmp_path: Path) -> None:
     path.write_bytes(b"not an archive")
     with pytest.raises(BackupInvalid):
         build_mbz_model(path)
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "utf-16-le"])
+def test_a_document_type_is_refused_in_any_encoding(encoding: str) -> None:
+    from checker.builders import mbz
+
+    declared = "utf-8" if encoding == "utf-8" else "utf-16"
+    document = (
+        f'<?xml version="1.0" encoding="{declared}"?>'
+        '<!DOCTYPE course [<!ENTITY x "expanded">]><course><fullname>&x;</fullname></course>'
+    )
+    with pytest.raises(BackupInvalid):
+        mbz._parse(
+            {"course/course.xml": document.encode(encoding)}, "course/course.xml"
+        )

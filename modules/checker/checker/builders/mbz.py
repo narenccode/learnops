@@ -119,14 +119,25 @@ def _read_xml_files(path: Path, max_bytes: int, max_entries: int) -> dict[str, b
     return files
 
 
+class _NoDoctype(ET.TreeBuilder):
+    """Refuses a document type. The parser reports it whatever the file's encoding, so searching
+    the bytes for "<!DOCTYPE" is not enough: a UTF-16 file would pass."""
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ValueError("document type")
+
+
 def _parse(files: Mapping[str, bytes], name: str) -> ET.Element:
     data = files.get(name)
     # Moodle writes no document type; refusing one rules out entity expansion.
-    if data is None or b"<!DOCTYPE" in data:
+    if data is None:
         raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name))
     try:
-        return ET.fromstring(data)
-    except (ET.ParseError, ValueError):
+        parser = ET.XMLParser(target=_NoDoctype())
+        parser.feed(data)
+        root: ET.Element = parser.close()
+        return root
+    except (ET.ParseError, ValueError, LookupError):
         raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name)) from None
 
 
