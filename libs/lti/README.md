@@ -18,15 +18,20 @@ validation (signature, claims, state, nonce; PRD SEC-01) is plugged in through
 
 ## Moodle tool registration
 
-Register one tool in Moodle (Site administration → Plugins → Manage tools) with:
+Register **one tool per LearnOps tool** in Moodle (Site administration → Plugins → Manage tools). In
+Moodle 5.3 an activity cannot set its own launch URL, so every activity launches its registration's
+Tool URL (the lab, 11 December). For the Video tool:
 
-- Tool URL / initiate login URL: `<GATEWAY_BASE_URL>/lti/login`
-- Redirection URI(s): `<GATEWAY_BASE_URL>/lti/launch/video` and `<GATEWAY_BASE_URL>/lti/launch/grading`
+- Tool URL: `<GATEWAY_BASE_URL>/lti/launch/video`
+- Initiate login URL: `<GATEWAY_BASE_URL>/lti/login`
+- Redirection URI(s): `<GATEWAY_BASE_URL>/lti/launch/video`
 - Public key type: Keyset URL `<GATEWAY_BASE_URL>/lti/jwks` (only if the tool key pair is set up)
 - Launch container: **new window**. The session cookie is `SameSite=Lax` (ADR 0001 §8.2), which
   browsers do not send inside a Moodle iframe.
 
-Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/grading`.
+Do the same for each other tool with its own launch path, then give the gateway each client id and
+deployment id: `LTI_CLIENT_ID_VIDEO` and `LTI_DEPLOYMENT_ID_VIDEO`, and so on. A client id opens only
+its own tool; a tool without its own settings uses `LTI_CLIENT_ID` and `LTI_DEPLOYMENT_ID`.
 
 ## Rules the gateway enforces
 

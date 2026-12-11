@@ -73,6 +73,10 @@ class Registration:
     deployment_ids: frozenset[str]
     auth_login_url: str
     jwks_url: str
+    # The launch URLs this registration may be used for. In Moodle 5.3 every tool registration has
+    # one launch URL, so each tool has its own client id; with this set, a client id cannot open
+    # another tool. None means any launch URL.
+    launch_urls: frozenset[str] | None = None
 
 
 # (registration, id_token) -> the platform's public key for that token's `kid`
@@ -100,6 +104,7 @@ def keyset_resolver(timeout_seconds: int = 10) -> KeyResolver:
 @dataclass(frozen=True)
 class _PendingLogin:
     issuer: str
+    client_id: str
     nonce: str
     redirect_uri: str
     created: float
@@ -120,7 +125,8 @@ class LaunchValidator:
         if max_pending < 1:
             raise ValueError("The limit on pending logins must be at least 1.")
         self._max_pending = max_pending
-        self._registrations = {r.issuer: r for r in registrations}
+        # One site can have several registrations, one per client id.
+        self._registrations = {(r.issuer, r.client_id): r for r in registrations}
         if not self._registrations:
             raise ValueError("At least one Moodle registration is needed.")
         self._resolve_key = (
@@ -136,12 +142,26 @@ class LaunchValidator:
     def login_redirect(
         self, params: Mapping[str, str], redirect_uri: str
     ) -> LoginRedirect:
-        registration = self._registrations.get(params.get("iss", ""))
-        if registration is None:
+        issuer = params.get("iss", "")
+        of_issuer = [r for (iss, _), r in self._registrations.items() if iss == issuer]
+        if not of_issuer:
             raise LaunchRefused("auth", "iss_unknown")
         client_id = params.get("client_id")
-        if client_id is not None and client_id != registration.client_id:
+        chosen: Registration | None
+        if client_id is None and len(of_issuer) == 1:
+            chosen = of_issuer[
+                0
+            ]  # Moodle always sends it; a lone registration is clear
+        else:
+            chosen = self._registrations.get((issuer, client_id or ""))
+        if chosen is None:
             raise LaunchRefused("auth", "client_id_unknown")
+        registration = chosen
+        if (
+            registration.launch_urls is not None
+            and redirect_uri not in registration.launch_urls
+        ):
+            raise LaunchRefused("auth", "client_id_wrong_tool")
         deployment = params.get("lti_deployment_id")
         if deployment is not None and deployment not in registration.deployment_ids:
             raise LaunchRefused("auth", "deployment_unknown")
@@ -157,7 +177,11 @@ class LaunchValidator:
             while len(self._pending) >= self._max_pending:
                 del self._pending[next(iter(self._pending))]  # oldest: dicts keep order
             self._pending[state] = _PendingLogin(
-                registration.issuer, nonce, redirect_uri, self._clock()
+                registration.issuer,
+                registration.client_id,
+                nonce,
+                redirect_uri,
+                self._clock(),
             )
 
         query = {
@@ -189,7 +213,7 @@ class LaunchValidator:
         if redirect_uri != pending.redirect_uri:  # before the state is used up
             raise LaunchRefused("auth", "launch_url_mismatch")
         # B3 §7.1: the platform comes from our own login record, never from the untrusted token.
-        registration = self._registrations[pending.issuer]
+        registration = self._registrations[(pending.issuer, pending.client_id)]
         claims = self._verified_claims(registration, id_token)
 
         # B3 §2: another message type is refused before the state or nonce is used up.

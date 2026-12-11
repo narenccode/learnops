@@ -7,11 +7,12 @@ Moodle's public keys, the session token is random, and only the tool's *public* 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from lti.gateway.routing import Tool
+from lti.launch import Registration
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -49,16 +50,53 @@ class Platform:
 
 
 @dataclass(frozen=True)
+class ToolClient:
+    """A tool with its own registration in Moodle (client id and deployment id)."""
+
+    client_id: str
+    deployment_ids: frozenset[str]
+
+
+@dataclass(frozen=True)
 class GatewayConfig:
     base_url: str
     platform: Platform
     destinations: Mapping[Tool, str]
     public_key_path: Path | None = None
     allow_memory_store: bool = False
+    tool_clients: Mapping[Tool, ToolClient] = field(default_factory=dict)
 
     def launch_url(self, tool: Tool) -> str:
         """The redirect URI Moodle posts the launch to; register one per tool in Moodle."""
         return f"{self.base_url}/lti/launch/{tool.value}"
+
+    def registrations(self) -> tuple[Registration, ...]:
+        """What the launch validator is given. A tool with its own client id may be opened only with
+        it; the other tools share the default one."""
+        platform = self.platform
+        own = frozenset(self.tool_clients)
+        shared = Registration(
+            issuer=platform.issuer,
+            client_id=platform.client_id,
+            deployment_ids=platform.deployment_ids,
+            auth_login_url=platform.auth_login_url,
+            jwks_url=platform.jwks_url,
+            launch_urls=frozenset(
+                self.launch_url(t) for t in self.destinations if t not in own
+            ),
+        )
+        separate = tuple(
+            Registration(
+                issuer=platform.issuer,
+                client_id=client.client_id,
+                deployment_ids=client.deployment_ids,
+                auth_login_url=platform.auth_login_url,
+                jwks_url=platform.jwks_url,
+                launch_urls=frozenset({self.launch_url(tool)}),
+            )
+            for tool, client in self.tool_clients.items()
+        )
+        return (shared, *separate)
 
     @property
     def login_url(self) -> str:
@@ -117,11 +155,44 @@ def config_from_env(env: Mapping[str, str]) -> GatewayConfig:
         Tool.GRADING: _https_url("GRADING_APP_URL", env["GRADING_APP_URL"].strip()),
     }
     key_path = env.get("LTI_PUBLIC_KEY_PATH", "").strip()
+    tool_clients = _tool_clients(env, destinations)
     return GatewayConfig(
         base_url=_https_url("GATEWAY_BASE_URL", env["GATEWAY_BASE_URL"].strip()),
         platform=platform,
         destinations=destinations,
         public_key_path=Path(key_path) if key_path else None,
+        tool_clients=tool_clients,
         allow_memory_store=env.get(ALLOW_MEMORY_STORE_VARIABLE, "").strip().lower()
         == "true",
     )
+
+
+def _tool_clients(
+    env: Mapping[str, str], destinations: Mapping[Tool, str]
+) -> dict[Tool, ToolClient]:
+    """`LTI_CLIENT_ID_<TOOL>` and `LTI_DEPLOYMENT_ID_<TOOL>`, for a tool registered on its own."""
+    found: dict[Tool, ToolClient] = {}
+    for tool in destinations:
+        client_name = f"LTI_CLIENT_ID_{tool.name}"
+        deployment_name = f"LTI_DEPLOYMENT_ID_{tool.name}"
+        client_id = env.get(client_name, "").strip()
+        deployments = frozenset(
+            p.strip() for p in env.get(deployment_name, "").split(",") if p.strip()
+        )
+        if not client_id and not deployments:
+            continue
+        if not client_id or not deployments:
+            raise GatewayConfigError(
+                f"{client_name} and {deployment_name} go together: set both or neither. "
+                "Copy them from the tool's 'View configuration details' page in Moodle."
+            )
+        found[tool] = ToolClient(client_id, deployments)
+    seen: set[str] = set()
+    for client in found.values():
+        if client.client_id in seen or client.client_id == env["LTI_CLIENT_ID"].strip():
+            raise GatewayConfigError(
+                "Two tools use the same client id. Each tool needs its own registration in "
+                "Moodle, so give each its own LTI_CLIENT_ID_<TOOL>."
+            )
+        seen.add(client.client_id)
+    return found
