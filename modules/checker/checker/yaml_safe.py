@@ -66,7 +66,8 @@ def read_yaml(
         place = "" if mark is None else messages.REASON_PLACE.format(line=mark.line + 1)
         reason = messages.REASON_BAD_YAML.format(place=place)
     except _RepeatedKey as error:
-        reason = messages.REASON_REPEATED_KEY.format(key=error.key)
+        # Cut like an unknown key: what stands where a key belongs may be a pasted secret.
+        reason = messages.REASON_REPEATED_KEY.format(key=error.key[:40])
     except Exception:
         # PyYAML also lets plain errors out (ValueError for 2026-02-30, KeyError or RecursionError
         # for other bad input). Their text can quote the file, so it is dropped.

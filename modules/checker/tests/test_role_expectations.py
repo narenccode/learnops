@@ -157,3 +157,30 @@ def test_the_shipped_sample_file_matches_the_sample_package() -> None:
         if text.startswith("Week ")
     }
     assert weeks and weeks <= titles
+
+
+@pytest.mark.parametrize("other", ["SEEN", "Seen ", " seen"])
+def test_case_and_spacing_do_not_hide_a_contradiction(
+    tmp_path: Path, other: str
+) -> None:
+    path = tmp_path / "e.yaml"
+    path.write_text(
+        "schema: learnops.role-expectations/v1\ncourse: c\nexpectations:\n"
+        + "".join(
+            f'  - role: {role}\n    must_see: ["Seen"]\n    must_not_see: ["{other}"]\n'
+            for role in ("visitor", "non_member", "learner", "mentor", "administrator")
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(UsageError):
+        load_expectations(path)
+
+
+def test_a_repeated_key_is_shown_cut(tmp_path: Path) -> None:
+    key = "k" * 100
+    path = tmp_path / "e.yaml"
+    path.write_text(f"{key}: 1\n{key}: 2\n", encoding="utf-8")
+    with pytest.raises(UsageError) as refused:
+        load_expectations(path)
+    assert "k" * 40 in str(refused.value)
+    assert "k" * 41 not in str(refused.value)

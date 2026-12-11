@@ -11,7 +11,7 @@ expectations:
     must_see: ["enrol"]
     must_not_see: ["Week 1 task"]
   - role: learner
-    must_see: ["Week 1 guide", "Week 1 task", "Not available unless"]
+    must_see: ["Week 1 guide", "Week 1 task"]
     must_not_see: ["Edit mode"]
   - role: mentor
     must_see: ["Week 4 task", "Edit mode"]

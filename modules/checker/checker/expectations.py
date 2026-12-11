@@ -63,6 +63,11 @@ def load_expectations(path: Path) -> Expectations:
     return Expectations(document["course"], _cells(path, document["expectations"]))
 
 
+def _shape(text: str) -> str:
+    """Two spellings that differ only in case or spacing would be found on the same page."""
+    return " ".join(text.split()).casefold()
+
+
 def _describe(error: ValidationError) -> tuple[str, str]:
     field = ""
     for part in error.absolute_path:
@@ -100,7 +105,7 @@ def _cells(path: Path, entries: list[Mapping[str, Any]]) -> dict[tuple[str, str]
                             path=path, role=role, screen=screen, kind=kind
                         )
                     )
-            if set(see) & set(not_see):
+            if {_shape(t) for t in see} & {_shape(t) for t in not_see}:
                 raise UsageError(
                     messages.ERR_EXPECT_BOTH.format(path=path, role=role, screen=screen)
                 )
