@@ -10,9 +10,9 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from boto3.exceptions import Boto3Error
-from botocore.exceptions import BotoCoreError, ClientError
-from s3transfer import exceptions as s3transfer_errors
+from boto3.exceptions import Boto3Error  # type: ignore[import-untyped]  # boto3 ships no type information
+from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]  # boto3 ships no type information
+from s3transfer import exceptions as s3transfer_errors  # type: ignore[import-untyped]  # boto3 ships no type information
 
 from media_storage import messages
 from media_storage.base import (
@@ -166,8 +166,8 @@ class S3Store:
 
 def create_s3_client(settings: "StorageSettings") -> Any:  # noqa: ANN401
     """A real boto3 client for an S3-compatible service. It makes no network call until it is used."""
-    import boto3
-    from botocore.config import Config
+    import boto3  # type: ignore[import-untyped]  # boto3 ships no type information
+    from botocore.config import Config  # type: ignore[import-untyped]  # boto3 ships no type information
 
     return boto3.client(
         "s3",

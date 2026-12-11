@@ -1356,15 +1356,15 @@ failed to build (`useradd video`: the base image already has that group), which 
 | Process behaviour found in the peer review of the Studio skeleton (#296), which this skeleton follows: uvicorn's lines are JSON and its access log is off; the worker refuses any argument (exit 2) without repeating it; a busy health port or a bad setting ends with one JSON line and exit 2, no traceback; Compose passes the worker health port through | OPS-02, OPS-04 | `test_video_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` |
 | The README gives install, configure, run, check and undo steps | OPS-09 | Read by a reviewer; no test |
 
-## Video storage adapter (`libs/media_storage`), Release 3
+## Shared storage adapter (`libs/media_storage`), Release 3
 
-Files: `libs/media_storage/`, tests in `libs/media_storage/tests/`. The adapter is not used by any
-service yet. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
+Files: `libs/media_storage/`, tests in `libs/media_storage/tests/`. Moved from `modules/video/video/storage` so that Video and
+Studio share it (guide, issue 112, 10 December 2026); the interface is unchanged. The Video chapters, captions and summary steps use it. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
 The two symlink tests skip on a Windows machine without symlink rights; they run in CI.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| The backend is chosen by `MEDIA_STORAGE`; `local` is the default; the S3 settings are ignored by the local backend; a wrong or missing value is refused with a message that names the variable | FR-V-12, EXT-04, OPS-02, UI-05 | `test_local_is_the_default_with_the_documented_root`, `test_the_local_backend_is_chosen_by_configuration`, `test_the_s3_backend_is_chosen_by_configuration`, `test_a_bad_setting_is_refused_and_the_message_names_the_variable`, `test_the_s3_settings_are_ignored_by_the_local_backend` |
+| The backend is chosen by `<PREFIX>_STORAGE` (Video: `MEDIA_STORAGE`); `local` is the default; the S3 settings are ignored by the local backend; a wrong or missing value is refused with a message that names the variable | FR-V-12, EXT-04, OPS-02, UI-05 | `test_local_is_the_default_with_the_documented_root`, `test_the_local_backend_is_chosen_by_configuration`, `test_the_s3_backend_is_chosen_by_configuration`, `test_a_bad_setting_is_refused_and_the_message_names_the_variable`, `test_the_s3_settings_are_ignored_by_the_local_backend` |
 | Both backends behave the same: round trip, replace, exists, delete (repeatable), move, list by whole folders, missing key, size cap for `read_bytes` | FR-V-12, EXT-04 | `test_storage_contract.py` (every test runs on both backends) |
 | A key is a relative path only: full URLs, absolute paths, `..`, backslashes, drive or scheme prefixes, empty parts and non-text are refused before any storage access, and the key is not echoed | C-08, OPS-04 | `test_anything_else_is_refused_before_any_storage_is_touched`, `test_a_key_that_is_not_text_is_refused`, `test_the_error_does_not_repeat_the_key`, `test_every_method_refuses_a_bad_key` |
 | Nothing under `.pending/` or `.trash/` is servable as media | design section 9, C-09 | `test_nothing_under_pending_or_trash_is_servable_as_media`, `test_normal_keys_are_servable`, `test_an_invalid_key_is_not_servable` |
@@ -1372,7 +1372,9 @@ The two symlink tests skip on a Windows machine without symlink rights; they run
 | Large files are streamed (S3 multipart upload, chunked local copy), never held in memory | FR-V-01 (4 GB) | `test_a_file_round_trips_and_is_streamed_not_held_in_memory`, `test_a_large_file_goes_through_the_streaming_upload` |
 | S3 errors are reported by their short code only; a failed copy does not delete the source; long listings are read page by page; the real client is built for an S3-compatible endpoint (path-style) without network | FR-V-12, OPS-04 | `test_a_service_error_is_a_storage_error_named_by_its_code_not_its_text`, `test_a_failed_copy_does_not_delete_the_source`, `test_a_long_listing_is_read_page_by_page`, `test_the_real_client_is_built_for_an_s3_compatible_endpoint_without_network`, `test_a_failed_managed_upload_is_a_safe_storage_error`, `test_a_failed_managed_download_is_a_safe_storage_error_and_leaves_no_file`, `test_a_failed_managed_copy_is_a_safe_storage_error_and_keeps_the_source` |
 | Secrets stay out of `repr`, `str` and error messages; error messages show no root folder | C-06, OPS-04 | `test_secrets_stay_out_of_repr_and_str`, `test_a_secret_never_appears_in_an_error_message`, `test_error_messages_do_not_show_the_root_folder` |
-| Every `MEDIA_*` variable the code reads is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `test_storage_env_example.py` |
+| Another module can use the adapter with its own prefix and root, without reading Video's variables; a bad prefix is refused; store error texts name no module's variable | FR-V-12, OPS-02, UI-05 | `libs/media_storage/tests/test_storage_prefix.py` |
+| Every `MEDIA_*` variable the adapter reads for Video is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `modules/video/tests/storage/test_storage_env_example.py` |
+| The Video image copies `libs/media_storage` and `libs/media_paths` | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (**NOT VERIFIED:** no image built; Docker engine was not running) |
 | README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
 
 ## `libs/moodle_ws` course lookup (support for FR-C-09 and FR-G-01)

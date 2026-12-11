@@ -4,9 +4,9 @@ import traceback
 from pathlib import Path
 
 import pytest
-from boto3 import exceptions as boto3_errors
-from botocore.exceptions import ClientError
-from s3transfer import exceptions as s3transfer_errors
+from boto3 import exceptions as boto3_errors  # type: ignore[import-untyped]  # boto3 ships no type information
+from botocore.exceptions import ClientError  # type: ignore[import-untyped]  # boto3 ships no type information
+from s3transfer import exceptions as s3transfer_errors  # type: ignore[import-untyped]  # boto3 ships no type information
 from .fake_s3 import FakeS3Client
 
 from media_storage.base import StorageError
