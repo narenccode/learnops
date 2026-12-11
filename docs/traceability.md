@@ -1678,3 +1678,9 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## LTI gateway: session cookie lifetime (`libs/lti/gateway`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_gateway.py`) |
+|---|---|---|
+| The session cookie has no lifetime of its own, so a mentor active in a tool that checks the session server to server is not signed out after two hours; the server still ends an idle session | SEC-01, B3 §6 | `test_valid_launch_routes_to_its_tool`, `test_session_ends_after_two_hours_idle` |
