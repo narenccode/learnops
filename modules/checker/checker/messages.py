@@ -245,6 +245,26 @@ CK08_NO_CRITERIA = (
     "should have them."
 )
 
+REASON_TOO_LARGE = "the file is too large (more than {limit} bytes)"
+REASON_ALIAS = "the file uses a YAML alias (*name); write the value out instead"
+
+ERR_EXPECT_READ = (
+    "Cannot read the role expectations {path}: {reason}. Correct the file."
+)
+ERR_EXPECT_FIELD = "Role expectations {path}: {field}: {problem}. Correct the file."
+ERR_EXPECT_UNCOVERED = (
+    "Role expectations {path}: the role {role} has no {kind} entry for the {screen} screen. "
+    "Every role needs both kinds on every screen (PRD FR-C-07)."
+)
+ERR_EXPECT_BOTH = (
+    "Role expectations {path}: the role {role} on the {screen} screen lists one text in both "
+    "must_see and must_not_see. Keep it in one."
+)
+EXPECT_TOP_LEVEL = "top level"
+EXPECT_UNKNOWN_KEY = "unknown key: {keys}"
+EXPECT_MISSING_KEY = "missing key: {keys}"
+EXPECT_BAD_VALUE = "the value is not allowed here (rule '{rule}')"
+
 REPORT_HEADER = "Course checker {version}: {kind} {name}, run date {run_date}"
 REPORT_ERRORS = "Errors ({count})"
 REPORT_WARNINGS = "Warnings ({count})"

@@ -52,6 +52,15 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
 
 `--dry-run` and `--check` together are refused.
 
+## Role expectations (FR-C-07)
+
+One YAML file per course says what each role must see and must not see:
+[`expectations/b8-2-sample-course.yaml`](expectations/b8-2-sample-course.yaml), checked against
+[`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
+five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
+entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
+than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
+
 ## Test accounts (FR-C-06)
 
 The role tests use three fixed accounts (learner, mentor, non-member) with fictional names. A visitor needs no
