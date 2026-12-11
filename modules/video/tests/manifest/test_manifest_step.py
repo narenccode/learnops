@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from fake_ffmpeg import FakeRunner, probe_json
 from video.manifest import cli, step
-from video.storage.local import LocalStore
+from media_storage.local import LocalStore
 
 REPO = Path(__file__).resolve().parents[4]
 SCHEMA = json.loads(

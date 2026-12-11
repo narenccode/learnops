@@ -26,7 +26,7 @@ from model_interface.transcript import segment_time_errors
 from model_interface.validation import b5_validator, first_problem
 
 from video.manifest import messages
-from video.storage.base import MediaStore, StorageError
+from media_storage.base import MediaStore, StorageError
 from video.transcode.probe import MediaInfo, probe
 from video.transcode.runner import Runner
 
