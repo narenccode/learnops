@@ -23,7 +23,7 @@ root and backend (`STUDIO_STORAGE_ROOT`, and so on). `variable_names(prefix)` li
 | Variable | Default | Meaning |
 |---|---|---|
 | `MEDIA_STORAGE` | `local` | `local` or `s3` |
-| `MEDIA_ROOT` | `/srv/learnops-media` | folder of the local backend |
+| `MEDIA_ROOT` | `/srv/learnops-media` (prefix `MEDIA` only) | folder of the local backend; any other prefix has **no default** and must set its root |
 | `MEDIA_S3_ENDPOINT` | empty | address of the S3-compatible service; empty means Amazon S3 |
 | `MEDIA_S3_BUCKET` | none | bucket name (required for `s3`) |
 | `MEDIA_S3_REGION` | `us-east-1` | region name (S3-compatible services usually ignore it) |

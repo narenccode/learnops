@@ -45,14 +45,39 @@ def test_a_prefix_reads_only_its_own_variables(tmp_path: Path) -> None:
     assert studio.root == str(tmp_path / "studio")
 
 
-def test_a_prefix_without_its_variables_does_not_read_the_media_ones(
-    tmp_path: Path,
-) -> None:
+def test_a_prefix_does_not_read_the_media_variables(tmp_path: Path) -> None:
     # Studio must not pick up Video's root or backend by accident.
     env = {"MEDIA_STORAGE": "s3", "MEDIA_ROOT": str(tmp_path)}
-    settings = StorageSettings.from_env(env, prefix="STUDIO_MEDIA")
+    settings = StorageSettings.from_env(
+        {**env, "STUDIO_MEDIA_ROOT": str(tmp_path / "studio")}, prefix="STUDIO_MEDIA"
+    )
     assert settings.backend == "local"
-    assert settings.root == "/srv/learnops-media"
+    assert settings.root == str(tmp_path / "studio")
+
+
+def test_only_the_media_prefix_has_a_default_root() -> None:
+    # Two modules on one host must never share a folder because a root was left unset.
+    assert StorageSettings.from_env({}).root == "/srv/learnops-media"
+    for prefix in ("STUDIO_MEDIA", "STUDIO_STORAGE"):
+        with pytest.raises(StorageConfigError) as error:
+            StorageSettings.from_env({}, prefix=prefix)
+        assert f"{prefix}_ROOT" in str(error.value)
+        assert "Set" in str(error.value)  # says what to do next (PRD UI-05)
+
+
+def test_a_blank_root_is_refused_for_every_prefix() -> None:
+    with pytest.raises(StorageConfigError):
+        StorageSettings.from_env({"STUDIO_STORAGE_ROOT": "  "}, prefix="STUDIO_STORAGE")
+
+
+def test_another_prefix_with_s3_needs_no_root() -> None:
+    env = {
+        "STUDIO_STORAGE_STORAGE": "s3",
+        "STUDIO_STORAGE_S3_BUCKET": "learnops",
+        "STUDIO_STORAGE_S3_ACCESS_KEY": "test-access-key-1",
+        "STUDIO_STORAGE_S3_SECRET_KEY": "test-secret-key-2",
+    }
+    assert StorageSettings.from_env(env, prefix="STUDIO_STORAGE").backend == "s3"
 
 
 def test_two_prefixes_give_two_independent_stores(tmp_path: Path) -> None:

@@ -3,7 +3,8 @@
 `<PREFIX>_STORAGE` chooses the backend; nothing else in the code knows which one is in use (EXT-04).
 Each module passes its own prefix, so two modules can use the adapter with their own settings and
 their own root: Video uses `MEDIA` (`MEDIA_STORAGE`, `MEDIA_ROOT`, `MEDIA_S3_*`), another module
-can use, for example, `STUDIO_MEDIA`. The two S3 keys are secrets: they come from the environment,
+can use, for example, `STUDIO_STORAGE`. Only `MEDIA` has a default root; any other prefix must
+set its own root, so two modules on one host never share a folder by accident. The two S3 keys are secrets: they come from the environment,
 are kept out of `repr` and `str`, and are never written to a log or an error message.
 """
 
@@ -99,12 +100,15 @@ class StorageSettings:
             s3_access_key=env.get(names.s3_access_key, "").strip(),
             s3_secret_key=env.get(names.s3_secret_key, "").strip(),
         )
-        settings._check(env, names)
+        settings._check(env, names, require_root=prefix != DEFAULT_PREFIX)
         return settings
 
-    def _check(self, env: Mapping[str, str], names: _Names) -> None:
+    def _check(
+        self, env: Mapping[str, str], names: _Names, *, require_root: bool
+    ) -> None:
         if self.backend == "local":
-            if names.root in env and not env[names.root].strip():
+            blank = not env.get(names.root, "").strip()
+            if blank and (require_root or names.root in env):
                 raise StorageConfigError(
                     messages.CONFIG_MISSING.format(name=names.root, backend="local")
                 )
