@@ -18,7 +18,8 @@ path (as in the tests). The Video image copies `libs/media_storage` and `libs/me
 
 Environment variables only (PRD OPS-02), all in `.env.example`. The names are a prefix plus a fixed ending;
 Video's prefix is `MEDIA`. Another module passes its own prefix, for example `STUDIO_STORAGE`, and gets its own
-root and backend (`STUDIO_STORAGE_ROOT`, and so on). `variable_names(prefix)` lists them. The table shows `MEDIA`:
+root and backend (`STUDIO_STORAGE_ROOT`, and so on). The names are always the prefix plus the fixed ending, so the
+backend variable of `STUDIO_STORAGE` is `STUDIO_STORAGE_STORAGE`; leave it unset to use the local backend. `variable_names(prefix)` lists them. The table shows `MEDIA`:
 
 | Variable | Default | Meaning |
 |---|---|---|
