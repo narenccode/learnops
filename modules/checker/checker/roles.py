@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
-from . import messages
+from . import lab_tls, messages
 from .accounts import ACCOUNTS, REPOSITORY, lab_address, read_record, record_path
 from .config import ConfigValue
 from .errors import UsageError
@@ -269,7 +269,9 @@ def site_answers(address: str) -> bool:
     """Whether the lab's login page answers. No browser, no sign-in."""
     try:
         request = urllib.request.Request(address.rstrip("/") + "/login/index.php")
-        with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310
+        with urllib.request.urlopen(  # noqa: S310
+            request, timeout=10, context=lab_tls.ssl_context()
+        ) as answer:
             return bool(200 <= answer.status < 300)
     except Exception:
         return False

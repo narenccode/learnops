@@ -96,7 +96,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 playwright install --with-deps chromium
 ```
 
-Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository), then from the root:
+Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository). If the lab uses
+https with its own certificate authority, also set `CHECKER_LAB_CA_FILE` to the CA file the guide sent you
+(outside the repository; never printed). Python then trusts that file only, and Chromium is told to accept
+chains that contain that CA's public key. Then from the root:
 
 ```
 PYTHONPATH=modules/checker python -m checker.accounts --dry-run

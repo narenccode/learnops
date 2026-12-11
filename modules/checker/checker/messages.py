@@ -308,3 +308,7 @@ RUNS_NONE = "No stored run has the id {run_id}. Nothing was deleted."
 RUNS_DELETED = "Deleted the stored run {run_id}."
 RUNS_STILL = "The stored run {run_id} is still kept."
 RUNS_GONE = "The stored run {run_id} is not kept."
+
+# --- Trust for the lab's certificate authority (checker.lab_tls). Never format the path in.
+TLS_NO_FILE = "{name} is set, but no file exists there. Give the path of the CA file the guide sent you."
+TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of the CA file the guide sent you."

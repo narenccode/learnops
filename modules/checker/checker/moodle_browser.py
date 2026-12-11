@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from . import messages
+from . import lab_tls, messages
 from .accounts import Account
 from .errors import UsageError
 
@@ -68,7 +68,9 @@ class BrowserSite:
 
     def _launch(self, *, headless: bool) -> Any:
         try:
-            return self._playwright.chromium.launch(headless=headless)
+            return self._playwright.chromium.launch(
+                headless=headless, args=lab_tls.chromium_args()
+            )
         except Exception as error:
             raise UsageError(
                 messages.ACCOUNTS_NO_BROWSER.format(kind=type(error).__name__)
