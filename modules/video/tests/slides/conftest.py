@@ -10,7 +10,7 @@ for folder in (HERE.parents[1], HERE.parents[3] / "libs", HERE.parent / "transco
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
-from video.storage.local import LocalStore  # noqa: E402
+from media_storage.local import LocalStore  # noqa: E402
 
 
 @pytest.fixture

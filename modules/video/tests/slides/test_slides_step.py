@@ -8,8 +8,8 @@ import pytest
 from contracts import validate_slides
 
 from video.slides import cli, step
-from video.storage.base import StorageError
-from video.storage.local import LocalStore
+from media_storage.base import StorageError
+from media_storage.local import LocalStore
 from video.transcode.runner import RunResult
 
 LESSON = "courses/intro/01-basics/01-welcome"

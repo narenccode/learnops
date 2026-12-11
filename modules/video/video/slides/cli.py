@@ -19,14 +19,14 @@ from typing import Any, NoReturn
 import yaml
 
 from video.slides import messages, step
-from video.storage.base import (
+from media_storage.base import (
     InvalidKeyError,
     MediaStore,
     StorageError,
     check_prefix,
     servable,
 )
-from video.storage.config import StorageConfigError, StorageSettings, create_store
+from media_storage.config import StorageConfigError, StorageSettings, create_store
 from video.transcode.errors import TranscodeError
 from video.transcode.runner import Runner, SubprocessRunner
 from video.transcode.settings import FfmpegSettings

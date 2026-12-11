@@ -17,7 +17,7 @@ from typing import Any, Final
 from contracts import validate_slides
 
 from video.slides import messages
-from video.storage.base import MediaStore, StorageError
+from media_storage.base import MediaStore, StorageError
 from video.transcode.runner import Runner
 
 VIDEO_FILE: Final = "720p.mp4"
