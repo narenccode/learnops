@@ -184,6 +184,8 @@ def test_an_account_that_cannot_sign_in_is_named_without_its_password(
     try:
         with pytest.raises(UsageError) as caught:
             browser.prepare({"learner": ("learner", "wrong-value-1")})
+        if "could not start" in str(caught.value):
+            pytest.skip("Chromium for Playwright is not installed")
         assert "learner" in str(caught.value)
         assert "wrong-value-1" not in str(caught.value)
     finally:
