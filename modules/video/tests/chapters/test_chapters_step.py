@@ -8,7 +8,7 @@ import pytest
 from model_interface import ProviderUnavailable, get_call_logger
 from model_interface.providers import get_provider
 
-from video.chapters import cli
+from video.chapters import cli, step
 from video.chapters.step import TASK, model_inputs
 from video.storage.local import LocalStore
 
@@ -325,3 +325,45 @@ def test_outside_a_test_run_the_missing_model_connection_is_a_clear_error(
     assert not store.exists(f"{LESSON}/chapters.json")
     err = capsys.readouterr().err
     assert "nothing was written" in err and SECRET_WORDS not in err
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"dry-run: true\ndry-run: false\n",  # the last value would switch the dry run off
+        b"lesson: \xff\xfe\n",  # not UTF-8
+        b"dry-run: !!bool s3cretvalue\n",  # the YAML loader itself fails
+        b"check: !!timestamp s3cretvalue\n",
+        b"s3cretvalue: true\n",  # a value pasted where a key goes
+    ],
+    ids=["repeated-key", "not-utf8", "bad-bool", "bad-timestamp", "unknown-key"],
+)
+def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
+    store: LocalStore,
+    tmp_path: Path,
+    content: bytes,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    put_transcript(store, SEGMENTS)
+    fake = answer(GOOD)
+    config = tmp_path / "chapters.yaml"
+    config.write_bytes(content)
+    assert run(store, "--config", str(config)) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "config" in output.err.lower()
+    assert fake.requests == [] and not store.exists(f"{LESSON}/chapters.json")
+
+
+def test_an_unexpected_error_is_exit_2_without_its_text(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*args: object) -> None:
+        raise RuntimeError("s3cretvalue")
+
+    monkeypatch.setattr(step, "read_transcript", boom)
+    assert run(store) == 2
+    err = capsys.readouterr().err
+    assert "s3cretvalue" not in err and "RuntimeError" in err

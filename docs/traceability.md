@@ -1475,7 +1475,7 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 | Output that breaks the schema is retried by `model.run()` only (no second retry here); a provider failure writes nothing | B5.2 | `test_output_that_breaks_the_schema_is_not_retried_a_second_time`, `test_a_provider_failure_writes_nothing`, `test_outside_a_test_run_the_missing_model_connection_is_a_clear_error` |
 | A published lesson (`lesson.json` exists) stops the step and `--dry-run` before any model call and changes nothing; `--check` still works | C-09 | `test_a_published_lesson_stops_before_any_model_call_and_changes_nothing`, `test_check_still_works_for_a_published_lesson` |
 | A re-run overwrites its own output after keeping the old copy under `.trash/` (undo) | C4.5, C-05 | `test_a_rerun_overwrites_after_keeping_the_old_copy_in_trash`, `test_two_reruns_in_the_same_second_keep_both_backups` |
-| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused` |
+| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
 
 ## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
 
@@ -1554,6 +1554,20 @@ B8.3 planted error has been run. Tests: `modules/checker/tests/rules/test_rules_
 | CK-01: only a proven "never" is a finding; unknown is `not checked` with a reason code; a cause is reported once | FR-C-02, FR-C-03 | `test_ck01_a_closed_target_makes_its_dependant_a_finding_too`, `test_ck01_the_root_cause_is_reported_once`, `test_ck01_what_cannot_be_known_is_not_checked`, `test_ck01_a_closing_window_next_to_a_completion_is_not_proven`, `test_ck01_a_section_window_and_an_activity_window_must_overlap`, `test_ck01_two_sections_that_wait_for_each_other_are_explained` |
 | CK-02: a completion rule the activity can never meet | FR-C-03 | `test_ck02_a_rule_the_activity_cannot_meet`, `test_ck02_ignores_conditions_that_tracking_does_not_apply` |
 
+## FR-S-02 (part): course package zips (`modules/studio/studio/package_zip.py`), Release 2
+
+Demo step: export the B8.2 package twice and show the two zips are identical, import one, then try a zip with
+a `../` entry and show the refusal. Bloom level: Apply. Library only: no web route, command or storage yet,
+so FR-S-02 is not met. Tests are in `modules/studio/tests/test_package_zip.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| The B8.2 package survives export and import; the same files give the same bytes | FR-S-02, B1.1, B8.2 | `test_the_sample_course_survives_export_and_import`, `test_the_same_folder_gives_the_same_bytes` |
+| One folder around the package is accepted; Git and system files are left out; a package with B1 errors is imported and reported | FR-S-02 | `test_one_folder_around_the_package_is_accepted`, `test_git_and_system_files_are_left_out_both_ways`, `test_a_package_with_errors_is_imported_and_reported` |
+| Unsafe names, links, passwords, colliding names, unreadable or damaged zips and limits are refused with nothing left behind | SEC-05, UI-05 | `test_an_unsafe_entry_name_is_refused`, `test_a_symbolic_link_entry_is_refused`, `test_an_encrypted_entry_is_refused`, `test_names_that_cannot_both_be_files_are_refused`, `test_a_zip_that_understates_a_size_is_refused`, `test_a_zip_that_unpacks_too_large_is_refused`, `test_too_many_files_are_refused`, `test_a_large_upload_is_refused` |
+| A target with files is not overwritten; an export that could not be imported, or that would follow a link, is refused | SEC-05 | `test_a_target_with_files_is_not_overwritten`, `test_an_export_that_could_not_be_imported_is_refused`, `test_a_link_in_the_folder_is_not_exported` |
+| A name that is too long, too deep or not UTF-8 is refused before any folder walk (no `RecursionError`, no slow check; review of #333) | SEC-05 | `test_a_deeply_nested_name_is_refused_quickly`, `test_a_long_name_is_refused`, `test_the_limits_on_depth_and_length_can_be_set`, `test_a_folder_nested_too_deeply_is_not_exported`, `test_a_file_name_that_is_not_utf8_is_refused_on_export` |
+
 ## Course Checker report library (`modules/checker/checker/report.py`), Release 1
 
 **FR-C-04 is not complete:** no command calls the report, there is no web report, and unreachable items
@@ -1613,6 +1627,26 @@ output `{"summary_md": string}`.
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+
+## LTI login initiation and launch validation (`libs/lti/launch.py`)
+
+Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
+network). Every accepted result is validated against `contracts/lti-launch.v1.schema.json`.
+The gateway endpoints (`/lti/login`, `/lti/launch/{tool}`) and the OIDC state cookie are in the
+gateway pull request; this module is what they call. Not yet run against the lab Moodle sites.
+
+| Rule | PRD / B3 | Test(s) |
+|---|---|---|
+| Login: exact registered issuer, client id, deployment, `login_hint`, target link; fresh random state and nonce stored on the server; Moodle auth URL with `form_post` and the redirect URI; several registered sites | SEC-01, B3 §7.1 | `test_login_redirects_to_moodle_with_a_fresh_state_and_nonce`, `test_bad_login_is_refused`, `test_several_registered_platforms_each_use_their_own_settings` |
+| Valid launch returns the B3 result, with no token, nonce or state in it | B3 §4, §10 | `test_valid_launch_returns_the_b3_result`, `test_result_carries_no_token_nonce_or_state` |
+| Signature (RS256 only), `exp`, `iss`, `aud`, `azp` for several audiences, version exactly `1.3.0`, deployment, required claims, context id form, target link | SEC-01, B3 §3, §3.1, §8 | `test_invalid_jwt_is_refused`, `test_signature_from_another_key_is_refused`, `test_algorithm_other_than_rs256_is_refused`, `test_expired_launch_is_refused`, `test_wrong_issuer_is_refused`, `test_wrong_audience_is_refused`, `test_several_audiences_need_our_azp`, `test_several_audiences_with_our_azp_are_accepted`, `test_version_must_be_exactly_1_3_0`, `test_invalid_deployment_is_refused`, `test_missing_required_claim_is_refused`, `test_missing_or_invalid_context_is_refused`, `test_target_link_uri_must_match_the_login` |
+| State and nonce are single-use; unknown or expired state, wrong or reused nonce and replayed launches refused; another message type, or a bad signature, uses up nothing | SEC-01, B3 §2, ADR 0001 §6.7 | `test_unknown_state_is_refused`, `test_state_expires_after_ten_minutes`, `test_wrong_nonce_is_refused`, `test_replayed_launch_is_refused`, `test_nonce_from_another_login_is_refused`, `test_other_message_type_is_refused_without_using_up_the_state`, `test_failed_signature_does_not_use_up_the_state` |
+| Role mapping and precedence; unlisted URIs ignored; Learner-only and no recognised role refused | B3 §5, A5, EXT-07 | `test_roles_map_to_the_b3_role`, `test_learner_and_unrecognised_roles_are_refused` |
+| `name`, `email`, `context.title` normalised once by the shared vectors; the white-space list is the contract's | B3 §3.2 | `test_white_space_list_is_the_contract_list`, `test_optional_claims_follow_the_shared_vectors` |
+| A non-ASCII nonce is a normal refusal (review finding A) | SEC-01 | `test_non_ascii_nonce_is_a_normal_refusal` |
+| Pending logins are limited (10,000 by default); the oldest is dropped, so memory and the cost of a login stay bounded; expired ones are removed (review finding D) | SEC-01 | `test_the_oldest_pending_login_is_dropped_when_the_limit_is_reached`, `test_pending_logins_never_exceed_the_limit`, `test_expired_logins_are_removed_and_live_ones_kept`, `test_a_limit_below_one_is_refused` |
+| `iat` and `aud` are required; an already used nonce is refused even when a login expects it (review finding E, LTI-04) | SEC-01, ADR 0001 §12 | `test_missing_required_claim_is_refused`, `test_a_nonce_that_was_already_used_is_refused_even_if_a_login_expects_it` |
+| Concurrent replay: one launch succeeds (LTI-20); our own refusals use up state and nonce (LTI-14, LTI-28) | ADR 0001 §12 | `test_concurrent_replay_lets_one_launch_succeed`, `test_our_own_refusal_uses_up_the_state_and_nonce` |
 
 ## B1.2 rule 1: one guide Page and one task Assignment per week (`libs/contracts`), Release 2
 
