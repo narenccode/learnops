@@ -247,3 +247,14 @@ BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
 )
+
+# Stored runs (checker/runs.py)
+RUN_KIND = (
+    "Only a course package or a .mbz backup can be checked. Choose one of the two."
+)
+RUN_NAME = "The input name must be a file name without folders. Pass the name only."
+RUN_UPLOAD = "The upload reference must be a plain file name inside CHECKER_UPLOAD_DIR."
+RUN_OWNER = "A web run needs the issuer, the course and the user of the LTI session."
+RUN_NOT_RUNNING = (
+    "Run {run_id} is not running, so it cannot be ended. Reload its status."
+)

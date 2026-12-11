@@ -1648,3 +1648,15 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Course Checker stored runs (`modules/checker/checker/runs.py`), Release 1
+
+**FR-C-09 is not complete:** this is storage only. **The SQL tests are skipped without PostgreSQL**,
+and CI has none yet, so the table is NOT VERIFIED on PostgreSQL.
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_runs.py`) |
+|---|---|---|
+| A run is read only with its own course and Moodle | FR-C-09, SEC-02 | `test_another_course_cannot_read_a_run`, `test_a_command_line_run_is_shown_to_no_course` |
+| Each queued run is claimed once and ended once | OPS-10, UI-04 | `test_each_queued_run_is_claimed_once_oldest_first`, `test_a_claimed_run_is_ended_once` |
+| Names only, never paths | C-08, SEC-05 | `test_a_source_name_is_a_file_name_never_a_path`, `test_an_upload_reference_stays_in_the_upload_folder` |
+| The migration is reversible | OPS-07 | `test_down_removes_the_checker_schema_and_up_makes_it_again` |
