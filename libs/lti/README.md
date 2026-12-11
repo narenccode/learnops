@@ -75,6 +75,10 @@ PostgreSQL store, which does not exist yet.
   OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
   cookie and an Origin check. Not built; the gateway has no such request yet.
 - A launch route for the course checker (only Video and Grading exist).
+- A rate limit on `/lti/login`. Moodle's issuer and client id are public, so a script could fill
+  the 10,000 pending logins and push out a real one.
+- Both tools allow the same two roles, so the per-tool role check refuses nobody yet. Review it
+  before a third tool is added.
 - A launch from a live Moodle is **not verified**. ADR 0001 is not `Approved`, and its
   implementation is not approved until the lab check is recorded.
 
