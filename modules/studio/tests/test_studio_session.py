@@ -7,6 +7,7 @@ The gateway of `libs/lti/gateway` is imitated by a small local HTTP server that 
 import io
 import json
 import logging
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -205,6 +206,82 @@ def test_a_gateway_that_does_not_answer_in_time_is_a_503(
 def test_nothing_listening_is_a_503() -> None:
     refused = refusal("http://127.0.0.1:9", timeout=0.5)
     assert (refused.status, refused.code) == (503, "gateway_unavailable")
+
+
+def test_the_cookie_never_goes_to_a_proxy_named_in_the_environment(
+    gateway: tuple[FakeGateway, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Studio asks the gateway directly. A proxy variable of the host must not see the session cookie.
+    fake, url = gateway
+    seen: list[str | None] = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server looks for
+            seen.append(self.headers.get("Cookie"))
+            self.send_response(502)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        for name in ("http_proxy", "HTTP_PROXY"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+        for name in ("no_proxy", "NO_PROXY"):
+            monkeypatch.delenv(name, raising=False)
+        principal = client_for(url).session(COOKIE_VALUE)
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+    assert seen == []
+    assert principal.sub == "user-7"
+    assert fake.requests[0][1] == f"{SESSION_COOKIE}={COOKIE_VALUE}"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        b"this is not http\r\n\r\n",
+        b"HTTP/1.1 abc nonsense\r\n\r\n",
+        b"",  # the connection is closed without a word
+        b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{",  # cut short
+    ],
+)
+def test_a_reply_that_is_not_http_is_a_503(reply: bytes) -> None:
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+
+    def serve() -> None:
+        connection, _ = listener.accept()
+        with connection:
+            connection.recv(4096)
+            connection.sendall(reply)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        refused = refusal(f"http://127.0.0.1:{listener.getsockname()[1]}", timeout=2.0)
+    finally:
+        listener.close()
+        thread.join(timeout=2)
+    # A cut-short body may arrive as half an answer: still a 503, never an unhandled error.
+    assert refused.status == 503
+    assert refused.code in ("gateway_unavailable", "gateway_bad_answer")
+
+
+@pytest.mark.parametrize("status", [200, 403, 500])
+def test_a_deeply_nested_answer_is_a_503_not_a_crash(
+    gateway: tuple[FakeGateway, str], status: int
+) -> None:
+    fake, url = gateway
+    fake.status = status
+    fake.raw = b"[" * 30_000 + b"]" * 30_000
+    refused = refusal(url)
+    assert refused.status in (403, 503)
 
 
 @pytest.mark.parametrize(

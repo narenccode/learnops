@@ -6,6 +6,7 @@ launch, keeps the server-side session and sets the session cookie; this module o
 the answer must be a B3 launch result for the Studio tool, with a mentor or administrator role.
 """
 
+import http.client
 import json
 import re
 import urllib.error
@@ -67,7 +68,11 @@ class GatewaySessions:
     def __init__(self, base_url: str, *, timeout_seconds: float) -> None:
         self._url = f"{base_url.rstrip('/')}/lti/session?tool={TOOL}"
         self._timeout = timeout_seconds
-        self._opener = urllib.request.build_opener(_NoRedirects)
+        # An empty ProxyHandler: the cookie goes to the gateway only, never to a proxy that the
+        # host's http_proxy variable names (that proxy would see the session cookie).
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirects
+        )
 
     def session(self, cookie: str) -> Principal:
         if not _COOKIE_VALUE.fullmatch(cookie):
@@ -82,7 +87,13 @@ class GatewaySessions:
                 raw = response.read(_MAX_ANSWER_BYTES + 1)
         except urllib.error.HTTPError as error:
             raise _from_error(error) from None
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            OSError,
+            http.client.HTTPException,
+        ):
+            # HTTPException: an answer that is not HTTP at all (a bad status line, a cut-short body).
             raise _refused(503, "gateway_unavailable", messages.GATEWAY_DOWN) from None
         return _principal(raw)
 
@@ -107,7 +118,7 @@ def _from_error(error: urllib.error.HTTPError) -> AccessRefused:
 def _error_code(error: urllib.error.HTTPError) -> str | None:
     try:
         body = json.loads(error.read(_MAX_ANSWER_BYTES))
-    except (ValueError, OSError):
+    except (ValueError, OSError, http.client.HTTPException, RecursionError):
         return None
     value = body.get("error") if isinstance(body, dict) else None
     return value if isinstance(value, str) else None
@@ -131,7 +142,8 @@ def _principal(raw: bytes) -> Principal:
             raise ValueError("the title is not text")
         if not _CONTEXT_ID.fullmatch(context_id):
             raise ValueError("the context id is not a course id")
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        # RecursionError: JSON nested thousands deep, which fits in the size limit.
         raise _refused(503, "gateway_bad_answer", messages.GATEWAY_BAD_ANSWER) from None
     if role not in ROLES:
         if (
