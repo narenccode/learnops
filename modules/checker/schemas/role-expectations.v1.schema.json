@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Role expectations (FR-C-07). Private to the course checker; not a contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "course", "expectations"],
+  "properties": {
+    "schema": { "const": "learnops.role-expectations/v1" },
+    "course": { "type": "string", "pattern": "\\S", "maxLength": 255 },
+    "expectations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role"],
+        "properties": {
+          "role": {
+            "enum": ["visitor", "non_member", "learner", "mentor", "administrator"]
+          },
+          "screens": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["phone", "laptop", "half-screen"] }
+          },
+          "must_see": { "$ref": "#/$defs/texts" },
+          "must_not_see": { "$ref": "#/$defs/texts" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": { "type": "string", "pattern": "\\S", "maxLength": 200 }
+    }
+  }
+}
