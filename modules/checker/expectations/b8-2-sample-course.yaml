@@ -1,0 +1,27 @@
+# Role expectations for the B8.2 sample course (FR-C-07). Fictional test data only.
+# Each entry is visible text on the course page. The wording of Moodle's own texts has not been
+# confirmed by a role-test run yet; a mismatch is a finding to look at, not a line to delete.
+schema: learnops.role-expectations/v1
+course: SAMPLE-DOC-101
+expectations:
+  - role: visitor
+    must_see: ["Log in"]
+    must_not_see: ["Week 1 task"]
+  - role: non_member
+    must_see: ["enrol"]
+    must_not_see: ["Week 1 task"]
+  # "Not available unless" is Moodle text on weeks 2 to 4, which unlock after the week before.
+  - role: learner
+    must_see: ["Week 1 guide", "Week 1 task", "Not available unless"]
+    must_not_see: ["Edit mode"]
+  - role: mentor
+    must_see: ["Week 4 task", "Edit mode"]
+    must_not_see: ["Site administration"]
+  - role: administrator
+    must_see: ["Week 4 task", "Edit mode"]
+    must_not_see: ["Log in to"]
+  # On the phone and half-screen sizes Moodle moves the top menu, with "Site administration",
+  # into the menu button (seen on the 5.3 lab, 11 December 2026).
+  - role: administrator
+    screens: [laptop]
+    must_see: ["Site administration"]

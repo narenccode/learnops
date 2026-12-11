@@ -180,12 +180,14 @@ class LaunchValidator:
 
     # --- launch ----------------------------------------------------------------------------
 
-    def launch(self, id_token: str, state: str) -> dict[str, Any]:
+    def launch(self, id_token: str, state: str, redirect_uri: str) -> dict[str, Any]:
         with self._lock:
             self._forget_old()
             pending = self._pending.get(state)
         if pending is None or not id_token:
             raise LaunchRefused("auth", "state_invalid")
+        if redirect_uri != pending.redirect_uri:  # before the state is used up
+            raise LaunchRefused("auth", "launch_url_mismatch")
         # B3 §7.1: the platform comes from our own login record, never from the untrusted token.
         registration = self._registrations[pending.issuer]
         claims = self._verified_claims(registration, id_token)
