@@ -255,11 +255,12 @@ def test_full_mode_a_missing_after_and_a_bad_task_count_are_both_reported(
     ]
 
 
-def test_the_last_section_may_have_any_number_of_assignments(example_doc: Doc) -> None:
+def test_the_unlock_rule_does_not_count_the_last_section(example_doc: Doc) -> None:
     example_doc["sections"][1]["activities"].append(
         assignment(example_doc, "wk-02-extra")
     )
-    assert validate_course_document(example_doc).errors == ()
+    # Rule 1 reports it; the unlock rule does not.
+    assert error_codes(validate_course_document(example_doc)) == ["week_task_count"]
 
 
 def test_sections_only_does_not_count_assignments(example_doc: Doc) -> None:
@@ -267,7 +268,7 @@ def test_sections_only_does_not_count_assignments(example_doc: Doc) -> None:
     example_doc["sections"][0]["activities"].append(
         assignment(example_doc, "wk-01-extra")
     )
-    assert validate_course_document(example_doc).errors == ()
+    assert error_codes(validate_course_document(example_doc)) == ["week_task_count"]
 
 
 def test_a_moodle_assign_type_never_reaches_the_unlock_rule(example_doc: Doc) -> None:
