@@ -138,6 +138,22 @@ def test_each_queued_run_is_claimed_once_oldest_first(db: Any) -> None:
 
 
 @needs_database
+def test_a_second_worker_skips_a_run_that_is_being_claimed(db: Any) -> None:
+    """Without SKIP LOCKED the second claim waits for the first, and times out here."""
+    import psycopg
+
+    first = runs.create(db, UPLOAD, TODAY, MENTOR)
+    second = runs.create(db, UPLOAD, TODAY, MENTOR)
+    db.execute("SET lock_timeout = '2s'")
+    with psycopg.connect(URL) as worker:  # not autocommit: its claim stays open
+        held = runs.claim_next(worker)
+        other = runs.claim_next(db)
+        worker.rollback()
+    assert held is not None and held.id == first
+    assert other is not None and other.id == second
+
+
+@needs_database
 @pytest.mark.parametrize("status", ["succeeded", "failed"])
 def test_a_claimed_run_is_ended_once(db: Any, status: str) -> None:
     run_id = runs.create(db, UPLOAD, TODAY, MENTOR)
@@ -167,6 +183,11 @@ def test_a_queued_run_cannot_be_ended(db: Any) -> None:
         'input = \'{"kind": "mbz"}\'',
         'input = \'{"kind": "mbz", "name": "a/b"}\'',
         'input = \'{"kind": "mbz", "name": "b", "upload": "../b"}\'',
+        'input = \'{"kind": "mbz", "name": "."}\'',
+        'input = \'{"kind": "mbz", "name": 5}\'',
+        'input = \'{"kind": "mbz", "name": "b", "upload": 5}\'',
+        'input = \'{"kind": "mbz", "name": "b", "url": "x"}\'',
+        "input = '\"text\"'",
     ],
 )
 def test_the_table_refuses_a_wrong_value(db: Any, change: str) -> None:

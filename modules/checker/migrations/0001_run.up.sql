@@ -4,12 +4,20 @@ CREATE SCHEMA checker;
 CREATE TABLE checker.run (
     id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     -- {"kind": "package"|"mbz", "name": file name, "upload": name in CHECKER_UPLOAD_DIR or null}.
-    -- Names only, never a path or an address (PRD C-08).
+    -- Names only, never a path or an address (PRD C-08): no other key, and every value is text.
+    -- CASE, because removing keys from something that is not an object is an error.
     input          jsonb       NOT NULL CHECK (
-        coalesce(input->>'kind' IN ('package', 'mbz'), false)
-        AND coalesce(input->>'name' ~ '^[^/\\]+$' AND input->>'name' NOT IN ('.', '..'), false)
-        AND coalesce(input->>'upload' ~ '^[A-Za-z0-9._-]+$'
-                     AND input->>'upload' NOT IN ('.', '..'), input->>'upload' IS NULL)
+        CASE WHEN jsonb_typeof(input) = 'object' THEN
+            input - 'kind' - 'name' - 'upload' = '{}'::jsonb
+            AND coalesce(jsonb_typeof(input->'kind') = 'string'
+                         AND input->>'kind' IN ('package', 'mbz'), false)
+            AND coalesce(jsonb_typeof(input->'name') = 'string'
+                         AND input->>'name' ~ '^[^/\\]+$'
+                         AND input->>'name' NOT IN ('.', '..'), false)
+            AND coalesce(jsonb_typeof(input->'upload'), 'null') IN ('null', 'string')
+            AND coalesce(input->>'upload' ~ '^[A-Za-z0-9._-]+$'
+                         AND input->>'upload' NOT IN ('.', '..'), input->>'upload' IS NULL)
+        ELSE false END
     ),
     version        text        NOT NULL CHECK (version <> ''),
     results        jsonb,
