@@ -4,10 +4,23 @@ Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
 **Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
-`GET /health`, a build worker that starts and waits, JSON logging and configuration. It has **no editor, no
+`GET /health`, a build worker that starts and waits, JSON logging, configuration, and a library that turns a page body into HTML.
+It has **no editor, no
 packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service
 reads or writes them yet. The worker takes no jobs. Nothing here reads
 or changes Moodle.
+
+## Page HTML (FR-S-05, library only)
+
+`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
+tab yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+
+- Headings, lists, links, tables, code, images, video and audio are kept. Media addresses stay as written (C-08).
+- Scripts, styles, event handlers, frames, forms and addresses other than `http`, `https`, `mailto`, relative ones
+  and `data:` images are removed (PRD SEC-05). `removed` lists what was taken out.
+- For a graded assignment give `assignment_points`: the marking table is rendered as B1.3 requires. A missing or
+  wrong table is listed in `problems`.
+- The result is approximate: it is not how Moodle's theme will show the page.
 
 ## Install
 

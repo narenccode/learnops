@@ -414,12 +414,41 @@ Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: sta
 
 Not claimed:
 
-- The B8.3 `ck-12-full-url-media` variant is not run: the package builder that fills `media_refs`
-  from a real package is the next FR-C-01 pull request.
+- The B8.3 `ck-12-full-url-media` variant is run by hand only, with the package builder below.
 - Not handled, because the guide has not decided it: Markdown inside code spans or fences, and
   nested parentheses in an inline image address, and more than one level of brackets in alt text.
   `media_refs_absent` is added to the checker's proposed reason codes (design §3.6), which are the
   checker's own output, not a contract.
+
+### Package to B2 model builder (FR-C-01), Release 1
+
+Files: `modules/checker/checker/builders/package.py`; tests in
+`modules/checker/tests/builders/test_package_builder.py`. No contract changes. The mapping is
+decision 0003 (#4 synthetic cmids, #7 nulls, #8 dates in the site time zone, #16 marking workflow
+null, #17 and #25 total points, #19 `submit`), applied as written.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The B1 example package builds exactly the hand-written B2 example model; every built model is valid B2; the B8.2 sample course builds | PRD FR-C-01; decision 0003 | `test_the_example_package_builds_the_example_model`, `test_the_built_model_is_valid_b2`, `test_the_b8_2_sample_course_builds_a_valid_model` |
+| cmids are synthetic, positive and in document order | Decision 0003 #4 | `test_cmids_are_synthetic_positive_and_in_document_order` |
+| An unlock date is 00:00 in the site time zone; an unknown zone is refused; after-only, date-only and no unlock give the right availability | Decision 0003 #8, #20, #23 | `test_the_timezone_decides_the_unlock_date`, `test_an_unknown_timezone_is_refused`, `test_unlock_after_only_and_start_date_only`, `test_no_unlock_means_no_availability` |
+| `total_points` is copied, default 100; an assignment's `grade_item` is its points, practice and pages have none; `completion: submit` is automatic with `submit`; `marking_workflow` stays null | Decision 0003 #16, #17, #19, #25; B1.2 rule 4 | `test_total_points_default_to_100_and_a_declared_value_is_copied`, `test_the_grade_item_follows_the_points_and_practice_has_none`, `test_the_h5p_practice_example` |
+| `marking_table` is read from the body with the shared B1.3 reader; `media_refs` with the shared extractor, also for the planted CK-12 variant | B1.3; decision 0003 #15, #16 | `test_the_marking_table_is_read_from_the_body`, `test_media_refs_come_from_the_body_with_the_shared_extractor`, `test_the_planted_ck12_variant_lists_its_full_address` |
+| A body that is not UTF-8 text builds no model and is named; a byte order mark is ignored; whole numbers written as `50.0` become integers | PRD B1.1, UI-05; design §3.2 | `test_a_body_that_is_not_utf8_is_refused_by_name`, `test_a_byte_order_mark_does_not_hide_the_marking_table`, `test_whole_numbers_written_with_a_decimal_point_become_integers` |
+| A package that fails B1, or has no course.yaml, builds no model (every rule is then `not checked`) | Guide, issue #112, 23 November 2026; design §12 item 17 | `test_a_package_that_fails_b1_builds_no_model`, `test_a_missing_course_yaml_builds_no_model` |
+| A sections-only reference to an activity outside the package invents no condition and is returned in `unresolved` | Decision 0003 #23, #24 | `test_sections_only_keeps_its_mode_and_a_reference_outside_the_package_is_reported` |
+| The builder reads the package and never changes it; the same input gives the same model | PRD OPS-05 (read-only) | `test_the_builder_does_not_change_the_package`, `test_the_builder_does_not_change_its_output_between_runs` |
+
+Not claimed:
+
+- No command calls the builder yet (`checker check` is a later pull request). The `.mbz` builder
+  is the next one. `course_completion` and `badges` are null for a package (decision 0003 #14 area;
+  the guide's 5 December answer: CK-07's criteria comparison and CK-08 report `not checked`).
+- A package assignment with `points: 0` becomes a `grade_item` with `max_grade` 0; whether that
+  means "ungraded" is not decided (B1.2 rule 4).
+- Checked by hand on 8 December 2026, not by a test: with the rules on `main` the B8.2 sample package
+  gives no finding, and the B8.3 CK-03, CK-09 and CK-12 packages each give their one finding. The CK-02
+  package gives none, because CK-02 is not on `main`.
 
 ### B2: Not mapped
 
@@ -1446,7 +1475,7 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 | Output that breaks the schema is retried by `model.run()` only (no second retry here); a provider failure writes nothing | B5.2 | `test_output_that_breaks_the_schema_is_not_retried_a_second_time`, `test_a_provider_failure_writes_nothing`, `test_outside_a_test_run_the_missing_model_connection_is_a_clear_error` |
 | A published lesson (`lesson.json` exists) stops the step and `--dry-run` before any model call and changes nothing; `--check` still works | C-09 | `test_a_published_lesson_stops_before_any_model_call_and_changes_nothing`, `test_check_still_works_for_a_published_lesson` |
 | A re-run overwrites its own output after keeping the old copy under `.trash/` (undo) | C4.5, C-05 | `test_a_rerun_overwrites_after_keeping_the_old_copy_in_trash`, `test_two_reruns_in_the_same_second_keep_both_backups` |
-| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused` |
+| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
 
 ## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
 
@@ -1514,6 +1543,46 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## Course Checker report library (`modules/checker/checker/report.py`), Release 1
+
+**FR-C-04 is not complete:** no command calls the report, there is no web report, and unreachable items
+explained by another finding are not listed yet. Tests: `modules/checker/tests/test_report.py`.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Text and JSON come from the same results, with the fields of design §3.6 | FR-C-04 | `test_json_has_the_fields_of_the_design`, `test_text_shows_what_where_and_how_to_fix`, `test_warnings_have_their_own_group`, `test_the_counts_match_the_lists_on_the_contract_examples` |
+| Exit `1` only when there is an error finding | FR-C-04, OPS-05 | `test_only_an_error_finding_gives_exit_1` |
+| Errors and `not checked` are always counted; nothing is called clean or dropped | FR-C-04 | `test_the_summary_line_counts_each_reason`, `test_a_result_is_never_called_clean`, `test_a_result_the_report_cannot_place_is_refused` |
+| Course text cannot control the terminal | FR-C-04, design §9.2 | `test_course_text_cannot_control_the_terminal`, `test_text_of_other_scripts_is_kept` |
+
+## Course Checker test accounts (`modules/checker/checker/accounts.py`), Release 1
+
+Part of FR-C-06: **FR-C-06 is not complete** (no role test exists yet). The script was run on the Moodle 5.3+
+lab on 8 December 2026 by the module owner (reported, no machine evidence in the repository): create, a second
+create, check, undo and create again behaved as described. Tests: `modules/checker/tests/test_test_accounts.py`
+(fake site) and `test_moodle_browser.py` (imitation pages; skipped where Chromium is not installed, including
+CI).
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Fixed accounts for learner, mentor and non-member, with fictional names and undeliverable addresses | FR-C-06, C-07 | `test_the_three_roles_that_need_an_account` |
+| `--dry-run` and `--check` change nothing; a second run creates nothing | OPS-05 | `test_dry_run_touches_nothing`, `test_check_is_read_only`, `test_a_second_run_creates_nothing` |
+| `--remove` deletes only what the script made; an existing account is never taken over | OPS-05, C-05 | `test_remove_deletes_only_what_it_made`, `test_remove_leaves_an_account_whose_password_no_longer_works`, `test_an_account_the_script_did_not_make_is_never_taken_over` |
+| Passwords and the lab address are never printed; the record is private and outside the repository | C-06, OPS-04 | `test_create_records_the_accounts_in_a_private_file`, `test_a_crash_keeps_the_record_and_hides_the_address`, `test_the_record_may_not_be_inside_the_repository` |
+
+## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
+
+**FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
+task, then add a script to it and show what was removed. Bloom level: Apply. **NOT VERIFIED:** the result has not
+been compared with how Moodle shows the same page. Tests: `modules/studio/tests/test_page_html.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Markdown becomes HTML; every B8.2 body renders with nothing removed | FR-S-05, B8.2 | `test_markdown_becomes_html`, `test_every_sample_body_renders` |
+| Unsafe content is removed and listed | SEC-05 | `test_unsafe_content_is_removed_and_listed`, `test_a_removed_thing_is_listed_once` |
+| Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
+| The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
+
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
@@ -1545,3 +1614,35 @@ one. Mentor approval (C-09) is not built.
 | A missing or invalid file, a time past the end, or a wrong main track writes nothing | FR-V-08, B6.2, C4.8 | `test_a_missing_required_file_writes_nothing`, `test_an_invalid_file_writes_nothing`, `test_a_main_track_that_is_not_720p_h264_aac_is_refused` |
 | A published lesson is not rewritten; course and lesson come from the path | C-08, B6.1 | `test_a_published_lesson_is_not_rewritten`, `test_a_folder_that_is_not_a_lesson_path_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05, decision 0020 | `test_dry_run_writes_nothing_but_checks_everything`, `test_check_reads_only`, `test_title_is_required_and_config_can_give_it` |
+
+## LTI login initiation and launch validation (`libs/lti/launch.py`)
+
+Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
+network). Every accepted result is validated against `contracts/lti-launch.v1.schema.json`.
+The gateway endpoints (`/lti/login`, `/lti/launch/{tool}`) and the OIDC state cookie are in the
+gateway pull request; this module is what they call. Not yet run against the lab Moodle sites.
+
+| Rule | PRD / B3 | Test(s) |
+|---|---|---|
+| Login: exact registered issuer, client id, deployment, `login_hint`, target link; fresh random state and nonce stored on the server; Moodle auth URL with `form_post` and the redirect URI; several registered sites | SEC-01, B3 §7.1 | `test_login_redirects_to_moodle_with_a_fresh_state_and_nonce`, `test_bad_login_is_refused`, `test_several_registered_platforms_each_use_their_own_settings` |
+| Valid launch returns the B3 result, with no token, nonce or state in it | B3 §4, §10 | `test_valid_launch_returns_the_b3_result`, `test_result_carries_no_token_nonce_or_state` |
+| Signature (RS256 only), `exp`, `iss`, `aud`, `azp` for several audiences, version exactly `1.3.0`, deployment, required claims, context id form, target link | SEC-01, B3 §3, §3.1, §8 | `test_invalid_jwt_is_refused`, `test_signature_from_another_key_is_refused`, `test_algorithm_other_than_rs256_is_refused`, `test_expired_launch_is_refused`, `test_wrong_issuer_is_refused`, `test_wrong_audience_is_refused`, `test_several_audiences_need_our_azp`, `test_several_audiences_with_our_azp_are_accepted`, `test_version_must_be_exactly_1_3_0`, `test_invalid_deployment_is_refused`, `test_missing_required_claim_is_refused`, `test_missing_or_invalid_context_is_refused`, `test_target_link_uri_must_match_the_login` |
+| State and nonce are single-use; unknown or expired state, wrong or reused nonce and replayed launches refused; another message type, or a bad signature, uses up nothing | SEC-01, B3 §2, ADR 0001 §6.7 | `test_unknown_state_is_refused`, `test_state_expires_after_ten_minutes`, `test_wrong_nonce_is_refused`, `test_replayed_launch_is_refused`, `test_nonce_from_another_login_is_refused`, `test_other_message_type_is_refused_without_using_up_the_state`, `test_failed_signature_does_not_use_up_the_state` |
+| Role mapping and precedence; unlisted URIs ignored; Learner-only and no recognised role refused | B3 §5, A5, EXT-07 | `test_roles_map_to_the_b3_role`, `test_learner_and_unrecognised_roles_are_refused` |
+| `name`, `email`, `context.title` normalised once by the shared vectors; the white-space list is the contract's | B3 §3.2 | `test_white_space_list_is_the_contract_list`, `test_optional_claims_follow_the_shared_vectors` |
+| A non-ASCII nonce is a normal refusal (review finding A) | SEC-01 | `test_non_ascii_nonce_is_a_normal_refusal` |
+| Pending logins are limited (10,000 by default); the oldest is dropped, so memory and the cost of a login stay bounded; expired ones are removed (review finding D) | SEC-01 | `test_the_oldest_pending_login_is_dropped_when_the_limit_is_reached`, `test_pending_logins_never_exceed_the_limit`, `test_expired_logins_are_removed_and_live_ones_kept`, `test_a_limit_below_one_is_refused` |
+| `iat` and `aud` are required; an already used nonce is refused even when a login expects it (review finding E, LTI-04) | SEC-01, ADR 0001 §12 | `test_missing_required_claim_is_refused`, `test_a_nonce_that_was_already_used_is_refused_even_if_a_login_expects_it` |
+| Concurrent replay: one launch succeeds (LTI-20); our own refusals use up state and nonce (LTI-14, LTI-28) | ADR 0001 §12 | `test_concurrent_replay_lets_one_launch_succeed`, `test_our_own_refusal_uses_up_the_state_and_nonce` |
+
+## B1.2 rule 1: one guide Page and one task Assignment per week (`libs/contracts`), Release 2
+
+Supports FR-S-03, which is **not implemented** (no editor or route yet). Demo step: remove the guide page from a
+copy of the B8.2 package and validate it. Bloom level: Apply. In `full` mode the assignment count of every week
+but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_validate_week_structure.py`.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
+| One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
+| The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
