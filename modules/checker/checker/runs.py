@@ -10,7 +10,9 @@ Every function takes an open psycopg connection in autocommit mode.
 from __future__ import annotations
 
 import datetime
+import json
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, get_args
@@ -26,6 +28,9 @@ Status = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 
 # The name an upload gets inside CHECKER_UPLOAD_DIR: never a path (PRD C-08, SEC-05).
 UPLOAD_NAME = re.compile(r"(?!\.{1,2}\Z)[A-Za-z0-9._-]+\Z")
+
+NAME_LIMIT = 255  # as long as a file name can be on the usual file systems
+LIST_LIMIT = 100
 
 _COLUMNS = (
     "id, input, status, version, run_date, results, lti_iss, lti_context, "
@@ -49,6 +54,12 @@ class Source:
         if self.kind not in get_args(Kind):
             raise ValueError(messages.RUN_KIND)
         if self.name in ("", ".", "..") or "/" in self.name or "\\" in self.name:
+            raise ValueError(messages.RUN_NAME)
+        # Control and format characters (line breaks, escapes, right-to-left override) can disguise
+        # a name where it is shown or logged.
+        if len(self.name) > NAME_LIMIT or any(
+            unicodedata.category(c).startswith("C") for c in self.name
+        ):
             raise ValueError(messages.RUN_NAME)
         if self.upload is not None and not UPLOAD_NAME.match(self.upload):
             raise ValueError(messages.RUN_UPLOAD)
@@ -120,6 +131,8 @@ def list_for_course(
     connection: psycopg.Connection[Any], *, iss: str, context_id: str, limit: int = 20
 ) -> list[Run]:
     """The course's newest runs first."""
+    if not 1 <= limit <= LIST_LIMIT:
+        raise ValueError(messages.RUN_LIMIT.format(limit=LIST_LIMIT))
     rows = connection.execute(
         f"SELECT {_COLUMNS} FROM checker.run "  # noqa: S608 - fixed column names
         "WHERE lti_iss = %s AND lti_context = %s ORDER BY created_at DESC, id LIMIT %s",
@@ -146,6 +159,14 @@ def end(
     results: Mapping[str, Any] | None,
 ) -> None:
     """`succeeded` means the checker ran, whatever it found; `failed` that it could not run."""
+    # Refused here, before the run is touched, so the worker can still end it as failed.
+    if status == "succeeded" and results is None:
+        raise ValueError(messages.RUN_RESULTS)
+    if results is not None:
+        try:
+            json.dumps(dict(results), allow_nan=False)
+        except (TypeError, ValueError):
+            raise ValueError(messages.RUN_RESULTS) from None
     cursor = connection.execute(
         "UPDATE checker.run SET status = %s, results = %s "
         "WHERE id = %s AND status = 'running'",

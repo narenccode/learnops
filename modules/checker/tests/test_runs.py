@@ -73,6 +73,27 @@ def test_a_source_name_is_a_file_name_never_a_path(name: str) -> None:
         runs.Source(kind="mbz", name=name)
 
 
+def test_a_name_that_could_disguise_itself_is_refused() -> None:
+    for name in ("a" * 256, "a\nb.mbz", "a\x1b[0m.mbz", "a\u202ezbm.exe", "a\x00"):
+        with pytest.raises(ValueError):
+            runs.Source(kind="mbz", name=name)
+    runs.Source(kind="mbz", name="é" * 255)  # any visible text up to the limit
+
+
+@pytest.mark.parametrize("results", [None, {"when": TODAY}, {"share": float("nan")}])
+def test_a_success_without_json_results_is_refused_before_the_database(
+    results: Any,
+) -> None:
+    with pytest.raises(ValueError):
+        runs.end(None, uuid4(), "succeeded", results)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("limit", [-1, 0, runs.LIST_LIMIT + 1])
+def test_a_list_limit_outside_the_range_is_refused(limit: int) -> None:
+    with pytest.raises(ValueError):
+        runs.list_for_course(None, iss=ISS, context_id="7", limit=limit)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     "upload", ["", "/tmp/x", "../x", "a/b", ".", "..", "x y", "x\n"]
 )
@@ -187,6 +208,8 @@ def test_a_queued_run_cannot_be_ended(db: Any) -> None:
         'input = \'{"kind": "mbz", "name": 5}\'',
         'input = \'{"kind": "mbz", "name": "b", "upload": 5}\'',
         'input = \'{"kind": "mbz", "name": "b", "url": "x"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\nb"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\u202eb"}\'',
         "input = '\"text\"'",
     ],
 )
