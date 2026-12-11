@@ -19,10 +19,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 COMMANDS = [
     ["check", "course-folder"],
     ["diff", "a.json", "b.json"],
-    ["roles"],
     ["integration"],
     ["integration", "--undo", "run-1"],
-    ["runs", "delete", "run-1"],
 ]
 
 
@@ -86,6 +84,7 @@ def test_dry_run_names_the_inputs(capsys: pytest.CaptureFixture[str]) -> None:
         (["check"], "input"),
         (["diff", "a.json"], "model-b"),
         (["runs", "delete"], "run-id"),
+        (["roles"], "expectations"),
     ],
 )
 def test_a_missing_value_is_named(
@@ -106,9 +105,9 @@ def test_a_bad_as_of_date_is_refused(
 def test_dry_run_and_check_together_are_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["roles", "--dry-run", "--check"]) == 2
+    assert main(["integration", "--dry-run", "--check"]) == 2
     from_config = _config(tmp_path, "check: true\n")
-    assert main(["roles", "--dry-run", "--config", from_config]) == 2
+    assert main(["integration", "--dry-run", "--config", from_config]) == 2
     assert capsys.readouterr().err.count("cannot be used together") == 2
 
 
@@ -158,7 +157,7 @@ def test_a_bad_config_file_is_refused(
 def test_a_config_key_of_another_command_is_unknown(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["roles", "--config", _config(tmp_path, "input: course\n")]) == 2
+    assert main(["integration", "--config", _config(tmp_path, "input: course\n")]) == 2
     assert "unknown key" in capsys.readouterr().err
 
 
@@ -168,7 +167,7 @@ def test_an_unreadable_config_file_does_not_echo_its_content(
 ) -> None:
     config = str(tmp_path / "absent.yaml") if text is None else _config(tmp_path, text)
 
-    assert main(["roles", "--config", config]) == 2
+    assert main(["integration", "--config", config]) == 2
 
     err = capsys.readouterr().err
     assert "could not be read" in err
@@ -177,14 +176,14 @@ def test_an_unreadable_config_file_does_not_echo_its_content(
 
 def test_options_cannot_be_abbreviated() -> None:
     with pytest.raises(SystemExit) as stopped:
-        main(["roles", "--dry"])
+        main(["integration", "--dry"])
     assert stopped.value.code == 2
 
 
 def test_runs_as_a_module_from_the_repository_root() -> None:
     """The README command, run as a user runs it."""
     done = subprocess.run(
-        [sys.executable, "-m", "checker", "roles", "--dry-run"],
+        [sys.executable, "-m", "checker", "integration", "--dry-run"],
         cwd=REPO_ROOT,
         env={**os.environ, "PYTHONPATH": "modules/checker"},
         capture_output=True,
@@ -227,7 +226,7 @@ def test_an_unexpected_error_is_exit_2_and_named_by_class_only(
         raise KeyError("s3cretvalue")
 
     monkeypatch.setattr("checker.cli.settings_for", broken)
-    assert main(["roles"]) == 2
+    assert main(["integration"]) == 2
     shown = capsys.readouterr().err
     assert "KeyError" in shown
     assert "s3cretvalue" not in shown

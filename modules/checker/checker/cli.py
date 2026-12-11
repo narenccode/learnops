@@ -14,7 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import messages
+from . import messages, roles
 from .commands import COMMANDS, GROUP_HELP, Command
 from .config import ConfigValue, load_config
 from .errors import UsageError
@@ -151,8 +151,13 @@ def _run(arguments: argparse.Namespace) -> int:
     settings = settings_for(arguments)
     if settings.get("dry-run"):
         plan = plan_for(command, settings)
-        print(messages.DRY_RUN.format(plan=plan, requirement=command.requirement))
+        template = messages.DRY_RUN_BUILT if command.built else messages.DRY_RUN
+        print(template.format(plan=plan, requirement=command.requirement))
         return EXIT_OK
+    if command.name == "roles":
+        return roles.run_command(settings)
+    if command.name == "runs delete":
+        return roles.delete_command(settings)
     text = messages.NOT_BUILT.format(
         command=command.name, requirement=command.requirement
     )

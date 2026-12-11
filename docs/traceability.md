@@ -1545,8 +1545,8 @@ Moodle 5.3 lab on 7 December 2026.
 
 ## Course Checker role expectations (`modules/checker/checker/expectations.py`), Release 1
 
-FR-C-07 (the data file and its loader). No role test reads it yet (FR-C-06), and Moodle's wording in the
-sample file is not confirmed on a lab. Tests: `modules/checker/tests/test_role_expectations.py`.
+FR-C-07 (the data file and its loader). `checker roles` reads it (below). Moodle's wording in the sample
+file is not confirmed on a lab. Tests: `modules/checker/tests/test_role_expectations.py`.
 
 | Statement | Requirement | Test |
 |---|---|---|
@@ -1678,3 +1678,22 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Course Checker role tests (`modules/checker/checker/roles.py`, `role_browser.py`), Release 1
+
+FR-C-06 (the runner and its undo). Lab run on Moodle 5.3+ (11 December 2026, run and reported by the module
+owner, on the branch before merge, against a course restored from the temporary B8.2 backup): 25 checks, 25
+passed, after the first run (23 of 25) showed that narrow screens keep "Site administration" in a menu. The
+learner's locked-week text added to the sample file passed in that first run. Result record: a folder in `CHECKER_ARTEFACT_DIR`, not the `checker.role_run`
+database row of design 5.2 (the checker has no database yet). Tests: `modules/checker/tests/test_role_runner.py`
+(fake browser) and `test_role_browser.py` (imitation pages; skipped where Chromium is not installed, including CI).
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Five roles on five window sizes (the three profiles; the laptop at 100, 125 and 150 % zoom); the visitor needs no account | FR-C-06, UI-02, G-3 | `test_the_screen_sizes_are_the_three_profiles_of_ui_02`, `test_a_passing_run_tests_every_role_on_every_size`, `test_the_window_has_the_size_and_scale_of_the_profile` |
+| A text to see must be visible; a text not to see is absent from the whole page, a closed menu included, and scripts are not text | FR-C-07, C2.7 | `test_a_missing_visible_text_fails_that_cell_with_a_screenshot`, `test_a_forbidden_text_in_a_hidden_menu_still_fails`, `test_hidden_text_is_in_the_full_text_only_and_scripts_are_not_text` |
+| One retry, then fail with a screenshot; no sleeps | Module rule 5 | `test_a_flaky_step_is_retried_once_and_can_then_pass`, `test_a_wrong_first_answer_is_retried_too`, `test_a_step_that_fails_twice_is_an_error_with_a_screenshot` |
+| A forbidden text no page ever showed is "not proven", so a typo cannot pass | FR-C-07 | `test_a_forbidden_text_that_no_page_ever_showed_is_not_proven` |
+| Each account signs in once and the state stays in memory; the administrator signs in by hand | C-06 | `test_each_role_signs_in_once_and_the_visitor_never`, `test_an_account_that_cannot_sign_in_is_named_without_its_password` |
+| Read-only on Moodle; neither the output nor the files hold the lab address or a password; artefacts stay outside the repository | A7 rule 3, C-06 | `test_neither_the_output_nor_the_files_hold_the_address_or_a_password`, `test_the_artefact_folder_must_be_set_and_outside_the_repository`, `test_a_failing_step_is_named_without_the_address` |
+| `--dry-run` and `--check` open no browser; `runs delete` removes one run by its id only | OPS-05 | `test_dry_run_says_what_it_would_do_and_opens_nothing`, `test_check_reads_the_file_and_the_record_and_opens_no_browser`, `test_a_stored_run_can_be_deleted_by_its_id`, `test_only_a_run_id_is_accepted_so_nothing_else_can_be_deleted` |

@@ -23,10 +23,18 @@ HELP_MODEL_A = "first course model (JSON)"
 HELP_MODEL_B = "second course model (JSON)"
 HELP_UNDO = "remove what the run with this id created"
 HELP_RUN_ID = "id of the stored run"
+HELP_EXPECTATIONS = "role-expectations YAML file of the course (design 6.5)"
+HELP_COURSE = (
+    "shortname of the lab course to test; default: the course named in the file"
+)
 
 PLAN_CHECK = "`checker check` would check {input} (reference model: {reference_model}, date: {as_of})."
 PLAN_DIFF = "`checker diff` would compare {model_a} with {model_b}."
-PLAN_ROLES = "`checker roles` would run the role tests on the lab site."
+PLAN_ROLES = (
+    "`checker roles` would open the course {course} (none: the course named in the file) as the "
+    "visitor, the three test accounts and the administrator on 5 screen sizes, and check the "
+    "texts in {expectations}. Nothing is opened now."
+)
 PLAN_INTEGRATION = "`checker integration` would run the integration harness."
 PLAN_INTEGRATION_UNDO = (
     "`checker integration --undo` would remove what run {undo} recorded."
@@ -39,6 +47,7 @@ DRY_RUN = (
     "Dry run: nothing is read or changed. {plan} This command is not built yet "
     "({requirement}, Release 1)."
 )
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
 NOT_BUILT = (
     "`checker {command}` is not built yet ({requirement}, Release 1), so nothing was checked "
     "or changed. Use --dry-run to see what it will do."
@@ -267,3 +276,35 @@ BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
 )
+
+# --- Role tests (checker.roles, FR-C-06). Never format the address or a password in.
+ROLES_NO_ACCOUNT = "The test account {name} is not recorded. Run `python -m checker.accounts` first (see modules/checker/README.md, 'Test accounts')."
+ROLES_CANNOT_SIGN_IN = "The test account {name} cannot sign in. Run `python -m checker.accounts --check` and fix it as that command says."
+ROLES_STEP_FAILED = "the browser step '{step}' failed ({kind})"
+ROLES_PASS = "pass"
+ROLES_FAIL = "FAIL"
+ROLES_ERROR = "ERROR"
+ROLES_TITLE = "Role tests on Moodle 5.3, course {course}"
+ROLES_PROBLEM = "{role}, {profile}: {problem}"
+ROLES_MUST_SEE = "'{text}' should be visible but is not"
+ROLES_MUST_NOT = "'{text}' should not be on the page but is"
+ROLES_NOT_PROVEN = "Not proven: no page of this run showed '{text}', so \"nobody sees it\" proves nothing. Check its spelling in the expectations file."
+ROLES_SUMMARY = (
+    "{total} checks: {passed} passed, {failed} failed, {errors} errors, {unproven} not proven. "
+    "Run {run_id}. Screenshots of failures and results.json are in the role-runs folder of "
+    "CHECKER_ARTEFACT_DIR; remove them with `checker runs delete {run_id}`."
+)
+ROLES_CHECK_RECORDED = "{name}: recorded."
+ROLES_CHECK_MISSING = "{name}: not recorded. Run `python -m checker.accounts`."
+ROLES_CHECK_SITE_OK = "The lab site answers."
+ROLES_CHECK_SITE_DOWN = (
+    "The lab site does not answer. Check CHECKER_MOODLE53_URL and the network."
+)
+ROLES_CHECK_NOTE = (
+    "Nothing was signed in. `python -m checker.accounts --check` tests the accounts."
+)
+RUNS_BAD_ID = "A run id looks like roles-20261209T101500Z-1a2b3c."
+RUNS_NONE = "No stored run has the id {run_id}. Nothing was deleted."
+RUNS_DELETED = "Deleted the stored run {run_id}."
+RUNS_STILL = "The stored run {run_id} is still kept."
+RUNS_GONE = "The stored run {run_id} is not kept."
