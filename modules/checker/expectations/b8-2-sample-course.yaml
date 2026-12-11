@@ -10,8 +10,9 @@ expectations:
   - role: non_member
     must_see: ["enrol"]
     must_not_see: ["Week 1 task"]
+  # "Not available unless" is Moodle text on weeks 2 to 4, which unlock after the week before.
   - role: learner
-    must_see: ["Week 1 guide", "Week 1 task"]
+    must_see: ["Week 1 guide", "Week 1 task", "Not available unless"]
     must_not_see: ["Edit mode"]
   - role: mentor
     must_see: ["Week 4 task", "Edit mode"]
