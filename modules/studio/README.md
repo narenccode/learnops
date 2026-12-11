@@ -54,11 +54,15 @@ and nothing else (no name, email or cookie).
   message. Studio never lets a request through when it cannot check it.
 - **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
   they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
-  No package route calls it yet, and the PostgreSQL lookup of `shared.course_link` comes with the first one.
+  No package route calls it yet.
+- **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
+  (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
+  database that is not set, down or slow gives a 503, never an allow. `libs/lti` is the only writer of that table.
 - **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
   and nothing here was run against a launch from a live Moodle.
 
-**Undo:** unset `STUDIO_LTI_GATEWAY_URL`. Studio then answers 503 on every route except `/health`. Nothing is stored.
+**Undo:** unset `STUDIO_LTI_GATEWAY_URL` and `STUDIO_DATABASE_URL`. Studio then answers 503 on every route that needs
+them, and `/health` still works. Nothing is stored.
 
 ## Install
 
@@ -89,6 +93,8 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
+| `STUDIO_DATABASE_URL` | PostgreSQL address (`postgresql://`). **It holds a password: set it in your own `.env`, never in the repository.** It is never printed or logged. Empty: routes that need the database answer 503 | empty |
+| `STUDIO_DATABASE_TIMEOUT_SECONDS` | How long Studio waits to connect and for one query | `5` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without
