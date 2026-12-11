@@ -8,6 +8,21 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-22.04
+    # A throwaway PostgreSQL 16 for the tests that need one (libs/db_migrate, libs/audit_log, the Studio and
+    # Video migrations). Approved by the guide on 5 December (item 5). It is empty, lives only for this job,
+    # trusts connections from the runner only, and holds no data and no password.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +64,9 @@ jobs:
           if [ -f libs/contracts/validate_examples.py ]; then python libs/contracts/validate_examples.py; fi
 
       - name: Unit tests
+        env:
+          # An empty database: those tests create and drop the shared tables and refuse any other database.
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
         run: |
           # has_tests.sh: true when modules/*/tests OR libs/*/tests exists (see its comment).
           # -v puts every test name in the log; -rs lists every skipped test and its reason.
