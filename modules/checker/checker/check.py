@@ -65,6 +65,8 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
             _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
             for rule in NOT_BUILT
         ]
+        # One entry per name, beside the rule's own entry: "not built" is about the rule, these
+        # say which items it could not judge even once it is. So CK-01 can be listed several times.
         results += [
             _not_checked(
                 "CK-01",

@@ -120,7 +120,7 @@ def test_a_name_the_builder_could_not_resolve_is_not_checked(
 ) -> None:
     def build(*args: Any, **kwargs: Any) -> BuiltModel:
         built = build_package_model(*args, **kwargs)
-        return BuiltModel(built.model, unresolved=("template-activity",))
+        return BuiltModel(built.model, unresolved=("template-activity", "second-one"))
 
     monkeypatch.setattr(check, "build_package_model", build)
     _, report, _ = run(capsys, str(SAMPLE))
@@ -129,8 +129,16 @@ def test_a_name_the_builder_could_not_resolve_is_not_checked(
         for e in report["not_checked"]
         if e["reason_code"] == check.REASON_UNRESOLVED_NAME
     ]
-    assert len(entries) == 1
-    assert "template-activity" in entries[0]["reason"]
+    assert len(entries) == 2
+    assert "template-activity" in entries[0]["reason"] + entries[1]["reason"]
+    # The report's shape for CK-01: once as "not built", plus once for each name it could not judge.
+    assert sorted(
+        e["reason_code"] for e in report["not_checked"] if e["rule"] == "CK-01"
+    ) == [
+        check.REASON_RULE_NOT_BUILT,
+        check.REASON_UNRESOLVED_NAME,
+        check.REASON_UNRESOLVED_NAME,
+    ]
 
 
 def test_a_folder_called_package_is_named_by_its_parent(
