@@ -56,7 +56,34 @@ One YAML file per course says what each role must see and must not see:
 [`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
 five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
 entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
-than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
+than 64 KiB is refused.
+
+## Role tests (FR-C-06)
+
+Needs the three test accounts above, and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
+
+```
+PYTHONPATH=modules/checker python -m checker roles --expectations modules/checker/expectations/b8-2-sample-course.yaml --dry-run
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --check
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --course <lab course shortname>
+PYTHONPATH=modules/checker python -m checker runs delete <run-id>
+```
+
+The run signs in as the three test accounts and, in a visible window, as you (the administrator, by hand). Then
+it opens the course page as each of the five roles (the visitor without signing in) at five window sizes: 375×812;
+1366×768 at 100 %, 125 % and 150 % zoom; 683×768. That is 25 checks. It only reads: nothing is submitted or changed
+on the lab. A text in `must_see` has to be visible; a text in `must_not_see` must be nowhere in the page, a
+collapsed menu included. A check that fails is tried once more, then fails with a screenshot. A `must_not_see`
+text that no page of the run showed is reported as "not proven" (a typo would otherwise pass).
+
+`results.json` and the screenshots go to `CHECKER_ARTEFACT_DIR/role-runs/<run-id>/`. They hold neither the lab
+address nor a password, but a screenshot can show the test accounts' names: do not share them. `--check` reads the
+expectations file and the record file and asks the lab's login page whether it answers; it opens no browser and
+signs nothing in (`python -m checker.accounts --check` tests the accounts). Exit codes: `0` all passed, `1`
+something failed, was not proven or is missing, `2` error. **Undo:** `checker runs delete <run-id>` removes one run's
+folder; with `--check` it exits `1` while the folder exists. The database row of design 5.2 comes with the checker's
+database; until then a run is the folder. CI runs imitation pages only. Lab run on Moodle 5.3+ (11 December 2026,
+run and reported by the module owner): all 25 checks passed on a course restored from the B8.2 sample backup.
 
 ## Test accounts (FR-C-06)
 
