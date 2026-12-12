@@ -1677,6 +1677,10 @@ VERIFIED** with a real ffmpeg or real lecture slides. Threshold 0.3 and 2 s gap 
 | Feature flag, on by default | EXT-05, B6.2 | `test_switched_off_changes_nothing_and_default_is_on` |
 | `--dry-run`, `--check`, `--config`, bad options | OPS-05, C-05, decision 0020 | `test_dry_run_runs_nothing`, `test_check_finds_a_missing_thumbnail`, `test_bad_options_are_refused`, `test_config_file` |
 
+**Known limit:** changes less than 2 s apart give one slide, the first. A slide corrected a second after it
+appears is missed (found in review with a real ffmpeg). The gap and threshold are PROPOSED; check them on real
+lecture slides and record what is chosen.
+
 ## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
 
 Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules

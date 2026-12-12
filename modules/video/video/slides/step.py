@@ -25,7 +25,9 @@ INDEX_FILE: Final = "slides.json"
 FOLDER: Final = "slides"
 THUMB_WIDTH: Final = 320  # PRD B6.2
 SCENE_THRESHOLD: Final = 0.3  # PROPOSED: 0..1, higher means fewer slides
-MIN_GAP_SECONDS: Final = 2  # PROPOSED: a transition or animation is not many slides
+# PROPOSED: a transition or animation is not many slides. Known limit: the first change is the one kept,
+# so a slide corrected less than this long after it appears is missing. To check on real lecture slides.
+MIN_GAP_SECONDS: Final = 2
 MAX_BYTES: Final = 10_000_000  # one thumbnail or the index
 TIME = re.compile(r"showinfo.*?pts_time:\s*(-?[0-9]+(?:\.[0-9]+)?)")
 
