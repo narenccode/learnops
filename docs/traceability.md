@@ -1789,6 +1789,15 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
 
+## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
+
+**The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_pg_sessions.py`) |
+|---|---|---|
+| Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
+| A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
+
 ## Audit-log writer (`libs/audit_log`), OPS-06 (part)
 
 One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It

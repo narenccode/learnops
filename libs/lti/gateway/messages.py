@@ -25,7 +25,11 @@ NOT_SET_UP = (
     "Moodle sign-in is not set up on this server yet. Ask the LearnOps administrator to "
     "finish the LTI setup."
 )
+STORE_DOWN = (
+    "Your sign-in could not be checked just now. Try again in a minute, and tell the LearnOps "
+    "administrator if it keeps happening."
+)
 MEMORY_STORE_REFUSED = (
     "The gateway did not start: it only has an in-memory session store, which loses sessions on "
-    "restart and works in one process only. For a local test or the lab, set {variable}=true."
+    "restart. Set GATEWAY_DATABASE_URL to keep sessions in PostgreSQL, or, for a local test or the lab only, set {variable}=true."
 )

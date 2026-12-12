@@ -31,12 +31,14 @@ from lti.gateway.config import (
     config_from_env,
 )
 from lti.gateway.jwks import load_keyset
+from lti.gateway.pg_sessions import PostgresSessionStore
 from lti.gateway.routing import Tool, parse_tool, role_allowed
 from lti.gateway.sessions import (
     IDLE_LIMIT_SECONDS,
     InMemorySessionStore,
     SessionRefused,
     SessionStore,
+    SessionStoreUnavailable,
     authorise,
 )
 from lti.gateway.verifier import LaunchRefused, LaunchResult, LaunchVerifier
@@ -80,6 +82,8 @@ def create_app(
     gateway never creates a session from an unverified launch.
 
     The in-memory store (also the default) is refused unless the lab setting is on."""
+    if store is None and config.database_url:
+        store = PostgresSessionStore(config.database_url, clock)
     in_memory = store is None or isinstance(store, InMemorySessionStore)
     if in_memory and not config.allow_memory_store:
         raise GatewayConfigError(
@@ -97,6 +101,13 @@ def create_app(
         openapi_url=None,
         redirect_slashes=False,
     )
+
+    @app.exception_handler(SessionStoreUnavailable)
+    async def store_down(
+        _request: Request, _error_: SessionStoreUnavailable
+    ) -> JSONResponse:
+        _log("session_store_unavailable")
+        return _error(503, "session_store_unavailable", messages.STORE_DOWN)
 
     @app.get("/health")
     def health() -> dict[str, str]:
