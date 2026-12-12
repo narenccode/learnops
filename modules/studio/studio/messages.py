@@ -100,3 +100,32 @@ PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
     "Close the HTML tag above the marking table, or remove it.",
 )
+
+# --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
+CONFIG_STORAGE_ONLY_LOCAL = (
+    "STUDIO_STORAGE_STORAGE is not 'local'. Release 2 keeps packages in a folder only. "
+    "Set STUDIO_STORAGE_STORAGE to 'local' (or remove it) and set STUDIO_STORAGE_ROOT."
+)
+STORE_SLUG_BAD = (
+    "The package name must use lowercase letters and digits, with single hyphens between "
+    "words, for example intro-course. Choose another name."
+)
+STORE_SLUG_TAKEN = (
+    "This course already has a package with that name. Open it, or choose another name."
+)
+STORE_CONFLICT = (
+    "Someone saved this package after you opened it, so your save was not stored. "
+    "Open the latest version, make your change again and save."
+)
+STORE_NOT_FOUND = (
+    "That package or version was not found in this course. Go back to the list of packages "
+    "and open it from there."
+)
+STORE_STORAGE_FAILED = (
+    "The package could not be stored just now, so nothing was saved and the earlier version is "
+    "unchanged. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+STORE_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
+    "minute, and tell the LearnOps administrator if it keeps happening."
+)

@@ -1,0 +1,15 @@
+"""OPS-01: the Studio image holds the shared libraries the module imports (storage adapter and key rules)."""
+
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+DOCKERFILE = (REPO / "modules/studio/Dockerfile").read_text(encoding="utf-8")
+
+
+def test_the_image_copies_the_shared_storage_adapter_and_its_key_rules() -> None:
+    assert "COPY libs/media_storage ./media_storage" in DOCKERFILE
+    assert "COPY libs/media_paths ./media_paths" in DOCKERFILE
+
+
+def test_the_libraries_are_copied_before_the_user_is_dropped() -> None:
+    assert DOCKERFILE.index("COPY libs/media_storage") < DOCKERFILE.index("USER studio")
