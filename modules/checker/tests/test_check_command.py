@@ -252,3 +252,10 @@ def test_dry_run_reads_nothing_and_says_it_is_built(
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "does-not-exist" in out
     assert "not built yet" not in out
+
+
+def test_a_lone_surrogate_in_a_title_still_gives_json() -> None:
+    text = check._json_text({"name": "a\\ud800b", "other": "\u0915"})
+    text.encode("utf-8")  # would raise before the fix
+    assert "\\\\ud800" in text and "\u0915" in text
+    assert json.loads(text)["name"] == "a\\ud800b"

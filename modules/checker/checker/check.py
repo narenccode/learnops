@@ -15,6 +15,7 @@ import datetime
 import io
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -59,7 +60,7 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
         report = _check_backup(path, run_date)
     _use_utf8_output()
     if settings.get("json"):
-        print(json.dumps(to_json(report), indent=2, ensure_ascii=False))
+        print(_json_text(to_json(report)))
     else:
         print(to_text(report))
     return report.exit_code
@@ -184,6 +185,13 @@ def _run_date(as_of: ConfigValue | None, timezone: str) -> datetime.date:
             str(as_of)
         )  # the command line checked its form
     return datetime.datetime.now(ZoneInfo(timezone)).date()
+
+
+def _json_text(document: Mapping[str, object]) -> str:
+    """Readable JSON. A lone surrogate in a course title cannot be written as UTF-8, so it is
+    escaped, which JSON allows; surrogates only ever occur inside strings."""
+    text = json.dumps(document, indent=2, ensure_ascii=False)
+    return re.sub("[\\ud800-\\udfff]", lambda m: f"\\u{ord(m.group()):04x}", text)
 
 
 def _use_utf8_output() -> None:
