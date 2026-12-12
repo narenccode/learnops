@@ -11,7 +11,7 @@ writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
 
 ## Course package zips (FR-S-02, library only)
 
-`studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
+`package_zip` (`libs/package_zip`, shared with the checker) turns a course package folder (B1.1) into a zip and back. No route or command calls it
 yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
 
 - `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A

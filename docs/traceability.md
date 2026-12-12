@@ -1545,6 +1545,8 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## FR-S-02 (part): course package zips (`libs/package_zip`), Release 2
+
 ## Course Checker role expectations (`modules/checker/checker/expectations.py`), Release 1
 
 FR-C-07 (the data file and its loader). No role test reads it yet (FR-C-06), and Moodle's wording in the
@@ -1561,7 +1563,7 @@ sample file is not confirmed on a lab. Tests: `modules/checker/tests/test_role_e
 
 Demo step: export the B8.2 package twice and show the two zips are identical, import one, then try a zip with
 a `../` entry and show the refusal. Bloom level: Apply. Library only: no web route, command or storage yet,
-so FR-S-02 is not met. Tests are in `modules/studio/tests/test_package_zip.py`.
+so FR-S-02 is not met. Tests are in `libs/package_zip/tests/test_package_zip.py`.
 
 | What is checked | PRD | Test(s) |
 |---|---|---|

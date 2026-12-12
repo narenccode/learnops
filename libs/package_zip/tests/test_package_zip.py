@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from studio import package_zip
-from studio.package_zip import Limits, ZipRefused, export_zip, import_zip
+from package_zip import archive as package_zip
+from package_zip import Limits, ZipRefused, export_zip, import_zip
 
 SAMPLE = Path(__file__).resolve().parents[3] / "testdata/b8-2-sample-course/package"
 COURSE = (SAMPLE / "course.yaml").read_bytes()

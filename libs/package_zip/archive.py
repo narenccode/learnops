@@ -23,7 +23,7 @@ from pathlib import Path
 from contracts import ValidationConfig, ValidationReport, validate_package
 from contracts.source import DirectorySource
 
-from . import messages
+from package_zip import messages
 
 COURSE_YAML = "course.yaml"
 # Left out both ways: they belong to Git or to the computer that made the zip, not to the course.
