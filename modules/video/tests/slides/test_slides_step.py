@@ -214,3 +214,20 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
     assert cli.main([LESSON, "--dry-run"], store=media, env={}) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
+
+
+def test_a_storage_error_is_exit_2_without_its_text(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail(*args: object, **kwargs: object) -> bool:
+        raise StorageError("PermissionError: /srv/secret-media/bucket-7/720p.mp4")
+
+    monkeypatch.setattr(LocalStore, "exists", fail)
+    assert cli.main([LESSON, "--dry-run"], store=store) == 2
+    output = capsys.readouterr()
+    assert "secret-media" not in output.out + output.err
+    assert "bucket-7" not in output.out + output.err
+    assert "media store" in output.err
+

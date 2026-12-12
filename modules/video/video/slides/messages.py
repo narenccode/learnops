@@ -32,7 +32,7 @@ BAD_THRESHOLD = (
     "--threshold must be a number above 0 and below 1, such as 0.3. Nothing was done."
 )
 STORE_FAILED = (
-    "The media store could not be used ({detail}), so nothing new was written. "
+    "The media store could not be used, so nothing new was written. "
     "Check the storage settings and run the step again."
 )
 CONFIG_FAILED = (

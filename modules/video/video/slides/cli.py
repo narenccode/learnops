@@ -179,8 +179,9 @@ def main(
     except (_Refused, step.StepError, StorageConfigError, TranscodeError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    except StorageError as error:
-        print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
+    except StorageError:
+        # The error's text can name paths or the backend, so none of it is shown.
+        print(messages.STORE_FAILED, file=sys.stderr)
         return 2
     except Exception as error:
         # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
