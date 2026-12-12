@@ -1697,6 +1697,23 @@ one. Mentor approval (C-09) is not built.
 | A published lesson is not rewritten; course and lesson come from the path | C-08, B6.1 | `test_a_published_lesson_is_not_rewritten`, `test_a_folder_that_is_not_a_lesson_path_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05, decision 0020 | `test_dry_run_writes_nothing_but_checks_everything`, `test_check_reads_only`, `test_title_is_required_and_config_can_give_it` |
 
+## Video slide index step (FR-V-07), Release 3
+
+`python -m video.slides` (`modules/video/video/slides/`). Tests use a fake ffmpeg: the step is **NOT
+VERIFIED** with a real ffmpeg or real lecture slides. Threshold 0.3 and 2 s gap are **PROPOSED**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/slides/test_slides_step.py` |
+|---|---|---|
+| Valid `slides.json` and thumbnails, 320 px wide | FR-V-07, B6.2 | `test_writes_a_valid_index_and_its_thumbnails`, `test_the_command_is_an_argument_list_with_320_px_thumbnails` |
+| A failure leaves nothing partial; old slides kept | C4.5, C4.8 | `test_a_bad_result_writes_nothing`, `test_a_failed_write_puts_the_old_slides_back`, `test_a_rerun_keeps_the_old_index_and_removes_extra_thumbnails` |
+| Published lesson or missing video refused | FR-V-08, C-05 | `test_published_or_missing_video_is_refused` |
+| Feature flag, on by default | EXT-05, B6.2 | `test_switched_off_changes_nothing_and_default_is_on` |
+| `--dry-run`, `--check`, `--config`, bad options | OPS-05, C-05, decision 0020 | `test_dry_run_runs_nothing`, `test_check_finds_a_missing_thumbnail`, `test_bad_options_are_refused`, `test_config_file` |
+
+**Known limit:** changes less than 2 s apart give one slide, the first. A slide corrected a second after it
+appears is missed (found in review with a real ffmpeg). The gap and threshold are PROPOSED; check them on real
+lecture slides and record what is chosen.
+
 ## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
 
 Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules
