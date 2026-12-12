@@ -455,6 +455,7 @@ Not claimed:
 Files: `modules/checker/checker/builders/mbz.py`; tests in
 `modules/checker/tests/builders/test_mbz_builder.py`, on small made-up backups. Standard library
 | A backup that cannot be read is always `BackupInvalid`: very deep availability, very long numbers, `NaN`, infinite or impossible grade maxima (review of #351) | FR-C-01, SEC-05 | `test_an_availability_nested_very_deep_is_refused`, `test_an_activity_folder_with_a_very_long_number_is_refused`, `test_a_badge_parameter_with_a_very_long_number_is_refused`, `test_a_grade_maximum_that_is_not_a_real_grade_is_refused` |
+| A damaged tar header or compressed stream is `BackupInvalid` too (review of #351) | FR-C-01, SEC-05 | `test_a_damaged_tar_header_is_refused`, `test_damaged_compressed_data_is_refused` |
 | Two activities or two sections with one number are refused, never merged (review of #351) | FR-C-01 | `test_two_activities_with_one_number_are_refused`, `test_two_sections_with_one_number_are_refused` |
 only; the HTML marking table is read with the shared reader (`libs/contracts`, FR-S-04). No
 contract changes.

@@ -6,6 +6,7 @@ layout seen in Moodle 5.3 backups (decision 0003 section 4). Real backups are no
 
 from __future__ import annotations
 
+import gzip
 import io
 import tarfile
 from decimal import Decimal
@@ -471,3 +472,54 @@ def test_one_xml_file_over_the_limit_is_refused(
 ) -> None:
     monkeypatch.setattr(mbz, "MAX_XML_BYTES", 10)
     refused(tmp_path, files)
+
+
+def long_name_chain() -> bytes:
+    """2,000 GNU long-name headers, each naming the next: tarfile reads them recursively."""
+    header = tarfile.TarInfo("././@LongLink")
+    header.type = tarfile.GNUTYPE_LONGNAME
+    header.size = 2
+    return (header.tobuf(tarfile.GNU_FORMAT) + b"a".ljust(512, b"\0")) * 2000
+
+
+def pax(headers: dict[str, str]) -> bytes:
+    info = tarfile.TarInfo("moodle_backup.xml")
+    info.pax_headers = headers
+    return info.tobuf(tarfile.PAX_FORMAT)
+
+
+def long_pax_length() -> bytes:
+    """A pax record whose own length field is 5,000 digits."""
+    header = tarfile.TarInfo("pax")
+    header.type = tarfile.XHDTYPE
+    record = b"9" * 5000 + b" path=a\n"
+    header.size = len(record)
+    return header.tobuf(tarfile.USTAR_FORMAT) + record.ljust(5120, b"\0")
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        long_name_chain(),
+        long_pax_length(),
+        pax({"GNU.sparse.map": "a,b"}),
+        pax({"GNU.sparse.major": "1", "GNU.sparse.minor": "0"}),
+    ],
+    ids=["long-name-chain", "pax-length", "sparse-map", "sparse-version"],
+)
+def test_a_damaged_tar_header_is_refused(tmp_path: Path, damage: bytes) -> None:
+    path = tmp_path / "c.mbz"
+    path.write_bytes(gzip.compress(damage + b"\0" * 1024))
+    with pytest.raises(BackupInvalid):
+        build_mbz_model(path)
+
+
+def test_damaged_compressed_data_is_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    data = bytearray(write(tmp_path / "good.mbz", files).read_bytes())
+    data[10:40] = b"\xff" * 30  # the deflate stream, just after the gzip header
+    path = tmp_path / "c.mbz"
+    path.write_bytes(bytes(data))
+    with pytest.raises(BackupInvalid):
+        build_mbz_model(path)
