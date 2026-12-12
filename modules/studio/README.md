@@ -40,6 +40,26 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
+## Session and course access (FR-S-10, library and one route)
+
+Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
+`__Host-learnops-session` cookie; Studio asks the gateway about that cookie (`GET /lti/session?tool=studio`)
+on every request except `/health` (SEC-02). `GET /api/session` returns the role and the course of the session
+and nothing else (no name, email or cookie).
+
+- **No cookie, or an ended session:** 401, "open Course Studio again from your course in Moodle".
+- **A learner, or any role other than mentor and administrator:** 403 (EXT-07). The gateway refuses a learner
+  first; Studio checks again.
+- **Gateway down, too slow, not set up for Studio, or an answer that is not a B3 result for Studio:** 503 with a
+  message. Studio never lets a request through when it cannot check it.
+- **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
+  they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
+  No package route calls it yet, and the PostgreSQL lookup of `shared.course_link` comes with the first one.
+- **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
+  and nothing here was run against a launch from a live Moodle.
+
+**Undo:** unset `STUDIO_LTI_GATEWAY_URL`. Studio then answers 503 on every route except `/health`. Nothing is stored.
+
 ## Install
 
 Needs Docker with Compose, or Python 3.12 for running from source.
@@ -67,6 +87,8 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WEB_PORT` | Port on the tools host. Compose publishes it on `127.0.0.1` only | `8000` |
 | `STUDIO_WORKER_POLL_SECONDS` | How often the worker wakes up | `5` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
+| `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
+| `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without

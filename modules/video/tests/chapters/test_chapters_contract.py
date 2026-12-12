@@ -17,7 +17,7 @@ from model_interface.providers import get_provider
 from model_interface.registry import DEFAULT_REGISTRY
 
 from video.chapters import cli, step
-from video.storage.local import LocalStore
+from media_storage.local import LocalStore
 
 REPO = Path(__file__).resolve().parents[4]
 SCHEMA = json.loads(
