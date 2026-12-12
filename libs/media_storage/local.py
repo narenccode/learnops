@@ -11,8 +11,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
-from video.storage import messages
-from video.storage.base import (
+from media_storage import messages
+from media_storage.base import (
     DEFAULT_READ_LIMIT,
     LOCAL_TEMP_SEGMENT,
     InvalidKeyError,

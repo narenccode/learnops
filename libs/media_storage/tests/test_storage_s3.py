@@ -4,14 +4,14 @@ import traceback
 from pathlib import Path
 
 import pytest
-from boto3 import exceptions as boto3_errors
-from botocore.exceptions import ClientError
-from s3transfer import exceptions as s3transfer_errors
-from fake_s3 import FakeS3Client
+from boto3 import exceptions as boto3_errors  # type: ignore[import-untyped]  # boto3 ships no type information
+from botocore.exceptions import ClientError  # type: ignore[import-untyped]  # boto3 ships no type information
+from s3transfer import exceptions as s3transfer_errors  # type: ignore[import-untyped]  # boto3 ships no type information
+from .fake_s3 import FakeS3Client
 
-from video.storage.base import StorageError
-from video.storage.config import StorageSettings
-from video.storage.s3 import S3Store, create_s3_client
+from media_storage.base import StorageError
+from media_storage.config import StorageSettings
+from media_storage.s3 import S3Store, create_s3_client
 
 
 def test_a_large_file_goes_through_the_streaming_upload(tmp_path: Path) -> None:

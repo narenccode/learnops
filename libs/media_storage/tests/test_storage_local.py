@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from video.storage.base import InvalidKeyError, StorageError
-from video.storage.local import LocalStore
+from media_storage.base import InvalidKeyError, StorageError
+from media_storage.local import LocalStore
 
 
 def test_the_root_is_created_and_files_land_inside_it(tmp_path: Path) -> None:
