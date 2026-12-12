@@ -1799,6 +1799,18 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A learner is refused and gets no session | EXT-07 | `test_learner_launch_is_refused_and_leaves_no_session` |
 | The service checks logins against the registered Moodle site only | SEC-01, B3 §7.1 | `test_app_from_env_checks_logins_instead_of_answering_503` |
 
+## Course Checker stored runs (`modules/checker/checker/runs.py`), Release 1
+
+**FR-C-09 is not complete:** this is storage only. **The SQL tests are skipped without PostgreSQL**,
+and CI has none yet, so the table is NOT VERIFIED on PostgreSQL.
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_runs.py`) |
+|---|---|---|
+| A run is read only with its own course and Moodle | FR-C-09, SEC-02 | `test_another_course_cannot_read_a_run`, `test_a_command_line_run_is_shown_to_no_course` |
+| Each queued run is claimed once and ended once | OPS-10, UI-04 | `test_each_queued_run_is_claimed_once_oldest_first`, `test_a_claimed_run_is_ended_once` |
+| Names only, never paths | C-08, SEC-05 | `test_a_source_name_is_a_file_name_never_a_path`, `test_an_upload_reference_stays_in_the_upload_folder` |
+| The migration is reversible | OPS-07 | `test_down_removes_the_checker_schema_and_up_makes_it_again` |
+
 ## Audit-log writer (`libs/audit_log`), OPS-06 (part)
 
 One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
