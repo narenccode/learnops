@@ -17,10 +17,22 @@ def probe_json(
     video: str = "h264",
     audio: str | None = "aac",
     duration: float = 600.0,
+    pix_fmt: str = "yuv420p",
+    sar: str | None = "1:1",
+    rotation: int = 0,
 ) -> str:
-    streams: list[dict[str, object]] = [
-        {"codec_type": "video", "codec_name": video, "width": width, "height": height}
-    ]
+    picture: dict[str, object] = {
+        "codec_type": "video",
+        "codec_name": video,
+        "width": width,
+        "height": height,
+        "pix_fmt": pix_fmt,
+    }
+    if sar:
+        picture["sample_aspect_ratio"] = sar
+    if rotation:
+        picture["side_data_list"] = [{"rotation": rotation}]
+    streams: list[dict[str, object]] = [picture]
     if audio:
         streams.append({"codec_type": "audio", "codec_name": audio})
     return json.dumps({"streams": streams, "format": {"duration": str(duration)}})
