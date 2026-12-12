@@ -1629,8 +1629,8 @@ been compared with how Moodle shows the same page. Tests: `modules/studio/tests/
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
-with a real model. **FR-V-06 in part:** the command only previews and checks; it writes nothing until an
-audit entry can be recorded (OPS-06). Mentor approval (C-09) is not built. The 4000-character limit was
+with a real model. **FR-V-06 in part:** a run writes the file with an
+audit entry in the same transaction (OPS-06, this command only). Mentor approval (C-09) is not built. The 4000-character limit was
 agreed on 7 December 2026 ([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068));
 the call shape is **PROPOSED**, not yet confirmed: task `video_summary`, input `{"segments": [...]}`,
 output `{"summary_md": string}`.
@@ -1640,11 +1640,13 @@ output `{"summary_md": string}`.
 | Summary written as a draft from sorted spoken segments | FR-V-06, B5.1 | `test_writes_the_summary_as_a_draft`, `test_only_sorted_spoken_segments_are_sent` |
 | Call shape; task names unique | B5.1 | `test_the_call_shape_proposed_for_video_summary`, `test_task_names_are_unique_with_the_chapters_task` |
 | A bad answer or transcript writes nothing | B5.2, UI-05 | `test_an_answer_that_breaks_the_shape_writes_nothing`, `test_no_usable_transcript_stops_before_the_model` |
-| The command writes nothing without an audit entry | OPS-06 | `test_the_command_writes_nothing_until_audit_logging_exists` |
+| The command writes nothing without an audit entry | OPS-06 | `test_without_a_database_setting_nothing_is_written` |
 | HTML, links, images and web addresses refused | C-09, B5.2 | `test_html_links_and_images_are_refused`, `test_ordinary_markdown_is_kept` |
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+| A run writes the file and one audit entry; no entry means no file; a failed write leaves no entry; an unreachable database stops before the model; a failed commit is reported | FR-V-06, OPS-06 | `test_a_run_writes_the_summary_and_records_one_audit_entry`, `test_nothing_is_written_when_the_entry_cannot_be_recorded`, `test_a_failed_write_commits_no_entry`, `test_an_unreachable_database_stops_before_the_model`, `test_a_commit_that_fails_after_the_write_is_reported_as_unrecorded` |
+
 ## LTI gateway: configuration, sessions and tool routing (B3 consumer)
 
 Files: `libs/lti/gateway/`, tests in `libs/lti/gateway/tests/test_gateway.py`. Launch validation

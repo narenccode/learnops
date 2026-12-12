@@ -1,6 +1,8 @@
 """FR-V-06: the summary step, with the fake model provider only. No real model is called."""
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +11,7 @@ import pytest
 from model_interface.providers import get_provider
 from model_interface.registry import DEFAULT_REGISTRY
 
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
 from video.summary import cli, step
 
@@ -47,8 +50,44 @@ def run(store: LocalStore, *args: str) -> int:
     return cli.main([LESSON, *args], store=store, now=lambda: "20261208T100000Z")
 
 
+class FakeDatabase:
+    """Stands in for the psycopg connection: records the inserts that would be committed."""
+
+    def __init__(self, execute_error: bool = False, commit_error: bool = False) -> None:
+        self.committed: list[tuple[Any, ...]] = []
+        self.pending: list[tuple[Any, ...]] = []
+        self.execute_error = execute_error
+        self.commit_error = commit_error
+        self.closed = False
+
+    def execute(self, query: str, params: Any = None) -> None:
+        if self.execute_error:
+            raise RuntimeError("postgresql://s3cretvalue")
+        self.pending.append(params)
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        self.pending = []
+        yield
+        if self.commit_error:
+            raise RuntimeError("s3cretvalue")
+        self.committed.extend(self.pending)
+
+    def close(self) -> None:
+        self.closed = True
+
+
 def make(store: LocalStore) -> str | None:
-    return step.make_summary(store, LESSON, "20261208T100000Z")
+    return step.make_summary(store, LESSON, "20261208T100000Z", FakeDatabase())
+
+
+def save(store: LocalStore, database: FakeDatabase, *args: str) -> int:
+    return cli.main(
+        [LESSON, *args],
+        store=store,
+        now=lambda: "20261208T100000Z",
+        connect=lambda url: database,
+    )
 
 
 def test_writes_the_summary_as_a_draft(store: LocalStore) -> None:
@@ -59,19 +98,107 @@ def test_writes_the_summary_as_a_draft(store: LocalStore) -> None:
 
 
 @pytest.mark.parametrize("old", [None, b"approved text"])
-def test_the_command_writes_nothing_until_audit_logging_exists(
-    store: LocalStore, old: bytes | None, capsys: pytest.CaptureFixture[str]
+def test_without_a_database_setting_nothing_is_written(
+    store: LocalStore,
+    old: bytes | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.delenv("VIDEO_DATABASE_URL", raising=False)
     put_transcript(store)
     if old is not None:
         store.put_bytes(TARGET, old)
     fake = answer(GOOD)
     assert run(store) == 2
     output = capsys.readouterr()
-    assert "OPS-06" in output.err and output.out == ""
+    assert "VIDEO_DATABASE_URL" in output.err and output.out == ""
     assert fake.requests == []
     assert (store.read_bytes(TARGET) if store.exists(TARGET) else None) == old
-    assert not store.exists(f".trash/{LESSON}/summary.en.20261208T100000Z.md")
+
+
+def test_a_run_writes_the_summary_and_records_one_audit_entry(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
+    put_transcript(store)
+    answer(GOOD)
+    database = FakeDatabase()
+    assert save(store, database) == 0
+    assert store.read_bytes(TARGET) == (GOOD["summary_md"] + "\n").encode()
+    [row] = database.committed
+    assert row[:5] == ("video", "system:video-summary", "summary.write", None, None)
+    assert json.loads(row[5]) == {
+        "course": "intro",
+        "module": "01-basics",
+        "lesson": "01-welcome",
+    }
+    assert database.closed
+    assert WORDS not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("old", [None, b"earlier draft"])
+def test_nothing_is_written_when_the_entry_cannot_be_recorded(
+    store: LocalStore,
+    old: bytes | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
+    put_transcript(store)
+    if old is not None:
+        store.put_bytes(TARGET, old)
+    answer(GOOD)
+    database = FakeDatabase(execute_error=True)
+    assert save(store, database) == 2
+    assert (store.read_bytes(TARGET) if store.exists(TARGET) else None) == old
+    assert database.committed == [] and database.closed
+    assert "s3cretvalue" not in capsys.readouterr().err
+
+
+def test_an_unreachable_database_stops_before_the_model(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def refuse(url: str) -> Any:
+        raise RuntimeError(url)
+
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://s3cretvalue@db.invalid/x")
+    put_transcript(store)
+    fake = answer(GOOD)
+    assert cli.main([LESSON], store=store, connect=refuse) == 2
+    assert fake.requests == [] and not store.exists(TARGET)
+    assert "s3cretvalue" not in capsys.readouterr().err
+
+
+def test_a_failed_write_commits_no_entry(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*args: object) -> None:
+        raise StorageError("full")
+
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
+    put_transcript(store)
+    answer(GOOD)
+    monkeypatch.setattr(step, "write_summary", full)
+    database = FakeDatabase()
+    assert save(store, database) == 2
+    assert database.committed == []
+
+
+def test_a_commit_that_fails_after_the_write_is_reported_as_unrecorded(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
+    put_transcript(store)
+    answer(GOOD)
+    assert save(store, FakeDatabase(commit_error=True)) == 2
+    err = capsys.readouterr().err
+    assert "written" in err and "audit" in err and "s3cretvalue" not in err
 
 
 def test_only_sorted_spoken_segments_are_sent() -> None:

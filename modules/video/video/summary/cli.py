@@ -1,7 +1,8 @@
 """`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` (FR-V-06).
 
-Only --dry-run and --check work: a run that would write summary.en.md is refused until an audit
-entry can be recorded (OPS-06).
+A run writes summary.en.md and records an audit entry (OPS-06), so it needs VIDEO_DATABASE_URL.
+--dry-run and --check need no database.
+Undo: restore the earlier file from .trash/, or delete summary.en.md.
 
 Exit codes (design section 6, OPS-05): 0 done or OK, 1 problems found by --check, 2 error.
 --config is a YAML file of non-secret options; the command line wins over it (decision 0020).
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import yaml
+from audit_log import AuditError
+from model_interface import ModelError
+from model_interface.config import ConfigError as ModelConfigError
 
 from media_storage.base import (
     InvalidKeyError,
@@ -135,6 +139,41 @@ def _preview(store: MediaStore, lesson: str, stamp: str) -> int:
     return 0
 
 
+def _connect(url: str) -> Any:
+    import psycopg  # only a real run needs the driver
+
+    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+
+
+def _run(
+    lesson: str,
+    store: MediaStore | None,
+    stamp: str,
+    connect: Callable[[str], Any],
+) -> int:
+    url = os.environ.get("VIDEO_DATABASE_URL", "").strip()
+    if not url:
+        raise _Refused(messages.NO_AUDIT)  # before the store or the model is touched
+    if store is None:
+        store = create_store(StorageSettings.from_env(os.environ))
+    try:
+        database = connect(url)
+    except Exception as error:
+        # The driver's text can hold the address and password.
+        raise _Refused(
+            messages.DATABASE_FAILED.format(error=type(error).__name__)
+        ) from None
+    try:
+        trash = step.make_summary(store, lesson, stamp, database)
+    finally:
+        database.close()
+    replaced = messages.REPLACED.format(trash=trash) if trash else ""
+    print(
+        messages.WROTE.format(target=f"{lesson}/{step.SUMMARY_FILE}", replaced=replaced)
+    )
+    return 0
+
+
 def _stamp() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
@@ -144,6 +183,7 @@ def main(
     *,
     store: MediaStore | None = None,
     now: Callable[[], str] = _stamp,
+    connect: Callable[[str], Any] = _connect,
 ) -> int:
     try:
         args = _parser().parse_args(list(argv))
@@ -158,9 +198,7 @@ def main(
             print(messages.SWITCHED_OFF)
             return 0
         if not (check or dry_run):
-            raise _Refused(
-                messages.NO_AUDIT
-            )  # before the store or the model is touched
+            return _run(lesson, store, now(), connect)
         if store is None:
             store = create_store(StorageSettings.from_env(os.environ))
         if check:
@@ -170,6 +208,13 @@ def main(
         print(str(error), file=sys.stderr)
     except StorageError as error:
         print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
+    except AuditError as error:
+        print(messages.AUDIT_FAILED.format(detail=error), file=sys.stderr)
+    except (ModelError, ModelConfigError) as error:
+        print(
+            messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
+            file=sys.stderr,
+        )
     except Exception as error:
         # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
         # is shown: the text of an unforeseen error can hold paths or spoken words.

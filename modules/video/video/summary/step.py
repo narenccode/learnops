@@ -4,16 +4,19 @@ The call shape (task video_summary, input {"segments": [...]}, output {"summary_
 PROPOSED: only the 4000-character limit is recorded as agreed. model.run() retries once when the
 answer breaks the schema (PRD B5.2); there is no further retry here.
 
-No command calls make_summary() yet: a caller must record the audit entry (OPS-06) first, and
-nothing on main writes one.
+make_summary() records the audit entry (OPS-06) in the caller's database transaction: entry, then
+file, then commit. No entry means no file; a failed write rolls the entry back.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any, Final
+from contextlib import AbstractContextManager
+from typing import Any, Final, Protocol
 
 import model_interface as model
+from audit_log import AuditEntry, Connection, record
+from audit_log.entry import check as check_entry
 
 from video.chapters import step as chapters
 from media_storage.base import MediaStore
@@ -40,6 +43,23 @@ OUTPUT_SCHEMA: Final = {
         "summary_md": {"type": "string", "pattern": "\\S", "maxLength": MAX_CHARS}
     },
 }
+
+
+class Database(Connection, Protocol):
+    def transaction(self) -> AbstractContextManager[Any]: ...
+
+
+def audit_entry(lesson: str) -> AuditEntry:
+    """A command has no LTI course, so the lesson folder's slugs stand for which course and lesson."""
+    parts = lesson.split("/")
+    names = ("course", "module", "lesson")
+    ids = dict(zip(names, parts[-3:])) if len(parts) >= 3 else {"lesson": parts[-1]}
+    return AuditEntry(
+        module="video",
+        actor="system:video-summary",
+        action="summary.write",
+        object_ids=ids,
+    )
 
 
 class StepError(Exception):
@@ -111,9 +131,25 @@ def write_summary(store: MediaStore, lesson: str, text: str, stamp: str) -> str 
     return kept
 
 
-def make_summary(store: MediaStore, lesson: str, stamp: str) -> str | None:
-    """The whole step, for the future audited caller. Returns the trash key of a replaced file."""
+def make_summary(
+    store: MediaStore, lesson: str, stamp: str, database: Database
+) -> str | None:
+    """The whole step, audited. Returns the trash key of a replaced file."""
     refuse_published(store, lesson)
+    entry = audit_entry(lesson)
+    check_entry(
+        entry
+    )  # before the model: a name the audit log refuses must not cost a call
     text = draft_summary(read_inputs(store, lesson))
     refuse_published(store, lesson)  # published while the model was running
-    return write_summary(store, lesson, text, stamp)
+    written = False
+    try:
+        with database.transaction():
+            record(database, entry)
+            kept = write_summary(store, lesson, text, stamp)
+            written = True
+    except Exception:
+        if written:  # the commit itself failed: the file is new and has no entry
+            raise StepError(messages.NOT_RECORDED) from None
+        raise
+    return kept
