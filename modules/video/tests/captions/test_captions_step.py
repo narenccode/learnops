@@ -14,8 +14,8 @@ from model_interface.speech_providers import FakeSpeechProvider
 from model_interface.validation import b5_validator
 from video.captions import messages, step
 from video.captions.step import CaptionsError
-from video.storage.base import StorageError
-from video.storage.local import LocalStore
+from media_storage.base import StorageError
+from media_storage.local import LocalStore
 from video.transcode.errors import TranscodeError
 from video.transcode.settings import FfmpegSettings
 
