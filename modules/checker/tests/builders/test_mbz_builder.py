@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 
 import pytest
 
-from checker.builders import BackupInvalid, build_mbz_model
+from checker.builders import BackupInvalid, build_mbz_model, mbz
 from contracts import validate_course_model
 
 NULL = "$@NULL@$"
@@ -370,3 +370,104 @@ def test_a_document_type_is_refused_in_any_encoding(encoding: str) -> None:
         mbz._parse(
             {"course/course.xml": document.encode(encoding)}, "course/course.xml"
         )
+
+
+# -- review of #351: a backup that cannot be read is always BackupInvalid -------------------
+
+PAGE = "activities/page_12/module.xml"
+GRADES = "activities/assign_11/grades.xml"
+LONG = "9" * 5000
+
+
+def swap(files: dict[str, str], name: str, old: str, new: str) -> None:
+    assert old in files[name]
+    files[name] = files[name].replace(old, new)
+
+
+def refused(tmp_path: Path, files: dict[str, str]) -> None:
+    with pytest.raises(BackupInvalid):
+        build(tmp_path, files)
+
+
+def test_an_availability_nested_very_deep_is_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    deep = "[" * 200_000
+    swap(files, PAGE, f"<availability>{NULL}<", f"<availability>{deep}<")
+    refused(tmp_path, files)
+
+
+def test_an_activity_folder_with_a_very_long_number_is_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    for name in [n for n in files if n.startswith("activities/page_12/")]:
+        files[name.replace("page_12", f"page_{LONG}")] = files.pop(name)
+    refused(tmp_path, files)
+
+
+def test_a_badge_parameter_with_a_very_long_number_is_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    swap(files, "badges.xml", "module_11", f"module_{LONG}")
+    refused(tmp_path, files)
+
+
+@pytest.mark.parametrize(
+    "value", ["NaN", "sNaN", "Infinity", "-Infinity", "1E+999999999", "100000"]
+)
+def test_a_grade_maximum_that_is_not_a_real_grade_is_refused(
+    tmp_path: Path, files: dict[str, str], value: str
+) -> None:
+    swap(files, GRADES, "25.00000", value)
+    refused(tmp_path, files)
+
+
+def test_the_largest_grade_moodle_can_store_is_read(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    swap(files, GRADES, "25.00000", "99999.99999")
+    build(tmp_path, files)
+
+
+def test_two_activities_with_one_number_are_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    for name in [n for n in files if n.startswith("activities/page_12/")]:
+        copy = name.replace("page_12", "url_12").replace("page.xml", "url.xml")
+        files[copy] = files[name].replace('modulename="page"', 'modulename="url"')
+    files["activities/url_12/url.xml"] = activity("Link", "url", intro="")
+    with pytest.raises(BackupInvalid, match="repeats"):
+        build(tmp_path, files)
+
+
+def test_two_sections_with_one_number_are_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    swap(files, "sections/section_3/section.xml", "<number>2<", "<number>1<")
+    with pytest.raises(BackupInvalid, match="repeats"):
+        build(tmp_path, files)
+
+
+def test_an_unknown_completion_code_is_refused(
+    tmp_path: Path, files: dict[str, str]
+) -> None:
+    swap(files, PAGE, "<completion>0<", "<completion>7<")
+    refused(tmp_path, files)
+
+
+def test_a_file_name_that_appears_twice_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "c.mbz"
+    with tarfile.open(path, "w:gz") as archive:
+        for _ in range(2):
+            info = tarfile.TarInfo("moodle_backup.xml")
+            info.size = 0
+            archive.addfile(info, io.BytesIO(b""))
+    with pytest.raises(BackupInvalid, match="unsafe"):
+        build_mbz_model(path)
+
+
+def test_one_xml_file_over_the_limit_is_refused(
+    tmp_path: Path, files: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mbz, "MAX_XML_BYTES", 10)
+    refused(tmp_path, files)

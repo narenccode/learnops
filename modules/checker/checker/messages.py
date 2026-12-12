@@ -214,6 +214,10 @@ BACKUP_BAD_FILE = (
     "The file {name} inside the backup is missing or cannot be read. Make a new course backup "
     "in Moodle and try again."
 )
+BACKUP_REPEATED = (
+    "The file {name} inside the backup repeats an activity or section number that is already "
+    "there. Make a new course backup in Moodle and try again."
+)
 BACKUP_NO_SECTION = (
     "An activity in the backup belongs to a section the backup does not hold. Make a new full "
     "course backup in Moodle and try again."

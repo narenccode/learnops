@@ -30,6 +30,8 @@ NULL = "$@NULL@$"
 DEFAULT_MAX_UNPACKED_BYTES = 500 * 1024 * 1024  # CHECKER_MAX_UNPACKED_MB default
 DEFAULT_MAX_ENTRIES = 20_000  # CHECKER_MAX_ARCHIVE_ENTRIES default
 MAX_XML_BYTES = 20 * 1024 * 1024
+# Moodle stores a grade maximum as decimal(10,5), so nothing this large comes from a real backup.
+GRADE_LIMIT = Decimal("100000")
 TYPE_NAMES = {"assign": "assignment", "h5pactivity": "h5p"}
 TRACKING = {"0": "none", "1": "manual", "2": "automatic"}
 VALUE_GRADE, SCALE_GRADE = "1", "2"  # Moodle grade types; 0 is none and 3 is text
@@ -56,7 +58,18 @@ def build_mbz_model(
     max_unpacked_bytes: int = DEFAULT_MAX_UNPACKED_BYTES,
     max_entries: int = DEFAULT_MAX_ENTRIES,
 ) -> BuiltBackup:
+    """Raises BackupInvalid, and nothing else, for a backup that cannot be read."""
     files = _read_xml_files(Path(path), max_unpacked_bytes, max_entries)
+    try:
+        return _build(files, total_points)
+    except (RecursionError, ValueError, ArithmeticError):
+        # The readers below name the bad file where they can; this is for what they did not foresee.
+        raise BackupInvalid(messages.BACKUP_BAD_MODEL) from None
+
+
+def _build(
+    files: Mapping[str, bytes], total_points: Decimal | int | None
+) -> BuiltBackup:
     course = _parse(files, "course/course.xml")
     activities, scales = _activities(files)
     idnumbers = {cmid: data["idnumber"] for cmid, (_, data) in activities.items()}
@@ -170,7 +183,7 @@ def _availability(value: str | None, name: str) -> Any:
         return None
     try:
         return json.loads(value, parse_float=Decimal)
-    except ValueError:
+    except (ValueError, RecursionError):  # nested thousands deep
         raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name)) from None
 
 
@@ -186,7 +199,9 @@ def _activities(files: Mapping[str, bytes]) -> tuple[Activities, list[int]]:
         match = _ACTIVITY.fullmatch(name)
         if match is None:
             continue
-        mod, cmid = match.group(1), int(match.group(2))
+        mod, cmid = match.group(1), _number(match.group(2), name)
+        if cmid in found:  # the second would silently replace the first
+            raise BackupInvalid(messages.BACKUP_REPEATED.format(name=name))
         folder = name.rsplit("/", 1)[0]
         module = _parse(files, name)
         settings_name = f"{folder}/{mod}.xml"
@@ -236,6 +251,9 @@ def _grade(files: Mapping[str, bytes], name: str) -> tuple[dict[str, Any] | None
             points = Decimal(_text(item, "grademax", name))
         except InvalidOperation:
             raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name)) from None
+        # copy_abs and the comparison cannot overflow, whatever the exponent.
+        if not points.is_finite() or points.copy_abs() >= GRADE_LIMIT:
+            raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name))
         total = points if total is None else total + points
         scale = scale or kind == SCALE_GRADE
     return (None if total is None else {"max_grade": total}), scale
@@ -264,6 +282,7 @@ def _sections(
 ) -> list[dict[str, Any]]:
     sections: list[dict[str, Any]] = []
     placed: set[int] = set()
+    numbers: set[int] = set()
     for name in files:
         if not _SECTION.fullmatch(name):
             continue
@@ -278,9 +297,13 @@ def _sections(
         ]
         ordered = [c for c in order if c in own] + sorted(set(own) - set(order))
         placed.update(ordered)
+        number = _number(_optional(node, "number"), name)
+        if number in numbers:
+            raise BackupInvalid(messages.BACKUP_REPEATED.format(name=name))
+        numbers.add(number)
         sections.append(
             {
-                "number": _number(_optional(node, "number"), name),
+                "number": number,
                 "idnumber": None,
                 "title": _optional(node, "name") or None,
                 "visible": _flag(node, "visible"),
@@ -336,7 +359,7 @@ def _badges(
         for node in badge.iter("criterion"):
             kind = _text(node, "criteriatype", name)
             targets = [
-                int(match.group(1))
+                _number(match.group(1), name)
                 for parameter in node.iter("parameter")
                 if (
                     match := re.fullmatch(
