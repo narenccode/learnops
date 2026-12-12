@@ -1377,6 +1377,27 @@ The two symlink tests skip on a Windows machine without symlink rights; they run
 | The Video image copies `libs/media_storage` and `libs/media_paths` | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (**NOT VERIFIED:** no image built; Docker engine was not running) |
 | README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
 
+## Video transcode step (FR-V-03), Release 3
+
+`modules/video/video/transcode/` makes `720p.mp4`, the optional `360p.mp4` and `poster.jpg` from one
+uploaded file. It calls ffmpeg and ffprobe as separate programs through one replaceable runner. Every
+test below uses a **fake runner**: nothing was run against a real ffmpeg, so output quality, codec
+flags and timing are **NOT VERIFIED** until the tools host exists and design question Q10 (the LGPL
+build) is answered. It is not connected to a job queue or a web page yet.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or none is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
+| Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files; if one move fails, the earlier files are put back (and kept in the temporary folder if they cannot be) | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs`, `test_a_failed_save_restores_every_earlier_output`, `test_a_failed_first_save_leaves_no_partial_result`, `test_earlier_files_are_kept_when_they_cannot_be_put_back` |
+| An output must be H.264 at its size, with AAC audio when the source has audio and no audio stream when it has none (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected`, `test_a_source_without_audio_gives_outputs_without_audio` |
+| Commands are argument lists with a time limit, never shell strings; error messages show no path or ffmpeg text | OPS-04, UI-05, SEC-05 | `test_the_command_is_a_list_never_a_shell_string`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_failure_exits_2_with_a_message_and_no_traceback` |
+| The command line has `--dry-run`, `--check` (0 present, 1 missing) and `--config`; errors exit 2 | OPS-05, C-05 | `test_dry_run_says_what_it_would_do_and_writes_nothing`, `test_check_exits_1_when_outputs_are_missing_and_0_when_present`, `test_check_changes_nothing`, `test_dry_run_and_check_together_exit_2`, `test_config_file_names_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_a_wrong_option_is_not_repeated` |
+| A set video bitrate (PROPOSED: 1500k and 600k) | FR-V-03 | `test_each_size_has_a_set_video_bitrate` |
+| A published lesson's video is not replaced | C-09 | `test_a_published_lesson_is_not_replaced` |
+| The encoder is a setting with no default, so the GPL `libx264` cannot ship by accident (design Q10); every variable is in `.env.example` | CLAUDE.md §2.10, OPS-02 | `test_missing_encoder_setting_exits_2_and_names_the_variable`, `test_bad_settings_are_rejected`, `test_transcode_env_example.py` |
+| README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
 ## `libs/moodle_ws` course lookup (support for FR-C-09 and FR-G-01)
 
 Neither requirement is implemented by this helper. The test answers follow the Moodle 5.3 source.
@@ -1407,8 +1428,8 @@ report file, reads the marking table or stores anything yet.
 ## Video ffmpeg helper (FR-V-03, part only), Release 3
 
 `modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
-or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
-PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+or ffprobe, and the ffprobe reader. **This part alone is not FR-V-03:** the transcode step is listed in
+its own section above. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
 real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
 (the LGPL build) is answered.
 

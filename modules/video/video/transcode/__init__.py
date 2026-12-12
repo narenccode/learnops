@@ -1,6 +1,5 @@
-"""FR-V-03 (part only): the ffmpeg helper, i.e. one program runner and the ffprobe reader.
+"""FR-V-03: make `720p.mp4`, optional `360p.mp4` and `poster.jpg` from an uploaded video.
 
-Captions, slide index and the manifest step can use it. The transcode step itself is not here yet.
-ffmpeg and ffprobe are started as separate programs, never linked (design Q10). NOT VERIFIED on a
-real ffmpeg build: tested with a fake runner only.
+ffmpeg and ffprobe are started as separate programs, never linked (design Q10). Nothing here has
+been run against a real ffmpeg yet: see README.md.
 """
