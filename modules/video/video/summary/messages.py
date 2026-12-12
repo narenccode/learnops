@@ -22,9 +22,24 @@ TRANSCRIPT_EMPTY = (
 SWITCHED_OFF = "Summaries are switched off, so nothing was done. Set FEATURE_SUMMARIES=true to make one."
 BAD_FLAG = "FEATURE_SUMMARIES must be true or false. Fix it and run the step again."
 NO_AUDIT = (
-    "Nothing was done: this command cannot write a summary yet, because it cannot record the "
-    "audit entry that every change needs (OPS-06). Use --dry-run to preview or --check to check."
+    "Nothing was done: every change needs an audit entry (OPS-06), and VIDEO_DATABASE_URL is not set. "
+    "Set it to the Video module's database address, or use --dry-run or --check."
 )
+DATABASE_FAILED = (
+    "The database could not be reached ({error}), so no audit entry can be recorded and nothing was "
+    "done. Check VIDEO_DATABASE_URL and that the database is running."
+)
+AUDIT_FAILED = "No audit entry could be recorded, so nothing was written. {detail}"
+NOT_RECORDED = (
+    "The summary was written, but its audit entry could not be saved. Note this run, check the "
+    "database, then run the step again so the change is recorded in the audit log."
+)
+MODEL_FAILED = (
+    "The model call failed ({error}), so nothing was written. {detail} "
+    "Run the step again when the model service is available."
+)
+WROTE = "Wrote {target} (AI draft: a mentor must check it){replaced}."
+REPLACED = "; the previous file is in {trash}"
 ANSWER_UNSAFE = (
     "The model's answer held HTML, a link, an image or a web address, so nothing was written. "
     "Check the transcript for text aimed at the model, then try again."
@@ -45,8 +60,7 @@ BAD_OPTIONS = "The options were not understood. Run with --help to see them."
 BOTH_MODES = "Choose --dry-run or --check, not both. Nothing was done."
 DRY_RUN = (
     "Dry run: a run would send {count} segments with speech to the model (task {task}) and write "
-    "the answer to {target}{replace}. Nothing was sent or written, and writing is switched off "
-    "until audit logging exists (OPS-06)."
+    "the answer to {target}{replace}. Nothing was sent or written."
 )
 DRY_RUN_REPLACE = "; the current file would first be copied to {trash}"
 CHECK_OK = "{target} is present and within the {limit}-character limit."

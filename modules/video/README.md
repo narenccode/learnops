@@ -160,21 +160,23 @@ cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) 
 
 ## Summary step (FR-V-06)
 
-`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
-of a lesson. It is a **temporary development command**: design section 6 does not list it.
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` makes, previews or checks the
+summary of a lesson. It is a **temporary development command**: design section 6 does not list it.
 
-- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
-  before the store or the model is touched, because no audit entry can be recorded: the
-  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
-- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
-  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+- **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
+  before the store or the model is touched without it. The entry is recorded in the same transaction as
+  the write: no entry, no file. If only the final commit fails, the message says the file is unrecorded.
+- The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
+  course context id is empty.
+- It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
 - **AI draft:** a mentor must check it (C-09). Approval is not built yet.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
-- **Undo:** the command changes nothing, so there is nothing to undo.
+- **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
+  stays.
 
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
