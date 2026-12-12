@@ -128,7 +128,7 @@ def sign(body: dict[str, Any], key: Any = PLATFORM_KEY, alg: str = "RS256") -> s
 
 def refused(validator: LaunchValidator, token: str, state: str) -> LaunchRefused:
     with pytest.raises(LaunchRefused) as info:
-        validator.launch(token, state)
+        validator.launch(token, state, LAUNCH_URL)
     return info.value
 
 
@@ -196,7 +196,7 @@ def test_bad_login_is_refused(
 
 def test_valid_launch_returns_the_b3_result(validator: LaunchValidator) -> None:
     state, nonce = login(validator)
-    result = validator.launch(sign(claims(nonce)), state)
+    result = validator.launch(sign(claims(nonce)), state, LAUNCH_URL)
     assert result == {
         "iss": ISS,
         "sub": "user-1001",
@@ -214,7 +214,7 @@ def test_valid_launch_returns_the_b3_result(validator: LaunchValidator) -> None:
 def test_result_carries_no_token_nonce_or_state(validator: LaunchValidator) -> None:
     state, nonce = login(validator)
     token = sign(claims(nonce))
-    text = json.dumps(validator.launch(token, state))
+    text = json.dumps(validator.launch(token, state, LAUNCH_URL))
     assert token not in text and nonce not in text and state not in text
 
 
@@ -242,7 +242,7 @@ def test_several_registered_platforms_each_use_their_own_settings(clock: Clock) 
             **{CLAIM + "deployment_id": "5"},
         )
     )
-    assert validator.launch(token, state)["iss"] == other.issuer
+    assert validator.launch(token, state, LAUNCH_URL)["iss"] == other.issuer
 
 
 # --- refusals: token -------------------------------------------------------------------------
@@ -306,7 +306,7 @@ def test_several_audiences_with_our_azp_are_accepted(
 ) -> None:
     state, nonce = login(validator)
     token = sign(claims(nonce, aud=[CLIENT_ID, "other"], azp=CLIENT_ID))
-    assert validator.launch(token, state)["role"] == "mentor"
+    assert validator.launch(token, state, LAUNCH_URL)["role"] == "mentor"
 
 
 @pytest.mark.parametrize("version", [DROP, "1.3", "1.3.0 ", 1.3])
@@ -367,6 +367,17 @@ def test_target_link_uri_must_match_the_login(validator: LaunchValidator) -> Non
     assert refused(validator, token, state).reason == "target_link_uri_mismatch"
 
 
+def test_launch_posted_to_another_url_is_refused_and_keeps_the_state(
+    validator: LaunchValidator,
+) -> None:
+    state, nonce = login(validator)
+    token = sign(claims(nonce))
+    with pytest.raises(LaunchRefused) as info:
+        validator.launch(token, state, "https://gateway.test/lti/launch/grading")
+    assert info.value.reason == "launch_url_mismatch"
+    assert validator.launch(token, state, LAUNCH_URL)["role"] == "mentor"
+
+
 # --- refusals: state and nonce ---------------------------------------------------------------
 
 
@@ -393,13 +404,13 @@ def test_wrong_nonce_is_refused(validator: LaunchValidator) -> None:
 def test_replayed_launch_is_refused(validator: LaunchValidator) -> None:
     state, nonce = login(validator)
     token = sign(claims(nonce))
-    validator.launch(token, state)
+    validator.launch(token, state, LAUNCH_URL)
     assert refused(validator, token, state).reason == "state_invalid"
 
 
 def test_nonce_from_another_login_is_refused(validator: LaunchValidator) -> None:
     first_state, first_nonce = login(validator)
-    validator.launch(sign(claims(first_nonce)), first_state)
+    validator.launch(sign(claims(first_nonce)), first_state, LAUNCH_URL)
     second_state, _ = login(validator)
     # The first, already used nonce posted with a fresh state.
     assert (
@@ -414,13 +425,13 @@ def test_other_message_type_is_refused_without_using_up_the_state(
     state, nonce = login(validator)
     deep = sign(claims(nonce, **{CLAIM + "message_type": "LtiDeepLinkingRequest"}))
     assert refused(validator, deep, state).reason == "message_type_unsupported"
-    assert validator.launch(sign(claims(nonce)), state)["role"] == "mentor"
+    assert validator.launch(sign(claims(nonce)), state, LAUNCH_URL)["role"] == "mentor"
 
 
 def test_failed_signature_does_not_use_up_the_state(validator: LaunchValidator) -> None:
     state, nonce = login(validator)
     refused(validator, sign(claims(nonce), OTHER_KEY), state)
-    assert validator.launch(sign(claims(nonce)), state)["role"] == "mentor"
+    assert validator.launch(sign(claims(nonce)), state, LAUNCH_URL)["role"] == "mentor"
 
 
 # --- roles (B3 §5) ---------------------------------------------------------------------------
@@ -440,7 +451,9 @@ def test_roles_map_to_the_b3_role(
     validator: LaunchValidator, roles: list[str], expected: str
 ) -> None:
     state, nonce = login(validator)
-    result = validator.launch(sign(claims(nonce, **{CLAIM + "roles": roles})), state)
+    result = validator.launch(
+        sign(claims(nonce, **{CLAIM + "roles": roles})), state, LAUNCH_URL
+    )
     assert result["role"] == expected
     assert_schema_valid(result)
 
@@ -481,7 +494,7 @@ def test_optional_claims_follow_the_shared_vectors(
         {"id": "42"} if value is DROP else {"id": "42", "title": value}
     )
     token = sign(claims(nonce, name=value, email=value, **{CLAIM + "context": context}))
-    result = validator.launch(token, state)
+    result = validator.launch(token, state, LAUNCH_URL)
     if vector["expected"] == "absent":
         assert result["name"] is None and result["email"] is None
         assert "title" not in result["context"]
@@ -507,7 +520,7 @@ def test_a_nonce_that_was_already_used_is_refused_even_if_a_login_expects_it(
     first_state, nonce = login(validator)
     second_state, second_nonce = login(validator)
     assert nonce == second_nonce
-    validator.launch(sign(claims(nonce)), first_state)
+    validator.launch(sign(claims(nonce)), first_state, LAUNCH_URL)
     assert refused(validator, sign(claims(nonce)), second_state).reason == (
         "nonce_invalid"
     )
@@ -529,7 +542,7 @@ def test_concurrent_replay_lets_one_launch_succeed(validator: LaunchValidator) -
 
     def attempt(_: int) -> str:
         try:
-            validator.launch(token, state)
+            validator.launch(token, state, LAUNCH_URL)
         except LaunchRefused as failure:
             return failure.reason
         return "accepted"
@@ -586,7 +599,9 @@ def test_the_oldest_pending_login_is_dropped_when_the_limit_is_reached(
         == "state_invalid"
     )
     for state, nonce in later:
-        assert validator.launch(sign(claims(nonce)), state)["role"] == "mentor"
+        assert (
+            validator.launch(sign(claims(nonce)), state, LAUNCH_URL)["role"] == "mentor"
+        )
 
 
 def test_pending_logins_never_exceed_the_limit(clock: Clock) -> None:
@@ -605,7 +620,7 @@ def test_expired_logins_are_removed_and_live_ones_kept(clock: Clock) -> None:
     assert list(validator._pending) == [live_state]
     for state, nonce in old:
         assert refused(validator, sign(claims(nonce)), state).reason == "state_invalid"
-    assert validator.launch(sign(claims(live_nonce)), live_state)
+    assert validator.launch(sign(claims(live_nonce)), live_state, LAUNCH_URL)
 
 
 def test_a_limit_below_one_is_refused(clock: Clock) -> None:

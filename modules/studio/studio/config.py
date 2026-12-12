@@ -8,6 +8,7 @@ import logging
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from studio import messages
 from studio.logs import configure_logging
@@ -16,6 +17,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_WEB_PORT = 8000
 DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
+DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
 
 
 class ConfigError(ValueError):
@@ -53,12 +55,37 @@ def _seconds(env: Mapping[str, str], name: str, default: float) -> float:
     return value
 
 
+def _gateway_url(env: Mapping[str, str], name: str) -> str | None:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    parts = urlsplit(raw)
+    # http or https, a host, and nothing that could change where a request goes: no user name, query or
+    # fragment. A path is allowed, for a gateway behind a prefix.
+    try:
+        valid = (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and parts.username is None
+            and not parts.query
+            and not parts.fragment
+            and parts.port != 0
+        )
+    except ValueError:  # a port that is not a number
+        valid = False
+    if not valid:
+        raise ConfigError(messages.CONFIG_BAD_URL.format(name=name, value=raw))
+    return raw.rstrip("/")
+
+
 @dataclass(frozen=True)
 class Settings:
     log_level: str
     web_port: int
     worker_poll_seconds: float
     worker_health_port: int
+    lti_gateway_url: str | None = None
+    lti_gateway_timeout_seconds: float = DEFAULT_GATEWAY_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -77,6 +104,12 @@ class Settings:
             ),
             worker_health_port=_port(
                 env, "STUDIO_WORKER_HEALTH_PORT", DEFAULT_WORKER_HEALTH_PORT
+            ),
+            lti_gateway_url=_gateway_url(env, "STUDIO_LTI_GATEWAY_URL"),
+            lti_gateway_timeout_seconds=_seconds(
+                env,
+                "STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS",
+                DEFAULT_GATEWAY_TIMEOUT_SECONDS,
             ),
         )
 
