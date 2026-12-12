@@ -285,3 +285,36 @@ BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
 )
+
+BACKUP_UNREADABLE = (
+    "This file is not a readable Moodle course backup (.mbz). Make a new course backup in "
+    "Moodle and try again."
+)
+BACKUP_UNSAFE = (
+    "The backup holds an unsafe entry (a link, a path outside the backup or a repeated file), "
+    "so it was not read. Make a new course backup in Moodle and try again."
+)
+BACKUP_ENTRIES = (
+    "The backup has more than {limit} entries, so it was not read. Check that it is the right "
+    "file, or raise CHECKER_MAX_ARCHIVE_ENTRIES."
+)
+BACKUP_TOO_LARGE = (
+    "The backup unpacks to something larger than {limit} bytes, so it was not read. Check that "
+    "it is the right file, or raise CHECKER_MAX_UNPACKED_MB."
+)
+BACKUP_BAD_FILE = (
+    "The file {name} inside the backup is missing or cannot be read. Make a new course backup "
+    "in Moodle and try again."
+)
+BACKUP_REPEATED = (
+    "The file {name} inside the backup repeats an activity or section number that is already "
+    "there. Make a new course backup in Moodle and try again."
+)
+BACKUP_NO_SECTION = (
+    "An activity in the backup belongs to a section the backup does not hold. Make a new full "
+    "course backup in Moodle and try again."
+)
+BACKUP_BAD_MODEL = (
+    "The course model made from this backup does not match B2. Report this with the Moodle "
+    "version that made the backup."
+)

@@ -450,6 +450,40 @@ Not claimed:
   gives no finding, and the B8.3 CK-03, CK-09 and CK-12 packages each give their one finding. The CK-02
   package gives none, because CK-02 is not on `main`.
 
+### Moodle backup to B2 model builder (FR-C-01), Release 1
+
+Files: `modules/checker/checker/builders/mbz.py`; tests in
+`modules/checker/tests/builders/test_mbz_builder.py`, on small made-up backups. Standard library
+| A backup that cannot be read is always `BackupInvalid`: very deep availability, very long numbers, `NaN`, infinite or impossible grade maxima (review of #351) | FR-C-01, SEC-05 | `test_an_availability_nested_very_deep_is_refused`, `test_an_activity_folder_with_a_very_long_number_is_refused`, `test_a_badge_parameter_with_a_very_long_number_is_refused`, `test_a_grade_maximum_that_is_not_a_real_grade_is_refused` |
+| A damaged tar header or compressed stream is `BackupInvalid` too (review of #351) | FR-C-01, SEC-05 | `test_a_damaged_tar_header_is_refused`, `test_damaged_compressed_data_is_refused` |
+| Two activities or two sections with one number are refused, never merged (review of #351) | FR-C-01 | `test_two_activities_with_one_number_are_refused`, `test_two_sections_with_one_number_are_refused` |
+only; the HTML marking table is read with the shared reader (`libs/contracts`, FR-S-04). No
+contract changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The model is valid B2 with `source` mbz, `full`, no time zone; sections by number, activities by the section's sequence; a section has no idnumber; `assign` and `h5pactivity` are renamed, `$@NULL@$` is null | Decision 0003 #6, #11, #14, #22 | `test_the_model_is_valid_b2_with_the_mbz_source`, `test_sections_follow_their_number_and_activities_the_sequence`, `test_module_names_become_b1_names_and_null_idnumbers_are_null` |
+| Grade items give exact decimal points; grade None or text gives none; a scale is graded and listed apart; marking workflow, marking table (only with `data-marking-table="v1"`), completion and `media_refs` | Decision 0003 #15, #16, #26; design §3.2, §3.4 | `test_an_assignment_carries_grade_workflow_table_and_completion`, `test_a_grade_that_is_none_or_text_gives_no_grade_item`, `test_a_scale_assignment_is_graded_and_reported`, `test_a_table_without_the_marker_attribute_is_not_a_marking_table`, `test_media_refs_come_from_the_html_bodies` |
+| Completion criteria keep a target that does not exist; badge criteria never reuse the completion numbering; absent files are null; the target total comes only from the caller | Decision 0003 #17, #18, #25 | `test_completion_criteria_keep_a_missing_target`, `test_badge_criteria_never_reuse_the_completion_numbers`, `test_absent_completion_and_badge_files_are_null`, `test_the_target_total_is_only_what_the_caller_gives` |
+| Unsafe names, links, too many entries, too much data, a document type declaration or an unreadable file build no model; nothing is written to disk | PRD SEC-05; design §9.2, §10 | `test_an_unsafe_member_name_is_refused`, `test_a_link_is_refused`, `test_too_many_entries_or_too_much_data_is_refused`, `test_a_document_type_declaration_is_refused`, `test_a_backup_that_cannot_be_read_builds_no_model`, `test_a_file_that_is_not_a_backup_is_refused` |
+
+Checked by hand on 7 December 2026, not by a test (the files are lab evidence, not in Git): the
+published B8.1 backup, the two temporary B8.2 backups and the ten B8.3 `.mbz` variants all build.
+With the rules of the open pull requests, CK-04, CK-05, CK-06 (both), CK-10, CK-11 and CK-13 report
+their planted error. **CK-09 also reports every assignment of every one of these backups**, because
+their descriptions hold a pasted HTML table without `data-marking-table="v1"`: the baselines are
+not clean for CK-09 and need rebuilding (see below).
+
+Not claimed:
+
+- No command calls the builder; the size limits are arguments, not yet read from
+  `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`.
+- Not verified on a real backup: a badge criterion that names an activity, a scale grade, a
+  subsection, and any Moodle version other than 5.3.
+- Grade items that belong to no activity (manual gradebook items) are not counted.
+- A scale assignment cannot be marked as such in B2 (question to the guide, issue #112, comment
+  7475739614).
+
 ### B2: Not mapped
 
 - **FR-C-01, FR-C-02, FR-C-03, FR-C-05.** They use B2 but need code that does not exist yet, and the
