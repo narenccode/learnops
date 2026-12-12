@@ -1716,3 +1716,22 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Audit-log writer (`libs/audit_log`), OPS-06 (part)
+
+One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
+supports OPS-06 and does not complete it: **no command calls it yet**. Each command that changes something
+calls it in a follow-up pull request, and until then those commands keep the audit step **NOT VERIFIED**
+(decision 0027). Tests: `libs/audit_log/tests/`. The PostgreSQL tests run only with `TEST_DATABASE_URL`
+pointing at an empty database; they ran on PostgreSQL 16.16 on the author's machine and **skip in CI** until the
+CI PostgreSQL service is added (a separate pull request for the guide).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| One parameterised insert of module, actor, action, issuer, course and object ids; no value is written into the SQL text; the time is the database's | OPS-06, SEC-05 | `test_a_person_entry_is_one_parameterised_insert`, `test_no_value_is_written_into_the_sql_text`, `test_the_time_is_the_databases_not_the_callers` |
+| A person needs the issuer; a course needs the issuer; only `system:<worker>` may omit it; sizes and characters are limited | OPS-06, decision 0024 item 6 | `test_a_bad_entry_is_refused_before_the_database`, `test_a_system_entry_may_have_no_issuer_and_no_course`, `test_a_system_entry_may_name_a_course` |
+| `object_ids` hold at most 20 identifiers (integers or short identifier strings); names, titles and text are refused | OPS-06, OPS-04 | `test_object_ids_hold_only_short_identifiers`, `test_object_ids_accept_integers_and_identifier_strings` |
+| A refusal repeats no value; a database failure shows only the error type and hides the original error | OPS-04, UI-05 | `test_a_refusal_never_repeats_the_value`, `test_a_database_failure_is_an_audit_error_with_only_the_error_type`, `test_every_message_says_what_to_do_next` |
+| The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
+| On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
+| README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
