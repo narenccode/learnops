@@ -138,7 +138,7 @@ The baseline (Releases 0–5) is built so these plug in without rework (§A9).
 | C-08 | Any media URL stored by a tool is a **relative path**, never a full fixed URL (media may be served through expiring signed links). |
 | C-09 | AI output is always a **draft** until a mentor approves it. Grades are never released by a tool. |
 | C-10 | All AI calls go through the shared model interface (§B5); all speech-to-text through the speech interface (§B5.4). |
-| C-11 | Open source under Apache-2.0. Third-party dependencies (runtime, development and CI alike) must have a permissive OSI-approved licence (for example MIT, BSD, Apache-2.0, ISC, PSF-2.0); weak copyleft (LGPL, MPL-2.0) only as an unmodified library; no GPL or AGPL. Each dependency's licence is recorded where it is declared (runtime: root `requirements.txt`; development and CI: `requirements-dev.txt`). |
+| C-11 | Open source under Apache-2.0. Third-party dependencies (runtime, development and CI alike) must have a permissive OSI-approved licence (for example MIT, BSD, Apache-2.0, ISC, PSF-2.0); weak copyleft (LGPL, MPL-2.0) only as an unmodified library; no GPL or AGPL. Each dependency's licence is recorded where it is declared (runtime: root `requirements.txt`; development and CI: `requirements-dev.txt`). JavaScript dependencies (the front end, built with Vite) follow the same rules: each is pinned in a lock file (`package-lock.json`) that records its licence, and CI checks the licence of every package in it. A missing or unclear licence, GPL and AGPL fail the check. |
 | C-12 | Students work only inside the lab virtual machines and the lab AI services provided by the guide. |
 
 ## A8. System overview
