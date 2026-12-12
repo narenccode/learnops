@@ -24,6 +24,7 @@ reviewed at each release gate.
 ## Other records
 
 - [0023](0023-release-0-contract-freeze.md): the Release 0 contract freeze (B1 to B8 v1; B4 frozen since 0018). It is not a Moodle version exception; it is listed here because this page is the index of decision records.
+- [0028](0028-moodle-backup-format-5-3-findings.md): what a Moodle 5.3 backup holds for a page, an assignment, a URL and a label (Studio, FR-S-06). Not a Moodle version exception; the Moodle 4.5 half is still to be read.
 
 ## How a new exception is added
 
