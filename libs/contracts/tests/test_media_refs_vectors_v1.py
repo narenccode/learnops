@@ -4,19 +4,19 @@ AUTOMATED here (data and text only; the extractor does not exist yet):
   * `contracts/test-vectors/media-refs.v1.json` has the twenty-four cases, each with the exact
     shape, the closed vocabularies (status, format, input kind, covers) and expected values that
     are consistent with the body text: every listed reference appears in the body as written, a
-    flagged reference is a listed reference that has a documented full-URL form (`http://`,
-    `https://` or a protocol-relative `//host/`), and a listed reference that is not flagged has
-    none;
+    flagged reference is a listed reference that has a documented full-URL form (any URI
+    scheme except `data:`, or a protocol-relative `//host/`), and a listed reference that is not
+    flagged has none;
   * every rule of the scope is covered by at least one case, and a case that claims an HTML
     element and attribute really contains it in its body;
   * `media_refs` lists every in-scope reference as written (full, protocol-relative and relative
     paths, `@@PLUGINFILE@@` and `data:` references), each URL of an srcset is its own entry
     without its descriptor, raw HTML inside a Markdown body is covered, and the excluded
     constructs (ordinary links, PDF links, iframes) give an empty list and no finding;
-  * the one point that is not decided (whether CK-12 flags a URI scheme other than `http:`,
-    `https:` and `data:`) is recorded as an `open-point` case that leaves exactly that part null;
-  * the status of each case says where it comes from: the guide's scope (`derived`), or Akshita's
-    M1 scope confirmation (`m1-scope-confirmed`, not a formal approval), or an undecided point (`open-point`);
+  * a URI scheme other than `http:`, `https:` and `data:` (the `ftp:` case) is listed and
+    flagged (guide, issue #112, 5 December 2026);
+  * the status of each case says where it comes from: a decision of the guide (`derived`), or
+    Akshita's M1 scope confirmation (`m1-scope-confirmed`, not a formal approval);
   * the shape and consistency checks catch the mistakes they exist for (negative controls).
 
 NOT automated here, so NOT claimed: that any extractor finds these references, or that CK-12 reports
@@ -67,11 +67,10 @@ CASE_IDS = [
     "no-media-in-body",
 ]
 
-# 'derived' follows directly from the guide's scope (issue #232, item 6). 'm1-scope-confirmed' follows
+# 'derived' follows directly from a decision of the guide (issue #232 item 6; issue #112). 'm1-scope-confirmed' follows
 # from Akshita's scope confirmation and review (issue #232): that `media_refs` lists every
-# in-scope reference, which the guide's text does not state in so many words. 'open-point' records
-# a point that is not decided and asserts nothing about the undecided part.
-STATUSES = {"derived", "m1-scope-confirmed", "open-point"}
+# in-scope reference, which the guide's text does not state in so many words.
+STATUSES = {"derived", "m1-scope-confirmed"}
 M1_CASES = {
     "mbz-html-body-pluginfile-is-relative",
     "data-uri-is-listed-and-not-flagged",
@@ -79,11 +78,6 @@ M1_CASES = {
     "relative-path-is-listed-and-not-flagged",
     "raw-html-inside-a-markdown-body",
 }
-OPEN_POINT_CASES = {"other-uri-scheme-flagging-is-open"}
-# What the open point leaves undecided: whether CK-12 flags a scheme other than http:, https: and
-# data:. The reference itself is in scope and is listed (Akshita's listing interpretation, as for
-# data: and relative paths); only its flagging is undecided.
-OPEN_POINT_NULLS = {"other-uri-scheme-flagging-is-open": {"ck12_flagged"}}
 FORMATS = {"markdown", "html"}
 INPUT_KINDS = {"package", "mbz"}
 # One rule per element and attribute of the scope, plus the other rules.
@@ -114,15 +108,14 @@ OTHER_RULES = {
     "flag-http",
     "flag-https",
     "flag-protocol-relative",
-    "other-scheme-flagging-open",
+    "flag-other-scheme",
     "empty-means-none",
 }
 RULES = set(ELEMENT_RULES) | set(EXCLUDED_RULES) | OTHER_RULES
 CASE_KEYS = {"id", "title", "status", "covers", "input_kind", "body", "expected"}
 EXPECTED_KEYS = {"media_refs", "ck12_flagged"}
-# The full-URL forms the guide's list names for CK-12: http://, https:// and //host/. A scheme
-# other than these and data: is an open point, and only that case uses one.
-FULL_URL = re.compile(r"^(?:https?://|//[^/\s])")
+# What CK-12 flags (guide, issue #112): any URI scheme except data:, and //host/.
+FULL_URL = re.compile(r"^(?:(?!data:)[a-z][a-z0-9+.\-]*:|//[^/\s])", re.IGNORECASE)
 HTML_TAG = re.compile(r"<(?:img|video|audio|source|track)\b")
 
 Case = dict[str, Any]
@@ -148,8 +141,6 @@ def _status_problems(case: Case) -> list[str]:
     problems: list[str] = []
     if case["status"] not in STATUSES:
         problems.append(f"status must be one of {sorted(STATUSES)}")
-    if (case["status"] == "open-point") != (case["id"] in OPEN_POINT_CASES):
-        problems.append("only the undecided case is an open point")
     if (case["status"] == "m1-scope-confirmed") != (case["id"] in M1_CASES):
         problems.append(
             "m1-scope-confirmed is for the cases that rest on Akshita's confirmation"
@@ -197,10 +188,10 @@ def _rule_problems(case: Case, covers: list[str], text: str) -> list[str]:
         case["body"]["format"] == "markdown" and HTML_TAG.search(text)
     ):
         problems.append("raw HTML inside a Markdown body")
-    if "other-scheme-flagging-open" in covers and not re.search(r"\bftp://", text):
-        problems.append(
-            "the open case uses a scheme other than http:, https: and data:"
-        )
+    if "flag-other-scheme" in covers and not (
+        flagged and all(f.startswith("ftp://") for f in flagged)
+    ):
+        problems.append("a scheme other than http:, https: and data: is flagged")
     if "activity-body-mbz-html" in covers and (
         case["input_kind"] != "mbz" or case["body"]["format"] != "html"
     ):
@@ -238,12 +229,8 @@ def case_problems(case: Any) -> list[str]:
             problems.append(f"{name} must be a list of strings or null")
     if problems:
         return problems
-    if case["status"] != "open-point" and (refs is None or flagged is None):
-        problems.append("a derived or m1-scope-confirmed case decides both lists")
-    if case["status"] == "open-point":
-        undecided = {k for k, v in expected.items() if v is None}
-        if undecided != OPEN_POINT_NULLS.get(case["id"]):
-            problems.append("an open point must leave exactly the undecided part null")
+    if refs is None or flagged is None:
+        problems.append("every case decides both lists")
     if refs is not None:
         for ref in refs:
             if ref not in text:
@@ -381,30 +368,23 @@ def test_the_full_url_forms_are_http_https_and_protocol_relative() -> None:
 def test_the_statuses_say_where_each_case_comes_from() -> None:
     status = {c["id"]: c["status"] for c in _vectors()["cases"]}
     assert {i for i, s in status.items() if s == "m1-scope-confirmed"} == M1_CASES
-    assert {i for i, s in status.items() if s == "open-point"} == OPEN_POINT_CASES
     assert {s for s in status.values()} == STATUSES
 
 
-def test_the_open_point_is_the_flagging_of_other_uri_schemes() -> None:
-    # The guide's list flags http://, https:// and //host/. Akshita proposes any scheme other than
-    # data:. The vectors list the reference and leave the flagging undecided (null).
-    case = _case("other-uri-scheme-flagging-is-open")
-    assert case["status"] == "open-point"
+def test_another_uri_scheme_is_listed_and_flagged() -> None:
+    case = _case("other-uri-scheme-flagging-is-open")  # the id predates the decision
+    assert case["status"] == "derived"
     assert case["expected"] == {
         "media_refs": ["ftp://example.invalid/a.png"],
-        "ck12_flagged": None,
+        "ck12_flagged": ["ftp://example.invalid/a.png"],
     }
 
 
-def test_no_other_case_uses_a_scheme_or_form_that_is_not_decided() -> None:
-    # Other schemes (ftp:, mailto:, file:, ...), tag or attribute case, quoting styles, duplicates
-    # and Markdown titles are not covered; a case that used one would be deciding it. The one
-    # case that uses ftp: is the open point.
+def test_no_case_uses_a_form_the_vectors_do_not_cover() -> None:
+    # Tag or attribute case, quoting styles, duplicates and Markdown titles are not covered; a
+    # case that used one would be deciding it.
     for case in _vectors()["cases"]:
         text = case["body"]["text"]
-        assert not re.search(r"(?i)\b(?:mailto|file|javascript):", text), case["id"]
-        if case["id"] not in OPEN_POINT_CASES:
-            assert not re.search(r"(?i)\bftp:", text), case["id"]
         assert not re.search(r"<[A-Z]", text), case["id"]
         assert "='" not in text and '=""' not in text, case["id"]
         assert not re.search(r'\]\([^)]*\s"', text), case["id"]
@@ -495,20 +475,15 @@ NEGATIVE_CONTROLS: dict[str, tuple[str, Callable[[Case], None], str]] = {
         lambda c: c["covers"].append("html-audio-src"),
         "the body does not contain what html-audio-src claims",
     ),
-    "a derived case that leaves a part undecided": (
+    "a case that leaves a part empty (null)": (
         "html-img-src",
         _set_expected("media_refs", None),
         "decides both lists",
     ),
-    "an open point that decides the undecided part": (
+    "another URI scheme that is not flagged": (
         "other-uri-scheme-flagging-is-open",
-        _set_expected("ck12_flagged", ["ftp://example.invalid/a.png"]),
-        "an open point must leave exactly the undecided part null",
-    ),
-    "an open point that leaves a decided part null": (
-        "other-uri-scheme-flagging-is-open",
-        _set_expected("media_refs", None),
-        "an open point must leave exactly the undecided part null",
+        _set_expected("ck12_flagged", []),
+        "a scheme other than http:, https: and data: is flagged",
     ),
     "an extra key": (
         "html-img-src",

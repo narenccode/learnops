@@ -21,7 +21,7 @@ this record merges, as #278 did for B4.
 
 | Contract | Open point | When it is settled |
 |---|---|---|
-| B2 | CK-12: URI schemes other than http, https and `data:` | before CK-12 is built (decision 0003 §3; guide, #112, 29 November item 2 and 30 November item 3) |
+| B2 | CK-12: URI schemes other than http, https and `data:` | **Closed:** every scheme except `data:` is flagged ([guide, issue #112, 5 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7439377092); decision 0003 §3) |
 | B2 | `grade_item` is null for an assignment whose grade is None, even when Moodle keeps a text-type grade item | a known clarification, written into the B2 description by `/contract-change` with the guide's approval before the Release 1 model builder is written (guide, #283, 30 November) |
 | B3 | adding `learner` to the role enum | when Release 6 is planned |
 | B8.3 | built, not asserted: the checker that runs on it is Release 1 | Release 1 (guide, #112, 30 November) |
