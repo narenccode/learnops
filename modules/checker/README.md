@@ -25,12 +25,12 @@ There is no installable package yet, so the module folder goes on the Python pat
 
 ```
 PYTHONPATH=modules/checker python -m checker --help
-PYTHONPATH=modules/checker python -m checker check <input> --dry-run
+PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 ```
 
 | Command | What it will do | Requirement |
 |---|---|---|
-| `checker check <input> [--reference-model <path>] [--as-of <date>]` | Check a package or `.mbz` | FR-C-03, FR-C-04 |
+| `checker check <package-folder> [--json] [--as-of <date>]` | Check a course package; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run. Needs `SITE_TIMEZONE`. `.mbz` input and `--reference-model` follow | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
 | `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |
@@ -96,5 +96,5 @@ MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 
 ## Undo
 
-Nothing to undo: the skeleton only reads the `--config` file and prints. The undo commands
+Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
