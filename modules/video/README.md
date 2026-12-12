@@ -23,7 +23,9 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 |---|---|---|
 | `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
+| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
+| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
@@ -178,6 +180,22 @@ of a lesson. It is a **temporary development command**: design section 6 does no
 
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
+
+## Job queue (OPS-10)
+
+With `VIDEO_DATABASE_URL` set and `MEDIA_STORAGE=local`, the worker claims queued `process` jobs from
+`video.job` and runs transcode, captions, chapters, summary, slides and the lesson file, each as its own program,
+recording every step in `video.step`.
+
+- A required step that fails queues the job again after 60 s times the attempts made, until `max_attempts`; then
+  the job and lesson are `failed`. Steps that already succeeded are not run again.
+- Summary and slides are optional: a failure is recorded and the job goes on. A switched-off one is `skipped`.
+- A job left `running` by a stopped worker is queued again after the step time limit plus 10 minutes.
+- Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
+- Nothing creates jobs yet; the upload (FR-V-01) will.
+- **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
+- **NOT VERIFIED:** in a container or on the `tools` host, and with a real speech service or model. The Video
+  image does not copy every library the steps import, so jobs do not run in the image yet.
 
 ## Logs
 

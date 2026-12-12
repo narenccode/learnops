@@ -1,0 +1,49 @@
+"""OPS-10: when the worker has a queue to read, and that a broken database does not stop it."""
+
+import logging
+import threading
+from typing import Any
+
+import pytest
+
+from video.config import Settings
+from video.jobs.poll import make_poll
+from video.worker import run_worker
+
+SETTINGS = Settings.from_env({"VIDEO_WORKER_POLL_SECONDS": "0.02"})
+URL = {"VIDEO_DATABASE_URL": "postgresql://db.invalid/x"}
+
+
+def test_without_a_database_setting_there_is_no_queue() -> None:
+    assert make_poll({}, SETTINGS, threading.Event()) is None
+
+
+def test_an_object_store_runs_no_jobs() -> None:
+    env = {
+        **URL,
+        "MEDIA_STORAGE": "s3",
+        "MEDIA_S3_BUCKET": "b",
+        "MEDIA_S3_ENDPOINT": "http://s3.invalid",
+        "MEDIA_S3_ACCESS_KEY": "a",
+        "MEDIA_S3_SECRET_KEY": "b",
+    }
+    assert make_poll(env, SETTINGS, threading.Event()) is None
+
+
+def test_the_worker_keeps_running_after_a_failed_poll_and_logs_only_the_type(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    stop, calls = threading.Event(), []
+
+    def poll() -> None:
+        calls.append(1)
+        if len(calls) == 3:
+            stop.set()
+        raise RuntimeError("postgresql://s3cretvalue")
+
+    with caplog.at_level(logging.ERROR, logger="video.worker"):
+        run_worker(SETTINGS, stop, health_host="127.0.0.1", health_port=0, poll=poll)
+    assert len(calls) == 3
+    assert "s3cretvalue" not in caplog.text
+    records: list[Any] = [r for r in caplog.records if r.name == "video.worker"]
+    assert records and records[0].error_type == "RuntimeError"

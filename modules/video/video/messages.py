@@ -26,5 +26,12 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "Free that port or set VIDEO_WORKER_HEALTH_PORT to another one."
 )
 
+WORKER_POLL_FAILED = (
+    "The worker could not read or run the job queue. It will try again; check VIDEO_DATABASE_URL "
+    "and that the database is running."
+)
+WORKER_NEEDS_LOCAL_STORE = (
+    "The worker runs no jobs: the steps need local files, so set MEDIA_STORAGE=local."
+)
 HEALTH_OK = "ok"
 INTERNAL_ERROR = "Internal Server Error"

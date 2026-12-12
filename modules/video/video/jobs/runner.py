@@ -1,0 +1,68 @@
+"""Run one job: its steps in order, each recorded, with a retry when a required step fails."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Protocol
+
+from video.jobs.pipeline import OPTIONAL, PIPELINE, Lesson, StepFailed
+from video.jobs.store import Job
+
+RETRY_BACKOFF_S = 60  # times the number of attempts made
+
+
+class Store(Protocol):
+    def claim(self, worker: str) -> Job | None: ...
+    def lesson(self, lesson_id: str) -> Lesson: ...
+    def succeeded_steps(self, job_id: str) -> set[str]: ...
+    def heartbeat(self, job_id: str, worker: str) -> None: ...
+    def step_started(self, job_id: str, name: str) -> None: ...
+    def step_finished(
+        self, job_id: str, name: str, state: str, error: str | None
+    ) -> None: ...
+    def succeed(self, job: Job, lesson: Lesson, worker: str) -> None: ...
+    def fail(
+        self,
+        job: Job,
+        lesson: Lesson,
+        worker: str,
+        error: str,
+        retry_in_s: float | None,
+    ) -> None: ...
+
+
+Execute = Callable[[str, Lesson], "str | None"]
+
+
+def run_one(store: Store, execute: Execute, worker: str) -> bool:
+    """Returns False when nothing was due. A step that succeeded earlier is not run again."""
+    job = store.claim(worker)
+    if job is None:
+        return False
+    lesson = store.lesson(job.lesson_id)
+    done = store.succeeded_steps(job.id)
+    for name in PIPELINE:
+        if name in done:
+            continue
+        store.heartbeat(job.id, worker)
+        store.step_started(job.id, name)
+        try:
+            state = execute(name, lesson) or "succeeded"
+        except StepFailed as error:
+            reason = str(error)
+        except Exception as error:
+            # The text of an unforeseen error can hold paths, so only its type is kept.
+            reason = f"The {name} step stopped on an unexpected {type(error).__name__}."
+        else:
+            store.step_finished(job.id, name, state, None)
+            continue
+        store.step_finished(job.id, name, "failed", reason)
+        if name in OPTIONAL:
+            continue
+        retry = (
+            RETRY_BACKOFF_S * job.attempts if job.attempts < job.max_attempts else None
+        )
+        store.fail(job, lesson, worker, reason, retry)
+        return True
+    store.succeed(job, lesson, worker)
+    return True
