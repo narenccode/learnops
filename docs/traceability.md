@@ -1746,3 +1746,7 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_report_explained.py`) |
+|---|---|---|
+| An item unreachable because of another finding is listed in `unreachable_explained` and the text report, and not counted | FR-C-04, design 3.6 | `test_an_explained_item_is_listed_and_not_counted` |

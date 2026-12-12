@@ -243,6 +243,9 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
+REPORT_EXPLAINED = (
+    "Unreachable because of another finding ({count}), not counted as errors:"
+)
 ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
 ERR_INPUT_KIND = (
     "{path} is not a folder. So far only a course package folder can be checked; "
