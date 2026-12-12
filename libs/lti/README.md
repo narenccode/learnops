@@ -60,17 +60,18 @@ uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --p
 Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
 the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
 
-Sessions are held in memory so far, so the gateway **refuses to start** unless
-`LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06, OI-07). Set it only for local
-tests and the lab. A deployment with more than one process, or one that must survive a restart, needs a
-PostgreSQL store, which does not exist yet.
+Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`; first run
+`PYTHONPATH=libs python -m db_migrate up`). Sessions then survive a restart. Without it the gateway
+**refuses to start** unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06,
+OI-07); set that only for local tests and the lab. To undo, unset the variable and run
+`python -m db_migrate down shared` (it ends every session).
 
 ## Not done yet
 
 - The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
   and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
-- Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
-  `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
+- Pending logins and used nonces are still held in memory, so run **one** process even with the
+  database session store.
 - CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,
   OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
   cookie and an Origin check. Not built; the gateway has no such request yet.

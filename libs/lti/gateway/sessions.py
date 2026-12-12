@@ -3,9 +3,8 @@
 The browser holds only an opaque random token in a cookie. The store keeps a SHA-256 hash of
 that token, never the token itself, so the store's contents cannot be replayed as a cookie.
 
-Storage backend: the in-memory store is the only one so far, because session-storage ownership
-(ADR 0001, OI-06 and OI-07) is still waiting for the guide. It loses sessions on restart and
-must run in one process. A database store implements the same `SessionStore` protocol.
+Two stores (ADR 0001, OI-06 and OI-07): the in-memory one here, for local tests and the lab only,
+and `pg_sessions.PostgresSessionStore`.
 """
 
 from __future__ import annotations
@@ -32,6 +31,10 @@ class SessionRefused(Exception):
         self.kind = kind
 
 
+class SessionStoreUnavailable(Exception):
+    """The store cannot be reached: no session can be checked, so nothing is allowed."""
+
+
 @dataclass
 class Session:
     launch: LaunchResult
@@ -55,7 +58,7 @@ class SessionStore(Protocol):
     def end(self, token: str) -> None: ...
 
 
-def _digest(token: str) -> str:
+def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("ascii", "replace")).hexdigest()
 
 
@@ -69,13 +72,13 @@ class InMemorySessionStore:
         token = secrets.token_urlsafe(32)
         with self._lock:
             self._forget_idle()
-            self._sessions[_digest(token)] = Session(launch, tool, self._clock())
+            self._sessions[token_digest(token)] = Session(launch, tool, self._clock())
         return token
 
     def use(self, token: str) -> Session:
         now = self._clock()
         with self._lock:
-            digest = _digest(token)
+            digest = token_digest(token)
             session = self._sessions.get(digest)
             if session is None or now - session.last_seen > IDLE_LIMIT_SECONDS:
                 self._sessions.pop(digest, None)
@@ -85,7 +88,7 @@ class InMemorySessionStore:
 
     def end(self, token: str) -> None:
         with self._lock:
-            self._sessions.pop(_digest(token), None)
+            self._sessions.pop(token_digest(token), None)
 
     def _forget_idle(self) -> None:
         now = self._clock()
