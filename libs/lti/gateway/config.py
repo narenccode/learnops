@@ -29,6 +29,10 @@ REQUIRED = (
 
 
 # OI-06, OI-07 (ADR 0001 section 0): the in-memory store is for local tests and the lab only.
+# Tools a site may leave out: without its address a tool is not offered (login and launch say
+# "not recognised").
+OPTIONAL_DESTINATIONS = {Tool.CHECKER: "CHECKER_APP_URL", Tool.STUDIO: "STUDIO_APP_URL"}
+
 ALLOW_MEMORY_STORE_VARIABLE = "LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY"
 
 
@@ -116,6 +120,9 @@ def config_from_env(env: Mapping[str, str]) -> GatewayConfig:
         Tool.VIDEO: _https_url("VIDEO_APP_URL", env["VIDEO_APP_URL"].strip()),
         Tool.GRADING: _https_url("GRADING_APP_URL", env["GRADING_APP_URL"].strip()),
     }
+    for tool, name in OPTIONAL_DESTINATIONS.items():
+        if value := env.get(name, "").strip():
+            destinations[tool] = _https_url(name, value)
     key_path = env.get("LTI_PUBLIC_KEY_PATH", "").strip()
     return GatewayConfig(
         base_url=_https_url("GATEWAY_BASE_URL", env["GATEWAY_BASE_URL"].strip()),
