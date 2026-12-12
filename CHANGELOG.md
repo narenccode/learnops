@@ -3,6 +3,34 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
+## Release 1 (in preparation; not tagged or accepted)
+
+Module 2, the course quality release. Written 12 December 2026 from `main` (`2e3d69a`). "On main" means
+merged, not accepted: the state of each requirement and criterion is in `docs/releases/r1.md`.
+
+### Added
+
+- **`checker check` for a course package folder** (FR-C-01, FR-C-04): builds the B2 course model and runs
+  the rules, with a text or JSON report and the standard exit codes. Rules CK-03 to CK-06 and CK-09 to
+  CK-13 (FR-C-03); the others are reported as `not checked`.
+- **Role expectations** as a checked YAML file per course (FR-C-07), and a script that creates and removes
+  the fixed role-test accounts (FR-C-06, part).
+- **`checker` command line** with `--dry-run`, `--check` and `--config` (OPS-05).
+- **`libs/lti`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway with server-side
+  sessions. Not yet verified with a launch from a live Moodle.
+- **Shared database** (OPS-07): a reversible migration runner, `shared.course_link` and `shared.audit_log`,
+  and `libs/audit_log` to write an entry (OPS-06, part; no checker command calls it yet).
+- **`libs/moodle_ws` course lookup** for tools that need a course's name (FR-C-09 support).
+
+### Changed
+
+- Contract B2, additive: `grade_item` is `null` for an assignment whose grade type is None.
+
+### Known limitations
+
+No `.mbz` input, course comparison, role-test runner, integration harness or mentor web view on `main`
+yet. No Release 1 acceptance criterion (PRD C2.7) is met yet. See `docs/releases/r1.md`.
+
 ## Release 0 (in preparation; not tagged or accepted)
 
 Written 28 November 2026 from the contents of `main` (`8ac213e`) and updated on 1 December 2026 after decision 0023. "On main" means merged, not accepted: the
