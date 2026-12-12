@@ -52,7 +52,7 @@
           "visible": true,
           "availability": null,
           "completion": { "tracking": "automatic", "submit": true },
-          "grade_item": { "max_grade": 40 },
+          "grade_item": { "max_grade": 40, "type": "point" },
           "marking_workflow": true,
           "marking_table": { "present": true, "points_total": 40 }
         }
