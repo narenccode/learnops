@@ -1685,6 +1685,18 @@ SEC-02 are only partly met until the verifier and each tool's own authorisation 
 | The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
 
 
+## Video manifest step (FR-V-08), Release 3
+
+`python -m video.manifest` (`modules/video/video/manifest/`). Fake ffprobe: **NOT VERIFIED** with a real
+one. Mentor approval (C-09) is not built.
+
+| Rule | PRD | Test(s) in `modules/video/tests/manifest/test_manifest_step.py` |
+|---|---|---|
+| `lesson.json` valid against B6.3 and written last; `cues.json` empty when absent | FR-V-08, B6.2, B6.3 | `test_writes_cues_then_a_valid_manifest_last`, `test_optional_files_are_listed_when_present` |
+| A missing or invalid file, a time past the end, or a wrong main track writes nothing | FR-V-08, B6.2, C4.8 | `test_a_missing_required_file_writes_nothing`, `test_an_invalid_file_writes_nothing`, `test_a_main_track_that_is_not_720p_h264_aac_is_refused` |
+| A published lesson is not rewritten; course and lesson come from the path | C-08, B6.1 | `test_a_published_lesson_is_not_rewritten`, `test_a_folder_that_is_not_a_lesson_path_is_refused` |
+| `--dry-run`, `--check`, `--config` | OPS-05, C-05, decision 0020 | `test_dry_run_writes_nothing_but_checks_everything`, `test_check_reads_only`, `test_title_is_required_and_config_can_give_it` |
+
 ## Video slide index step (FR-V-07), Release 3
 
 `python -m video.slides` (`modules/video/video/slides/`). Tests use a fake ffmpeg: the step is **NOT
