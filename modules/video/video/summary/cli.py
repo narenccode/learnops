@@ -20,14 +20,14 @@ from typing import Any, NoReturn
 
 import yaml
 
-from video.storage.base import (
+from media_storage.base import (
     InvalidKeyError,
     MediaStore,
     StorageError,
     check_prefix,
     servable,
 )
-from video.storage.config import StorageConfigError, StorageSettings, create_store
+from media_storage.config import StorageConfigError, StorageSettings, create_store
 from video.summary import messages, step
 
 CONFIG_TYPES: dict[str, type] = {"lesson": str, "dry-run": bool, "check": bool}

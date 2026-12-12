@@ -7,11 +7,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fake_s3 import FakeS3Client
+from .fake_s3 import FakeS3Client
 
-from video.storage.base import InvalidKeyError, MediaStore, NotFoundError, StorageError
-from video.storage.local import LocalStore
-from video.storage.s3 import S3Store
+from media_storage.base import InvalidKeyError, MediaStore, NotFoundError, StorageError
+from media_storage.local import LocalStore
+from media_storage.s3 import S3Store
 
 KEY = "courses/intro/01-setup/01-install/lesson.json"
 

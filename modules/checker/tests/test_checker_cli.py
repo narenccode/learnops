@@ -24,13 +24,17 @@ COMMANDS = [
 ]
 
 
+# `check`, `roles` and `runs delete` are built (their own tests); these still answer "not built".
+UNBUILT = [argv for argv in COMMANDS if argv[0] not in ("check", "roles", "runs")]
+
+
 def _config(tmp_path: Path, text: str) -> str:
     path = tmp_path / "checker.yaml"
     path.write_text(text, encoding="utf-8")
     return str(path)
 
 
-@pytest.mark.parametrize("argv", COMMANDS)
+@pytest.mark.parametrize("argv", UNBUILT)
 def test_dry_run_says_what_would_happen_and_changes_nothing(
     argv: list[str],
     tmp_path: Path,
@@ -47,7 +51,7 @@ def test_dry_run_says_what_would_happen_and_changes_nothing(
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("argv", COMMANDS)
+@pytest.mark.parametrize("argv", UNBUILT)
 @pytest.mark.parametrize("mode", [[], ["--check"]])
 def test_an_unbuilt_command_never_reports_success(
     argv: list[str],

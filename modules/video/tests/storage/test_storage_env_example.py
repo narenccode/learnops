@@ -1,10 +1,12 @@
-"""OPS-02: every MEDIA_ variable the storage code reads is listed in .env.example, without a real secret."""
+"""OPS-02: every MEDIA_ variable the shared storage adapter reads for Video is listed in .env.example,
+and the two S3 keys hold only a placeholder there."""
 
 import re
 from pathlib import Path
 
+from media_storage.config import variable_names
+
 REPO = Path(__file__).resolve().parents[4]
-VARIABLE = re.compile(r"\bMEDIA_[A-Z0-9_]+\b")
 
 
 def listed() -> dict[str, str]:
@@ -15,19 +17,14 @@ def listed() -> dict[str, str]:
     }
 
 
-def read_by_the_code() -> set[str]:
-    found: set[str] = set()
-    for path in (REPO / "modules/video/video/storage").glob("*.py"):
-        found |= set(VARIABLE.findall(path.read_text(encoding="utf-8")))
-    return found
+def test_the_adapter_reads_the_media_variables_for_video() -> None:
+    assert {"MEDIA_STORAGE", "MEDIA_ROOT", "MEDIA_S3_BUCKET"} <= set(
+        variable_names("MEDIA")
+    )
 
 
-def test_the_scan_finds_the_variables_the_code_reads() -> None:
-    assert {"MEDIA_STORAGE", "MEDIA_ROOT", "MEDIA_S3_BUCKET"} <= read_by_the_code()
-
-
-def test_every_variable_the_code_reads_is_in_env_example() -> None:
-    missing = read_by_the_code() - set(listed())
+def test_every_variable_the_adapter_reads_is_in_env_example() -> None:
+    missing = set(variable_names("MEDIA")) - set(listed())
     assert not missing, f"Add these to .env.example: {sorted(missing)}"
 
 

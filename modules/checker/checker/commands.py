@@ -16,6 +16,7 @@ class Option:
     help: str
     positional: bool = False
     required: bool = False
+    flag: bool = False  # on or off, no value
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,6 @@ class Command:
     requirement: str
     plan: str
     options: tuple[Option, ...] = ()
-    built: bool = False
 
     @property
     def name(self) -> str:
@@ -42,6 +42,7 @@ COMMANDS: tuple[Command, ...] = (
             Option("input", messages.HELP_INPUT, positional=True, required=True),
             Option("reference-model", messages.HELP_REFERENCE_MODEL),
             Option("as-of", messages.HELP_AS_OF),
+            Option("json", messages.HELP_JSON, flag=True),
         ),
     ),
     Command(
@@ -63,7 +64,6 @@ COMMANDS: tuple[Command, ...] = (
             Option("expectations", messages.HELP_EXPECTATIONS, required=True),
             Option("course", messages.HELP_COURSE),
         ),
-        built=True,
     ),
     Command(
         words=("integration",),
@@ -80,7 +80,6 @@ COMMANDS: tuple[Command, ...] = (
         options=(
             Option("run-id", messages.HELP_RUN_ID, positional=True, required=True),
         ),
-        built=True,
     ),
 )
 

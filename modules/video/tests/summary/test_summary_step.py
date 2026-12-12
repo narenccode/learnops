@@ -9,7 +9,7 @@ import pytest
 from model_interface.providers import get_provider
 from model_interface.registry import DEFAULT_REGISTRY
 
-from video.storage.local import LocalStore
+from media_storage.local import LocalStore
 from video.summary import cli, step
 
 LESSON = "courses/intro/01-basics/01-welcome"

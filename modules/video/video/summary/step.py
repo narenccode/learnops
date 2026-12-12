@@ -16,7 +16,7 @@ from typing import Any, Final
 import model_interface as model
 
 from video.chapters import step as chapters
-from video.storage.base import MediaStore
+from media_storage.base import MediaStore
 from video.summary import messages
 
 TASK: Final = "video_summary"
