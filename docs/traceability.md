@@ -1728,3 +1728,22 @@ and CI has none yet, so the table is NOT VERIFIED on PostgreSQL.
 | Each queued run is claimed once and ended once | OPS-10, UI-04 | `test_each_queued_run_is_claimed_once_oldest_first`, `test_a_claimed_run_is_ended_once` |
 | Names only, never paths | C-08, SEC-05 | `test_a_source_name_is_a_file_name_never_a_path`, `test_an_upload_reference_stays_in_the_upload_folder` |
 | The migration is reversible | OPS-07 | `test_down_removes_the_checker_schema_and_up_makes_it_again` |
+
+## Audit-log writer (`libs/audit_log`), OPS-06 (part)
+
+One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
+supports OPS-06 and does not complete it: **no command calls it yet**. Each command that changes something
+calls it in a follow-up pull request, and until then those commands keep the audit step **NOT VERIFIED**
+(decision 0027). Tests: `libs/audit_log/tests/`. The PostgreSQL tests run only with `TEST_DATABASE_URL`
+pointing at an empty database; they ran on PostgreSQL 16.16 on the author's machine and **skip in CI** until the
+CI PostgreSQL service is added (a separate pull request for the guide).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| One parameterised insert of module, actor, action, issuer, course and object ids; no value is written into the SQL text; the time is the database's | OPS-06, SEC-05 | `test_a_person_entry_is_one_parameterised_insert`, `test_no_value_is_written_into_the_sql_text`, `test_the_time_is_the_databases_not_the_callers` |
+| A person needs the issuer; a course needs the issuer; only `system:<worker>` may omit it; sizes and characters are limited | OPS-06, decision 0024 item 6 | `test_a_bad_entry_is_refused_before_the_database`, `test_a_system_entry_may_have_no_issuer_and_no_course`, `test_a_system_entry_may_name_a_course` |
+| `object_ids` hold at most 20 identifiers (integers or short identifier strings); names, titles and text are refused | OPS-06, OPS-04 | `test_object_ids_hold_only_short_identifiers`, `test_object_ids_accept_integers_and_identifier_strings` |
+| A refusal repeats no value; a database failure shows only the error type and hides the original error | OPS-04, UI-05 | `test_a_refusal_never_repeats_the_value`, `test_a_database_failure_is_an_audit_error_with_only_the_error_type`, `test_every_message_says_what_to_do_next` |
+| The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
+| On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
+| README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
