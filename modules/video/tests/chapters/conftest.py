@@ -18,7 +18,7 @@ for extra in (REPO / "modules" / "video", REPO / "libs"):
 from model_interface.call_log import reset_call_logger  # noqa: E402
 from model_interface.providers import reset_provider  # noqa: E402
 
-from video.storage.local import LocalStore  # noqa: E402
+from media_storage.local import LocalStore  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

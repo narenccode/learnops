@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from model_interface.speech_providers import FakeSpeechProvider
 from video.captions import cli
-from video.storage.local import LocalStore
+from media_storage.local import LocalStore
 
 from captions_helpers import LESSON, reply, segment
 from fake_ffmpeg import FakeRunner
