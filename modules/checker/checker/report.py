@@ -26,6 +26,9 @@ class Report:
     run_date: datetime.date
     findings: tuple[Result, ...]
     not_checked: tuple[Result, ...]
+    explained: tuple[
+        Result, ...
+    ] = ()  # unreachable, caused by another finding; not counted
 
     def of(self, severity: str) -> tuple[Result, ...]:
         return tuple(r for r in self.findings if r.severity == severity)
@@ -41,6 +44,7 @@ def build_report(
 ) -> Report:
     findings: list[Result] = []
     not_checked: list[Result] = []
+    explained: list[Result] = []
     for result in results:
         if result.severity not in SEVERITIES:
             raise ValueError(messages.REPORT_UNPLACED.format(rule=result.rule))
@@ -50,9 +54,13 @@ def build_report(
             if not result.reason_code:
                 raise ValueError(messages.REPORT_UNPLACED.format(rule=result.rule))
             not_checked.append(result)
+        elif result.state == State.EXPLAINED:
+            explained.append(result)
         elif result.state != State.PASS:
             raise ValueError(messages.REPORT_UNPLACED.format(rule=result.rule))
-    return Report(kind, name, run_date, tuple(findings), tuple(not_checked))
+    return Report(
+        kind, name, run_date, tuple(findings), tuple(not_checked), tuple(explained)
+    )
 
 
 def to_json(report: Report) -> dict[str, Any]:
@@ -78,8 +86,16 @@ def to_json(report: Report) -> dict[str, Any]:
             }
             for r in report.findings
         ],
-        # Filled when CK-01 can say that another finding explains an unreachable item.
-        "unreachable_explained": [],
+        # Items CK-01 cannot reach because of another finding (design §3.6).
+        "unreachable_explained": [
+            {
+                "rule": r.rule,
+                "item": _item(r.item),
+                "explained_by": list(r.explained_by),
+                "message": r.message,
+            }
+            for r in report.explained
+        ],
         "not_checked": [
             {
                 "rule": r.rule,
@@ -104,6 +120,7 @@ def to_text(report: Report) -> str:
     groups = (
         (messages.REPORT_ERRORS, report.of("error")),
         (messages.REPORT_WARNINGS, report.of("warning")),
+        (messages.REPORT_EXPLAINED, report.explained),
         (messages.REPORT_NOT_CHECKED, report.not_checked),
     )
     for heading, results in groups:

@@ -29,7 +29,7 @@ from .rules import Result, State, run_rules
 TIMEZONE_VARIABLE = "SITE_TIMEZONE"
 CK_RULES = tuple(f"CK-{number:02d}" for number in range(1, 14))
 # Rules whose code is not on `main` yet. Remove a rule here in the pull request that builds it.
-NOT_BUILT = ("CK-01", "CK-02", "CK-07", "CK-08")
+NOT_BUILT = ("CK-07", "CK-08")
 
 REASON_PACKAGE_FAILED_B1 = "package_failed_b1"
 REASON_RULE_NOT_BUILT = "rule_not_built"
@@ -60,7 +60,7 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
             for rule in CK_RULES
         ]
     else:
-        results = run_rules(built.model)
+        results = run_rules(built.model, run_date)
         results += [
             _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
             for rule in NOT_BUILT
