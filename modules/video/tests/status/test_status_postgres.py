@@ -1,0 +1,97 @@
+"""The status SQL on PostgreSQL 16. Skipped unless TEST_DATABASE_URL names an EMPTY database."""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lti_session import Principal
+from video.status.repository import PostgresLessons
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+REPO = Path(__file__).resolve().parents[4]
+MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42")
+OTHER = Principal("https://moodle.invalid", "8", "mentor", "43")
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+
+
+@pytest.fixture
+def db() -> Iterator[Any]:
+    import psycopg
+
+    with psycopg.connect(URL, autocommit=True) as connection:
+        count = connection.execute(
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('shared', 'video')"
+        ).fetchone()[0]
+        if count:
+            pytest.fail(
+                "TEST_DATABASE_URL must name an EMPTY throwaway database; refusing to run"
+            )
+        connection.execute("CREATE SCHEMA shared")
+        try:
+            audit = REPO / "libs/db_migrate/migrations/shared/0002_audit_log.up.sql"
+            connection.execute(audit.read_text(encoding="utf-8"))
+            for script in sorted((REPO / "modules/video/migrations").glob("*.up.sql")):
+                connection.execute(script.read_text(encoding="utf-8"))
+            yield connection
+        finally:
+            connection.execute("DROP SCHEMA IF EXISTS video CASCADE")
+            connection.execute("DROP SCHEMA IF EXISTS shared CASCADE")
+
+
+def lessons() -> PostgresLessons:
+    import psycopg
+
+    return PostgresLessons(lambda: psycopg.connect(URL, autocommit=True))
+
+
+def failed_lesson(db: Any) -> str:
+    lesson = db.execute(
+        "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, state) "
+        "VALUES ('intro', '01-basics/01-welcome', '42', 'https://moodle.invalid', 'Welcome', 'upload', "
+        "'failed') RETURNING id"
+    ).fetchone()[0]
+    job = db.execute(
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, max_attempts, "
+        "error_message) VALUES (%s, 'process', 'failed', '1.0.0', 3, 3, 'No speech. Try again.') "
+        "RETURNING id",
+        (lesson,),
+    ).fetchone()[0]
+    db.execute(
+        "INSERT INTO video.step (job_id, name, state, attempts, started_at, finished_at, error_message) "
+        "VALUES (%s, 'transcribe', 'failed', 3, now(), now(), 'No speech. Try again.')",
+        (job,),
+    )
+    return str(lesson)
+
+
+def test_the_list_and_detail_show_the_failed_step_to_its_own_course_only(
+    db: Any,
+) -> None:
+    lesson = failed_lesson(db)
+    [row] = lessons().list(MENTOR)
+    assert (row["state"], row["failed_step"], row["error"]) == (
+        "failed",
+        "transcribe",
+        "No speech. Try again.",
+    )
+    found = lessons().get(MENTOR, lesson)
+    assert found is not None and found["steps"][0]["name"] == "transcribe"
+    assert lessons().list(OTHER) == [] and lessons().get(OTHER, lesson) is None
+
+
+def test_retry_queues_the_job_again_and_records_who_asked(db: Any) -> None:
+    lesson = failed_lesson(db)
+    assert lessons().retry(OTHER, lesson) is False
+    assert lessons().retry(MENTOR, lesson) is True
+    assert db.execute(
+        "SELECT state, attempts, error_message FROM video.job"
+    ).fetchone() == ("queued", 0, None)
+    assert db.execute("SELECT state FROM video.lesson").fetchone() == ("queued",)
+    assert db.execute(
+        "SELECT action, actor, lti_context_id FROM shared.audit_log"
+    ).fetchall() == [("job.retry_requested", "7", "42")]
+    assert lessons().retry(MENTOR, lesson) is False  # no longer failed

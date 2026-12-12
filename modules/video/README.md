@@ -197,9 +197,21 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Lesson status (FR-V-10)
+
+With `VIDEO_LTI_GATEWAY_URL` and `VIDEO_DATABASE_URL` set, the web service answers:
+
+- `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
+- `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the header
+  `X-LearnOps-Request: 1`, which a page on another site cannot send.
+
+Mentors and administrators only. These routes return data; the page that shows them is not built. **NOT
+VERIFIED** with the real gateway or in a container. **Undo:** unset either variable to turn the routes off.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
-`user` (LTI `sub`) and `course` (LTI context id) are present and empty until LTI is wired. Only
+`user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.

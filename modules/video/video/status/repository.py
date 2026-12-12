@@ -1,0 +1,110 @@
+"""The status queries on `video.lesson`, `video.job` and `video.step`.
+
+Every query is bound to one platform and course, so one course can never read or retry another's.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import Any, Protocol
+
+from audit_log import AuditEntry, record
+from lti_session import Principal
+
+_LESSONS = (
+    "SELECT l.id, l.lesson_id, l.title, l.state, j.id, j.error_message, "
+    "(SELECT s.name FROM video.step s WHERE s.job_id = j.id AND s.state = 'running' LIMIT 1), "
+    "(SELECT s.name FROM video.step s WHERE s.job_id = j.id AND s.state = 'failed' "
+    "ORDER BY s.finished_at DESC LIMIT 1) "
+    "FROM video.lesson l LEFT JOIN LATERAL (SELECT id, error_message FROM video.job "
+    "WHERE lesson_id = l.id AND kind IN ('process', 'reprocess') ORDER BY created_at DESC LIMIT 1) j "
+    "ON true WHERE l.iss = %s AND l.lti_context_id = %s AND l.removed_at IS NULL "
+)
+
+
+class Lessons(Protocol):
+    def list(self, who: Principal) -> list[dict[str, Any]]: ...
+
+    def get(self, who: Principal, lesson_id: str) -> dict[str, Any] | None: ...
+
+    def retry(self, who: Principal, lesson_id: str) -> bool: ...
+
+
+def _view(row: Any) -> dict[str, Any]:
+    failed = row[3] == "failed"
+    return {
+        "id": str(row[0]),
+        "lesson": row[1],
+        "title": row[2],
+        "state": row[3],
+        "current_step": row[6],
+        "failed_step": row[7] if failed else None,
+        "error": row[5] if failed else None,
+    }
+
+
+class PostgresLessons:
+    """`connect` opens an autocommit connection; one is used per call."""
+
+    def __init__(self, connect: Callable[[], AbstractContextManager[Any]]) -> None:
+        self._connect = connect
+
+    def list(self, who: Principal) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows = db.execute(
+                _LESSONS + "ORDER BY l.lesson_id", (who.iss, who.context_id)
+            ).fetchall()
+        return [_view(row) for row in rows]
+
+    def get(self, who: Principal, lesson_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute(
+                _LESSONS + "AND l.id = %s", (who.iss, who.context_id, lesson_id)
+            ).fetchone()
+            if row is None:
+                return None
+            steps = db.execute(
+                "SELECT name, state, attempts, error_message FROM video.step "
+                "WHERE job_id = %s ORDER BY started_at",
+                (row[4],),
+            ).fetchall()
+        keys = ("name", "state", "attempts", "error")
+        return {
+            **_view(row),
+            "steps": [dict(zip(keys, step, strict=True)) for step in steps],
+        }
+
+    def retry(self, who: Principal, lesson_id: str) -> bool:
+        """Queue a failed lesson's last job again, with its audit entry. False if it has not failed."""
+        with self._connect() as db, db.transaction():
+            row = db.execute(
+                "UPDATE video.lesson SET state = 'queued' WHERE id = %s AND iss = %s "
+                "AND lti_context_id = %s AND state = 'failed' AND removed_at IS NULL RETURNING id",
+                (lesson_id, who.iss, who.context_id),
+            ).fetchone()
+            if row is None:
+                return False
+            job = db.execute(
+                "UPDATE video.job SET state = 'queued', attempts = 0, run_after = now(), "
+                "error_message = NULL, finished_at = NULL WHERE id = (SELECT id FROM video.job "
+                "WHERE lesson_id = %s AND kind = 'process' ORDER BY created_at DESC LIMIT 1) "
+                "AND state = 'failed' RETURNING id",
+                (lesson_id,),
+            ).fetchone()
+            if job is None:
+                raise LookupError(
+                    "a failed lesson has no failed job"
+                )  # rolls the lesson back
+            record(
+                db,
+                AuditEntry(
+                    module="video",
+                    actor=who.sub,
+                    action="job.retry_requested",
+                    iss=who.iss,
+                    lti_context_id=who.context_id,
+                    object_ids={"lesson": lesson_id, "job": str(job[0])},
+                ),
+            )
+        return True
