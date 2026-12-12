@@ -36,7 +36,7 @@ WRITE_FAILED = (
     "lesson.json could not be saved, so the lesson is not published. Check the media store has "
     "space and is reachable, then try again."
 )
-STORE_FAILED = "The media store could not be used ({detail}). Check the storage settings and try again."
+STORE_FAILED = "The media store could not be used. Check the storage settings and run the step again."
 CONFIG_FAILED = (
     "The --config file was refused. It must be a YAML mapping using only lesson and title (text), "
     "dry-run and check (true or false), each once. Fix the file, or leave out --config."

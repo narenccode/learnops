@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from fake_ffmpeg import FakeRunner, probe_json
 from video.manifest import cli, step
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
 
 REPO = Path(__file__).resolve().parents[4]
@@ -245,3 +246,19 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
     assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env={}) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
+
+
+def test_a_storage_error_is_exit_2_without_its_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise StorageError("/srv/private/media/s3cretvalue")
+
+    monkeypatch.setattr(step, "build", fail)
+    media = LocalStore(tmp_path / "media")
+    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env={}) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "storage settings" in output.err
