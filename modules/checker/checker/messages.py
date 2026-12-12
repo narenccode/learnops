@@ -322,3 +322,9 @@ BACKUP_BAD_MODEL = (
     "The course model made from this backup does not match B2. Report this with the Moodle "
     "version that made the backup."
 )
+
+HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"
+ERR_TARGET = (
+    "--target-points must be a number above zero, such as 100. Fix it and run again."
+)
+ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."

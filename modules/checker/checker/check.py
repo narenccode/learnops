@@ -18,6 +18,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -54,10 +55,13 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
     path = _input(str(settings["input"]))
     timezone = _timezone()
     run_date = _run_date(settings.get("as-of"), timezone)
+    target = _target(settings.get("target-points"))
     if path.is_dir():
+        if target is not None:
+            raise UsageError(messages.ERR_TARGET_PACKAGE)
         report = _check(path, timezone, run_date)
     else:
-        report = _check_backup(path, run_date)
+        report = _check_backup(path, run_date, target)
     _use_utf8_output()
     if settings.get("json"):
         print(_json_text(to_json(report)))
@@ -96,11 +100,14 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
     )
 
 
-def _check_backup(path: Path, run_date: datetime.date) -> Report:
+def _check_backup(
+    path: Path, run_date: datetime.date, target_points: Decimal | None
+) -> Report:
     """A backup builds its model or the run stops: there is no partial model to judge."""
     try:
         built = build_mbz_model(
             path,
+            total_points=target_points,
             max_unpacked_bytes=_limit(
                 MAX_UNPACKED_VARIABLE, DEFAULT_MAX_UNPACKED_BYTES // MEGABYTE, "500"
             )
@@ -131,6 +138,19 @@ def _display_name(folder: Path) -> str:
     """The course folder's name. A folder just called `package` (the B8 layout) is named by its parent."""
     resolved = folder.resolve()
     return resolved.parent.name if resolved.name == "package" else resolved.name
+
+
+def _target(value: ConfigValue | None) -> Decimal | None:
+    """The course's graded points target, which a backup does not hold (CK-03)."""
+    if value is None or value == "":
+        return None
+    try:
+        target = Decimal(str(value))
+    except InvalidOperation:
+        raise UsageError(messages.ERR_TARGET) from None
+    if not target.is_finite() or not 0 < target <= 1_000_000:
+        raise UsageError(messages.ERR_TARGET)
+    return target
 
 
 def _b1_results(report: ValidationReport) -> list[Result]:

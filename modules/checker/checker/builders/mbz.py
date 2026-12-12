@@ -16,6 +16,7 @@ import json
 import re
 import tarfile
 import xml.etree.ElementTree as ET
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -125,7 +126,18 @@ def _read_xml_files(path: Path, max_bytes: int, max_entries: int) -> dict[str, b
                         raise BackupInvalid(messages.BACKUP_BAD_FILE.format(name=name))
                     handle = archive.extractfile(member)
                     files[name] = handle.read() if handle is not None else b""
-    except (OSError, tarfile.TarError, EOFError):
+    # A damaged archive: tarfile and gzip raise far more than their own error types. Our own
+    # BackupInvalid is none of these, so it passes through with its message.
+    except (
+        OSError,
+        tarfile.TarError,
+        EOFError,
+        zlib.error,
+        ValueError,
+        ArithmeticError,
+        LookupError,
+        RecursionError,
+    ):
         raise BackupInvalid(messages.BACKUP_UNREADABLE) from None
     if "moodle_backup.xml" not in files:
         raise BackupInvalid(messages.BACKUP_UNREADABLE)

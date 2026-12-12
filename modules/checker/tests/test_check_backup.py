@@ -97,3 +97,34 @@ def test_input_that_is_not_a_package_folder_or_backup_is_an_error(
         assert main(["check", argument]) == 2
         out = capsys.readouterr()
         assert out.out == "" and ".mbz" in out.err
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "nan", "inf"])
+def test_a_target_that_is_not_a_positive_number_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    path = tmp_path / "c.mbz"
+    path.write_bytes(b"")
+    assert main(["check", str(path), f"--target-points={value}"]) == 2
+    assert "--target-points" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("target", "state"), [(None, "not checked"), ("999", "finding")]
+)
+def test_ck03_on_a_backup_is_judged_only_against_a_given_target(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], target: str | None, state: str
+) -> None:
+    path = write(tmp_path / "c.mbz", course_files())
+    extra = [] if target is None else ["--target-points", target]
+    main(["check", str(path), "--json", *extra])
+    report = json.loads(capsys.readouterr().out)
+    found = [f for f in report["findings"] if f["rule"] == "CK-03"]
+    skipped = [e for e in report["not_checked"] if e["rule"] == "CK-03"]
+    assert (bool(found), bool(skipped)) == (state == "finding", state == "not checked")
+
+
+def test_a_package_takes_no_target(capsys: pytest.CaptureFixture[str]) -> None:
+    sample = Path(__file__).parents[3] / "testdata" / "b8-2-sample-course" / "package"
+    assert main(["check", str(sample), "--target-points", "100"]) == 2
+    assert "--target-points" in capsys.readouterr().err
