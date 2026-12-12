@@ -1695,3 +1695,19 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## FR-S-02 (part): stored packages and versions (`modules/studio/studio/package_store.py`), Release 2
+
+Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests/test_package_store.py` with `TEST_DATABASE_URL` set to an empty PostgreSQL 16 database. Bloom level: Apply. **FR-S-02 is not complete:** no `/api/packages` route, no editor, and no cleanup of files that no version names. **NOT VERIFIED:** the SQL tests ran only on one machine against PostgreSQL 16 in a throwaway container (not in CI); the Studio image was not built; two services sharing one folder was not tried. Files: `modules/studio/studio/package_store.py`, `config.py`, `messages.py`, `modules/studio/Dockerfile`, `.env.example`.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| A package is stored as one zip per version under a relative key with the version number and the start of the hash; `content_hash` is the SHA-256 of the zip; the version row records the author's `iss` and `sub` | FR-S-02, C-08, SEC-06 | `test_a_new_package_stores_its_first_version_as_one_zip`, `test_the_key_of_a_version_is_a_relative_storage_key` |
+| Saving the same content makes no new version; a changed package is version 2 and version 1 stays readable | FR-S-02, FR-S-09 | `test_saving_the_same_content_makes_no_new_version`, `test_a_changed_package_is_version_two_and_version_one_stays` |
+| A save that started from an old version is refused and stores nothing; saves at the same moment give one winner | FR-S-02 | `test_a_save_that_started_from_an_old_version_is_refused`, `test_saves_at_the_same_time_give_one_winner_and_clear_conflicts` |
+| Another course cannot see, list, save, export or unpack a package, current or numbered; an unknown package gives the same answer | SEC-02 | `test_another_course_cannot_see_save_or_read_a_package`, `test_an_unknown_version_number_is_not_found` |
+| A slug is unique within a course and not across courses; a bad slug touches neither the database nor the storage; a refused name leaves no file | FR-S-02, B1 | `test_a_slug_is_unique_in_a_course_but_not_across_courses`, `test_a_name_that_is_not_a_slug_touches_neither_database_nor_store` |
+| A failing store leaves no row and the old version current; a closed database is a clear error; a folder that cannot be zipped touches neither | NFR failure rows (design section 10), UI-05 | `test_a_store_that_fails_leaves_no_row_and_the_old_version_intact`, `test_a_closed_database_is_a_clear_error_and_leaves_no_row`, `test_a_folder_that_cannot_be_zipped_touches_neither_database_nor_store` |
+| A stored version unpacks and validates | FR-S-02, B1 | `test_a_stored_version_unpacks_and_validates` |
+| Studio has no default storage folder, reads only `STUDIO_STORAGE_` variables, and refuses `s3` in Release 2 | OPS-02, EXT-04, design section 12 item 29 | `tests/test_storage_config.py` |
+| The Studio image copies the shared storage adapter and key rules | OPS-01 | `tests/test_studio_dockerfile.py` |

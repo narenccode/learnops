@@ -90,7 +90,7 @@ flowchart LR
 
 **Worker on a separate host (PRD OPS-10, EXT-04; guide's answer of 10 December, §12 item 29):** OPS-10 requires that workers can run on a different host from the web service "by configuration alone". The design meets this by letting the two sides share only two things, both reached through configuration:
 1. **The PostgreSQL database** (`STUDIO_DATABASE_URL`). The worker connects to it over the network, claims queued builds there, and writes the result back. The worker accepts no inbound requests: it only polls the database and reads and writes storage. The one exception is `GET /health` (OPS-03), which answers on the worker's own health port.
-2. **The package and `.mbz` storage, through a storage adapter** (EXT-04: "local folder or S3-compatible"). `STUDIO_STORAGE_BACKEND=local` uses a folder and works only when web service and worker can see the same folder (same host or a shared mount). `STUDIO_STORAGE_BACKEND=s3` uses an S3-compatible bucket and works across hosts. Moving the worker to another host is therefore a change of environment variables, not of code.
+2. **The package and `.mbz` storage, through a storage adapter** (EXT-04: "local folder or S3-compatible"). `STUDIO_STORAGE_STORAGE=local` uses a folder and works only when web service and worker can see the same folder (same host or a shared mount). `STUDIO_STORAGE_STORAGE=s3` uses an S3-compatible bucket and works across hosts. Moving the worker to another host is therefore a change of environment variables, not of code.
 
 Downloads of `.mbz` go through the web service (it reads from the same adapter), so no signed media URL is needed and B6.4 is not used. Whether the PRD's two named backends are the intended choice for Studio, and whether the `s3` adapter ships in Release 2 or only `local` does, was decided on 10 December (§12 item 29): Release 2 ships only `local`, behind one storage adapter in `libs/` that Studio and Video share, and claims single-host operation.
 
@@ -167,10 +167,9 @@ All commands accept `--dry-run`, `--check`, `--config <file>`. Exit codes: 0 = O
 | Variable (Proposal) | Purpose | Default | In `.env.example` |
 |---|---|---|---|
 | `STUDIO_DATABASE_URL` | PostgreSQL connection | placeholder | to add |
-| `STUDIO_STORAGE_BACKEND` | `local` or `s3` storage adapter (EXT-04, OPS-10) | `local` (Proposal) | to add |
-| `STUDIO_STORAGE_ROOT` | root folder for packages and `.mbz` (`local` backend) | placeholder | to add |
-| `STUDIO_S3_ENDPOINT`, `STUDIO_S3_BUCKET` | S3-compatible storage location (`s3` backend) | placeholder | to add |
-| `STUDIO_S3_ACCESS_KEY`, `STUDIO_S3_SECRET_KEY` | credentials for the `s3` backend; environment only, never logged (C-06) | placeholder | to add |
+| `STUDIO_STORAGE_STORAGE` | `local` or `s3`: the backend of the shared `libs/media_storage` adapter, whose names are built from the prefix `STUDIO_STORAGE`. Release 2 refuses `s3` (§12 item 29) | `local` | yes |
+| `STUDIO_STORAGE_ROOT` | root folder for packages and `.mbz` (`local` backend). **No default**: the library's default folder belongs to Video, and two modules must never share one by accident | none (required to store anything) | yes |
+| `STUDIO_STORAGE_S3_*` | S3-compatible location and keys, read only when the `s3` backend is allowed (Release 5 or later); environment only, never logged (C-06) | none | no |
 | `STUDIO_WORKER_POLL_SECONDS` | how often the worker looks for queued builds | 5 (Proposal) | to add |
 | `STUDIO_PROTECTED_IDNUMBERS` | protected idnumbers (default `final-project,course-feedback`; B1.4 says configurable) | as shown | to add |
 | `STUDIO_PROTECTED_SECTION` | protected section number (B1.4 says configurable) | Open: no default stated (§12 item 13) | to add |
@@ -415,7 +414,7 @@ Both options return the same result payload and show the same page. The upload l
 | psycopg | 3.3.6 | **LGPL-3.0-only**: allowed by C-11 only as an unmodified library | PostgreSQL driver | asyncpg 0.32.0, Apache-2.0 (no LGPL question). Choice is §12 item 32 |
 | `libs/db_migrate` (our own, #303) | n/a | Apache-2.0 (this repository) | Reversible plain-SQL migrations (OPS-07), shared by all modules; replaces the earlier Alembic and SQLAlchemy proposal | Alembic with SQLAlchemy (MIT) |
 | jsonschema | 4.26.0 | MIT | Validate against the B1 schema if `libs/contracts` does not provide it | `libs/contracts` validators first |
-| boto3 | 1.43.118 | Apache-2.0 | `s3` storage backend only (§3). Not needed in Release 2: the guide decided on 10 December that `local` is enough (§12 item 29) | none; `local` backend needs no library |
+| boto3 | 1.43.118 | Apache-2.0 | `s3` storage backend only (§3). Release 2 runs only `local` (§12 item 29), but `libs/media_storage` imports it, so the image installs it from the root `requirements.txt` anyway | none; `local` backend needs no library |
 | React | 19.3.1 | MIT | Static front end (fixed by A10) | none |
 | TypeScript | 7.0.2 | Apache-2.0 | Front-end language (fixed by A10) | none |
 | Vite | 8.3.5 | MIT | Build tool for the React static build. A10 names React + TypeScript but no build tool, so this is a **Proposal** (§12 item 31) | other bundlers (not checked) |

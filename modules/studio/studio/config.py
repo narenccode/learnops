@@ -8,16 +8,21 @@ import logging
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from studio import messages
 from studio.logs import configure_logging
+
+if TYPE_CHECKING:  # not imported at run time: the adapter pulls in boto3, which a start without storage does not need
+    from media_storage.config import StorageSettings
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_WEB_PORT = 8000
 DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
+STORAGE_PREFIX = "STUDIO_STORAGE"  # the prefix libs/media_storage builds STUDIO_STORAGE_ROOT and the rest from
 
 
 class ConfigError(ValueError):
@@ -78,6 +83,24 @@ def _gateway_url(env: Mapping[str, str], name: str) -> str | None:
     return raw.rstrip("/")
 
 
+def _storage(env: Mapping[str, str]) -> "StorageSettings | None":
+    """Where packages are kept, or None when no STUDIO_STORAGE_ variable is set.
+
+    Studio has no default folder (a default would be Video's), and Release 2 ships only the local
+    folder (design section 12 item 29)."""
+    if not any(name.startswith(f"{STORAGE_PREFIX}_") for name in env):
+        return None
+    from media_storage.config import StorageConfigError, StorageSettings
+
+    try:
+        settings = StorageSettings.from_env(env, prefix=STORAGE_PREFIX)
+    except StorageConfigError as error:
+        raise ConfigError(str(error)) from None
+    if settings.backend != "local":
+        raise ConfigError(messages.CONFIG_STORAGE_ONLY_LOCAL)
+    return settings
+
+
 @dataclass(frozen=True)
 class Settings:
     log_level: str
@@ -86,6 +109,7 @@ class Settings:
     worker_health_port: int
     lti_gateway_url: str | None = None
     lti_gateway_timeout_seconds: float = DEFAULT_GATEWAY_TIMEOUT_SECONDS
+    storage: "StorageSettings | None" = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -111,6 +135,7 @@ class Settings:
                 "STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS",
                 DEFAULT_GATEWAY_TIMEOUT_SECONDS,
             ),
+            storage=_storage(env),
         )
 
 

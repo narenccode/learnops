@@ -12,7 +12,7 @@ writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
 ## Course package zips (FR-S-02, library only)
 
 `studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
-yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+yet; `studio.package_store` (below) uses it to keep versions.
 
 - `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
   package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
@@ -27,6 +27,46 @@ yet, and the Docker image does not carry `libs/` yet, so it runs from source onl
 **Assumption (SEC-05):** uploaded files are not scanned for viruses.
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
+
+## Stored packages and versions (FR-S-02, library only)
+
+`studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
+zip per version in the storage folder. No route calls it yet. The Studio image now copies `libs/media_storage`
+and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
+
+- `create_package(connection, store, course_link_id, slug, folder, author)` stores `folder` as version 1.
+- `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
+  stored (`version_conflict`). Content equal to the current version stores nothing and returns the current one.
+- `get_package`, `list_packages`, `export_version` and `unpack_version` read. Every call names the course: a
+  package of another course is "not found", exactly like an unknown one (SEC-02).
+- A version is the whole package as one zip made by `export_zip`, under the key
+  `packages/<package-id>/v<number>-<start of the hash>.zip`. `content_hash` is the SHA-256 of the zip.
+- The file is written first, then one transaction adds the version row and moves the package's current
+  version. If the database step fails, the earlier version stays current. A failed save can leave a file
+  that no row refers to; it is harmless, and is deleted only when the failure is certain (a refused name).
+- Errors are `PackageStoreError` with a stable `code` (`bad_slug`, `slug_taken`, `version_conflict`,
+  `not_found`, `storage_failed`, `database_unavailable`) and a message for the mentor.
+- The functions take an open psycopg connection in autocommit mode. Database accounts and grants are still
+  undecided (design section 12), so the same `STUDIO_DATABASE_URL` serves reads and writes for now.
+
+**Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
+unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both:
+
+```bash
+pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
+# restore: load the SQL into an empty database (after the shared tables), then unpack the archive
+tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
+```
+
+A file in `packages/` that no `studio.package_version.storage_path` names can be deleted; that is the only
+cleanup there is, and nothing does it yet.
+
+**Undo:** delete the rows (the Database section below) and the folder `STUDIO_STORAGE_ROOT`. Nothing else
+is changed.
+
+**Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
+Studio image was not built; two Studio services sharing one folder over a network share was not tried.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -89,6 +129,8 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
+| `STUDIO_STORAGE_ROOT` | Folder where packages are kept (libs/media_storage, prefix `STUDIO_STORAGE`). **No default**, so Studio never shares Video's folder. Unset: packages cannot be stored | none |
+| `STUDIO_STORAGE_STORAGE` | `local` only in Release 2; `s3` is refused (design section 12 item 29) | `local` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without
