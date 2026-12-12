@@ -61,7 +61,7 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
             raise UsageError(messages.ERR_TARGET_PACKAGE)
         report = _check(path, timezone, run_date)
     else:
-        report = _check_backup(path, run_date, target)
+        report = check_backup(path, run_date, target)
     _use_utf8_output()
     if settings.get("json"):
         print(_json_text(to_json(report)))
@@ -100,10 +100,15 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
     )
 
 
-def _check_backup(
-    path: Path, run_date: datetime.date, target_points: Decimal | None
+def check_backup(
+    path: Path,
+    run_date: datetime.date,
+    target_points: Decimal | None = None,
+    name: str | None = None,
 ) -> Report:
-    """A backup builds its model or the run stops: there is no partial model to judge."""
+    """A backup builds its model or the run stops: there is no partial model to judge.
+
+    `name` is what the report calls it, for an upload that is stored under another name."""
     try:
         built = build_mbz_model(
             path,
@@ -121,7 +126,7 @@ def _check_backup(
         _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
         for rule in NOT_BUILT
     ]
-    return build_report(results, kind="mbz", name=path.stem, run_date=run_date)
+    return build_report(results, kind="mbz", name=name or path.stem, run_date=run_date)
 
 
 def _limit(variable: str, default: int, example: str) -> int:
