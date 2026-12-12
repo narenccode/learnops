@@ -26,7 +26,40 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
 
+CONFIG_BAD_URL = (
+    "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "
+    "for example http://gateway:8000, or remove it."
+)
+
 HEALTH_OK = "ok"
+
+SESSION_ENDED = "Your session has ended or was not found. Open Course Studio again from your course in Moodle."
+NOT_ALLOWED = "Course Studio is not available to you. Use your course in Moodle."
+WRONG_TOOL = (
+    "Your session was opened for a different tool. Open Course Studio again from your course in "
+    "Moodle."
+)
+GATEWAY_NOT_CONFIGURED = (
+    "Course Studio cannot check your Moodle sign-in because STUDIO_LTI_GATEWAY_URL is not set. "
+    "Ask the LearnOps administrator to set it."
+)
+GATEWAY_DOWN = (
+    "Course Studio could not check your Moodle sign-in just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+GATEWAY_BAD_ANSWER = (
+    "The sign-in service gave an answer that Course Studio cannot use, so nothing was opened. "
+    "Tell the LearnOps administrator."
+)
+GATEWAY_NOT_SET_UP = (
+    "Course Studio is not registered with the sign-in service yet. Ask the LearnOps administrator "
+    "to finish the Moodle tool setup."
+)
+COURSE_NOT_LINKED = (
+    "This course is not set up for Course Studio yet. Open Course Studio again from the course in "
+    "Moodle; if it is still refused, ask the LearnOps administrator."
+)
+OTHER_COURSE = "This package belongs to a different course. Open Course Studio from that course in Moodle."
 
 ZIP_NOT_A_ZIP = "The file is not a zip archive. Export the course package as a zip and upload it again."
 ZIP_DAMAGED = (
