@@ -68,7 +68,7 @@ def test_rules_that_are_not_built_are_listed_as_not_checked(
         if entry["reason_code"] == check.REASON_RULE_NOT_BUILT
     }
     # Written out on purpose: a rule must be removed here in the pull request that builds it.
-    assert set(listed) == {"CK-01", "CK-02", "CK-07", "CK-08"}
+    assert set(listed) == {"CK-01", "CK-02"}
 
 
 @pytest.mark.parametrize("case", B1_CASES, ids=[c["id"] for c in B1_CASES])
@@ -252,3 +252,33 @@ def test_dry_run_reads_nothing_and_says_it_is_built(
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "does-not-exist" in out
     assert "not built yet" not in out
+
+
+def test_a_template_model_is_read_and_given_to_the_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    model = build_package_model(check.DirectorySource(SAMPLE), "Asia/Kolkata").model
+    path = tmp_path / "template.json"
+    path.write_text(json.dumps(model, default=float), encoding="utf-8")
+    seen: list[Any] = []
+    real = check.run_rules
+
+    def spy(built: Any, reference: Any = None) -> Any:
+        seen.append(reference)
+        return real(built, reference)
+
+    monkeypatch.setattr(check, "run_rules", spy)
+    run(capsys, str(SAMPLE), "--reference-model", str(path))
+    assert seen[0]["course"]["shortname"] == model["course"]["shortname"]
+
+
+@pytest.mark.parametrize("text", [None, "not json", "[]", "{}", "[" * 100_000])
+def test_a_template_model_that_cannot_be_read_is_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str | None
+) -> None:
+    path = tmp_path / "template.json"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    assert main(["check", str(SAMPLE), "--reference-model", str(path)]) == 2
+    out = capsys.readouterr()
+    assert out.out == "" and "template course model" in out.err
