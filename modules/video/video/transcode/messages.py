@@ -58,6 +58,11 @@ ERR_POSTER = (
 )
 ERR_OUTPUT_WRONG = "The converted {name} is not the expected video. The lesson folder was not changed; try again."
 ERR_WRITE = "The result could not be saved into the lesson folder. Check the free space and try again."
+ERR_RESTORE = (
+    "The result could not be saved, and an earlier file could not be put back. The earlier files are "
+    "in the 'previous' folder inside the .tmp-transcode folder of the lesson folder; move them back, "
+    "then run the step again."
+)
 
 OUT_WROTE = "Wrote {names}."
 OUT_WOULD = "Would write {names} (dry run: nothing was run or written)."
