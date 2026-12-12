@@ -61,11 +61,11 @@ steps share: `runner.py` starts a program as an argument list (never a shell str
 limit, and `probe.py` reads a video's size, codecs and length through ffprobe. Errors are
 `TranscodeError`s whose text names no path, command or ffmpeg output.
 
-**FR-V-03 is not done.** The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`), its settings and
-its command line are in draft PR #309. This helper has no command line and writes nothing, so there
+The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`) and its command line are described in
+[`video/transcode/README.md`](video/transcode/README.md). This helper has no command line and writes nothing, so there
 is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Its settings, `FFMPEG_PATH`,
-`FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`; the
-transcode step in #309 must use that file too.
+`FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`,
+which the transcode step uses too.
 
 **NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
 program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
