@@ -1371,15 +1371,15 @@ failed to build (`useradd video`: the base image already has that group), which 
 | Process behaviour found in the peer review of the Studio skeleton (#296), which this skeleton follows: uvicorn's lines are JSON and its access log is off; the worker refuses any argument (exit 2) without repeating it; a busy health port or a bad setting ends with one JSON line and exit 2, no traceback; Compose passes the worker health port through | OPS-02, OPS-04 | `test_video_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` |
 | The README gives install, configure, run, check and undo steps | OPS-09 | Read by a reviewer; no test |
 
-## Video storage adapter (`modules/video/video/storage`), Release 3
+## Shared storage adapter (`libs/media_storage`), Release 3
 
-Files: `modules/video/video/storage/`, tests in `modules/video/tests/storage/`. The adapter is not used by any
-service yet. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
+Files: `libs/media_storage/`, tests in `libs/media_storage/tests/`. Moved from `modules/video/video/storage` so that Video and
+Studio share it (guide, issue 112, 10 December 2026); the interface is unchanged. The Video chapters, captions and summary steps use it. **NOT VERIFIED:** the S3 backend ran only against a fake client (`fake_s3.py`), not a real bucket.
 The two symlink tests skip on a Windows machine without symlink rights; they run in CI.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| The backend is chosen by `MEDIA_STORAGE`; `local` is the default; the S3 settings are ignored by the local backend; a wrong or missing value is refused with a message that names the variable | FR-V-12, EXT-04, OPS-02, UI-05 | `test_local_is_the_default_with_the_documented_root`, `test_the_local_backend_is_chosen_by_configuration`, `test_the_s3_backend_is_chosen_by_configuration`, `test_a_bad_setting_is_refused_and_the_message_names_the_variable`, `test_the_s3_settings_are_ignored_by_the_local_backend` |
+| The backend is chosen by `<PREFIX>_STORAGE` (Video: `MEDIA_STORAGE`); `local` is the default; the S3 settings are ignored by the local backend; a wrong or missing value is refused with a message that names the variable | FR-V-12, EXT-04, OPS-02, UI-05 | `test_local_is_the_default_with_the_documented_root`, `test_the_local_backend_is_chosen_by_configuration`, `test_the_s3_backend_is_chosen_by_configuration`, `test_a_bad_setting_is_refused_and_the_message_names_the_variable`, `test_the_s3_settings_are_ignored_by_the_local_backend` |
 | Both backends behave the same: round trip, replace, exists, delete (repeatable), move, list by whole folders, missing key, size cap for `read_bytes` | FR-V-12, EXT-04 | `test_storage_contract.py` (every test runs on both backends) |
 | A key is a relative path only: full URLs, absolute paths, `..`, backslashes, drive or scheme prefixes, empty parts and non-text are refused before any storage access, and the key is not echoed | C-08, OPS-04 | `test_anything_else_is_refused_before_any_storage_is_touched`, `test_a_key_that_is_not_text_is_refused`, `test_the_error_does_not_repeat_the_key`, `test_every_method_refuses_a_bad_key` |
 | Nothing under `.pending/` or `.trash/` is servable as media | design section 9, C-09 | `test_nothing_under_pending_or_trash_is_servable_as_media`, `test_normal_keys_are_servable`, `test_an_invalid_key_is_not_servable` |
@@ -1387,7 +1387,30 @@ The two symlink tests skip on a Windows machine without symlink rights; they run
 | Large files are streamed (S3 multipart upload, chunked local copy), never held in memory | FR-V-01 (4 GB) | `test_a_file_round_trips_and_is_streamed_not_held_in_memory`, `test_a_large_file_goes_through_the_streaming_upload` |
 | S3 errors are reported by their short code only; a failed copy does not delete the source; long listings are read page by page; the real client is built for an S3-compatible endpoint (path-style) without network | FR-V-12, OPS-04 | `test_a_service_error_is_a_storage_error_named_by_its_code_not_its_text`, `test_a_failed_copy_does_not_delete_the_source`, `test_a_long_listing_is_read_page_by_page`, `test_the_real_client_is_built_for_an_s3_compatible_endpoint_without_network`, `test_a_failed_managed_upload_is_a_safe_storage_error`, `test_a_failed_managed_download_is_a_safe_storage_error_and_leaves_no_file`, `test_a_failed_managed_copy_is_a_safe_storage_error_and_keeps_the_source` |
 | Secrets stay out of `repr`, `str` and error messages; error messages show no root folder | C-06, OPS-04 | `test_secrets_stay_out_of_repr_and_str`, `test_a_secret_never_appears_in_an_error_message`, `test_error_messages_do_not_show_the_root_folder` |
-| Every `MEDIA_*` variable the code reads is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `test_storage_env_example.py` |
+| Another module can use the adapter with its own prefix and root, without reading Video's variables; only `MEDIA` has a default root, so any other prefix must set its own; a bad prefix is refused; store error texts name no module's variable | FR-V-12, OPS-02, UI-05 | `libs/media_storage/tests/test_storage_prefix.py` |
+| Every `MEDIA_*` variable the adapter reads for Video is in `.env.example`; the secret ones hold a placeholder | OPS-02, C-06 | `modules/video/tests/storage/test_storage_env_example.py` |
+| The Video image copies `libs/media_storage` and `libs/media_paths` | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (**NOT VERIFIED:** no image built; Docker engine was not running) |
+| README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## Video transcode step (FR-V-03), Release 3
+
+`modules/video/video/transcode/` makes `720p.mp4`, the optional `360p.mp4` and `poster.jpg` from one
+uploaded file. It calls ffmpeg and ffprobe as separate programs through one replaceable runner. Every
+test below uses a **fake runner**: nothing was run against a real ffmpeg, so output quality, codec
+flags and timing are **NOT VERIFIED** until the tools host exists and design question Q10 (the LGPL
+build) is answered. It is not connected to a job queue or a web page yet.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or none is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
+| Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files; if one move fails, the earlier files are put back (and kept in the temporary folder if they cannot be) | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs`, `test_a_failed_save_restores_every_earlier_output`, `test_a_failed_first_save_leaves_no_partial_result`, `test_earlier_files_are_kept_when_they_cannot_be_put_back` |
+| An output must be H.264 at its size, with AAC audio when the source has audio and no audio stream when it has none (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected`, `test_a_source_without_audio_gives_outputs_without_audio` |
+| Commands are argument lists with a time limit, never shell strings; error messages show no path or ffmpeg text | OPS-04, UI-05, SEC-05 | `test_the_command_is_a_list_never_a_shell_string`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_failure_exits_2_with_a_message_and_no_traceback` |
+| The command line has `--dry-run`, `--check` (0 present, 1 missing) and `--config`; errors exit 2 | OPS-05, C-05 | `test_dry_run_says_what_it_would_do_and_writes_nothing`, `test_check_exits_1_when_outputs_are_missing_and_0_when_present`, `test_check_changes_nothing`, `test_dry_run_and_check_together_exit_2`, `test_config_file_names_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_a_wrong_option_is_not_repeated` |
+| A set video bitrate (PROPOSED: 1500k and 600k) | FR-V-03 | `test_each_size_has_a_set_video_bitrate` |
+| A published lesson's video is not replaced | C-09 | `test_a_published_lesson_is_not_replaced` |
+| The encoder is a setting with no default, so the GPL `libx264` cannot ship by accident (design Q10); every variable is in `.env.example` | CLAUDE.md §2.10, OPS-02 | `test_missing_encoder_setting_exits_2_and_names_the_variable`, `test_bad_settings_are_rejected`, `test_transcode_env_example.py` |
 | README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
 
 ## `libs/moodle_ws` course lookup (support for FR-C-09 and FR-G-01)
@@ -1420,8 +1443,8 @@ report file, reads the marking table or stores anything yet.
 ## Video ffmpeg helper (FR-V-03, part only), Release 3
 
 `modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
-or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
-PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+or ffprobe, and the ffprobe reader. **This part alone is not FR-V-03:** the transcode step is listed in
+its own section above. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
 real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
 (the LGPL build) is answered.
 
@@ -1490,7 +1513,7 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 | Output that breaks the schema is retried by `model.run()` only (no second retry here); a provider failure writes nothing | B5.2 | `test_output_that_breaks_the_schema_is_not_retried_a_second_time`, `test_a_provider_failure_writes_nothing`, `test_outside_a_test_run_the_missing_model_connection_is_a_clear_error` |
 | A published lesson (`lesson.json` exists) stops the step and `--dry-run` before any model call and changes nothing; `--check` still works | C-09 | `test_a_published_lesson_stops_before_any_model_call_and_changes_nothing`, `test_check_still_works_for_a_published_lesson` |
 | A re-run overwrites its own output after keeping the old copy under `.trash/` (undo) | C4.5, C-05 | `test_a_rerun_overwrites_after_keeping_the_old_copy_in_trash`, `test_two_reruns_in_the_same_second_keep_both_backups` |
-| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused` |
+| `--dry-run`, `--check`, `--config` (command line wins), bad options and lesson keys refused | OPS-05, C-05, C-08 | `test_dry_run_reads_the_transcript_but_calls_no_model_and_writes_nothing`, `test_check_is_read_only_and_reports_problems`, `test_config_file_supplies_options_and_the_command_line_wins`, `test_a_bad_config_file_is_refused`, `test_bad_options_are_refused`, `test_a_lesson_outside_the_served_folders_is_refused`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
 
 ## Course Studio skeleton (OPS-01 to OPS-04, OPS-09), Release 2
 
@@ -1558,6 +1581,47 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## FR-S-10 (part): session and course access (`modules/studio/studio/auth.py`, `course_access.py`), Release 2
+
+Demo step: call `GET /api/session` with no cookie (401), with a mentor's session (role and course), then ask for a package of another course (403). Bloom level: Apply. **FR-S-10 is not complete:** no package route uses `check_package_access` yet, the PostgreSQL lookup of `shared.course_link` is not built, the gateway does not list Studio as a tool yet, and nothing was run against a launch from a live Moodle (not verified). Tests: `modules/studio/tests/test_studio_session.py` (an imitation gateway over HTTP) and `test_course_access.py`.
+
+| What is checked | PRD / B3 | Test(s) |
+|---|---|---|
+| A valid gateway session gives the role and course; the cookie is sent exactly and only to the gateway; a title may be absent | FR-S-10, SEC-02, B3 §4, §6 | `test_a_valid_session_gives_the_principal`, `test_a_title_may_be_absent`, `test_an_administrator_is_accepted` |
+| An ended session, a session for another tool, any other refusal, a gateway that does not know Studio, fails, redirects, is slow or is not there: refused or 503, never allowed | SEC-02, UI-05 | `test_an_ended_session_is_a_401`, `test_a_session_for_another_tool_is_a_403`, `test_any_other_403_is_not_allowed`, `test_a_gateway_that_does_not_know_studio_is_a_503`, `test_a_gateway_that_fails_is_a_503`, `test_a_redirect_is_not_followed`, `test_a_gateway_that_does_not_answer_in_time_is_a_503`, `test_nothing_listening_is_a_503` |
+| An answer that is not a B3 result for Studio (other tool, learner or unknown role, empty fields, a context id that is not a course id, odd digits) is refused; a learner is refused again (EXT-07) | B3 §3.1, §4, §8, EXT-07 | `test_an_answer_that_is_not_the_expected_shape_is_a_503`, `test_a_session_that_is_not_a_b3_result_for_studio_is_refused` |
+| A cookie value that cannot be ours is never sent on | SEC-02 | `test_a_cookie_value_that_cannot_be_ours_is_not_sent` |
+| The cookie never goes to a proxy named in the environment; a reply that is not HTTP, a cut-short body and JSON nested thousands deep are a 503, not an unhandled error (found by the peer review of 11 December) | SEC-02, UI-05 | `test_the_cookie_never_goes_to_a_proxy_named_in_the_environment`, `test_a_reply_that_is_not_http_is_a_503`, `test_a_deeply_nested_answer_is_a_503_not_a_crash` |
+| `/api/session` shows no name, email, `sub` or cookie; no cookie gives 401; no gateway set gives 503; `/health` needs no session | SEC-02, SEC-06, B3 §10.1 | `test_the_session_route_shows_the_role_and_the_course`, `test_the_session_route_never_returns_the_name_email_or_cookie`, `test_without_a_cookie_the_answer_is_401`, `test_a_refusal_of_the_gateway_is_passed_on_with_a_message`, `test_without_a_gateway_the_answer_is_503`, `test_health_needs_no_session` |
+| The access log has the user (`sub`) and course of a checked request, and never the cookie, name or email | OPS-04, B3 §10.1 | `test_the_access_log_has_user_and_course_but_no_cookie_name_or_email`, `test_a_refused_request_is_logged_without_a_user_or_course` |
+| A mentor reaches only packages of the course they launched from, keyed by issuer plus context id; an administrator reaches all; any other role is refused | FR-S-10, A5, B3 §7, §8 | `test_a_mentor_reaches_a_package_of_the_launch_course`, `test_a_mentor_does_not_reach_a_package_of_another_course`, `test_the_same_context_id_on_another_site_is_another_course`, `test_a_mentor_in_a_course_without_a_link_is_refused`, `test_an_administrator_reaches_every_course`, `test_any_other_role_is_refused`, `test_the_lookup_uses_the_issuer_and_the_context_id_of_the_session`, `test_the_package_link_must_match_exactly` |
+
+## Course Checker role expectations (`modules/checker/checker/expectations.py`), Release 1
+
+FR-C-07 (the data file and its loader). No role test reads it yet (FR-C-06), and Moodle's wording in the
+sample file is not confirmed on a lab. Tests: `modules/checker/tests/test_role_expectations.py`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| Five roles and three screen profiles; one file per course | FR-C-06, FR-C-07, UI-02 | `test_the_five_roles_and_three_screen_profiles`, `test_a_valid_file_gives_every_role_on_every_screen`, `test_an_entry_for_one_screen_adds_to_that_screen_only` |
+| Every role has a negative check, and a positive one so an empty page cannot pass, on every screen | FR-C-07, C2.7 | `test_every_role_needs_both_kinds_of_check`, `test_a_role_that_is_not_listed_is_refused`, `test_a_screen_left_uncovered_is_refused`, `test_the_same_text_cannot_be_both_expected_and_forbidden` |
+| The file is untrusted: unknown key, wrong type, unsafe or oversized YAML is refused, naming the field and never the value | Design 6.5, 9.2 | `test_a_wrong_key_or_type_is_refused_by_name`, `test_unsafe_or_broken_yaml_is_refused`, `test_a_very_large_file_is_refused_unread`, `test_a_missing_file_is_refused`, `test_an_error_does_not_quote_the_file` |
+| The sample file names the B8.2 course and its activities | FR-C-07, B8.2 | `test_the_shipped_sample_file_matches_the_sample_package` |
+
+## FR-S-02 (part): course package zips (`modules/studio/studio/package_zip.py`), Release 2
+
+Demo step: export the B8.2 package twice and show the two zips are identical, import one, then try a zip with
+a `../` entry and show the refusal. Bloom level: Apply. Library only: no web route, command or storage yet,
+so FR-S-02 is not met. Tests are in `modules/studio/tests/test_package_zip.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| The B8.2 package survives export and import; the same files give the same bytes | FR-S-02, B1.1, B8.2 | `test_the_sample_course_survives_export_and_import`, `test_the_same_folder_gives_the_same_bytes` |
+| One folder around the package is accepted; Git and system files are left out; a package with B1 errors is imported and reported | FR-S-02 | `test_one_folder_around_the_package_is_accepted`, `test_git_and_system_files_are_left_out_both_ways`, `test_a_package_with_errors_is_imported_and_reported` |
+| Unsafe names, links, passwords, colliding names, unreadable or damaged zips and limits are refused with nothing left behind | SEC-05, UI-05 | `test_an_unsafe_entry_name_is_refused`, `test_a_symbolic_link_entry_is_refused`, `test_an_encrypted_entry_is_refused`, `test_names_that_cannot_both_be_files_are_refused`, `test_a_zip_that_understates_a_size_is_refused`, `test_a_zip_that_unpacks_too_large_is_refused`, `test_too_many_files_are_refused`, `test_a_large_upload_is_refused` |
+| A target with files is not overwritten; an export that could not be imported, or that would follow a link, is refused | SEC-05 | `test_a_target_with_files_is_not_overwritten`, `test_an_export_that_could_not_be_imported_is_refused`, `test_a_link_in_the_folder_is_not_exported` |
+| A name that is too long, too deep or not UTF-8 is refused before any folder walk (no `RecursionError`, no slow check; review of #333) | SEC-05 | `test_a_deeply_nested_name_is_refused_quickly`, `test_a_long_name_is_refused`, `test_the_limits_on_depth_and_length_can_be_set`, `test_a_folder_nested_too_deeply_is_not_exported`, `test_a_file_name_that_is_not_utf8_is_refused_on_export` |
+
 ## Course Checker report library (`modules/checker/checker/report.py`), Release 1
 
 **FR-C-04 is not complete:** no command calls the report, there is no web report, and unreachable items
@@ -1617,6 +1681,65 @@ output `{"summary_md": string}`.
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+## LTI gateway: configuration, sessions and tool routing (B3 consumer)
+
+Files: `libs/lti/gateway/`, tests in `libs/lti/gateway/tests/test_gateway.py`. Launch validation
+(SEC-01) is not part of this change; a fake verifier stands in for it in the tests. SEC-01 and
+SEC-02 are only partly met until the verifier and each tool's own authorisation exist.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Health endpoint; settings read from the environment, a missing one named; destinations are HTTPS (HTTP only on localhost) | C-06, UI-05 | `test_health_responds`, `test_missing_settings_are_named`, `test_destination_must_be_https`, `test_http_is_allowed_on_localhost_only` |
+| Public keyset with the public key only; unreadable key fails at start-up | B3, ADR 0001 | `test_jwks_is_empty_without_a_key`, `test_jwks_publishes_only_the_public_key`, `test_unreadable_key_fails_at_start_up` |
+| Video and Grading launches go to their configured destination; secure session cookie, raw token never sent | B3 §6, §10 | `test_valid_launch_routes_to_its_tool` |
+| Unknown tool refused before verification; the browser cannot choose the destination; login only for a configured launch URL | B3 §2 | `test_unknown_tool_is_refused_before_verification`, `test_browser_cannot_choose_the_destination`, `test_login_uses_the_launch_url_of_the_target_tool`, `test_login_for_an_unknown_target_is_refused` |
+| OIDC state cookie (`SameSite=None; Secure; HttpOnly`, ten minutes) set at login, must match the posted state before the verifier runs, deleted after every launch | ADR 0001 §8.1, SEC-01 | `test_login_sets_a_short_lived_cross_site_state_cookie`, `test_launch_from_another_browser_is_refused`, `test_state_cookie_is_deleted_after_any_launch` |
+| Refused or contract-breaking launches create no session; no verifier means no session | B3 §8, §11, SEC-01, EXT-07 | `test_refused_launch_creates_no_session`, `test_result_that_breaks_the_contract_is_refused`, `test_launch_without_verifier_is_not_accepted`, `test_missing_form_fields_are_refused` |
+| Session bound to `(iss, sub, context id)`, two hours idle, missing or invalid session refused; other tool and, for a mentor, other course refused; administrator any course; a new launch ends the old session | B3 §6, §7, SEC-02, A5 | `test_session_returns_the_launch_without_any_token`, `test_missing_or_invalid_session_is_refused`, `test_session_ends_after_two_hours_idle`, `test_session_is_refused_for_the_other_tool`, `test_mentor_is_refused_another_course`, `test_administrator_may_use_any_course`, `test_new_launch_replaces_the_earlier_session` |
+| A non-ASCII posted state is a normal 401 refusal (review finding A) | SEC-01, UI-05 | `test_non_ascii_state_is_a_normal_refusal` |
+| The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
+
+
+## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
+
+Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules
+follow). **FR-C-04 is not complete.** Tests: `modules/checker/tests/test_check_command.py`, on the B8.2 sample and the
+B8.3 package variants. Demo step: `checker check testdata/b8-3-planted-errors/ck-03-points-total-mismatch/package`,
+then the same with `--json`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| The sample package gives no finding and exit `0`; a result is never called clean; rules not built yet are listed as `not checked` | FR-C-04, C2.8 | `test_the_sample_package_has_no_finding_and_is_never_called_clean`, `test_rules_that_are_not_built_are_listed_as_not_checked` |
+| A package that fails B1 reports only the B1 errors, every rule is `not checked`, exit `1` (design item 17) | FR-C-04, B1 | `test_a_package_that_fails_b1_reports_only_the_b1_errors` |
+| CK-03, CK-09 and CK-12 planted errors are reported, exit `1`; `not checked` alone never changes the exit code | FR-C-03, OPS-05 | `test_a_planted_error_is_reported_with_exit_1`, `test_not_checked_alone_does_not_change_the_exit_code` |
+| A name the builder could not resolve is listed as `not checked` | FR-C-03, FR-C-04 | `test_a_name_the_builder_could_not_resolve_is_not_checked` |
+| `--as-of` or today in the site time zone is the run date; a missing or wrong `SITE_TIMEZONE` is exit `2`, never a result | FR-C-04, design 6.2 | `test_as_of_is_the_run_date`, `test_the_default_run_date_is_today_in_the_site_time_zone`, `test_a_missing_or_wrong_time_zone_is_an_error_not_a_result` |
+| Text by default, JSON with `--json` or `json: true`; UTF-8 on any console; nothing is written | FR-C-04, OPS-05 | `test_the_text_report_is_the_default_and_json_is_a_flag`, `test_json_can_come_from_the_config_file`, `test_a_console_that_is_not_utf8_does_not_crash`, `test_nothing_is_written` |
+| A folder called `package` is named by its parent folder in the report | FR-C-04 | `test_a_folder_called_package_is_named_by_its_parent` |
+| An input that is not a package folder is exit `2` | OPS-05 | `test_input_that_is_not_a_package_folder_is_an_error` |
+
+Not claimed: the B1 validator's own `not checked` rules are not listed in the report yet; the new reason codes
+`package_failed_b1`, `rule_not_built` and `unresolved_name` are additions to the design's proposed list.
+
+## LTI login initiation and launch validation (`libs/lti/launch.py`)
+
+Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
+network). Every accepted result is validated against `contracts/lti-launch.v1.schema.json`.
+The gateway endpoints (`/lti/login`, `/lti/launch/{tool}`) and the OIDC state cookie are in the
+gateway pull request; this module is what they call. Not yet run against the lab Moodle sites.
+
+| Rule | PRD / B3 | Test(s) |
+|---|---|---|
+| Login: exact registered issuer, client id, deployment, `login_hint`, target link; fresh random state and nonce stored on the server; Moodle auth URL with `form_post` and the redirect URI; several registered sites | SEC-01, B3 §7.1 | `test_login_redirects_to_moodle_with_a_fresh_state_and_nonce`, `test_bad_login_is_refused`, `test_several_registered_platforms_each_use_their_own_settings` |
+| Valid launch returns the B3 result, with no token, nonce or state in it | B3 §4, §10 | `test_valid_launch_returns_the_b3_result`, `test_result_carries_no_token_nonce_or_state` |
+| Signature (RS256 only), `exp`, `iss`, `aud`, `azp` for several audiences, version exactly `1.3.0`, deployment, required claims, context id form, target link | SEC-01, B3 §3, §3.1, §8 | `test_invalid_jwt_is_refused`, `test_signature_from_another_key_is_refused`, `test_algorithm_other_than_rs256_is_refused`, `test_expired_launch_is_refused`, `test_wrong_issuer_is_refused`, `test_wrong_audience_is_refused`, `test_several_audiences_need_our_azp`, `test_several_audiences_with_our_azp_are_accepted`, `test_version_must_be_exactly_1_3_0`, `test_invalid_deployment_is_refused`, `test_missing_required_claim_is_refused`, `test_missing_or_invalid_context_is_refused`, `test_target_link_uri_must_match_the_login` |
+| State and nonce are single-use; unknown or expired state, wrong or reused nonce and replayed launches refused; another message type, or a bad signature, uses up nothing | SEC-01, B3 §2, ADR 0001 §6.7 | `test_unknown_state_is_refused`, `test_state_expires_after_ten_minutes`, `test_wrong_nonce_is_refused`, `test_replayed_launch_is_refused`, `test_nonce_from_another_login_is_refused`, `test_other_message_type_is_refused_without_using_up_the_state`, `test_failed_signature_does_not_use_up_the_state` |
+| Role mapping and precedence; unlisted URIs ignored; Learner-only and no recognised role refused | B3 §5, A5, EXT-07 | `test_roles_map_to_the_b3_role`, `test_learner_and_unrecognised_roles_are_refused` |
+| `name`, `email`, `context.title` normalised once by the shared vectors; the white-space list is the contract's | B3 §3.2 | `test_white_space_list_is_the_contract_list`, `test_optional_claims_follow_the_shared_vectors` |
+| A non-ASCII nonce is a normal refusal (review finding A) | SEC-01 | `test_non_ascii_nonce_is_a_normal_refusal` |
+| Pending logins are limited (10,000 by default); the oldest is dropped, so memory and the cost of a login stay bounded; expired ones are removed (review finding D) | SEC-01 | `test_the_oldest_pending_login_is_dropped_when_the_limit_is_reached`, `test_pending_logins_never_exceed_the_limit`, `test_expired_logins_are_removed_and_live_ones_kept`, `test_a_limit_below_one_is_refused` |
+| `iat` and `aud` are required; an already used nonce is refused even when a login expects it (review finding E, LTI-04) | SEC-01, ADR 0001 §12 | `test_missing_required_claim_is_refused`, `test_a_nonce_that_was_already_used_is_refused_even_if_a_login_expects_it` |
+| Concurrent replay: one launch succeeds (LTI-20); our own refusals use up state and nonce (LTI-14, LTI-28) | ADR 0001 §12 | `test_concurrent_replay_lets_one_launch_succeed`, `test_our_own_refusal_uses_up_the_state_and_nonce` |
 
 ## B1.2 rule 1: one guide Page and one task Assignment per week (`libs/contracts`), Release 2
 
@@ -1629,3 +1752,22 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Audit-log writer (`libs/audit_log`), OPS-06 (part)
+
+One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
+supports OPS-06 and does not complete it: **no command calls it yet**. Each command that changes something
+calls it in a follow-up pull request, and until then those commands keep the audit step **NOT VERIFIED**
+(decision 0027). Tests: `libs/audit_log/tests/`. The PostgreSQL tests run only with `TEST_DATABASE_URL`
+pointing at an empty database; they ran on PostgreSQL 16.16 on the author's machine and **skip in CI** until the
+CI PostgreSQL service is added (a separate pull request for the guide).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| One parameterised insert of module, actor, action, issuer, course and object ids; no value is written into the SQL text; the time is the database's | OPS-06, SEC-05 | `test_a_person_entry_is_one_parameterised_insert`, `test_no_value_is_written_into_the_sql_text`, `test_the_time_is_the_databases_not_the_callers` |
+| A person needs the issuer; a course needs the issuer; only `system:<worker>` may omit it; sizes and characters are limited | OPS-06, decision 0024 item 6 | `test_a_bad_entry_is_refused_before_the_database`, `test_a_system_entry_may_have_no_issuer_and_no_course`, `test_a_system_entry_may_name_a_course` |
+| `object_ids` hold at most 20 identifiers (integers or short identifier strings); names, titles and text are refused | OPS-06, OPS-04 | `test_object_ids_hold_only_short_identifiers`, `test_object_ids_accept_integers_and_identifier_strings` |
+| A refusal repeats no value; a database failure shows only the error type and hides the original error | OPS-04, UI-05 | `test_a_refusal_never_repeats_the_value`, `test_a_database_failure_is_an_audit_error_with_only_the_error_type`, `test_every_message_says_what_to_do_next` |
+| The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
+| On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
+| README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |

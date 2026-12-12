@@ -11,7 +11,7 @@ import json
 import math
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
@@ -21,14 +21,14 @@ from model_interface import ModelError
 from model_interface.config import ConfigError as ModelConfigError
 
 from video.chapters import messages, step
-from video.storage.base import (
+from media_storage.base import (
     InvalidKeyError,
     MediaStore,
     StorageError,
     check_prefix,
     servable,
 )
-from video.storage.config import StorageConfigError, StorageSettings, create_store
+from media_storage.config import StorageConfigError, StorageSettings, create_store
 
 CONFIG_TYPES: dict[str, tuple[tuple[type, ...], str]] = {
     "lesson": ((str,), "text"),
@@ -40,6 +40,22 @@ CONFIG_TYPES: dict[str, tuple[tuple[type, ...], str]] = {
 
 class _Refused(Exception):
     pass
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader that refuses a repeated key: keeping the last value could switch a dry run off."""
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, Any]:
+        seen: set[str] = set()
+        for key_node, _ in node.value:
+            if isinstance(key_node, yaml.ScalarNode):
+                if key_node.value in seen:
+                    detail = messages.CONFIG_REPEATED_KEY
+                    raise _Refused(messages.CONFIG_FAILED.format(detail=detail))
+                seen.add(key_node.value)
+        return super().construct_mapping(node, deep=deep)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -66,8 +82,12 @@ def _parser() -> _Parser:
 
 def _read_config(path: Path) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        text = path.read_text(encoding="utf-8")
+        loaded = yaml.load(text, Loader=_Loader)  # noqa: S506 - a SafeLoader subclass
+    except _Refused:
+        raise
+    except Exception:
+        # Not only YAMLError: bad tags raise other types, whose text can quote the file.
         raise _Refused(
             messages.CONFIG_FAILED.format(detail=messages.CONFIG_NOT_READABLE)
         ) from None
@@ -77,7 +97,7 @@ def _read_config(path: Path) -> dict[str, Any]:
         )
     for key, value in loaded.items():
         if key not in CONFIG_TYPES:
-            detail = messages.CONFIG_UNKNOWN_KEY.format(key=key)
+            detail = messages.CONFIG_UNKNOWN_KEY  # the key itself could be a secret
             raise _Refused(messages.CONFIG_FAILED.format(detail=detail))
         types, expected = CONFIG_TYPES[key]
         # bool is an int in Python, so a number option must refuse it explicitly.
@@ -236,4 +256,8 @@ def main(
             messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
             file=sys.stderr,
         )
+    except Exception as error:
+        # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
+        # is shown: the text of an unforeseen error can hold paths or spoken words.
+        print(messages.UNEXPECTED.format(error=type(error).__name__), file=sys.stderr)
     return 2

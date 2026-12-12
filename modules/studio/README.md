@@ -4,11 +4,29 @@ Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
 **Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
-`GET /health`, a build worker that starts and waits, JSON logging, configuration, and a library that turns a page body into HTML.
-It has **no editor, no
-packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service
-reads or writes them yet. The worker takes no jobs. Nothing here reads
-or changes Moodle.
+`GET /health`, a build worker that starts and waits, JSON logging, configuration, and two libraries: one that reads and
+writes course package zips and one that turns a page body into HTML (neither reachable from the service yet). It has **no editor,
+no stored packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service reads or
+writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
+
+## Course package zips (FR-S-02, library only)
+
+`studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
+yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+
+- `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
+  package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
+  or inside its one folder.
+- `export_zip(folder, archive)` writes sorted entries with fixed dates, so the same files give the same bytes
+  (with the same zlib). It does not validate the package.
+- `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
+- A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
+  link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
+- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files, 1024 bytes and 20 levels in one name.
+
+**Assumption (SEC-05):** uploaded files are not scanned for viruses.
+
+**Undo:** delete the folder or zip that was written. Nothing else is changed.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -21,6 +39,26 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
 - For a graded assignment give `assignment_points`: the marking table is rendered as B1.3 requires. A missing or
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
+
+## Session and course access (FR-S-10, library and one route)
+
+Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
+`__Host-learnops-session` cookie; Studio asks the gateway about that cookie (`GET /lti/session?tool=studio`)
+on every request except `/health` (SEC-02). `GET /api/session` returns the role and the course of the session
+and nothing else (no name, email or cookie).
+
+- **No cookie, or an ended session:** 401, "open Course Studio again from your course in Moodle".
+- **A learner, or any role other than mentor and administrator:** 403 (EXT-07). The gateway refuses a learner
+  first; Studio checks again.
+- **Gateway down, too slow, not set up for Studio, or an answer that is not a B3 result for Studio:** 503 with a
+  message. Studio never lets a request through when it cannot check it.
+- **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
+  they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
+  No package route calls it yet, and the PostgreSQL lookup of `shared.course_link` comes with the first one.
+- **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
+  and nothing here was run against a launch from a live Moodle.
+
+**Undo:** unset `STUDIO_LTI_GATEWAY_URL`. Studio then answers 503 on every route except `/health`. Nothing is stored.
 
 ## Install
 
@@ -49,6 +87,8 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WEB_PORT` | Port on the tools host. Compose publishes it on `127.0.0.1` only | `8000` |
 | `STUDIO_WORKER_POLL_SECONDS` | How often the worker wakes up | `5` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
+| `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
+| `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without

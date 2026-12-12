@@ -41,7 +41,12 @@ CONFIG_FAILED = (
     "The --config file was refused: {detail}. Fix the file, or leave out --config."
 )
 CONFIG_UNKNOWN_KEY = (
-    "unknown key '{key}'; use only lesson, duration-s, dry-run and check"
+    "it has an unknown key; use only lesson, duration-s, dry-run and check"
+)
+CONFIG_REPEATED_KEY = "it names the same key twice"
+UNEXPECTED = (
+    "The chapters step stopped on an unexpected error ({error}). Check the lesson with --check, "
+    "then try again; if it repeats, report the error name."
 )
 CONFIG_BAD_VALUE = "'{key}' must be {expected}"
 CONFIG_NOT_MAPPING = "it must be a YAML mapping of option names to values"

@@ -36,12 +36,12 @@ There is no installable package yet, so the module folder goes on the Python pat
 
 ```
 PYTHONPATH=modules/checker python -m checker --help
-PYTHONPATH=modules/checker python -m checker check <input> --dry-run
+PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 ```
 
 | Command | What it will do | Requirement |
 |---|---|---|
-| `checker check <input> [--reference-model <path>] [--as-of <date>]` | Check a package or `.mbz` | FR-C-03, FR-C-04 |
+| `checker check <package-folder> [--json] [--as-of <date>]` | Check a course package; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run. Needs `SITE_TIMEZONE`. `.mbz` input and `--reference-model` follow | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
 | `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |
@@ -59,6 +59,15 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
   ([decision 0020](../../docs/decisions/0020-cli-config-file-and-precedence.md)).
 
 `--dry-run` and `--check` together are refused.
+
+## Role expectations (FR-C-07)
+
+One YAML file per course says what each role must see and must not see:
+[`expectations/b8-2-sample-course.yaml`](expectations/b8-2-sample-course.yaml), checked against
+[`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
+five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
+entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
+than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
 
 ## Test accounts (FR-C-06)
 
@@ -98,5 +107,5 @@ MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 
 ## Undo
 
-Nothing to undo: the skeleton only reads the `--config` file and prints. The undo commands
+Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
