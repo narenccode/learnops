@@ -1335,6 +1335,21 @@ Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. Th
 | The database tests refuse a database that is not empty | C-07 | `test_empty_guard.py` |
 | On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated and always name the issuer (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed`, `test_audit_log_needs_the_issuer`, `test_audit_log_allows_an_action_with_no_course` |
 
+## Course-model comparison (`checker diff`), Release 1
+
+Files: `modules/checker/checker/compare.py`, `compare_report.py`; tests in `modules/checker/tests/test_compare.py`,
+on the B2 contract examples with small changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Sections match by number and activities by idnumber; internal ids never count; an item that cannot be matched is listed, not guessed | FR-C-05; design §3.7; decision 0003 #4, #14 | `test_internal_ids_are_never_compared`, `test_previous_activity_equals_the_activity_it_means`, `test_an_activity_that_cannot_be_matched_is_listed_not_guessed`, `test_added_removed_and_moved_activities`, `test_a_changed_order_names_only_the_item_that_moved`, `test_a_renumbered_section_is_removed_and_added` |
+| Structure, rules and points are compared, sections included; dates in unlock rules count; points are exact | FR-C-05; Student 1, 8 December 2026 | `test_each_activity_field_is_compared`, `test_section_fields_are_compared`, `test_a_changed_date_in_an_unlock_rule_is_a_difference`, `test_an_unlock_rule_on_another_activity_is_a_difference`, `test_points_are_compared_exactly`, `test_course_name_completion_setting_and_target`, `test_criteria_and_badges` |
+| What cannot be compared is listed with a reason and is never called equal by guess | Design §3.7 | `test_what_one_model_does_not_say_is_not_compared`, `test_media_is_compared_only_between_the_same_kind_of_input`, `test_a_reference_to_nothing_is_not_compared_and_not_equal_by_guess`, `test_a_database_id_in_a_rule_is_ignored_and_said` |
+| Exit 0, 1 or 2; JSON on request; an error never quotes the file; a token in a media address is not printed | OPS-05, SEC-06 | `test_exit_0_when_equal_and_1_when_not`, `test_json_output_has_a_summary_and_hides_a_token`, `test_a_file_that_cannot_be_compared_is_exit_2_without_its_content`, `test_the_models_are_not_changed` |
+
+Not claimed: no model built from a real course has been compared (the model builders are not merged), and B2
+holds no body text, marking-table rows or submission types.
+
 ## Video service skeleton (`modules/video`), Release 3
 
 Files: `modules/video/video/`, `modules/video/Dockerfile`, `compose.yaml`, tests in `modules/video/tests/`.

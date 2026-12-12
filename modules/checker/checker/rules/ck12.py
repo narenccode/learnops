@@ -23,7 +23,7 @@ def is_full_url(reference: str) -> bool:
     return scheme is not None and scheme.group().lower() != "data:"
 
 
-def _shown(reference: str) -> str:
+def shown_address(reference: str) -> str:
     """The address without query or fragment, which can hold an access token (never reported)."""
     return re.split(r"[?#]", reference, maxsplit=1)[0]
 
@@ -50,7 +50,7 @@ def _judge(entry: Entry) -> Result:
         State.FINDING,
         entry.item,
         messages.CK12_FINDING.format(
-            name=entry.name, urls=", ".join(map(_shown, flagged))
+            name=entry.name, urls=", ".join(map(shown_address, flagged))
         ),
         messages.CK12_FIX,
     )
