@@ -349,3 +349,5 @@ BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
 )
+
+ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."
