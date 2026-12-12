@@ -124,3 +124,47 @@ jobs:
             echo "::error::A Video demo test was skipped. ffmpeg, fastapi and httpx (requirements-video-demo.txt) must all be present."
             exit 1
           fi
+
+  database:
+    # The SQL tests need PostgreSQL 16 (PRD A10, OPS-07) and are skipped without it, so a skip here
+    # fails the job. The database is empty, lives only for this job and holds test data.
+    runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: learnops_test
+          # No password at all: the server is reachable only from this runner, and nothing secret
+          # is written in this file.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d learnops_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Database tests (no skips allowed)
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/learnops_test
+        run: |
+          set -o pipefail  # without it a failing pytest would be hidden by tee
+          # Every test file that reads TEST_DATABASE_URL, so a new module's tests are picked up.
+          mapfile -t files < <(grep -rlE 'TEST_DATABASE_URL' --include='test_*.py' libs modules)
+          pytest -v -rs "${files[@]}" | tee "$RUNNER_TEMP/database.log"
+          if grep -q " SKIPPED" "$RUNNER_TEMP/database.log"; then
+            echo "::error::A database test was skipped. TEST_DATABASE_URL must reach PostgreSQL 16."
+            exit 1
+          fi
