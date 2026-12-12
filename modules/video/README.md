@@ -179,6 +179,24 @@ of a lesson. It is a **temporary development command**: design section 6 does no
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
 
+## Slide index step (FR-V-07)
+
+`python -m video.slides <lesson> [--threshold N] [--dry-run | --check] [--config FILE]` finds slide changes
+in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides/001.jpg`, ... It is a
+**temporary development command**: design section 6 does not list it.
+
+- **On by default** (`FEATURE_SLIDE_INDEX`). When `false`, a run changes nothing and exits 0.
+- The first frame is always a slide. **PROPOSED:** a change needs a scene score above 0.3 (`--threshold`)
+  and at least 2 s since the last slide. No slide text is extracted.
+- **Published lesson** (`lesson.json` exists): refused; exit 2.
+- ffmpeg settings: `FFMPEG_PATH`, `FFPROBE_PATH`, `FFMPEG_TIMEOUT_SECONDS`.
+- **Undo:** first run: delete `slides.json` and `slides/`. Re-run: move the files from the printed
+  `.trash/<lesson>/slides.<UTC>/` folder back.
+
+**Checked:** the ffmpeg arguments were run by hand with the proposed LGPL build (n8.1.3) on a generated
+15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
+real ffmpeg, and real lecture slides (the threshold is untested on them).
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
