@@ -1545,6 +1545,21 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
+## FR-S-10 (part): session and course access (`modules/studio/studio/auth.py`, `course_access.py`), Release 2
+
+Demo step: call `GET /api/session` with no cookie (401), with a mentor's session (role and course), then ask for a package of another course (403). Bloom level: Apply. **FR-S-10 is not complete:** no package route uses `check_package_access` yet, the PostgreSQL lookup of `shared.course_link` is not built, the gateway does not list Studio as a tool yet, and nothing was run against a launch from a live Moodle (not verified). Tests: `modules/studio/tests/test_studio_session.py` (an imitation gateway over HTTP) and `test_course_access.py`.
+
+| What is checked | PRD / B3 | Test(s) |
+|---|---|---|
+| A valid gateway session gives the role and course; the cookie is sent exactly and only to the gateway; a title may be absent | FR-S-10, SEC-02, B3 §4, §6 | `test_a_valid_session_gives_the_principal`, `test_a_title_may_be_absent`, `test_an_administrator_is_accepted` |
+| An ended session, a session for another tool, any other refusal, a gateway that does not know Studio, fails, redirects, is slow or is not there: refused or 503, never allowed | SEC-02, UI-05 | `test_an_ended_session_is_a_401`, `test_a_session_for_another_tool_is_a_403`, `test_any_other_403_is_not_allowed`, `test_a_gateway_that_does_not_know_studio_is_a_503`, `test_a_gateway_that_fails_is_a_503`, `test_a_redirect_is_not_followed`, `test_a_gateway_that_does_not_answer_in_time_is_a_503`, `test_nothing_listening_is_a_503` |
+| An answer that is not a B3 result for Studio (other tool, learner or unknown role, empty fields, a context id that is not a course id, odd digits) is refused; a learner is refused again (EXT-07) | B3 §3.1, §4, §8, EXT-07 | `test_an_answer_that_is_not_the_expected_shape_is_a_503`, `test_a_session_that_is_not_a_b3_result_for_studio_is_refused` |
+| A cookie value that cannot be ours is never sent on | SEC-02 | `test_a_cookie_value_that_cannot_be_ours_is_not_sent` |
+| The cookie never goes to a proxy named in the environment; a reply that is not HTTP, a cut-short body and JSON nested thousands deep are a 503, not an unhandled error (found by the peer review of 11 December) | SEC-02, UI-05 | `test_the_cookie_never_goes_to_a_proxy_named_in_the_environment`, `test_a_reply_that_is_not_http_is_a_503`, `test_a_deeply_nested_answer_is_a_503_not_a_crash` |
+| `/api/session` shows no name, email, `sub` or cookie; no cookie gives 401; no gateway set gives 503; `/health` needs no session | SEC-02, SEC-06, B3 §10.1 | `test_the_session_route_shows_the_role_and_the_course`, `test_the_session_route_never_returns_the_name_email_or_cookie`, `test_without_a_cookie_the_answer_is_401`, `test_a_refusal_of_the_gateway_is_passed_on_with_a_message`, `test_without_a_gateway_the_answer_is_503`, `test_health_needs_no_session` |
+| The access log has the user (`sub`) and course of a checked request, and never the cookie, name or email | OPS-04, B3 §10.1 | `test_the_access_log_has_user_and_course_but_no_cookie_name_or_email`, `test_a_refused_request_is_logged_without_a_user_or_course` |
+| A mentor reaches only packages of the course they launched from, keyed by issuer plus context id; an administrator reaches all; any other role is refused | FR-S-10, A5, B3 §7, §8 | `test_a_mentor_reaches_a_package_of_the_launch_course`, `test_a_mentor_does_not_reach_a_package_of_another_course`, `test_the_same_context_id_on_another_site_is_another_course`, `test_a_mentor_in_a_course_without_a_link_is_refused`, `test_an_administrator_reaches_every_course`, `test_any_other_role_is_refused`, `test_the_lookup_uses_the_issuer_and_the_context_id_of_the_session`, `test_the_package_link_must_match_exactly` |
+
 ## Course Checker role expectations (`modules/checker/checker/expectations.py`), Release 1
 
 FR-C-07 (the data file and its loader). No role test reads it yet (FR-C-06), and Moodle's wording in the
@@ -1662,6 +1677,27 @@ VERIFIED** with a real ffmpeg or real lecture slides. Threshold 0.3 and 2 s gap 
 | Feature flag, on by default | EXT-05, B6.2 | `test_switched_off_changes_nothing_and_default_is_on` |
 | `--dry-run`, `--check`, `--config`, bad options | OPS-05, C-05, decision 0020 | `test_dry_run_runs_nothing`, `test_check_finds_a_missing_thumbnail`, `test_bad_options_are_refused`, `test_config_file` |
 
+## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
+
+Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules
+follow). **FR-C-04 is not complete.** Tests: `modules/checker/tests/test_check_command.py`, on the B8.2 sample and the
+B8.3 package variants. Demo step: `checker check testdata/b8-3-planted-errors/ck-03-points-total-mismatch/package`,
+then the same with `--json`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| The sample package gives no finding and exit `0`; a result is never called clean; rules not built yet are listed as `not checked` | FR-C-04, C2.8 | `test_the_sample_package_has_no_finding_and_is_never_called_clean`, `test_rules_that_are_not_built_are_listed_as_not_checked` |
+| A package that fails B1 reports only the B1 errors, every rule is `not checked`, exit `1` (design item 17) | FR-C-04, B1 | `test_a_package_that_fails_b1_reports_only_the_b1_errors` |
+| CK-03, CK-09 and CK-12 planted errors are reported, exit `1`; `not checked` alone never changes the exit code | FR-C-03, OPS-05 | `test_a_planted_error_is_reported_with_exit_1`, `test_not_checked_alone_does_not_change_the_exit_code` |
+| A name the builder could not resolve is listed as `not checked` | FR-C-03, FR-C-04 | `test_a_name_the_builder_could_not_resolve_is_not_checked` |
+| `--as-of` or today in the site time zone is the run date; a missing or wrong `SITE_TIMEZONE` is exit `2`, never a result | FR-C-04, design 6.2 | `test_as_of_is_the_run_date`, `test_the_default_run_date_is_today_in_the_site_time_zone`, `test_a_missing_or_wrong_time_zone_is_an_error_not_a_result` |
+| Text by default, JSON with `--json` or `json: true`; UTF-8 on any console; nothing is written | FR-C-04, OPS-05 | `test_the_text_report_is_the_default_and_json_is_a_flag`, `test_json_can_come_from_the_config_file`, `test_a_console_that_is_not_utf8_does_not_crash`, `test_nothing_is_written` |
+| A folder called `package` is named by its parent folder in the report | FR-C-04 | `test_a_folder_called_package_is_named_by_its_parent` |
+| An input that is not a package folder is exit `2` | OPS-05 | `test_input_that_is_not_a_package_folder_is_an_error` |
+
+Not claimed: the B1 validator's own `not checked` rules are not listed in the report yet; the new reason codes
+`package_failed_b1`, `rule_not_built` and `unresolved_name` are additions to the design's proposed list.
+
 ## LTI login initiation and launch validation (`libs/lti/launch.py`)
 
 Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
@@ -1693,3 +1729,22 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Audit-log writer (`libs/audit_log`), OPS-06 (part)
+
+One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
+supports OPS-06 and does not complete it: **no command calls it yet**. Each command that changes something
+calls it in a follow-up pull request, and until then those commands keep the audit step **NOT VERIFIED**
+(decision 0027). Tests: `libs/audit_log/tests/`. The PostgreSQL tests run only with `TEST_DATABASE_URL`
+pointing at an empty database; they ran on PostgreSQL 16.16 on the author's machine and **skip in CI** until the
+CI PostgreSQL service is added (a separate pull request for the guide).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| One parameterised insert of module, actor, action, issuer, course and object ids; no value is written into the SQL text; the time is the database's | OPS-06, SEC-05 | `test_a_person_entry_is_one_parameterised_insert`, `test_no_value_is_written_into_the_sql_text`, `test_the_time_is_the_databases_not_the_callers` |
+| A person needs the issuer; a course needs the issuer; only `system:<worker>` may omit it; sizes and characters are limited | OPS-06, decision 0024 item 6 | `test_a_bad_entry_is_refused_before_the_database`, `test_a_system_entry_may_have_no_issuer_and_no_course`, `test_a_system_entry_may_name_a_course` |
+| `object_ids` hold at most 20 identifiers (integers or short identifier strings); names, titles and text are refused | OPS-06, OPS-04 | `test_object_ids_hold_only_short_identifiers`, `test_object_ids_accept_integers_and_identifier_strings` |
+| A refusal repeats no value; a database failure shows only the error type and hides the original error | OPS-04, UI-05 | `test_a_refusal_never_repeats_the_value`, `test_a_database_failure_is_an_audit_error_with_only_the_error_type`, `test_every_message_says_what_to_do_next` |
+| The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
+| On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
+| README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
