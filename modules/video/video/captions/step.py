@@ -24,7 +24,7 @@ from model_interface.validation import b5_validator, first_problem
 
 from video.captions import messages
 from video.captions.vtt import to_vtt
-from video.storage.base import MediaStore, StorageError
+from media_storage.base import MediaStore, StorageError
 from video.transcode.probe import probe
 from video.transcode.runner import Runner
 from video.transcode.settings import FfmpegSettings

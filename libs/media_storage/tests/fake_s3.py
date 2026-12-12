@@ -11,7 +11,7 @@ import io
 from pathlib import Path
 from typing import Any
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError  # type: ignore[import-untyped]  # boto3 ships no type information
 
 
 def _missing(operation: str) -> ClientError:

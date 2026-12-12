@@ -3,7 +3,8 @@
 Each message says what happened and what to do next. None repeats a key, a path, a bucket name or
 a service's own error text: any of them can hold a name or a secret (PRD OPS-04).
 
-These strings move into the module's `video/messages.py` once that file is on `main`.
+The adapter is shared by modules, so a message that is raised by a store (not by the settings) never
+names a module's own variables.
 """
 
 KEY_INVALID = (
@@ -22,11 +23,11 @@ TOO_BIG_FOR_MEMORY = (
 )
 LOCAL_FAILED = (
     "The media folder could not be read or written ({error}). "
-    "Check that MEDIA_ROOT exists, is writable and has free space, then try again."
+    "Check that the media folder exists, is writable and has free space, then try again."
 )
 S3_FAILED = (
     "The media bucket refused or could not complete the request ({code}). "
-    "Check MEDIA_S3_ENDPOINT, MEDIA_S3_BUCKET and the access key, then try again."
+    "Check the bucket address, the bucket name and the access key in your settings, then try again."
 )
 
 CONFIG_BAD_BACKEND = (
@@ -39,4 +40,8 @@ CONFIG_MISSING = (
 CONFIG_BAD_ENDPOINT = (
     "{name} must be an http:// or https:// address without a user name or password. "
     "Set {name} to the address of your S3-compatible service, or remove it to use Amazon S3."
+)
+CONFIG_BAD_PREFIX = (
+    "The storage setting prefix must be capital letters, digits and single underscores, starting "
+    "with a letter, such as MEDIA. Fix the prefix in the code that calls the storage settings."
 )

@@ -10,7 +10,7 @@ from typing import Protocol
 
 from media_paths import validate_relative_path
 
-from video.storage import messages
+from media_storage import messages
 
 # Folders the pipeline owns (design section 9). Nothing under them is ever served as media.
 RESERVED_SEGMENTS = (".pending", ".trash")

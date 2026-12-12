@@ -554,6 +554,8 @@ expectations:
 ```
 
 - Every role has at least one `must_not_see` entry: negative checks are mandatory (PRD FR-C-07, C2.7).
+- Every role also has at least one `must_see` entry, and both kinds are needed on all three screen
+  profiles: a page that failed to load must not pass because nothing forbidden is on it.
 - An entry is the visible text or accessible name of an element; how it is matched is decided with the Playwright runner.
 - **Schema location (Proposal):** `modules/checker/schemas/role-expectations.v1.schema.json`, in the module and not in `contracts/`, because only Module 2 reads the file. If another module ever needs it, it becomes a contract through `/contract-change`.
 
