@@ -188,17 +188,56 @@ def test_a_failed_write_commits_no_entry(
     assert database.committed == []
 
 
-def test_a_commit_that_fails_after_the_write_is_reported_as_unrecorded(
+@pytest.mark.parametrize("old", [None, b"earlier draft"])
+def test_a_failed_commit_puts_the_file_back(
     store: LocalStore,
+    old: bytes | None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
     put_transcript(store)
+    if old is not None:
+        store.put_bytes(TARGET, old)
     answer(GOOD)
     assert save(store, FakeDatabase(commit_error=True)) == 2
+    assert (store.read_bytes(TARGET) if store.exists(TARGET) else None) == old
     err = capsys.readouterr().err
-    assert "written" in err and "audit" in err and "s3cretvalue" not in err
+    assert "put back" in err and "s3cretvalue" not in err
+
+
+@pytest.mark.parametrize("old", [None, b"earlier draft"])
+def test_a_failed_restore_keeps_the_backup_and_says_how_to_recover(
+    store: LocalStore,
+    old: bytes | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://db.invalid/x")
+    put_transcript(store)
+    if old is not None:
+        store.put_bytes(TARGET, old)
+    answer(GOOD)
+
+    class FailsThenBreaksStore(FakeDatabase):
+        @contextmanager
+        def transaction(self) -> Iterator[None]:
+            def broken(*args: object) -> None:
+                raise StorageError("s3cretvalue")
+
+            yield
+            monkeypatch.setattr(store, "put_bytes", broken)
+            monkeypatch.setattr(store, "delete", broken)
+            raise RuntimeError("s3cretvalue")
+
+    assert save(store, FailsThenBreaksStore()) == 2
+    err = capsys.readouterr().err
+    assert TARGET in err and "by hand" in err and "s3cretvalue" not in err
+    backup = f".trash/{LESSON}/summary.en.20261208T100000Z.md"
+    if old is None:
+        assert "delete" in err
+    else:
+        assert backup in err and store.read_bytes(backup) == old
 
 
 def test_only_sorted_spoken_segments_are_sent() -> None:

@@ -165,7 +165,9 @@ summary of a lesson. It is a **temporary development command**: design section 6
 
 - **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
   before the store or the model is touched without it. The entry is recorded in the same transaction as
-  the write: no entry, no file. If only the final commit fails, the message says the file is unrecorded.
+  the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
+  removed). If that also fails, the message says which file to restore or delete by hand. If the database
+  saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
 - The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
   course context id is empty.
 - It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,

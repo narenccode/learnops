@@ -31,8 +31,16 @@ DATABASE_FAILED = (
 )
 AUDIT_FAILED = "No audit entry could be recorded, so nothing was written. {detail}"
 NOT_RECORDED = (
-    "The summary was written, but its audit entry could not be saved. Note this run, check the "
-    "database, then run the step again so the change is recorded in the audit log."
+    "The audit entry could not be saved, so the summary was not changed (it was put back). "
+    "Check the database, then run the step again."
+)
+RESTORE_BY_HAND = (
+    "The audit entry could not be saved and the earlier summary could not be put back. Restore it by "
+    "hand: copy {backup} over {target}. Then check the database and the storage settings."
+)
+DELETE_BY_HAND = (
+    "The audit entry could not be saved and the new summary could not be removed. Remove it by hand: "
+    "delete {target}. Then check the database and the storage settings."
 )
 MODEL_FAILED = (
     "The model call failed ({error}), so nothing was written. {detail} "

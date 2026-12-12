@@ -5,7 +5,8 @@ PROPOSED: only the 4000-character limit is recorded as agreed. model.run() retri
 answer breaks the schema (PRD B5.2); there is no further retry here.
 
 make_summary() records the audit entry (OPS-06) in the caller's database transaction: entry, then
-file, then commit. No entry means no file; a failed write rolls the entry back.
+file, then commit. No entry means no file: a failed write rolls the entry back, and a failed commit
+puts the earlier file back.
 """
 
 from __future__ import annotations
@@ -131,6 +132,23 @@ def write_summary(store: MediaStore, lesson: str, text: str, stamp: str) -> str 
     return kept
 
 
+def put_back(store: MediaStore, lesson: str, kept: str | None) -> None:
+    """Undo `write_summary`: the earlier file again, or no file. The backup stays in `.trash/`."""
+    target = f"{lesson}/{SUMMARY_FILE}"
+    try:
+        if kept is None:
+            store.delete(target)
+        else:
+            store.put_bytes(target, store.read_bytes(kept))
+    except Exception:
+        message = (
+            messages.DELETE_BY_HAND.format(target=target)
+            if kept is None
+            else messages.RESTORE_BY_HAND.format(target=target, backup=kept)
+        )
+        raise StepError(message) from None
+
+
 def make_summary(
     store: MediaStore, lesson: str, stamp: str, database: Database
 ) -> str | None:
@@ -149,7 +167,10 @@ def make_summary(
             kept = write_summary(store, lesson, text, stamp)
             written = True
     except Exception:
-        if written:  # the commit itself failed: the file is new and has no entry
+        if (
+            written
+        ):  # the commit itself failed: a new file must not stay without its entry
+            put_back(store, lesson, kept)
             raise StepError(messages.NOT_RECORDED) from None
         raise
     return kept
