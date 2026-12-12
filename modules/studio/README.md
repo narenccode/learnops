@@ -28,6 +28,33 @@ yet, and the Docker image does not carry `libs/` yet, so it runs from source onl
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
 
+## The command line: `studio validate` (FR-S-11, part)
+
+```bash
+python -m studio validate <package folder or zip> [--dry-run | --check]
+```
+
+Checks a course package against B1 and prints each error with what to do next. Run it from `modules/studio` with
+`PYTHONPATH=.:../../libs` (the Docker image sets the path itself once a command is added to it).
+
+- **Exit codes (OPS-05):** `0` no B1 errors, `1` B1 errors found, `2` the package could not be read or the command was wrong
+  (a missing path, a file that is not a zip, a refused zip, a bad option, or a crash inside the checker, which is never
+  reported as `1`). A folder without `course.yaml` is a B1 error
+  (exit `1`); a zip without one is refused (exit `2`).
+- **Read-only.** `--dry-run` and `--check` run the same check, as the design says; `--dry-run` also prints a line saying so.
+  Using both is refused. A zip is unpacked into a temporary folder that is removed afterwards, with the same limits
+  as the upload (PRD SEC-05).
+- **Not a full check.** Only B1 runs. The output always says "Not checked" for the course rules (FR-S-03) and for the B1 rules
+  that need the course rules library, so "no B1 errors" is never read as "the course is good".
+- **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
+- **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
+- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
+  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
+  reader is shared.
+- Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
+
+**Undo:** nothing to undo; the command only reads.
+
 ## Page HTML (FR-S-05, library only)
 
 `studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
