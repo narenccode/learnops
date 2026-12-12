@@ -230,4 +230,3 @@ def test_a_storage_error_is_exit_2_without_its_text(
     assert "secret-media" not in output.out + output.err
     assert "bucket-7" not in output.out + output.err
     assert "media store" in output.err
-
