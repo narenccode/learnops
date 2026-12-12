@@ -184,12 +184,11 @@ def create_app(
         response.set_cookie(
             SESSION_COOKIE,
             token,
-            max_age=IDLE_LIMIT_SECONDS,
             path="/",
             secure=True,
             httponly=True,
             samesite="lax",
-        )
+        )  # no Max-Age: the server ends an idle session (B3 §6; ADR 0001 §8.2)
         _forget_state(response)
         return response
 
@@ -221,16 +220,6 @@ def create_app(
             "csrf_token": csrf_token(token),
         }
         response = JSONResponse(body)
-        # Every authenticated request is activity (B3 §6), so the cookie lifetime moves too.
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            max_age=IDLE_LIMIT_SECONDS,
-            path="/",
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
         response.headers["Cache-Control"] = "no-store"
         return response
 
