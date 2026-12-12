@@ -1773,3 +1773,16 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## Video lesson status (`modules/video/video/status/`, `libs/lti_session`), FR-V-10 (part), Release 3
+
+Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
+`TEST_DATABASE_URL`**. **NOT VERIFIED** against the real gateway.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Only a checked mentor or administrator session reads anything; a learner is refused | SEC-02, EXT-07 | `libs/lti_session/tests/test_lti_session.py`; `test_without_a_cookie_nothing_is_read`, `test_a_refused_session_reads_nothing` |
+| A course sees and retries only its own lessons | SEC-02 | `test_the_list_and_detail_show_the_failed_step_to_its_own_course_only`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| The failed step and its reason are shown; only a failed lesson can be retried | FR-V-10 | `test_one_lesson_has_its_steps_and_an_unknown_one_is_404`, `test_a_lesson_that_has_not_failed_is_not_retried` |
+| A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_failed_lesson_can_be_retried_only_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |

@@ -1,8 +1,9 @@
 """Video web service (skeleton): GET /health, a request id on every request, and the access log.
 
 Run: `uvicorn video.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
-No LTI, no database, no upload and no media routes yet; they come in later pull requests, each with
-its own tests (nothing under `.pending/` or `.trash/` may ever be served as media, design section 9).
+With VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL set it also serves the lesson status routes
+(`video.status`). No upload and no media routes yet (nothing under `.pending/` or `.trash/` may ever
+be served as media, design section 9).
 """
 
 import logging
@@ -10,7 +11,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -20,6 +22,11 @@ from video.config import Settings, load_or_exit
 from video.health import Health, health_payload
 from video.logs import LOGGER_NAME, configure_logging
 
+if TYPE_CHECKING:
+    from lti_session import SessionSource
+
+    from video.status.repository import Lessons
+
 SERVICE_NAME = "video-web"
 REQUEST_ID_HEADER = "X-Request-Id"
 # A caller may supply an id so that a request can be followed across services. Anything else is replaced.
@@ -28,7 +35,31 @@ VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 log = logging.getLogger("video.web")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _status_parts(env: Mapping[str, str]) -> "tuple[SessionSource, Lessons] | None":
+    gateway = env.get("VIDEO_LTI_GATEWAY_URL", "").strip()
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    if not (gateway.startswith(("http://", "https://")) and database):
+        return None
+    # Imported here, so a service without these settings starts without the shared libraries.
+    import psycopg
+    from lti_session import GatewaySessions
+
+    from video.status.repository import PostgresLessons
+
+    def connect() -> Any:
+        return psycopg.connect(database, autocommit=True, connect_timeout=10)
+
+    return GatewaySessions(gateway, "video", timeout_seconds=5), PostgresLessons(
+        connect
+    )
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    status: "tuple[SessionSource, Lessons] | None" = None,
+) -> FastAPI:
+    """`status` is for tests; the service builds it from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -72,11 +103,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
         if error_type:
             extra["error_type"] = error_type
+        who = getattr(request.state, "principal", None)
+        if who is not None:  # from a checked session; never a name or email
+            extra["user"] = who.sub
+            extra["course"] = who.context_id
         log.info("request", extra=extra)
         return response
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
         return health_payload(SERVICE_NAME)
+
+    parts = status or _status_parts(os.environ)
+    if parts is None:
+        log.warning(messages.STATUS_OFF, extra={"action": "start"})
+    else:
+        from video.status.routes import add_status_routes
+
+        add_status_routes(app, *parts)
 
     return app
