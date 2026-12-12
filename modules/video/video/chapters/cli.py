@@ -21,14 +21,14 @@ from model_interface import ModelError
 from model_interface.config import ConfigError as ModelConfigError
 
 from video.chapters import messages, step
-from video.storage.base import (
+from media_storage.base import (
     InvalidKeyError,
     MediaStore,
     StorageError,
     check_prefix,
     servable,
 )
-from video.storage.config import StorageConfigError, StorageSettings, create_store
+from media_storage.config import StorageConfigError, StorageSettings, create_store
 
 CONFIG_TYPES: dict[str, tuple[tuple[type, ...], str]] = {
     "lesson": ((str,), "text"),

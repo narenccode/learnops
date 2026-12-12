@@ -55,3 +55,42 @@ def test_a_bad_value_is_refused_and_the_message_names_the_variable(
 
 def test_an_empty_value_counts_as_not_set() -> None:
     assert Settings.from_env({"STUDIO_WEB_PORT": ""}).web_port == 8000
+
+
+def test_the_gateway_settings_default_to_not_set() -> None:
+    settings = Settings.from_env({})
+    assert settings.lti_gateway_url is None
+    assert settings.lti_gateway_timeout_seconds == 5.0
+
+
+def test_the_gateway_address_is_read_and_a_trailing_slash_is_dropped() -> None:
+    settings = Settings.from_env(
+        {
+            "STUDIO_LTI_GATEWAY_URL": " https://gateway.example.test:8443/lti-gw/ ",
+            "STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS": "2",
+        }
+    )
+    assert settings.lti_gateway_url == "https://gateway.example.test:8443/lti-gw"
+    assert settings.lti_gateway_timeout_seconds == 2.0
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "gateway:8000",
+        "ftp://gateway",
+        "file:///etc/passwd",
+        "http://",
+        "http://user:pw@gateway",
+        "http://gateway?x=1",
+        "http://gateway#frag",
+        "http://gateway:0",
+        "http://gateway:notaport",
+    ],
+)
+def test_a_gateway_address_that_is_not_a_plain_web_address_is_refused(
+    value: str,
+) -> None:
+    with pytest.raises(ConfigError) as caught:
+        Settings.from_env({"STUDIO_LTI_GATEWAY_URL": value})
+    assert "STUDIO_LTI_GATEWAY_URL" in str(caught.value)

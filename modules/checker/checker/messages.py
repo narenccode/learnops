@@ -14,7 +14,8 @@ HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs
 HELP_RUNS_COMMAND = "manage stored runs"
 HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
 
-HELP_INPUT = "the course package folder or .mbz backup"
+HELP_INPUT = "the course package folder (.mbz backups follow in a later change)"
+HELP_JSON = "print the report as JSON instead of text"
 HELP_REFERENCE_MODEL = (
     "course model of the template course, used to compare protected items"
 )
@@ -39,6 +40,7 @@ DRY_RUN = (
     "Dry run: nothing is read or changed. {plan} This command is not built yet "
     "({requirement}, Release 1)."
 )
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
 NOT_BUILT = (
     "`checker {command}` is not built yet ({requirement}, Release 1), so nothing was checked "
     "or changed. Use --dry-run to see what it will do."
@@ -211,6 +213,22 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
+ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
+ERR_INPUT_KIND = (
+    "{path} is not a folder. So far only a course package folder can be checked; "
+    ".mbz backups follow in a later change."
+)
+ERR_NO_TIMEZONE = (
+    "{name} is not set. Set it to the site's time-zone name, for example Asia/Kolkata "
+    "(see .env.example), and run the command again."
+)
+B1_FINDING = "{message} ({rule})"
+CK_B1 = "The package failed B1 validation, so no rule judged it."
+CK_NOT_BUILT = "This rule is not built yet, so it did not run."
+CK_UNRESOLVED = (
+    "The unlock condition names '{name}', which is not an activity of this package, so "
+    "it could not be followed."
+)
 REPORT_UNPLACED = "A result of {rule} cannot be placed in the report. This is a defect of the checker: report it."
 
 # --- The test-account script (checker.accounts, FR-C-06). Never format the address or a password in.
@@ -266,4 +284,37 @@ BUILD_BODY_NOT_UTF8_FIX = (
 BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
+)
+
+BACKUP_UNREADABLE = (
+    "This file is not a readable Moodle course backup (.mbz). Make a new course backup in "
+    "Moodle and try again."
+)
+BACKUP_UNSAFE = (
+    "The backup holds an unsafe entry (a link, a path outside the backup or a repeated file), "
+    "so it was not read. Make a new course backup in Moodle and try again."
+)
+BACKUP_ENTRIES = (
+    "The backup has more than {limit} entries, so it was not read. Check that it is the right "
+    "file, or raise CHECKER_MAX_ARCHIVE_ENTRIES."
+)
+BACKUP_TOO_LARGE = (
+    "The backup unpacks to something larger than {limit} bytes, so it was not read. Check that "
+    "it is the right file, or raise CHECKER_MAX_UNPACKED_MB."
+)
+BACKUP_BAD_FILE = (
+    "The file {name} inside the backup is missing or cannot be read. Make a new course backup "
+    "in Moodle and try again."
+)
+BACKUP_REPEATED = (
+    "The file {name} inside the backup repeats an activity or section number that is already "
+    "there. Make a new course backup in Moodle and try again."
+)
+BACKUP_NO_SECTION = (
+    "An activity in the backup belongs to a section the backup does not hold. Make a new full "
+    "course backup in Moodle and try again."
+)
+BACKUP_BAD_MODEL = (
+    "The course model made from this backup does not match B2. Report this with the Moodle "
+    "version that made the backup."
 )

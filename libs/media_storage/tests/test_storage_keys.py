@@ -2,7 +2,7 @@
 
 import pytest
 
-from video.storage.base import InvalidKeyError, check_key, check_prefix, servable
+from media_storage.base import InvalidKeyError, check_key, check_prefix, servable
 
 GOOD = [
     "courses/intro/01-setup/01-install/lesson.json",
