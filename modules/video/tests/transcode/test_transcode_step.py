@@ -54,7 +54,7 @@ def test_writes_360p_only_when_flag_on(tmp_path: Path) -> None:
     assert names(out) == ["360p.mp4", "720p.mp4", "poster.jpg"]
 
 
-def test_a_compliant_source_is_copied_not_re_encoded(tmp_path: Path) -> None:
+def test_a_compliant_source_is_remuxed_not_re_encoded(tmp_path: Path) -> None:
     runner = FakeRunner(
         {
             "upload.mov": probe_json(width=1280, height=720),
@@ -64,8 +64,13 @@ def test_a_compliant_source_is_copied_not_re_encoded(tmp_path: Path) -> None:
     )
     out = tmp_path / "lesson"
     run_transcode(runner, settings(), source(tmp_path), out)
-    assert (out / "720p.mp4").read_bytes() == b"source"
-    assert len(runner.encodes()) == 1  # only the poster
+    remux = runner.encodes()[0]
+    assert remux[remux.index("-c") + 1] == "copy" and "-c:v" not in remux
+    assert remux[remux.index("-movflags") + 1] == "+faststart"
+    assert (
+        out / "720p.mp4"
+    ).read_bytes() != b"source"  # rewritten as MP4, not byte copied
+    assert len(runner.encodes()) == 2  # the remux and the poster
 
 
 def test_leaves_no_temporary_folder_behind(tmp_path: Path) -> None:
@@ -265,3 +270,20 @@ def test_a_source_without_audio_gives_outputs_without_audio(tmp_path: Path) -> N
     out = tmp_path / "lesson"
     run_transcode(FakeRunner(probes), settings(lowres=True), source(tmp_path), out)
     assert names(out) == ["360p.mp4", "720p.mp4", "poster.jpg"]
+
+
+def test_a_compliant_matroska_source_is_rewritten_as_mp4(tmp_path: Path) -> None:
+    upload = tmp_path / "upload.mkv"
+    upload.write_bytes(b"matroska")
+    probes = {
+        "upload.mkv": probe_json(width=1280, height=720),
+        "720p.mp4": probe_json(width=1280, height=720),
+        "poster.jpg": probe_json(),
+    }
+    runner = FakeRunner(probes)
+    out = tmp_path / "lesson"
+    run_transcode(runner, settings(), upload, out)
+    remux = runner.encodes()[0]
+    assert remux[remux.index("-i") + 1] == str(upload)
+    assert Path(remux[-1]).name == "720p.mp4" and "+faststart" in remux
+    assert (out / "720p.mp4").read_bytes() != b"matroska"

@@ -1,7 +1,8 @@
 # Video transcode step (FR-V-03)
 
 Makes `720p.mp4` (H.264/AAC, 1280x720), the optional `360p.mp4` (640x360) and `poster.jpg` from one
-uploaded video. A source that already is 1280x720 H.264/AAC is copied, not encoded again.
+uploaded video. A source that already is 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or no audio is not
+encoded again: its streams are copied into a new MP4 with faststart.
 
 **Status: tested against a fake ffmpeg only. NOT VERIFIED on a real ffmpeg, and not connected to the
 job queue or a web page.** It must not be relied on before design question Q10 (the LGPL ffmpeg

@@ -1,7 +1,7 @@
 """FR-V-03: what is made from a source, and which ffmpeg commands make it."""
 
 import pytest
-from video.transcode.ffmpeg import poster_command, video_command
+from video.transcode.ffmpeg import poster_command, remux_command, video_command
 from video.transcode.plan import make_plan
 from video.transcode.probe import MediaInfo, parse_probe
 
@@ -10,7 +10,14 @@ from fake_ffmpeg import probe_json
 
 def info(**changes: object) -> MediaInfo:
     base = dict(
-        width=1920, height=1080, video_codec="h264", audio_codec="aac", duration_s=600.0
+        width=1920,
+        height=1080,
+        video_codec="h264",
+        audio_codec="aac",
+        duration_s=600.0,
+        pix_fmt="yuv420p",
+        sample_aspect_ratio="1:1",
+        rotation=0,
     )
     base.update(changes)
     return MediaInfo(**base)  # type: ignore[arg-type]
@@ -20,7 +27,7 @@ def test_parse_probe_reads_codecs_size_and_duration() -> None:
     result = parse_probe(
         probe_json(width=1280, height=720, video="h264", audio="aac", duration=61.5)
     )
-    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5)
+    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5, "yuv420p", "1:1", 0)
 
 
 def test_parse_probe_allows_no_audio() -> None:
@@ -53,9 +60,9 @@ def test_a_1080p_source_is_transcoded_to_720p() -> None:
     assert plan.lowres is False
 
 
-def test_a_source_already_720p_h264_aac_is_copied_not_re_encoded() -> None:
+def test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded() -> None:
     plan = make_plan(info(width=1280, height=720), lowres=False)
-    assert plan.main == "copy"
+    assert plan.main == "remux"
 
 
 def test_720p_with_another_audio_codec_is_transcoded() -> None:
@@ -65,10 +72,10 @@ def test_720p_with_another_audio_codec_is_transcoded() -> None:
     )
 
 
-def test_720p_without_audio_is_copied() -> None:
+def test_720p_without_audio_is_remuxed() -> None:
     assert (
         make_plan(info(width=1280, height=720, audio_codec=None), lowres=False).main
-        == "copy"
+        == "remux"
     )
 
 
@@ -127,3 +134,43 @@ def test_poster_is_one_frame_ten_percent_in() -> None:
 def test_each_size_has_a_set_video_bitrate(height: int, rate: str) -> None:
     command = video_command("ffmpeg", "enc", info(), "in.mov", "o.mp4", height)
     assert command[command.index("-b:v") + 1] == rate
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"pix_fmt": "yuv444p"},
+        {"pix_fmt": ""},
+        {"sample_aspect_ratio": "2:1"},
+        {"rotation": -90},
+    ],
+)
+def test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded(
+    changes: dict[str, object],
+) -> None:
+    source = info(width=1280, height=720, **changes)
+    assert make_plan(source, lowres=False).main == "transcode"
+
+
+@pytest.mark.parametrize("sar", ["1:1", "0:1", ""])
+def test_square_or_unstated_pixels_are_remuxed(sar: str) -> None:
+    source = info(width=1280, height=720, sample_aspect_ratio=sar)
+    assert make_plan(source, lowres=False).main == "remux"
+
+
+def test_parse_probe_reads_pixel_format_pixel_shape_and_rotation() -> None:
+    found = parse_probe(probe_json(pix_fmt="yuv444p", sar="2:1", rotation=-90))
+    assert (found.pix_fmt, found.sample_aspect_ratio, found.rotation) == (
+        "yuv444p",
+        "2:1",
+        -90,
+    )
+
+
+def test_the_remux_command_copies_streams_into_a_faststart_mp4() -> None:
+    command = remux_command("ffmpeg", info(), "in.mkv", "out/720p.mp4")
+    assert command[command.index("-c") + 1] == "copy"
+    assert command[command.index("-movflags") + 1] == "+faststart"
+    assert command[command.index("-f") + 1] == "mp4"
+    assert command[-1] == "out/720p.mp4"
+    assert "-an" in remux_command("ffmpeg", info(audio_codec=None), "in.mkv", "o.mp4")

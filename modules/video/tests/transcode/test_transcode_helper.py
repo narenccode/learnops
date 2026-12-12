@@ -19,7 +19,7 @@ def test_parse_probe_reads_codecs_size_and_duration() -> None:
     result = parse_probe(
         probe_json(width=1280, height=720, video="h264", audio="aac", duration=61.5)
     )
-    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5)
+    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5, "yuv420p", "1:1", 0)
 
 
 def test_parse_probe_allows_no_audio() -> None:

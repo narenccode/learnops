@@ -29,6 +29,16 @@ def video_command(
     return [*command, "-movflags", "+faststart", dest]
 
 
+def remux_command(ffmpeg: str, info: MediaInfo, source: str, dest: str) -> list[str]:
+    """Copy the streams unchanged into an MP4 with its index at the front."""
+    sound = ["-map", "0:a:0"] if info.audio_codec else ["-an"]
+    return [
+        ffmpeg, "-nostdin", "-y", "-v", "error", "-i", source,
+        "-map", "0:v:0", *sound, "-c", "copy",
+        "-movflags", "+faststart", "-f", "mp4", dest,
+    ]  # fmt: skip
+
+
 def poster_command(ffmpeg: str, info: MediaInfo, source: str, dest: str) -> list[str]:
     return [
         ffmpeg, "-nostdin", "-y", "-v", "error",

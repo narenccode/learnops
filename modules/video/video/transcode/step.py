@@ -16,7 +16,7 @@ from pathlib import Path
 from . import messages
 from .config import TranscodeSettings
 from .errors import TranscodeError, UnrestoredError
-from .ffmpeg import poster_command, video_command
+from .ffmpeg import poster_command, remux_command, video_command
 from .plan import LOW_HEIGHT, MAIN_HEIGHT, make_plan
 from .probe import MediaInfo, probe
 from .runner import Runner
@@ -124,8 +124,10 @@ def run_transcode(
     keep_work = False
     try:
         main = work / MAIN
-        if plan.main == "copy":
-            shutil.copyfile(source, main)
+        if plan.main == "remux":
+            command = remux_command(settings.ffmpeg, info, str(source), str(main))
+            if runner.run(command).returncode != 0:
+                raise TranscodeError(messages.ERR_ENCODE.format(name=main.name))
         else:
             _make_video(runner, settings, info, source, main, MAIN_HEIGHT)
         _check_output(runner, settings, main, MAIN_HEIGHT, has_audio)
