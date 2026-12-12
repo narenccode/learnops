@@ -4,8 +4,8 @@
 report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
 check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
 takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
-`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01); the
-`.mbz` builder is not built yet.
+`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
+`build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
 `checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
 `not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
