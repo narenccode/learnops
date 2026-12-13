@@ -69,8 +69,8 @@ docker compose -f libs/lti/compose.gateway.yaml up --build -d
 
 The container uses the host's network and listens on `127.0.0.1:8000` only, so nothing else on that
 machine may use port 8000 (Course Studio's web service defaults to it: set `STUDIO_WEB_PORT`).
-`GATEWAY_CA_FILE` is for a Moodle whose certificate comes from a private authority; the file becomes
-the only authority the gateway trusts. Undo: `docker compose -f libs/lti/compose.gateway.yaml down`.
+`GATEWAY_CA_FILE` is the certificate of the private authority that signed Moodle's HTTPS certificate;
+the gateway trusts it when it fetches Moodle's keys. Undo: `docker compose -f libs/lti/compose.gateway.yaml down`.
 
 Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
 the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
