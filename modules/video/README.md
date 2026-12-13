@@ -168,6 +168,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
   the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
   removed). If that also fails, the message says which file to restore or delete by hand. If the database
   saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
+- Ctrl+C during the commit also puts the file back. A killed process cannot: check the audit log after one.
 - The database account needs `INSERT` on `shared.audit_log`. No migration grants it: database roles and grants,
   and who creates them on the `tools` host, are still open in decision 0024. **NOT VERIFIED** on the lab database.
 - The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the

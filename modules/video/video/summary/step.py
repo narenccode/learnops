@@ -166,11 +166,10 @@ def make_summary(
             record(database, entry)
             kept = write_summary(store, lesson, text, stamp)
             written = True
-    except Exception:
-        if (
-            written
-        ):  # the commit itself failed: a new file must not stay without its entry
+    except BaseException as error:  # Ctrl+C too: no changed file without its entry
+        if written:  # the commit itself failed or was interrupted
             put_back(store, lesson, kept)
-            raise StepError(messages.NOT_RECORDED) from None
+            if isinstance(error, Exception):
+                raise StepError(messages.NOT_RECORDED) from None
         raise
     return kept
