@@ -215,6 +215,13 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Lesson names and record (part of FR-V-02)
+
+`video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
+(`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
+second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
+sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
