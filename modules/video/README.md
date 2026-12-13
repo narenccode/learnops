@@ -227,6 +227,8 @@ recording every step in `video.step`.
   the job and lesson are `failed`. Steps that already succeeded are not run again.
 - Summary and slides are optional: a failure is recorded and the job goes on. A switched-off one is `skipped`.
 - A job left `running` by a stopped worker is queued again after the step time limit plus 10 minutes.
+- Each step gets only the settings it needs: no database password or other service's key unless it uses it.
+- A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
 - Nothing creates jobs yet; the upload (FR-V-01) will.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.

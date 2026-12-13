@@ -140,3 +140,45 @@ def test_a_job_left_running_is_recovered_and_only_its_new_holder_may_finish_it(
         job, store.lesson(job.lesson_id), "w1"
     )  # too late: not the holder any more
     assert row(db, "SELECT state FROM video.job") == ("queued",)
+
+
+def test_a_worker_that_lost_its_job_cannot_touch_the_steps(db: Any) -> None:
+    add_job(db)
+    store = JobStore(db)
+    job = store.claim("w1")
+    assert job is not None
+    store.step_started(job.id, "transcode", "w1")
+    store.step_finished(job.id, "transcode", "w1", "succeeded", None)
+    db.execute("UPDATE video.job SET locked_by = 'w2'")
+    store.step_started(job.id, "transcode", "w1")
+    store.step_finished(job.id, "transcode", "w1", "failed", "late")
+    store.step_started(job.id, "transcribe", "w1")
+    assert db.execute("SELECT name, state, attempts FROM video.step").fetchall() == [
+        ("transcode", "succeeded", 1)
+    ]
+    assert (
+        store.heartbeat(job.id, "w1") is False and store.heartbeat(job.id, "w2") is True
+    )
+
+
+def test_recovery_fails_a_job_with_no_attempts_left(db: Any) -> None:
+    add_job(db, max_attempts=1)
+    store = JobStore(db)
+    assert store.claim("w1") is not None
+    db.execute("UPDATE video.job SET locked_at = now() - interval '2 hours'")
+    assert store.recover_stale(3600) == 1
+    assert row(db, "SELECT state FROM video.job") == ("failed",)
+    assert row(db, "SELECT state FROM video.lesson") == ("failed",)
+
+
+def test_an_unfinished_upload_is_not_used_and_a_skipped_step_is_not_rerun(
+    db: Any,
+) -> None:
+    add_job(db)
+    db.execute("UPDATE video.upload SET state = 'in_progress', completed_at = NULL")
+    store = JobStore(db)
+    job = store.claim("w1")
+    assert job is not None and store.lesson(job.lesson_id).source_key is None
+    store.step_started(job.id, "slides", "w1")
+    store.step_finished(job.id, "slides", "w1", "skipped", None)
+    assert store.succeeded_steps(job.id) == {"slides"}

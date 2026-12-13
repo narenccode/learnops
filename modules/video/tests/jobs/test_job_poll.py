@@ -47,3 +47,25 @@ def test_the_worker_keeps_running_after_a_failed_poll_and_logs_only_the_type(
     assert "s3cretvalue" not in caplog.text
     records: list[Any] = [r for r in caplog.records if r.name == "video.worker"]
     assert records and records[0].error_type == "RuntimeError"
+
+
+def test_a_poll_recovers_stale_jobs_beyond_the_step_limit_and_obeys_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+
+    from video.jobs import runner, store
+
+    seen: list[float] = []
+    stop = threading.Event()
+    stop.set()
+    monkeypatch.setattr(
+        store.JobStore, "recover_stale", lambda self, age: seen.append(age) or 0
+    )
+    monkeypatch.setattr(
+        runner, "run_one", lambda *args: pytest.fail("ran a job after stop")
+    )
+    poll = make_poll(URL, SETTINGS, stop, connect=lambda url: nullcontext(object()))
+    assert poll is not None
+    poll()
+    assert seen and seen[0] > SETTINGS.step_timeout_seconds

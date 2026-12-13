@@ -29,6 +29,7 @@ class FakeStore:
         self.finished: list[tuple[str, str | None, bool]] = []
         self.beats = 0
         self.requeued_after: float | None = None
+        self.held_for = 99
 
     def recover_stale(self, older_than_s: float) -> int:
         return 0
@@ -43,14 +44,15 @@ class FakeStore:
     def succeeded_steps(self, job_id: str) -> set[str]:
         return set(self.done)
 
-    def heartbeat(self, job_id: str, worker: str) -> None:
+    def heartbeat(self, job_id: str, worker: str) -> bool:
         self.beats += 1
+        return self.beats <= self.held_for
 
-    def step_started(self, job_id: str, name: str) -> None:
+    def step_started(self, job_id: str, name: str, worker: str) -> None:
         self.steps.append((name, "running"))
 
     def step_finished(
-        self, job_id: str, name: str, state: str, error: str | None
+        self, job_id: str, name: str, worker: str, state: str, error: str | None
     ) -> None:
         self.steps.append((name, state))
 
@@ -200,3 +202,85 @@ def test_the_reason_is_the_steps_message_and_never_a_traceback(
     with pytest.raises(StepFailed) as error:
         Steps({}, tmp_path, 5, run=fails)("chapters", LESSON)
     assert expected in str(error.value) and "secret" not in str(error.value)
+
+
+def test_a_worker_that_lost_its_job_stops() -> None:
+    store, ran = FakeStore(job()), []
+    store.held_for = 2
+    runner.run_one(store, execute(ran=ran), "w1")
+    assert ran == ["transcode", "transcribe"] and store.finished == []
+
+
+def test_the_wait_grows_with_each_attempt_and_transcribe_is_required() -> None:
+    store = FakeStore(job(attempts=2))
+    runner.run_one(store, execute({"transcribe"}), "w1")
+    assert store.requeued_after == 120 and store.finished[0][0] == "failed"
+
+
+def steps_that_print(
+    stderr: str, root: Any, seen: dict[str, Any] | None = None, env: Any = None
+) -> Any:
+    def fails(command: list[str], **kwargs: Any) -> Any:
+        if seen is not None:
+            seen.update(kwargs)
+        return SimpleNamespace(returncode=2, stderr=stderr)
+
+    return Steps(env or {}, root, 5, run=fails)
+
+
+def reason(stderr: str, root: Any) -> str:
+    with pytest.raises(StepFailed) as error:
+        steps_that_print(stderr, root)("chapters", LESSON)
+    return str(error.value)
+
+
+def test_a_warning_printed_last_does_not_become_the_reason(tmp_path: Any) -> None:
+    stderr = (
+        "The transcript is empty.\n"
+        "/usr/lib/x.py:3: ResourceWarning: unclosed file 'secret.mp4'\n"
+        "WARNING:root:secret\n"
+    )
+    assert reason(stderr, tmp_path) == "The transcript is empty."
+
+
+def test_the_reason_has_no_control_characters_no_media_root_and_a_limit(
+    tmp_path: Any,
+) -> None:
+    said = reason(f"Cannot read {tmp_path}/a.mp4\x00\u202e now.\n", tmp_path)
+    assert said == "Cannot read <media>/a.mp4 now."
+    assert len(reason("x" * 900, tmp_path)) == 500
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"course_slug": "../.."},
+        {"lesson_id": "../../x"},
+        {"source_key": "../x"},
+        {"source_key": "/etc/x"},
+    ],
+)
+def test_a_path_that_leaves_the_store_starts_nothing(
+    change: dict[str, str], tmp_path: Any
+) -> None:
+    with pytest.raises(StepFailed):
+        commands("transcode", Lesson(**{**LESSON.__dict__, **change}), tmp_path)
+
+
+def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) -> None:
+    env = {
+        "PATH": "p", "MEDIA_ROOT": "m", "FFMPEG_PATH": "f", "MODEL_HOSTED_API_KEY": "k",
+        "SPEECH_HOSTED_API_KEY": "s", "VIDEO_DATABASE_URL": "d", "BBB_SECRET": "b", "FEATURE_SUMMARIES": "true",
+    }  # fmt: skip
+    given: dict[str, set[str]] = {}
+    for name in ORDER:
+        seen: dict[str, Any] = {}
+        with pytest.raises(StepFailed):
+            steps_that_print("no", tmp_path, seen, env)(name, LESSON)
+        assert seen["timeout"] == 5 and seen["env"]["PYTHONWARNINGS"] == "ignore"
+        given[name] = set(env) & set(seen["env"])
+    common = {"PATH", "MEDIA_ROOT", "FFMPEG_PATH", "FEATURE_SUMMARIES"}
+    assert given["transcode"] == given["slides"] == given["manifest"] == common
+    assert given["transcribe"] == common | {"SPEECH_HOSTED_API_KEY"}
+    assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
+    assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}

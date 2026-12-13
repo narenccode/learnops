@@ -15,10 +15,10 @@ class Store(Protocol):
     def claim(self, worker: str) -> Job | None: ...
     def lesson(self, lesson_id: str) -> Lesson: ...
     def succeeded_steps(self, job_id: str) -> set[str]: ...
-    def heartbeat(self, job_id: str, worker: str) -> None: ...
-    def step_started(self, job_id: str, name: str) -> None: ...
+    def heartbeat(self, job_id: str, worker: str) -> bool: ...
+    def step_started(self, job_id: str, name: str, worker: str) -> None: ...
     def step_finished(
-        self, job_id: str, name: str, state: str, error: str | None
+        self, job_id: str, name: str, worker: str, state: str, error: str | None
     ) -> None: ...
     def succeed(self, job: Job, lesson: Lesson, worker: str) -> None: ...
     def fail(
@@ -44,8 +44,9 @@ def run_one(store: Store, execute: Execute, worker: str) -> bool:
     for name in PIPELINE:
         if name in done:
             continue
-        store.heartbeat(job.id, worker)
-        store.step_started(job.id, name)
+        if not store.heartbeat(job.id, worker):
+            return True  # the job was recovered and belongs to another worker now
+        store.step_started(job.id, name, worker)
         try:
             state = execute(name, lesson) or "succeeded"
         except StepFailed as error:
@@ -54,9 +55,9 @@ def run_one(store: Store, execute: Execute, worker: str) -> bool:
             # The text of an unforeseen error can hold paths, so only its type is kept.
             reason = f"The {name} step stopped on an unexpected {type(error).__name__}."
         else:
-            store.step_finished(job.id, name, state, None)
+            store.step_finished(job.id, name, worker, state, None)
             continue
-        store.step_finished(job.id, name, "failed", reason)
+        store.step_finished(job.id, name, worker, "failed", reason)
         if name in OPTIONAL:
             continue
         retry = (

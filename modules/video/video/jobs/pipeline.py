@@ -7,12 +7,15 @@ is recorded as failed and `manifest` (required) fails the job.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from media_paths import require_slug, validate_relative_path
 
 PIPELINE = ("transcode", "transcribe", "chapters", "summary", "slides", "manifest")
 # A lesson can be ready without these (B6.2: their files are optional).
@@ -31,6 +34,41 @@ MODULES = {
     "manifest": "video.manifest",
 }
 MAX_ERROR = 500
+# Log and warning lines are not the step's message, and can name files.
+_NOISE = re.compile(r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL):|Warning:")
+
+# What a step may see of the worker's environment (least privilege): the basics every program needs,
+# the media and ffmpeg settings, and then only the credentials that step uses.
+_BASE_NAMES = frozenset(
+    {
+        "PATH",
+        "PATHEXT",
+        "PYTHONPATH",
+        "HOME",
+        "USERPROFILE",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "SITE_TIMEZONE",
+        "LEARNOPS_ENV",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+    }  # fmt: skip
+)
+_BASE_PREFIXES = ("MEDIA_", "FFMPEG_", "FFPROBE_", "FEATURE_")
+_EXTRA_PREFIXES = {
+    "transcribe": ("SPEECH_",),
+    "chapters": ("MODEL_",),
+    "summary": ("MODEL_",),
+}
+_EXTRA_NAMES = {"summary": ("VIDEO_DATABASE_URL",)}  # it writes its own audit entry
 
 
 @dataclass(frozen=True)
@@ -48,7 +86,29 @@ class StepFailed(Exception):
     """The step did not finish. The text is safe to show: it comes from the step's own message."""
 
 
+_BAD_PATH = (
+    "This lesson's folder name cannot be used. Upload the video again as a new lesson."
+)
+
+
+def step_env(name: str, env: Mapping[str, str]) -> dict[str, str]:
+    prefixes = _BASE_PREFIXES + _EXTRA_PREFIXES.get(name, ())
+    names = _BASE_NAMES | set(_EXTRA_NAMES.get(name, ()))
+    kept = {
+        k: v for k, v in env.items() if k.upper() in names or k.startswith(prefixes)
+    }
+    return {**kept, "PYTHONWARNINGS": "ignore"}
+
+
 def commands(name: str, lesson: Lesson, root: Path) -> list[str]:
+    try:  # the database does not check the course slug, so check before building any path
+        require_slug(lesson.course_slug, "course_slug")
+    except (TypeError, ValueError):
+        raise StepFailed(_BAD_PATH) from None
+    if not validate_relative_path(lesson.lesson_id) or (
+        lesson.source_key is not None and not validate_relative_path(lesson.source_key)
+    ):
+        raise StepFailed(_BAD_PATH)
     key = f"courses/{lesson.course_slug}/{lesson.lesson_id}"
     start = [sys.executable, "-m", MODULES[name]]
     if name == "transcode":
@@ -86,6 +146,7 @@ class Steps:
         try:
             result = self._run(
                 command,
+                env=step_env(name, self._env),
                 capture_output=True,
                 text=True,
                 timeout=self._timeout,
@@ -98,13 +159,18 @@ class Steps:
         except OSError:
             raise StepFailed(f"The {name} step could not be started.") from None
         if result.returncode != 0:
-            raise StepFailed(_reason(name, result.stderr))
+            raise StepFailed(_reason(name, result.stderr, self._root))
         return "succeeded"
 
 
-def _reason(name: str, stderr: str) -> str:
-    """The step's last message line. A traceback can hold paths, so none of it is kept."""
-    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+def _reason(name: str, stderr: str, root: Path) -> str:
+    """The step's last message line. A traceback, warning or log line can hold paths, so none is kept."""
+    # Control and direction characters are dropped: the database refuses a NUL.
+    cleaned = (
+        "".join(c for c in line if c.isprintable()).strip()
+        for line in stderr.splitlines()
+    )
+    lines = [line for line in cleaned if line and not _NOISE.search(line)]
     if not lines or "Traceback" in stderr:
         return f"The {name} step stopped unexpectedly. Retry; if it repeats, report the step name."
-    return lines[-1][:MAX_ERROR]
+    return lines[-1].replace(str(root), "<media>")[:MAX_ERROR]

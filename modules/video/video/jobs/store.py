@@ -72,28 +72,34 @@ class JobStore:
         ).fetchall()
         return {row[0] for row in rows}
 
-    def heartbeat(self, job_id: str, worker: str) -> None:
-        self._db.execute(
-            "UPDATE video.job SET locked_at = now() WHERE id = %s AND locked_by = %s",
+    def heartbeat(self, job_id: str, worker: str) -> bool:
+        """False when the job is no longer this worker's."""
+        row = self._db.execute(
+            "UPDATE video.job SET locked_at = now() "
+            "WHERE id = %s AND locked_by = %s AND state = 'running' RETURNING id",
             (job_id, worker),
-        )
+        ).fetchone()
+        return row is not None
 
-    def step_started(self, job_id: str, name: str) -> None:
+    def step_started(self, job_id: str, name: str, worker: str) -> None:
         self._db.execute(
             "INSERT INTO video.step (job_id, name, state, attempts, started_at) "
-            "VALUES (%s, %s, 'running', 1, now()) ON CONFLICT (job_id, name) DO UPDATE SET "
+            "SELECT j.id, %s, 'running', 1, now() FROM video.job j "
+            "WHERE j.id = %s AND j.locked_by = %s AND j.state = 'running' "
+            "ON CONFLICT (job_id, name) DO UPDATE SET "
             "state = 'running', attempts = video.step.attempts + 1, started_at = now(), "
             "finished_at = NULL, error_message = NULL",
-            (job_id, name),
+            (name, job_id, worker),
         )
 
     def step_finished(
-        self, job_id: str, name: str, state: str, error: str | None
+        self, job_id: str, name: str, worker: str, state: str, error: str | None
     ) -> None:
         self._db.execute(
-            "UPDATE video.step SET state = %s, error_message = %s, finished_at = now() "
-            "WHERE job_id = %s AND name = %s",
-            (state, error, job_id, name),
+            "UPDATE video.step s SET state = %s, error_message = %s, finished_at = now() "
+            "FROM video.job j WHERE s.job_id = %s AND s.name = %s AND j.id = s.job_id "
+            "AND j.locked_by = %s AND j.state = 'running'",
+            (state, error, job_id, name, worker),
         )
 
     def succeed(self, job: Job, lesson: Lesson, worker: str) -> None:
