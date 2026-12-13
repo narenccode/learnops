@@ -8,12 +8,14 @@ from typing import Any
 
 import model_interface as model
 import pytest
+from audit_log import AuditEntry
+from audit_log.entry import InvalidEntryError
 from model_interface.providers import get_provider
 from model_interface.registry import DEFAULT_REGISTRY
 
 from media_storage.base import StorageError
 from media_storage.local import LocalStore
-from video.summary import cli, step
+from video.summary import cli, messages, step
 
 LESSON = "courses/intro/01-basics/01-welcome"
 TARGET = f"{LESSON}/summary.en.md"
@@ -109,9 +111,13 @@ def test_without_a_database_setting_nothing_is_written(
     if old is not None:
         store.put_bytes(TARGET, old)
     fake = answer(GOOD)
-    assert run(store) == 2
+
+    def never(url: str) -> Any:
+        pytest.fail("connected without a database setting")
+
+    assert cli.main([LESSON], store=store, connect=never) == 2
     output = capsys.readouterr()
-    assert "VIDEO_DATABASE_URL" in output.err and output.out == ""
+    assert output.err == messages.NO_AUDIT + "\n" and output.out == ""
     assert fake.requests == []
     assert (store.read_bytes(TARGET) if store.exists(TARGET) else None) == old
 
@@ -463,3 +469,24 @@ def test_a_storage_error_is_exit_2_without_its_text(
     output = capsys.readouterr()
     assert "s3cretvalue" not in output.out + output.err
     assert "storage settings" in output.err
+
+
+def test_an_entry_the_audit_log_refuses_costs_no_model_call(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(lesson: str) -> AuditEntry:
+        return AuditEntry(
+            module="video",
+            actor="system:video-summary",
+            action="summary.write",
+            object_ids={"lesson": "not an identifier"},
+        )
+
+    monkeypatch.setattr(step, "audit_entry", refused)
+    put_transcript(store)
+    fake = answer(GOOD)
+    database = FakeDatabase()
+    with pytest.raises(InvalidEntryError):
+        step.make_summary(store, LESSON, "20261208T100000Z", database)
+    assert fake.requests == [] and database.pending == []
+    assert not store.exists(TARGET)
