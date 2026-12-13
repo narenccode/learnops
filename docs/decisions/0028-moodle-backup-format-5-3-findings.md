@@ -5,7 +5,7 @@
 **Owner:** Student 1 (Course Studio)
 **Requirement:** PRD FR-S-06, FR-S-07, C1.5; Studio design section 12 item 2
 **Contracts touched:** none
-**Numbering:** 0028, the next free number when this was written (`main`'s highest is 0026; open pull requests hold 0025 and 0027). It is taken again at merge if another record has merged first.
+**Numbering:** 0028, the next free number when this was written (`main`'s highest is 0027). It is taken again at merge if another record has merged first.
 
 ## How the file was made
 
@@ -40,7 +40,7 @@ Each activity folder holds `module.xml`, `<module>.xml`, `grades.xml`, `grade_hi
 ### `moodle_backup.xml` (the index)
 
 - `<information>` has the file name, `moodle_version`, `moodle_release`, `backup_version`, `backup_release`, `backup_date` (Unix seconds), `original_wwwroot`, `original_course_id`, `original_course_format`, `original_course_fullname`, `original_course_shortname`, the original start and end dates, and the original context ids.
-- `<contents>` lists each activity (`moduleid`, `sectionid`, `modulename`, `title`, `directory`, `insubsection`), each section (`sectionid`, `title`, `directory`) and the course. **A section's `title` here is its number as text (`0`, `1`, ...), not its name.**
+- `<contents>` lists each activity (`moduleid`, `sectionid`, `modulename`, `title`, `directory`, `insubsection`), each section (`sectionid`, `title`, `directory`) and the course. **A section's `title` here is its name when it has one, and its number as text (`0`, `1`, ...) only when it is unnamed.** The backup in this study had only unnamed sections, so it showed the number only; the B8.1 and B8.2 backups from Moodle 5.3 show the name for named sections (found by Shraddha when she reviewed this record). Whether `section.xml`'s `name` carries the same name is expected, and is to be checked on a backup with a named section.
 - `<settings>` lists the root settings (`users`, `anonymize`, `role_assignments`, `activities`, `blocks`, `files`, `filters`, `comments`, `badges`, `calendarevents`, `userscompletion`, `logs`, `grade_histories`, `groups`, `competencies`, `customfield`, `contentbankcontent`, `xapistate`, `legacyfiles`), then for each section `section_<id>_included` and `section_<id>_userinfo`, and for each activity `<module>_<id>_included` and `<module>_<id>_userinfo`.
 
 ### `module.xml` (every activity)
@@ -87,7 +87,7 @@ Dates are Unix seconds on the server's clock. `1797013800` is 12 December 2026 0
 2. Write every always-present file above, empty ones included.
 3. Take the ID number of each activity from the package's `idnumber` and write it both in `module.xml` and in the assignment's grade item.
 4. Write the marking workflow as `markingworkflow` `1` on every task assignment (B1.2 rule 4).
-5. Write the access restriction as the `availability` JSON, and a section's activity order as `sequence`.
+5. Write the access restriction as the `availability` JSON, and a section's activity order as `sequence`. In `moodle_backup.xml`, write a section's name as its `title` when it has one, and its number only when it is unnamed.
 6. Never write section 0's forum in `sections-only` mode (decision 0009, finding 1).
 7. Never write completion criteria, badges or protected activities (B1.4); this course had none, so the findings show only how they look when empty.
 
