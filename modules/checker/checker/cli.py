@@ -11,7 +11,7 @@ import datetime
 import io
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from . import messages
@@ -23,6 +23,17 @@ EXIT_OK = 0
 EXIT_ERROR = 2
 MODES = ("dry-run", "check")
 DATE_FORM = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _run_check(settings: Mapping[str, ConfigValue]) -> int:
+    # Imported here: it needs libs/ on the import path, which the other commands do not.
+    from .check import run_check
+
+    return run_check(settings)
+
+
+# The commands that are built; the others still answer "not built" with exit 2.
+HANDLERS: dict[str, Callable[[Mapping[str, ConfigValue]], int]] = {"check": _run_check}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,6 +70,13 @@ def _add_command(
         if option.positional:
             # Optional here because the --config file may supply it; checked after merging.
             parser.add_argument(option.name, nargs="?", help=option.help)
+        elif option.flag:
+            parser.add_argument(
+                f"--{option.name}",
+                dest=option.name,
+                action="store_true",
+                help=option.help,
+            )
         else:
             parser.add_argument(f"--{option.name}", dest=option.name, help=option.help)
     parser.add_argument(
@@ -73,7 +91,9 @@ def _add_command(
 def settings_for(arguments: argparse.Namespace) -> dict[str, ConfigValue]:
     """Merge the command line over the --config file and check the result."""
     command: Command = arguments.command
-    allowed: dict[str, type] = {option.name: str for option in command.options}
+    allowed: dict[str, type] = {
+        option.name: bool if option.flag else str for option in command.options
+    }
     allowed.update({mode: bool for mode in MODES})
     settings: dict[str, ConfigValue] = {}
     if arguments.config is not None:
@@ -149,10 +169,14 @@ def _tolerate_any_text() -> None:
 def _run(arguments: argparse.Namespace) -> int:
     command: Command = arguments.command
     settings = settings_for(arguments)
+    handler = HANDLERS.get(command.name)
     if settings.get("dry-run"):
         plan = plan_for(command, settings)
-        print(messages.DRY_RUN.format(plan=plan, requirement=command.requirement))
+        template = messages.DRY_RUN if handler is None else messages.DRY_RUN_BUILT
+        print(template.format(plan=plan, requirement=command.requirement))
         return EXIT_OK
+    if handler is not None:
+        return handler(settings)
     text = messages.NOT_BUILT.format(
         command=command.name, requirement=command.requirement
     )

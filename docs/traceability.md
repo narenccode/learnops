@@ -450,6 +450,40 @@ Not claimed:
   gives no finding, and the B8.3 CK-03, CK-09 and CK-12 packages each give their one finding. The CK-02
   package gives none, because CK-02 is not on `main`.
 
+### Moodle backup to B2 model builder (FR-C-01), Release 1
+
+Files: `modules/checker/checker/builders/mbz.py`; tests in
+`modules/checker/tests/builders/test_mbz_builder.py`, on small made-up backups. Standard library
+| A backup that cannot be read is always `BackupInvalid`: very deep availability, very long numbers, `NaN`, infinite or impossible grade maxima (review of #351) | FR-C-01, SEC-05 | `test_an_availability_nested_very_deep_is_refused`, `test_an_activity_folder_with_a_very_long_number_is_refused`, `test_a_badge_parameter_with_a_very_long_number_is_refused`, `test_a_grade_maximum_that_is_not_a_real_grade_is_refused` |
+| A damaged tar header or compressed stream is `BackupInvalid` too (review of #351) | FR-C-01, SEC-05 | `test_a_damaged_tar_header_is_refused`, `test_damaged_compressed_data_is_refused` |
+| Two activities or two sections with one number are refused, never merged (review of #351) | FR-C-01 | `test_two_activities_with_one_number_are_refused`, `test_two_sections_with_one_number_are_refused` |
+only; the HTML marking table is read with the shared reader (`libs/contracts`, FR-S-04). No
+contract changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| The model is valid B2 with `source` mbz, `full`, no time zone; sections by number, activities by the section's sequence; a section has no idnumber; `assign` and `h5pactivity` are renamed, `$@NULL@$` is null | Decision 0003 #6, #11, #14, #22 | `test_the_model_is_valid_b2_with_the_mbz_source`, `test_sections_follow_their_number_and_activities_the_sequence`, `test_module_names_become_b1_names_and_null_idnumbers_are_null` |
+| Grade items give exact decimal points; grade None or text gives none; a scale is graded and listed apart; marking workflow, marking table (only with `data-marking-table="v1"`), completion and `media_refs` | Decision 0003 #15, #16, #26; design §3.2, §3.4 | `test_an_assignment_carries_grade_workflow_table_and_completion`, `test_a_grade_that_is_none_or_text_gives_no_grade_item`, `test_a_scale_assignment_is_graded_and_reported`, `test_a_table_without_the_marker_attribute_is_not_a_marking_table`, `test_media_refs_come_from_the_html_bodies` |
+| Completion criteria keep a target that does not exist; badge criteria never reuse the completion numbering; absent files are null; the target total comes only from the caller | Decision 0003 #17, #18, #25 | `test_completion_criteria_keep_a_missing_target`, `test_badge_criteria_never_reuse_the_completion_numbers`, `test_absent_completion_and_badge_files_are_null`, `test_the_target_total_is_only_what_the_caller_gives` |
+| Unsafe names, links, too many entries, too much data, a document type declaration or an unreadable file build no model; nothing is written to disk | PRD SEC-05; design §9.2, §10 | `test_an_unsafe_member_name_is_refused`, `test_a_link_is_refused`, `test_too_many_entries_or_too_much_data_is_refused`, `test_a_document_type_declaration_is_refused`, `test_a_backup_that_cannot_be_read_builds_no_model`, `test_a_file_that_is_not_a_backup_is_refused` |
+
+Checked by hand on 7 December 2026, not by a test (the files are lab evidence, not in Git): the
+published B8.1 backup, the two temporary B8.2 backups and the ten B8.3 `.mbz` variants all build.
+With the rules of the open pull requests, CK-04, CK-05, CK-06 (both), CK-10, CK-11 and CK-13 report
+their planted error. **CK-09 also reports every assignment of every one of these backups**, because
+their descriptions hold a pasted HTML table without `data-marking-table="v1"`: the baselines are
+not clean for CK-09 and need rebuilding (see below).
+
+Not claimed:
+
+- No command calls the builder; the size limits are arguments, not yet read from
+  `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`.
+- Not verified on a real backup: a badge criterion that names an activity, a scale grade, a
+  subsection, and any Moodle version other than 5.3.
+- Grade items that belong to no activity (manual gradebook items) are not counted.
+- A scale assignment cannot be marked as such in B2 (question to the guide, issue #112, comment
+  7475739614).
+
 ### B2: Not mapped
 
 - **FR-C-01, FR-C-02, FR-C-03, FR-C-05.** They use B2 but need code that does not exist yet, and the
@@ -1377,6 +1411,27 @@ The two symlink tests skip on a Windows machine without symlink rights; they run
 | The Video image copies `libs/media_storage` and `libs/media_paths` | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (**NOT VERIFIED:** no image built; Docker engine was not running) |
 | README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
 
+## Video transcode step (FR-V-03), Release 3
+
+`modules/video/video/transcode/` makes `720p.mp4`, the optional `360p.mp4` and `poster.jpg` from one
+uploaded file. It calls ffmpeg and ffprobe as separate programs through one replaceable runner. Every
+test below uses a **fake runner**: nothing was run against a real ffmpeg, so output quality, codec
+flags and timing are **NOT VERIFIED** until the tools host exists and design question Q10 (the LGPL
+build) is answered. It is not connected to a job queue or a web page yet.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or none is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
+| Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files; if one move fails, the earlier files are put back (and kept in the temporary folder if they cannot be) | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs`, `test_a_failed_save_restores_every_earlier_output`, `test_a_failed_first_save_leaves_no_partial_result`, `test_earlier_files_are_kept_when_they_cannot_be_put_back` |
+| An output must be H.264 at its size, with AAC audio when the source has audio and no audio stream when it has none (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected`, `test_a_source_without_audio_gives_outputs_without_audio` |
+| Commands are argument lists with a time limit, never shell strings; error messages show no path or ffmpeg text | OPS-04, UI-05, SEC-05 | `test_the_command_is_a_list_never_a_shell_string`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_failure_exits_2_with_a_message_and_no_traceback` |
+| The command line has `--dry-run`, `--check` (0 present, 1 missing) and `--config`; errors exit 2 | OPS-05, C-05 | `test_dry_run_says_what_it_would_do_and_writes_nothing`, `test_check_exits_1_when_outputs_are_missing_and_0_when_present`, `test_check_changes_nothing`, `test_dry_run_and_check_together_exit_2`, `test_config_file_names_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_a_wrong_option_is_not_repeated` |
+| A set video bitrate (PROPOSED: 1500k and 600k) | FR-V-03 | `test_each_size_has_a_set_video_bitrate` |
+| A published lesson's video is not replaced | C-09 | `test_a_published_lesson_is_not_replaced` |
+| The encoder is a setting with no default, so the GPL `libx264` cannot ship by accident (design Q10); every variable is in `.env.example` | CLAUDE.md §2.10, OPS-02 | `test_missing_encoder_setting_exits_2_and_names_the_variable`, `test_bad_settings_are_rejected`, `test_transcode_env_example.py` |
+| README with install, configure, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
 ## `libs/moodle_ws` course lookup (support for FR-C-09 and FR-G-01)
 
 Neither requirement is implemented by this helper. The test answers follow the Moodle 5.3 source.
@@ -1407,8 +1462,8 @@ report file, reads the marking table or stores anything yet.
 ## Video ffmpeg helper (FR-V-03, part only), Release 3
 
 `modules/video/video/transcode/` `runner.py` and `probe.py`: one replaceable runner that starts ffmpeg
-or ffprobe, and the ffprobe reader. **FR-V-03 is not done:** the transcode step itself is in draft
-PR #309. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
+or ffprobe, and the ffprobe reader. **This part alone is not FR-V-03:** the transcode step is listed in
+its own section above. Every test below uses a **fake runner** (or Python as the program): nothing was run against a
 real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and design question Q10
 (the LGPL build) is answered.
 
@@ -1665,6 +1720,56 @@ SEC-02 are only partly met until the verifier and each tool's own authorisation 
 | The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
 
 
+## Video manifest step (FR-V-08), Release 3
+
+`python -m video.manifest` (`modules/video/video/manifest/`). Fake ffprobe: **NOT VERIFIED** with a real
+one. Mentor approval (C-09) is not built.
+
+| Rule | PRD | Test(s) in `modules/video/tests/manifest/test_manifest_step.py` |
+|---|---|---|
+| `lesson.json` valid against B6.3 and written last; `cues.json` empty when absent | FR-V-08, B6.2, B6.3 | `test_writes_cues_then_a_valid_manifest_last`, `test_optional_files_are_listed_when_present` |
+| A missing or invalid file, a time past the end, or a wrong main track writes nothing | FR-V-08, B6.2, C4.8 | `test_a_missing_required_file_writes_nothing`, `test_an_invalid_file_writes_nothing`, `test_a_main_track_that_is_not_720p_h264_aac_is_refused` |
+| A published lesson is not rewritten; course and lesson come from the path | C-08, B6.1 | `test_a_published_lesson_is_not_rewritten`, `test_a_folder_that_is_not_a_lesson_path_is_refused` |
+| `--dry-run`, `--check`, `--config` | OPS-05, C-05, decision 0020 | `test_dry_run_writes_nothing_but_checks_everything`, `test_check_reads_only`, `test_title_is_required_and_config_can_give_it` |
+
+## Video slide index step (FR-V-07), Release 3
+
+`python -m video.slides` (`modules/video/video/slides/`). Tests use a fake ffmpeg: the step is **NOT
+VERIFIED** with a real ffmpeg or real lecture slides. Threshold 0.3 and 2 s gap are **PROPOSED**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/slides/test_slides_step.py` |
+|---|---|---|
+| Valid `slides.json` and thumbnails, 320 px wide | FR-V-07, B6.2 | `test_writes_a_valid_index_and_its_thumbnails`, `test_the_command_is_an_argument_list_with_320_px_thumbnails` |
+| A failure leaves nothing partial; old slides kept | C4.5, C4.8 | `test_a_bad_result_writes_nothing`, `test_a_failed_write_puts_the_old_slides_back`, `test_a_rerun_keeps_the_old_index_and_removes_extra_thumbnails` |
+| Published lesson or missing video refused | FR-V-08, C-05 | `test_published_or_missing_video_is_refused` |
+| Feature flag, on by default | EXT-05, B6.2 | `test_switched_off_changes_nothing_and_default_is_on` |
+| `--dry-run`, `--check`, `--config`, bad options | OPS-05, C-05, decision 0020 | `test_dry_run_runs_nothing`, `test_check_finds_a_missing_thumbnail`, `test_bad_options_are_refused`, `test_config_file` |
+
+**Known limit:** changes less than 2 s apart give one slide, the first. A slide corrected a second after it
+appears is missed (found in review with a real ffmpeg). The gap and threshold are PROPOSED; check them on real
+lecture slides and record what is chosen.
+
+## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
+
+Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules
+follow). **FR-C-04 is not complete.** Tests: `modules/checker/tests/test_check_command.py`, on the B8.2 sample and the
+B8.3 package variants. Demo step: `checker check testdata/b8-3-planted-errors/ck-03-points-total-mismatch/package`,
+then the same with `--json`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| The sample package gives no finding and exit `0`; a result is never called clean; rules not built yet are listed as `not checked` | FR-C-04, C2.8 | `test_the_sample_package_has_no_finding_and_is_never_called_clean`, `test_rules_that_are_not_built_are_listed_as_not_checked` |
+| A package that fails B1 reports only the B1 errors, every rule is `not checked`, exit `1` (design item 17) | FR-C-04, B1 | `test_a_package_that_fails_b1_reports_only_the_b1_errors` |
+| CK-03, CK-09 and CK-12 planted errors are reported, exit `1`; `not checked` alone never changes the exit code | FR-C-03, OPS-05 | `test_a_planted_error_is_reported_with_exit_1`, `test_not_checked_alone_does_not_change_the_exit_code` |
+| A name the builder could not resolve is listed as `not checked` | FR-C-03, FR-C-04 | `test_a_name_the_builder_could_not_resolve_is_not_checked` |
+| `--as-of` or today in the site time zone is the run date; a missing or wrong `SITE_TIMEZONE` is exit `2`, never a result | FR-C-04, design 6.2 | `test_as_of_is_the_run_date`, `test_the_default_run_date_is_today_in_the_site_time_zone`, `test_a_missing_or_wrong_time_zone_is_an_error_not_a_result` |
+| Text by default, JSON with `--json` or `json: true`; UTF-8 on any console; nothing is written | FR-C-04, OPS-05 | `test_the_text_report_is_the_default_and_json_is_a_flag`, `test_json_can_come_from_the_config_file`, `test_a_console_that_is_not_utf8_does_not_crash`, `test_nothing_is_written` |
+| A folder called `package` is named by its parent folder in the report | FR-C-04 | `test_a_folder_called_package_is_named_by_its_parent` |
+| An input that is not a package folder is exit `2` | OPS-05 | `test_input_that_is_not_a_package_folder_is_an_error` |
+
+Not claimed: the B1 validator's own `not checked` rules are not listed in the report yet; the new reason codes
+`package_failed_b1`, `rule_not_built` and `unresolved_name` are additions to the design's proposed list.
+
 ## LTI login initiation and launch validation (`libs/lti/launch.py`)
 
 Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
@@ -1696,3 +1801,34 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## Course Checker stored runs (`modules/checker/checker/runs.py`), Release 1
+
+**FR-C-09 is not complete:** this is storage only. **The SQL tests are skipped without PostgreSQL**,
+and CI has none yet, so the table is NOT VERIFIED on PostgreSQL.
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_runs.py`) |
+|---|---|---|
+| A run is read only with its own course and Moodle | FR-C-09, SEC-02 | `test_another_course_cannot_read_a_run`, `test_a_command_line_run_is_shown_to_no_course` |
+| Each queued run is claimed once and ended once | OPS-10, UI-04 | `test_each_queued_run_is_claimed_once_oldest_first`, `test_a_claimed_run_is_ended_once` |
+| Names only, never paths | C-08, SEC-05 | `test_a_source_name_is_a_file_name_never_a_path`, `test_an_upload_reference_stays_in_the_upload_folder` |
+| The migration is reversible | OPS-07 | `test_down_removes_the_checker_schema_and_up_makes_it_again` |
+
+## Audit-log writer (`libs/audit_log`), OPS-06 (part)
+
+One function, `record(connection, entry)`, inserts a row into `shared.audit_log` on the caller's connection. It
+supports OPS-06 and does not complete it: **no command calls it yet**. Each command that changes something
+calls it in a follow-up pull request, and until then those commands keep the audit step **NOT VERIFIED**
+(decision 0027). Tests: `libs/audit_log/tests/`. The PostgreSQL tests run only with `TEST_DATABASE_URL`
+pointing at an empty database; they ran on PostgreSQL 16.16 on the author's machine and **skip in CI** until the
+CI PostgreSQL service is added (a separate pull request for the guide).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| One parameterised insert of module, actor, action, issuer, course and object ids; no value is written into the SQL text; the time is the database's | OPS-06, SEC-05 | `test_a_person_entry_is_one_parameterised_insert`, `test_no_value_is_written_into_the_sql_text`, `test_the_time_is_the_databases_not_the_callers` |
+| A person needs the issuer; a course needs the issuer; only `system:<worker>` may omit it; sizes and characters are limited | OPS-06, decision 0024 item 6 | `test_a_bad_entry_is_refused_before_the_database`, `test_a_system_entry_may_have_no_issuer_and_no_course`, `test_a_system_entry_may_name_a_course` |
+| `object_ids` hold at most 20 identifiers (integers or short identifier strings); names, titles and text are refused | OPS-06, OPS-04 | `test_object_ids_hold_only_short_identifiers`, `test_object_ids_accept_integers_and_identifier_strings` |
+| A refusal repeats no value; a database failure shows only the error type and hides the original error | OPS-04, UI-05 | `test_a_refusal_never_repeats_the_value`, `test_a_database_failure_is_an_audit_error_with_only_the_error_type`, `test_every_message_says_what_to_do_next` |
+| The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
+| On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
+| README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
