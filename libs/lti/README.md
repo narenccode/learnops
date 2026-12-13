@@ -54,8 +54,23 @@ Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/g
 ## Run it
 
 ```bash
-uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
+uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --no-access-log --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
+
+### In a container, on the machine that runs the reverse proxy
+
+Put the `LTI_*` and `GATEWAY_*` settings (see `.env.example`) in a file outside the repository, then,
+from the repository root:
+
+```bash
+export GATEWAY_ENV_FILE=<path of the settings file> GATEWAY_CA_FILE=<path of the CA certificate>
+docker compose -f libs/lti/compose.gateway.yaml up --build -d
+```
+
+The container uses the host's network and listens on `127.0.0.1:8000` only, so nothing else on that
+machine may use port 8000 (Course Studio's web service defaults to it: set `STUDIO_WEB_PORT`).
+`GATEWAY_CA_FILE` is for a Moodle whose certificate comes from a private authority; the file becomes
+the only authority the gateway trusts. Undo: `docker compose -f libs/lti/compose.gateway.yaml down`.
 
 Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
 the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
