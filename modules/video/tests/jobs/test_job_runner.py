@@ -284,3 +284,38 @@ def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) 
     assert given["transcribe"] == common | {"SPEECH_HOSTED_API_KEY"}
     assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
     assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}
+
+
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
+        ("Error:\tspaced out", "Error: spaced out"),
+        ("Keeps a joiner: क्‍ष", "Keeps a joiner: क्‍ष"),
+        ("Error: Warning: low disk space", "Error: Warning: low disk space"),
+        ("ERROR: the disk is full", "ERROR: the disk is full"),
+        (
+            "Could not reach https://user:s3cret@host.invalid/v1 now.",
+            "Could not reach <address> now.",
+        ),
+    ],
+)
+def test_the_reason_keeps_the_words_and_hides_addresses(
+    line: str, said: str, tmp_path: Any
+) -> None:
+    assert reason(line + "\n", tmp_path) == said
+
+
+def test_only_network_steps_get_the_proxy_and_every_step_the_log_level(
+    tmp_path: Any,
+) -> None:
+    env = {"HTTPS_PROXY": "http://u:p@proxy.invalid", "VIDEO_LOG_LEVEL": "DEBUG"}
+    for name in ORDER:
+        seen: dict[str, Any] = {}
+        with pytest.raises(StepFailed):
+            steps_that_print(
+                "no", tmp_path, seen, {**env, "FEATURE_SUMMARIES": "true"}
+            )(name, LESSON)
+        assert seen["env"]["VIDEO_LOG_LEVEL"] == "DEBUG"
+        assert ("HTTPS_PROXY" in seen["env"]) is (
+            name in {"transcribe", "chapters", "summary"}
+        )

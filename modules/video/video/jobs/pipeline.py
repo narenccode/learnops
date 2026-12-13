@@ -35,7 +35,11 @@ MODULES = {
 }
 MAX_ERROR = 500
 # Log and warning lines are not the step's message, and can name files.
-_NOISE = re.compile(r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL):|Warning:")
+_NOISE = re.compile(r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL):[\w.]+:|\w+Warning:")
+_ADDRESS = re.compile(
+    r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE
+)  # it can hold a password
+_JOINERS = "\u200c\u200d"  # needed to write Indic scripts
 
 # What a step may see of the worker's environment (least privilege): the basics every program needs,
 # the media and ffmpeg settings, and then only the credentials that step uses.
@@ -54,9 +58,7 @@ _BASE_NAMES = frozenset(
         "LC_ALL",
         "SITE_TIMEZONE",
         "LEARNOPS_ENV",
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "NO_PROXY",
+        "VIDEO_LOG_LEVEL",
         "SSL_CERT_FILE",
         "SSL_CERT_DIR",
         "REQUESTS_CA_BUNDLE",
@@ -68,7 +70,13 @@ _EXTRA_PREFIXES = {
     "chapters": ("MODEL_",),
     "summary": ("MODEL_",),
 }
-_EXTRA_NAMES = {"summary": ("VIDEO_DATABASE_URL",)}  # it writes its own audit entry
+# A proxy address can hold a password, so only the steps that use the network get it.
+_PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
+_EXTRA_NAMES = {
+    "transcribe": _PROXIES,
+    "chapters": _PROXIES,
+    "summary": (*_PROXIES, "VIDEO_DATABASE_URL"),  # it writes its own audit entry
+}
 
 
 @dataclass(frozen=True)
@@ -163,14 +171,21 @@ class Steps:
         return "succeeded"
 
 
+def _clean(line: str) -> str:
+    """Any whitespace becomes one space; control and direction characters go (a NUL breaks the save)."""
+    kept = (
+        " " if c.isspace() else c
+        for c in line
+        if c.isspace() or c.isprintable() or c in _JOINERS
+    )
+    return " ".join("".join(kept).split())
+
+
 def _reason(name: str, stderr: str, root: Path) -> str:
     """The step's last message line. A traceback, warning or log line can hold paths, so none is kept."""
-    # Control and direction characters are dropped: the database refuses a NUL.
-    cleaned = (
-        "".join(c for c in line if c.isprintable()).strip()
-        for line in stderr.splitlines()
-    )
+    cleaned = (_clean(line) for line in stderr.splitlines())
     lines = [line for line in cleaned if line and not _NOISE.search(line)]
     if not lines or "Traceback" in stderr:
         return f"The {name} step stopped unexpectedly. Retry; if it repeats, report the step name."
-    return lines[-1].replace(str(root), "<media>")[:MAX_ERROR]
+    said = lines[-1].replace(str(root), "<media>")
+    return _ADDRESS.sub("<address>", said)[:MAX_ERROR]
