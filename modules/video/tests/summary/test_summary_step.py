@@ -490,3 +490,24 @@ def test_an_entry_the_audit_log_refuses_costs_no_model_call(
         step.make_summary(store, LESSON, "20261208T100000Z", database)
     assert fake.requests == [] and database.pending == []
     assert not store.exists(TARGET)
+
+
+@pytest.mark.parametrize("old", [None, b"earlier draft"])
+def test_an_interrupted_commit_puts_the_file_back(
+    store: LocalStore, old: bytes | None
+) -> None:
+    """Ctrl+C is not an `Exception`: the file must still not stay without its entry."""
+
+    class Interrupted(FakeDatabase):
+        @contextmanager
+        def transaction(self) -> Iterator[None]:
+            yield
+            raise KeyboardInterrupt
+
+    put_transcript(store)
+    if old is not None:
+        store.put_bytes(TARGET, old)
+    answer(GOOD)
+    with pytest.raises(KeyboardInterrupt):
+        step.make_summary(store, LESSON, "20261208T100000Z", Interrupted())
+    assert (store.read_bytes(TARGET) if store.exists(TARGET) else None) == old
