@@ -1,8 +1,10 @@
 """Studio's reads from PostgreSQL: the course link of a launch (PRD FR-S-10, SEC-02; B3 section 7).
 
 `shared.course_link` is written only by `libs/lti` (design §12 item 27); Studio only reads it. The
-connection is read-only for the whole session, so a mistake here cannot change a row, and a failed or
-slow database is a 503: a request is never allowed because the database could not answer.
+connection is read-only for the whole session, so a mistake here cannot change a row, and a failed
+database is a 503: a request is never allowed because the database could not answer. A slow database is
+cut off by the server's `statement_timeout` and `connect_timeout`; a server that goes silent after
+connecting is not cut off by the client in this version (review of #369), so the caller must not wait on it.
 """
 
 import math

@@ -57,7 +57,7 @@ and nothing else (no name, email or cookie).
   No package route calls it yet.
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
-  database that is not set, down or slow gives a 503, never an allow. `libs/lti` is the only writer of that table.
+  database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
 - **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
   and nothing here was run against a launch from a live Moodle.
 
