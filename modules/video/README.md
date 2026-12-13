@@ -215,6 +215,27 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **Undo:** `--restore` for a removed lesson; the trash is not emptied by this command. Deleted raw files come only
+  from a backup.
+- **Not built:** `video remove <lesson>`, emptying the trash after 30 days, moving a waiting `.pending/` version
+  with its lesson, and running it on a schedule. **NOT VERIFIED** on the lab host or with a real upload server.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
