@@ -1831,3 +1831,13 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## Video chapter title edits (`modules/video/video/chapters/titles.py`), FR-V-05 (part), Release 3
+
+No route or page yet.
+
+| Rule | PRD | Test(s) in `modules/video/tests/title_edits/` |
+|---|---|---|
+| A mentor changes titles only; the old file is kept | FR-V-05 | `test_only_titles_change_and_the_old_file_is_kept`, `test_the_same_titles_write_nothing` |
+| A wrong count, a bad title or a broken file changes nothing | FR-V-05, SEC-05 | `test_a_bad_edit_changes_nothing`, `test_a_missing_or_broken_file_is_refused` |
+| Every edit is audited with the course; no entry, no change | OPS-06 | `test_no_entry_means_no_change`, `test_a_failed_commit_puts_the_old_titles_back`, `test_an_interrupted_commit_puts_the_old_titles_back`, `test_a_failed_restore_says_how_to_do_it_by_hand` |

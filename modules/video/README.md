@@ -215,6 +215,14 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Two edits at the same moment: the later one wins. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
