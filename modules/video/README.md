@@ -215,6 +215,12 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Upload file checks (part of FR-V-01)
+
+`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
+and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). **Nothing calls it yet:** the
+upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
