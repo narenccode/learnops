@@ -7,7 +7,7 @@ message that names the variable and says what to set instead.
 import logging
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -23,6 +23,7 @@ DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
 STORAGE_PREFIX = "STUDIO_STORAGE"  # the prefix libs/media_storage builds STUDIO_STORAGE_ROOT and the rest from
+DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
 
 
 class ConfigError(ValueError):
@@ -101,6 +102,19 @@ def _storage(env: Mapping[str, str]) -> "StorageSettings | None":
     return settings
 
 
+def _database_url(env: Mapping[str, str], name: str) -> str | None:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    prefix = next(
+        (p for p in ("postgresql://", "postgres://") if raw.startswith(p)), None
+    )
+    if prefix is None or len(raw) == len(prefix):
+        # The value is not repeated: it can hold the password.
+        raise ConfigError(messages.CONFIG_BAD_DATABASE_URL.format(name=name))
+    return raw
+
+
 @dataclass(frozen=True)
 class Settings:
     log_level: str
@@ -110,6 +124,9 @@ class Settings:
     lti_gateway_url: str | None = None
     lti_gateway_timeout_seconds: float = DEFAULT_GATEWAY_TIMEOUT_SECONDS
     storage: "StorageSettings | None" = None
+    # Can hold a password: never shown by repr, str or a log line.
+    database_url: str | None = field(default=None, repr=False)
+    database_timeout_seconds: float = DEFAULT_DATABASE_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -136,6 +153,12 @@ class Settings:
                 DEFAULT_GATEWAY_TIMEOUT_SECONDS,
             ),
             storage=_storage(env),
+            database_url=_database_url(env, "STUDIO_DATABASE_URL"),
+            database_timeout_seconds=_seconds(
+                env,
+                "STUDIO_DATABASE_TIMEOUT_SECONDS",
+                DEFAULT_DATABASE_TIMEOUT_SECONDS,
+            ),
         )
 
 

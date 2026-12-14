@@ -9,9 +9,25 @@ DOCKERFILE = (REPO / "modules/video/Dockerfile").read_text(encoding="utf-8")
 def test_the_image_copies_the_shared_storage_adapter_and_its_key_rules() -> None:
     assert "COPY libs/media_storage ./media_storage" in DOCKERFILE
     assert "COPY libs/media_paths ./media_paths" in DOCKERFILE
+    assert "COPY libs/audit_log ./audit_log" in DOCKERFILE
 
 
 def test_the_libraries_are_copied_before_the_user_is_dropped() -> None:
     assert DOCKERFILE.index("COPY libs/media_storage") < DOCKERFILE.index(
         "USER learnops"
     )
+
+
+def test_every_shared_library_the_module_imports_is_in_the_image() -> None:
+    libraries = {
+        p.name for p in (REPO / "libs").iterdir() if (p / "__init__.py").is_file()
+    }
+    imported = set()
+    for source in (REPO / "modules/video/video").rglob("*.py"):
+        for line in source.read_text(encoding="utf-8").splitlines():
+            words = line.split()
+            if len(words) > 1 and words[0] in ("from", "import"):
+                imported.add(words[1].split(".")[0])
+    assert imported & libraries
+    for name in sorted(imported & libraries):
+        assert f"COPY libs/{name} ./{name}" in DOCKERFILE, name
