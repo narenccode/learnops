@@ -2156,5 +2156,6 @@ No route or page yet.
 | Every change is audited; no entry, no change | OPS-06 | `test_a_failed_commit_puts_the_lesson_folder_back` |
 | One lesson can be removed, after a typed yes, with its waiting version, and restored | C-05, FR-V-15 | `test_a_removed_lesson_takes_its_waiting_version_and_both_come_back`, `test_removing_needs_a_typed_yes`, `test_a_busy_or_unknown_lesson_is_not_removed`, `test_looking_changes_nothing` |
 | A removed lesson is deleted for good after 30 days | FR-V-15 (design 6) | `test_the_trash_of_a_lesson_removed_long_ago_is_emptied`, `test_remove_then_purge_after_thirty_days`, `test_a_lesson_with_no_files_is_restorable_only_while_recent` |
+| A lesson with a job queued while retention waits for it is left alone | FR-V-15 | `test_a_job_queued_while_retention_waits_is_seen` |
 | A file is deleted only after the database commit; a failed commit puts it back | FR-V-15 | `test_a_failed_commit_deletes_nothing`, `test_a_file_held_by_a_stopped_run_is_deleted_by_the_next`, `test_a_delete_that_fails_after_the_commit_is_reported` |
 | Nothing is restored after 30 days, even with files still in the trash | FR-V-15 (design 6) | `test_an_expired_lesson_is_not_restored_although_its_files_are_in_the_trash` |

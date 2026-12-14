@@ -104,6 +104,13 @@ class PostgresRepository:
     def _changed(self, query: str, params: tuple[Any, ...]) -> bool:
         return self._db.execute(query, params).fetchone() is not None
 
+    def _lock(self, lesson: str) -> None:
+        """Wait for the row first, in its own statement: a job check inside the UPDATE is made before
+        any wait, so it would miss a job queued by the transaction that held the row."""
+        self._db.execute(
+            "SELECT id FROM video.lesson WHERE id = %s FOR UPDATE", (lesson,)
+        )
+
     def due_raw(self, days: int) -> list[RawFiles]:
         rows = self._rows(
             f"SELECT {_LESSON_COLUMNS}, u.storage_key FROM video.lesson l "  # noqa: S608
@@ -175,6 +182,7 @@ class PostgresRepository:
         )
 
     def mark_raw_deleted(self, lesson: str) -> bool:
+        self._lock(lesson)
         done = self._changed(
             "UPDATE video.lesson l SET raw_deleted_at = now() WHERE l.id = %s "  # noqa: S608
             f"AND l.raw_deleted_at IS NULL AND {_IDLE} RETURNING l.id",
@@ -194,6 +202,7 @@ class PostgresRepository:
         )
 
     def mark_removed(self, lesson: str) -> bool:
+        self._lock(lesson)
         return self._changed(
             "UPDATE video.lesson l SET removed_at = now() WHERE l.id = %s "  # noqa: S608
             f"AND l.removed_at IS NULL AND {_IDLE} RETURNING l.id",

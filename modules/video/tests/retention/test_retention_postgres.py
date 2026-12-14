@@ -9,6 +9,7 @@ import pytest
 
 from media_storage.local import LocalStore
 from video.retention import cli, remove
+from video.retention.repository import PostgresRepository
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 REPO = Path(__file__).resolve().parents[4]
@@ -139,3 +140,34 @@ def test_remove_then_purge_after_thirty_days(db: Any, tmp_path: Path) -> None:
         ("system:video-remove", "lesson.remove"),
         ("system:video-retention", "lesson.purge"),
     ]
+
+
+@pytest.mark.parametrize("mark", ["mark_removed", "mark_raw_deleted"])
+def test_a_job_queued_while_retention_waits_is_seen(db: Any, mark: str) -> None:
+    import threading
+
+    import psycopg
+
+    lesson_id = lesson(db, "01-old", 200)
+    seen: list[bool] = []
+    with psycopg.connect(URL, autocommit=True) as other:
+        repo = PostgresRepository(other)
+
+        def retention() -> None:
+            with repo.transaction():
+                seen.append(getattr(repo, mark)(lesson_id))
+
+        thread = threading.Thread(target=retention)
+        with db.transaction():  # as the reprocess request does
+            db.execute(
+                "SELECT id FROM video.lesson WHERE id = %s FOR UPDATE", (lesson_id,)
+            )
+            thread.start()
+            thread.join(timeout=1)  # it is waiting for the row
+            db.execute(
+                "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, max_attempts) "
+                "VALUES (%s, 'reprocess', 'queued', '1.0.0', 3)",
+                (lesson_id,),
+            )
+        thread.join(timeout=10)
+    assert seen == [False]

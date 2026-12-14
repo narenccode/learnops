@@ -321,6 +321,10 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 - **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
   older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
 - Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
 - **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
   change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
   there by hand.

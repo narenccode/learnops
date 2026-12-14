@@ -57,7 +57,7 @@ IN_THE_WAY = (
     "That folder already has files, so nothing was restored. Move them away first."
 )
 WOULD_RESTORE = "Would restore {folder} ({count} files). Nothing was changed."
-RESTORED = "Restored {folder}. Undo: `--apply --lessons` removes it again once it is old enough."
+RESTORED = "Restored {folder}. If it is still older than VIDEO_LESSON_MAX_AGE_DAYS, the next `--apply --lessons` removes it again."
 
 # `python -m video.remove`
 REMOVE_BAD_OPTIONS = (
