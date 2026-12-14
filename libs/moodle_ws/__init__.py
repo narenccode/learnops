@@ -21,6 +21,7 @@ from .client import MoodleClient, create_client
 from .config import Site, SiteSettings, load_site
 from .courses import Course, find_course
 from .errors import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -56,6 +57,7 @@ __all__ = [
     "Submission",
     "SubmittedFile",
     "Course",
+    "FileNotFound",
     "FunctionNotAllowed",
     "GradeWriteNotAllowed",
     "HttpTransport",
