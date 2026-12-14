@@ -1,17 +1,19 @@
 """The rule engine's rules that need only a B2 course model (FR-C-03; checker design §3.4).
 
 `run_rules` validates the model against B2 first, then returns one result per rule and item it
-applies to. CK-03 to CK-13 are built. CK-01 and CK-02 are not, so an empty list of findings does
-not say that a course passes the checker. Read a model with `parse_model`, so that points stay
+applies to. CK-01 to CK-13 are built. Read a model with `parse_model`, so that points stay
 exact.
 """
 
 from collections.abc import Callable, Collection, Mapping
+from datetime import date
 from functools import partial
 from typing import Any
 
 from contracts import ValidationReport, validate_course_model
 
+from .ck01 import ck01
+from .ck02 import ck02
 from .ck03 import ck03
 from .ck04 import ck04
 from .ck05 import ck05
@@ -41,11 +43,13 @@ def run_rules(
     model: Mapping[str, Any],
     reference: Mapping[str, Any] | None = None,
     protected_idnumbers: Collection[str] = (),
+    as_of: date | None = None,
 ) -> list[Result]:
     """Results in rule order, then in the order of the course.
 
     `reference` is the template course's model and `protected_idnumbers` are the ones a site adds
     to the two defaults. Only CK-07 reads the template; CK-07 and CK-09 read the idnumbers.
+    `as_of` is the run date CK-01 judges date conditions against (design §3.5); without it, today.
     """
     for document in (model, reference):
         if document is None:
@@ -54,6 +58,8 @@ def run_rules(
         if not report.ok:
             raise InvalidModel(report)
     rules: tuple[Callable[[Mapping[str, Any]], list[Result]], ...] = (
+        partial(ck01, as_of=as_of or date.today()),
+        ck02,
         ck03,
         ck04,
         ck05,
