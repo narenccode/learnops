@@ -1,0 +1,118 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from audit_log import AuditError
+
+from media_storage.base import MediaStore
+from media_storage.config import StorageSettings, create_store
+from video.approval import core, messages
+
+FOLDER = "courses/intro/01-a/01-b"
+WHO = core.Who("mentor", "https://moodle.invalid", "7")
+
+
+class Database:
+    def __init__(
+        self, review: str = "draft", pending: str | None = None, state: str = "ready"
+    ) -> None:
+        self.row: tuple[Any, ...] | None = (
+            "intro",
+            "01-a/01-b",
+            state,
+            review,
+            pending,
+        )
+        self.ran: list[str] = []
+        self.fail_audit = False
+
+    def execute(self, query: str, params: Any = None) -> "Database":
+        if "audit_log" in query and self.fail_audit:
+            raise RuntimeError("no grant")
+        self.ran.append(query.split()[0])
+        return self
+
+    def fetchone(self) -> tuple[Any, ...] | None:
+        return self.row
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        yield
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> MediaStore:
+    env = {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "media")}
+    made = create_store(StorageSettings.from_env(env))
+    made.put_bytes(f"{FOLDER}/720p.mp4", b"old")
+    made.put_bytes(f"{FOLDER}/summary.en.md", b"old summary")
+    return made
+
+
+def waiting(store: MediaStore) -> None:
+    store.put_bytes(f".pending/{FOLDER}/720p.mp4", b"new")
+    store.put_bytes(f".pending/{FOLDER}/lesson.json", b"{}")
+
+
+def test_a_first_run_is_approved_and_audited(store: MediaStore) -> None:
+    database = Database()
+    core.approve(database, store, "id", WHO)
+    assert database.ran == ["SELECT", "UPDATE", "INSERT"]
+
+
+def test_approving_swaps_the_waiting_version_in_and_keeps_the_old_one(
+    store: MediaStore,
+) -> None:
+    waiting(store)
+    core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+    assert store.read_bytes(f"{FOLDER}/720p.mp4") == b"new"
+    assert not store.exists(f"{FOLDER}/summary.en.md")
+    assert store.read_bytes(f".trash/replaced/{FOLDER}/720p.mp4") == b"old"
+    assert store.list_keys(f".pending/{FOLDER}") == []
+
+
+def test_if_the_entry_cannot_be_written_every_file_goes_back(store: MediaStore) -> None:
+    waiting(store)
+    database = Database("approved", "1.1.0")
+    database.fail_audit = True
+    with pytest.raises(AuditError):
+        core.approve(database, store, "id", WHO)
+    assert store.read_bytes(f"{FOLDER}/720p.mp4") == b"old"
+    assert store.read_bytes(f"{FOLDER}/summary.en.md") == b"old summary"
+    assert store.read_bytes(f".pending/{FOLDER}/720p.mp4") == b"new"
+
+
+@pytest.mark.parametrize(
+    ("database", "message"),
+    [
+        (Database(state="processing"), messages.NOT_READY),
+        (Database("approved"), messages.ALREADY),
+        (Database("approved", "1.1.0"), messages.FILES_MISSING),
+    ],
+)
+def test_what_cannot_be_approved_is_refused_and_unchanged(
+    store: MediaStore, database: Database, message: str
+) -> None:
+    with pytest.raises(core.Refused, match=message.split(".")[0]):
+        core.approve(database, store, "id", WHO)
+    assert "UPDATE" not in database.ran
+    assert store.read_bytes(f"{FOLDER}/720p.mp4") == b"old"
+
+
+def test_another_courses_lesson_is_not_found(store: MediaStore) -> None:
+    database = Database()
+    database.row = None
+    for action in (core.approve, core.discard_pending):
+        with pytest.raises(core.Refused, match="not in this course"):
+            action(database, store, "id", WHO)
+
+
+def test_discarding_deletes_only_the_waiting_version(store: MediaStore) -> None:
+    waiting(store)
+    core.discard_pending(Database("approved", "1.1.0"), store, "id", WHO)
+    assert store.list_keys(f".pending/{FOLDER}") == []
+    assert store.read_bytes(f"{FOLDER}/720p.mp4") == b"old"
+    with pytest.raises(core.Refused, match="No newer version"):
+        core.discard_pending(Database("approved"), store, "id", WHO)

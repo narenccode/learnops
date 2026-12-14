@@ -246,6 +246,14 @@ recording every step in `video.step`.
   there with their own message.
 - **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
 
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix. **Undo:** copy the old files back from `.trash/replaced/`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
