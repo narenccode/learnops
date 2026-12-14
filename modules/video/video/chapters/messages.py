@@ -84,3 +84,19 @@ CHECK_OK_NO_LIMIT = (
 CHECK_MISSING = "{target} does not exist. Run the chapters step for this lesson."
 CHECK_NOT_JSON = "{target} is not JSON. Run the chapters step again."
 CHECK_PROBLEM = "{target}: {message} {hint}"
+
+# Title edits by a mentor (FR-V-05).
+EDIT_NO_CHAPTERS = (
+    "This lesson has no chapters yet. Wait for processing to finish, then edit them."
+)
+EDIT_BAD_FILE = "The stored chapters cannot be read. Process the lesson again."
+EDIT_STORE_FAILED = "The media store could not be used, so the titles were not changed. Try again in a moment."
+EDIT_BAD_TITLE = "Give every chapter a title of 1 to 200 ordinary characters."
+EDIT_WRONG_COUNT = (
+    "Send one title for each of the {count} chapters. Reload the page and try again."
+)
+EDIT_NOT_RECORDED = "The change could not be recorded, so the titles were not changed. Try again in a moment."
+EDIT_RESTORE_BY_HAND = (
+    "The change could not be recorded and the old titles could not be put back. Restore them by "
+    "hand: copy {backup} over {target}."
+)

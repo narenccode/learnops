@@ -19,6 +19,7 @@ from typing import Any, NoReturn
 import yaml
 
 from video.slides import messages, step
+from video.step_audit import NotRecorded, record_start
 from media_storage.base import (
     InvalidKeyError,
     MediaStore,
@@ -171,12 +172,19 @@ def main(
         if dry_run:
             return _dry_run(store, lesson, threshold, now())
         settings = FfmpegSettings.from_env(env)
+        record_start(env, "slides", lesson.split("/"))
         count, kept = step.run(
             store, lesson,
             runner=runner or SubprocessRunner(settings.timeout_seconds),
             ffmpeg=settings.ffmpeg, threshold=threshold, stamp=now(),
         )  # fmt: skip
-    except (_Refused, step.StepError, StorageConfigError, TranscodeError) as error:
+    except (
+        _Refused,
+        step.StepError,
+        StorageConfigError,
+        TranscodeError,
+        NotRecorded,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 2
     except StorageError:
