@@ -1,5 +1,5 @@
-"""The shared session client's own promises; its behaviour against a gateway is covered by
-`modules/studio/tests/test_studio_session.py`."""
+"""The shared session client's own promises; its behaviour against a gateway is in
+`test_client_http.py`."""
 
 from __future__ import annotations
 

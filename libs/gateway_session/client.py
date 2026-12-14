@@ -13,6 +13,7 @@ import http.client
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from collections.abc import Mapping
@@ -86,7 +87,10 @@ class GatewaySessions:
         # A missing sentence must fail at start-up, not on the first refused request.
         self._messages = {code: messages[code] for code in MESSAGE_CODES}
         self._tool = tool
-        self._url = f"{base_url.rstrip('/')}/lti/session?tool={tool}"
+        query = urllib.parse.urlencode(
+            {"tool": tool}
+        )  # never more than the one parameter
+        self._url = f"{base_url.rstrip('/')}/lti/session?{query}"
         self._timeout = timeout_seconds
         # An empty ProxyHandler: the cookie goes to the gateway only, never to a proxy that the
         # host's http_proxy variable names (that proxy would see the session cookie).
