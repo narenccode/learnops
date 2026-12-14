@@ -197,6 +197,8 @@ def test_the_job_rules_of_design_5_3() -> None:
     assert "CHECK (starts_with(idempotency_key, type || ':'))" in body
     # A write job is never retried by a lease expiry or a backoff: max_attempts is 1.
     assert "CHECK (type <> 'write' OR max_attempts = 1)" in body
+    # max_attempts alone does not stop a second claim (review on #404).
+    assert "CHECK (type <> 'write' OR attempts <= 1)" in body
     assert "CHECK (attempts >= 0 AND max_attempts >= 1)" in body
     # A lease has an owner and an expiry together; a running job holds one.
     assert "CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL))" in body

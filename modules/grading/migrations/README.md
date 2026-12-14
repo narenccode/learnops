@@ -11,8 +11,9 @@ says: numbered from `0001` without gaps, the first creates the `grading` schema,
 | `0003_worker_heartbeat` | `grading.worker_heartbeat` (when each worker was last seen; `/health` counts them, PRD OPS-03) |
 
 `grading.job` enforces the rules of design §5.3 in the database: the six job types and five statuses; one job per
-idempotency key, and the key starts with its type (`fetch:…`); a `write` job has `max_attempts` 1, so it is never
-retried by a lease expiry or a backoff; a lease has an owner and an expiry together, and a running job holds one;
+idempotency key, and the key starts with its type (`fetch:…`); a `write` job has `max_attempts` 1 **and** at most
+one attempt, so a second claim of it, after a lease expiry or a backoff, is refused by the database (the queue code
+must also never offer it: a claim adds 1 to `attempts`); a lease has an owner and an expiry together, and a running job holds one;
 only `fetch` and `similarity` jobs have no submission version; `finished_at` is set exactly when the job has ended.
 
 ## Run, check and undo

@@ -12,8 +12,10 @@ CREATE TABLE grading.job (
     -- The submission version a job is about. Its foreign key to grading.submission_version comes
     -- with that table, in a later migration.
     version_id       uuid,
-    -- What design §5.3 lists per type. An http_check job holds the learner's demo link
-    -- (learner-originated; docs/data-map.md). Never a token, a file or a submission text.
+    -- What design §5.3 lists per type. Learner-originated (docs/data-map.md): an http_check job
+    -- holds the learner's demo link; a check job holds the learner's repository URL (which often
+    -- carries their user name) with the resolved commands, image key, limits and the report's word
+    -- count (§9.2). Never a token, a file or a submission text.
     payload          jsonb       NOT NULL DEFAULT '{}'::jsonb,
     status           text        NOT NULL DEFAULT 'queued',
     attempts         integer     NOT NULL DEFAULT 0,
@@ -33,9 +35,11 @@ CREATE TABLE grading.job (
     CONSTRAINT job_status_check CHECK (status IN ('queued', 'running', 'done', 'failed', 'cancelled')),
     CONSTRAINT job_key_names_its_type CHECK (starts_with(idempotency_key, type || ':')),
     CONSTRAINT job_attempts_check CHECK (attempts >= 0 AND max_attempts >= 1),
-    -- A write is never returned to the pool by a lease expiry or a backoff (design §5.3; B4 R8,
-    -- R11): if its worker dies, the attempt is 'unknown' and the mentor decides.
+    -- A write runs once (design §5.3; B4 R8, R11): if its worker dies, the attempt is 'unknown' and
+    -- the mentor decides. max_attempts 1 alone does not stop a second claim, so attempts is capped
+    -- too: a claim adds 1, so a second claim of a write is refused here (review on #404).
     CONSTRAINT job_write_runs_once CHECK (type <> 'write' OR max_attempts = 1),
+    CONSTRAINT job_write_single_attempt CHECK (type <> 'write' OR attempts <= 1),
     CONSTRAINT job_lease_whole CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
     CONSTRAINT job_running_has_lease CHECK (status <> 'running' OR lease_owner IS NOT NULL),
     -- Only fetch and similarity are not about one submission version (design §5.3 table).

@@ -153,6 +153,30 @@ def test_a_write_job_runs_once_and_a_running_job_holds_a_lease(conn: Any) -> Non
     )
 
 
+def test_a_second_claim_of_a_write_job_is_refused(conn: Any) -> None:
+    """Review on #404: a write running with an expired lease was returned by the claim query of
+    design §5.3 and taking it again was accepted (attempts 2, max_attempts 1). B4 R8, R11."""
+    job = _job(
+        conn,
+        type="write",
+        max_attempts=1,
+        attempts=1,
+        version_id=uuid.uuid4(),
+        idempotency_key=f"write:{uuid.uuid4()}:{uuid.uuid4()}",
+        status="running",
+        lease_owner="write-1",
+        lease_expires_at="2000-01-01T00:00:00Z",
+    )
+    with pytest.raises(psycopg.errors.CheckViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            conn.execute(
+                "UPDATE grading.job SET attempts = attempts + 1, lease_owner = 'write-2', "
+                "lease_expires_at = now() + interval '2 minutes' WHERE id = %s",
+                [job],
+            )
+    assert raised.value.diag.constraint_name == "job_write_single_attempt"
+
+
 def test_the_claim_query_of_design_5_3_skips_a_locked_job(conn: Any) -> None:
     first = _job(conn, run_after="2000-01-01T00:00:00Z")
     claim = (
