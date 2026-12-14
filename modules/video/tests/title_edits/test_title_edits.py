@@ -1,6 +1,8 @@
 """FR-V-05 (part): a mentor's title edits, with a local store and a fake database."""
 
 import json
+import os
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -31,8 +33,17 @@ class FakeDatabase:
         self.pending: list[Any] = []
         self.execute_error = execute_error
         self.commit_error = commit_error
+        # One lock shared by every "connection" in a test, as the database would.
+        self.lock = threading.Lock()
+        self.before_commit: Any = None
 
     def execute(self, query: str, params: Any = None) -> None:
+        if "pg_advisory_unlock" in query:
+            self.lock.release()
+            return
+        if "pg_advisory_lock" in query:
+            self.lock.acquire()
+            return
         if self.execute_error:
             raise RuntimeError("s3cretvalue")
         self.pending.append(params)
@@ -41,6 +52,8 @@ class FakeDatabase:
     def transaction(self) -> Iterator[None]:
         self.pending = []
         yield
+        if self.before_commit:
+            self.before_commit()
         if self.commit_error:
             raise self.commit_error("s3cretvalue")
         self.committed.extend(self.pending)
@@ -155,3 +168,55 @@ def test_a_failed_restore_says_how_to_do_it_by_hand(
         edit(store, Breaks(), ["a", "b"])
     assert TARGET in str(error.value) and ".trash/" in str(error.value)
     assert "s3cretvalue" not in str(error.value)
+
+
+def test_a_failed_edit_cannot_undo_a_later_one(store: LocalStore) -> None:
+    first, second = FakeDatabase(commit_error=RuntimeError), FakeDatabase()
+    second.lock = first.lock
+    later = threading.Thread(target=edit, args=(store, second, ["Later", "Commits"]))
+
+    def start_the_later_edit() -> None:
+        later.start()
+        later.join(timeout=0.5)  # without the lock it would finish here
+
+    first.before_commit = start_the_later_edit
+    with pytest.raises(step.StepError):
+        edit(store, first, ["Earlier", "Commits"])
+    later.join(timeout=10)
+    assert not later.is_alive()
+    assert [chapter["title"] for chapter in stored(store)] == ["Later", "Commits"]
+    assert len(second.committed) == 1
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL is not set"
+)
+def test_the_database_lock_is_held_during_the_edit_and_then_released(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import psycopg
+
+    url = os.environ["TEST_DATABASE_URL"]
+    name = f"video.chapters:{LESSON}"
+    take = "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))"
+    seen: list[bool] = []
+    with (
+        psycopg.connect(url, autocommit=True) as editor,
+        psycopg.connect(url, autocommit=True) as other,
+    ):
+        write = step.write_chapters
+
+        def watched(*args: Any) -> str | None:
+            seen.append(other.execute(take, (name,)).fetchone()[0])  # type: ignore[index]
+            return write(*args)
+
+        monkeypatch.setattr(step, "write_chapters", watched)
+        # The audit table is not needed here: only the lock is being checked.
+        monkeypatch.setattr("video.chapters.titles.record", lambda db, entry: None)
+        edit_titles(
+            store, editor, LESSON, ["Locked", "Commits"],
+            iss="https://moodle.invalid", context_id="42", user="7",
+            lesson_record="lesson-1", stamp="20261213T100000Z",
+        )  # fmt: skip
+        assert seen == [False]
+        assert other.execute(take, (name,)).fetchone() == (True,)

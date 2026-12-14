@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import uuid
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from typing import Any, Final, Protocol
 
 from audit_log import AuditEntry, Connection, record
@@ -19,10 +20,27 @@ from video.chapters import messages, step
 
 MAX_TITLE: Final = 200
 MAX_BYTES: Final = 1_000_000
+# A session lock, not a row lock: the old file is put back after a failed commit, when the
+# transaction's own locks are already gone.
+_LOCK: Final = "SELECT pg_advisory_lock(hashtextextended(%s, 0))"
+_UNLOCK: Final = "SELECT pg_advisory_unlock(hashtextextended(%s, 0))"
 
 
 class Database(Connection, Protocol):
     def transaction(self) -> AbstractContextManager[Any]: ...
+
+
+@contextmanager
+def _one_editor(database: Database, lesson: str) -> Iterator[None]:
+    """One title edit of a lesson at a time, so that one edit's undo cannot overwrite another's
+    committed file. `database` must be in autocommit mode."""
+    name = f"video.chapters:{lesson}"
+    database.execute(_LOCK, (name,))
+    try:
+        yield
+    finally:
+        with suppress(Exception):  # a lost connection releases the lock by itself
+            database.execute(_UNLOCK, (name,))
 
 
 def _read(store: MediaStore, lesson: str) -> list[dict[str, Any]]:
@@ -63,6 +81,26 @@ def edit_titles(
     `iss`, `context_id` and `user` must come from a checked LTI session, and `lesson` (the folder) and
     `lesson_record` (its id) from that course's row in `video.lesson`, never from the request.
     """
+    with _one_editor(database, lesson):
+        return _edit(
+            store, database, lesson, titles,
+            iss=iss, context_id=context_id, user=user,
+            lesson_record=lesson_record, stamp=stamp,
+        )  # fmt: skip
+
+
+def _edit(
+    store: MediaStore,
+    database: Database,
+    lesson: str,
+    titles: list[str],
+    *,
+    iss: str,
+    context_id: str,
+    user: str,
+    lesson_record: str,
+    stamp: str,
+) -> int:
     chapters = _read(store, lesson)
     if len(titles) != len(chapters):
         raise step.StepError(messages.EDIT_WRONG_COUNT.format(count=len(chapters)))
