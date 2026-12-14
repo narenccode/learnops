@@ -57,6 +57,13 @@ Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/g
 uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
 ```
 
+Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
+the `LTI_*` settings. Pending logins are held in memory too.
+
+If Moodle's HTTPS certificate comes from a private authority, as the lab's does, start the gateway
+with `SSL_CERT_FILE` set to that authority's certificate file. Without it the gateway cannot fetch
+Moodle's keys, and every launch answers `401` "could not be verified".
+
 Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
 the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
 
@@ -74,8 +81,6 @@ it, and the `Origin`, with `lti.gateway.csrf.csrf_ok` (SEC-09, ADR 0001 OI-20).
 
 ## Not done yet
 
-- The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
-  and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
 - Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
   `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
 - No tool calls `csrf_ok` yet; each web API must, on every request that changes something.
