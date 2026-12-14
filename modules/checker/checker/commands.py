@@ -42,6 +42,7 @@ COMMANDS: tuple[Command, ...] = (
         options=(
             Option("input", messages.HELP_INPUT, positional=True, required=True),
             Option("reference-model", messages.HELP_REFERENCE_MODEL),
+            Option("target-points", messages.HELP_TARGET_POINTS),
             Option("as-of", messages.HELP_AS_OF),
             Option("json", messages.HELP_JSON, flag=True),
         ),
