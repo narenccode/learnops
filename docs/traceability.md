@@ -1997,12 +1997,13 @@ was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then un
 
 Files: `modules/grading/grading/fetch.py`, `cli.py`, `config.py`, `__main__.py`; tests in
 `modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 is not
-complete.** The command reads Moodle and lists what a fetch would take; it stores nothing, reads no
-marking table and downloads no report file yet. Run only against a fake Moodle.
+complete.** The command reads Moodle and lists what a fetch would take, with each assignment's marking
+table; it stores nothing and downloads no report file yet. Run only against a fake Moodle.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
-| FR-G-01 (part): the fetch rules: team submission, not points (Scale, guide 7 Dec), no grade, description not shown, marking workflow off are skipped with the reason; only submitted work is graded, and only in a state the guarded write accepts: ready for release, released or another state is listed with it, not graded and not counted (B4 R3, review on #397); the parts found or their reason code, a report file not downloaded yet said so | `test_fetch.py` (all 13 tests, including `test_submitted_work_is_graded_only_in_a_state_the_write_accepts`, `test_every_locked_state_of_the_write_is_not_graded`); `test_fetch_cli.py`: `test_released_and_ready_for_release_work_is_listed_but_not_to_grade` | E5 step 4 (later) | Apply |
+| FR-G-01 (part): the fetch rules: team submission, not points (Scale, guide 7 Dec), no grade, description not shown, marking workflow off are skipped with the reason; only submitted work is graded, and only in a state the guarded write accepts: ready for release, released or another state is listed with it, not graded and not counted (B4 R3, review on #397); the parts found or their reason code, a report file not downloaded yet said so | `test_fetch.py` (the 13 rule tests, including `test_submitted_work_is_graded_only_in_a_state_the_write_accepts`, `test_every_locked_state_of_the_write_is_not_graded`); `test_fetch_cli.py`: `test_released_and_ready_for_release_work_is_listed_but_not_to_grade` | E5 step 4 (later) | Apply |
+| FR-G-01 (part), B1.3, EXT-09: the marking table is read from the description with the shared reader (`read_marking_table_html`), Course Studio's own HTML and the editor's added tags included; a description that is not HTML, no table, a table outside the exact form (the reader's code and row) and a total that is not the maximum grade (`grade_scale_mismatch`, design "grade composition") are skipped with the reason, their submissions not read; the table's text is never printed | `test_fetch.py`: `test_the_marking_table_is_read_with_its_criteria_and_points`, `test_a_table_the_moodle_editor_wrapped_is_still_read`, `test_a_description_without_a_marking_table_is_skipped`, `test_a_broken_marking_table_is_skipped_with_the_readers_reason`, `test_a_table_total_that_is_not_the_maximum_grade_is_skipped`, `test_a_description_that_is_not_html_is_skipped`, `test_the_table_is_read_only_after_the_cheaper_reasons`; `test_fetch_cli.py`: `test_an_assignment_without_a_good_table_is_listed_with_why_and_not_read`, `test_the_output_never_holds_submission_text_or_links` | E5 step 4 (later) | Apply |
 | OPS-05, C-05: `--dry-run` reads and lists, changes nothing; `--check` exit 0 OK, 1 course not found, 2 error; a normal run is refused before Moodle is contacted; bad usage is exit 2 | `test_dry_run_lists_what_a_fetch_would_take`, `test_check_is_ok_when_the_reads_answer`, `test_check_reports_a_missing_course_as_a_problem`, `test_dry_run_with_a_missing_course_is_an_error`, `test_a_normal_run_is_refused_before_contacting_moodle`, `test_bad_usage_is_exit_2` | — | Apply |
 | Decision 0020: `--config` keys are the options, the command line wins; unknown keys, wrong types, repeated keys and bad YAML are refused without echoing the file | `test_the_config_file_supplies_values_and_the_command_line_wins`, `test_a_bad_config_file_is_refused_without_echoing_it`, `test_a_missing_config_file_is_exit_2` | — | Apply |
 | OPS-04, SEC-03, UI-05: the output holds no submission text, link or token; Moodle failures and missing settings are exit 2 with the library's fixed message; control characters in Moodle's names are not printed; a character the output cannot encode is replaced, so the run does not stop (review on #397) | `test_the_output_never_holds_submission_text_or_links`, `test_a_moodle_failure_is_exit_2_with_the_librarys_message`, `test_missing_settings_are_exit_2_and_name_the_variable`, `test_control_characters_in_moodle_names_are_not_printed`, `test_a_name_the_output_cannot_encode_does_not_stop_the_run` | — | Analyse |
@@ -2045,6 +2046,16 @@ Data routes only; no page yet. Fake gateway and store in the route tests; `test_
 | The failed step and its reason are shown; only a failed lesson can be retried | FR-V-10 | `test_one_lesson_has_its_steps_and_an_unknown_one_is_404`, `test_a_lesson_that_has_not_failed_is_not_retried` |
 | A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
 | Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
+
+## Video embed snippet (`modules/video/video/snippet/`), FR-V-13 (part), Release 3
+
+No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
+
+| Rule | PRD | Test(s) in `modules/video/tests/snippet/` |
+|---|---|---|
+| An approved lesson gets its relative path and a video with captions | FR-V-13, C-08 | `test_an_approved_lesson_gets_its_path_and_a_video_with_captions` |
+| Nothing for a draft, an unfinished lesson or another course | C-09, SEC-02 | `test_no_snippet_before_approval_or_for_another_course`, `test_the_lesson_is_looked_up_within_the_course` |
+| Only an https base is used and the HTML cannot be broken out of | SEC-05 | `test_only_a_plain_https_base_is_used`, `test_a_base_address_cannot_break_out_of_the_attribute` |
 
 ## Video chapter title edits (`modules/video/video/chapters/titles.py`), FR-V-05 (part), Release 3
 
