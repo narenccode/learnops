@@ -149,24 +149,66 @@ def _criterion(criterion: Mapping[str, Any], activities: Activities) -> Criterio
 
 def _criteria(model: Mapping[str, Any], reference: Mapping[str, Any]) -> list[Result]:
     here, there = Activities(model), Activities(reference)
-    current: dict[str | None, list[Mapping[str, Any]]] = {}
-    for name, criteria in criteria_sets(model):
-        current.setdefault(name, []).extend(criteria)
+    current = _by_name(model)
     results: list[Result] = []
+    for key, label in (
+        ("course_completion", messages.COURSE_COMPLETION),
+        ("badges", messages.BADGES),
+    ):
+        # Not carried is not the same as none: say that nothing was compared.
+        if reference.get(key) is None:
+            message = messages.CK07_TEMPLATE_ABSENT.format(what=label)
+            results.append(_skipped(None, message, "null_value"))
     # Only what the template has is protected: a course may add badges of its own.
-    for name, originals in criteria_sets(reference):
+    for name, sets in _by_name(reference).items():
         where = place(name)
-        carried = model.get("course_completion" if name is None else "badges")
-        if carried is None:
+        if model.get("course_completion" if name is None else "badges") is None:
             message = messages.CK07_CRITERIA_ABSENT.format(where=where)
             results.append(_skipped(None, message, "null_value"))
-        elif any(there.dangling(c) for c in originals):
+            continue
+        results.extend(_named_sets(where, sets, current.get(name, []), here, there))
+    return results
+
+
+def _by_name(
+    model: Mapping[str, Any],
+) -> dict[str | None, list[list[Mapping[str, Any]]]]:
+    """Criteria sets by badge name (`None` is course completion). Two badges may share a name."""
+    found: dict[str | None, list[list[Mapping[str, Any]]]] = {}
+    for name, criteria in criteria_sets(model):
+        found.setdefault(name, []).append(list(criteria))
+    return found
+
+
+def _named_sets(
+    where: str,
+    originals: list[list[Mapping[str, Any]]],
+    present: list[list[Mapping[str, Any]]],
+    here: Activities,
+    there: Activities,
+) -> list[Result]:
+    """One result per template set. Equal sets are matched first, so their order does not matter."""
+    left = list(present)
+    results: list[Result] = []
+    unmatched: list[list[Mapping[str, Any]]] = []
+    for original in originals:
+        if any(there.dangling(c) for c in original):
             message = messages.CK07_TEMPLATE_BROKEN.format(where=where)
             results.append(_skipped(None, message, "reference_lacks_item"))
-        elif name not in current:
-            results.append(_finding(None, messages.CK07_GONE.format(where=where)))
+            continue
+        for index, candidate in enumerate(left):
+            result = _pair(where, original, candidate, here, there)
+            if result.state is State.PASS:
+                results.append(result)
+                del left[index]
+                break
         else:
-            results.append(_pair(where, originals, current[name], here, there))
+            unmatched.append(original)
+    for original in unmatched:
+        if left:
+            results.append(_pair(where, original, left.pop(0), here, there))
+        else:
+            results.append(_finding(None, messages.CK07_GONE.format(where=where)))
     return results
 
 

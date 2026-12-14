@@ -272,7 +272,9 @@ def test_a_template_model_is_read_and_given_to_the_rules(
     assert seen[0]["course"]["shortname"] == model["course"]["shortname"]
 
 
-@pytest.mark.parametrize("text", [None, "not json", "[]", "{}", "[" * 100_000])
+@pytest.mark.parametrize(
+    "text", [None, "not json", "[]", "{}", pytest.param("[" * 100_000, id="deep")]
+)
 def test_a_template_model_that_cannot_be_read_is_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str | None
 ) -> None:

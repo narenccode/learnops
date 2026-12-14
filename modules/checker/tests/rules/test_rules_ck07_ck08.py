@@ -350,3 +350,93 @@ def test_ck09_does_not_judge_a_configured_protected_item() -> None:
             if r.rule == "CK-09" and r.item and r.item.idnumber == "capstone"
         ]
         assert result.reason_code == expected
+
+
+def ck07_of(model: Doc, reference: Doc) -> list[Result]:
+    return [r for r in run_rules(model, reference=reference) if r.rule == "CK-07"]
+
+
+def outcomes(results: list[Result]) -> set[tuple[State, str | None]]:
+    return {(r.state, r.reason_code) for r in results if r.item is None}
+
+
+@pytest.mark.parametrize("key", ["course_completion", "badges"])
+def test_a_template_without_criteria_data_says_nothing_was_compared(key: str) -> None:
+    reference = template()
+    reference[key] = None
+    assert (State.NOT_CHECKED, "null_value") in outcomes(ck07_of(course(), reference))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_two_badges_with_one_name_are_compared_one_by_one(reverse: bool) -> None:
+    model, reference = course(), template()
+    for doc in (model, reference):
+        final = items(doc)[1]["cmid"]
+        second = [{"type": "activity", "cmid": final, "idnumber": "final-project"}]
+        doc["badges"].append({"name": "Finisher", "criteria": second})
+    if reverse:
+        model["badges"].reverse()
+    assert {r.state for r in ck07_of(model, reference)} == {State.PASS}
+
+
+def test_one_of_two_badges_with_one_name_going_missing_is_found() -> None:
+    reference = template()
+    reference["badges"].append(copy.deepcopy(reference["badges"][0]))
+    found = [r for r in ck07_of(course(), reference) if r.state is State.FINDING]
+    assert len(found) == 1 and "missing" in (found[0].message or "")
+
+
+def test_a_template_criterion_that_points_nowhere_is_not_judged() -> None:
+    reference = template()
+    reference["course_completion"]["criteria"][0] = {
+        "type": "activity",
+        "cmid": 999,
+        "idnumber": None,
+    }
+    assert (State.NOT_CHECKED, "reference_lacks_item") in outcomes(
+        ck07_of(course(), reference)
+    )
+
+
+def test_a_course_without_completion_data_is_not_called_changed() -> None:
+    model = course()
+    model["course_completion"] = None
+    results = ck07_of(model, template())
+    assert (State.NOT_CHECKED, "null_value") in outcomes(results)
+    assert not [r for r in results if r.state is State.FINDING]
+
+
+def test_a_template_holding_the_item_twice_cannot_judge_it() -> None:
+    reference = template()
+    items(reference).append(activity(900, "final-project", "assignment"))
+    codes = {(r.state, r.reason_code) for r in ck07_of(course(), reference)}
+    assert (State.NOT_CHECKED, "reference_lacks_item") in codes
+
+
+@pytest.mark.parametrize("kind", ["group", "grouping"])
+def test_a_group_condition_id_cannot_be_compared_between_models(kind: str) -> None:
+    model, reference = course(), template()
+    for doc, local in ((model, 3), (reference, 8)):
+        items(doc)[1]["availability"] = {
+            "op": "&",
+            "c": [{"type": kind, "id": local}],
+            "showc": [True],
+        }
+    codes = {(r.state, r.reason_code) for r in ck07_of(model, reference)}
+    assert (State.NOT_CHECKED, "unsupported_condition") in codes
+    assert State.FINDING not in {state for state, _ in codes}
+
+
+def test_the_previous_activity_marker_is_the_same_in_every_model() -> None:
+    model, reference = course(), template()
+    for doc in (model, reference):
+        items(doc)[1]["availability"]["c"][0]["cm"] = -1
+    assert {r.state for r in ck07_of(model, reference)} == {State.PASS}
+
+
+def test_a_broken_criterion_does_not_hide_a_removed_one_of_another_type() -> None:
+    model = course()
+    criteria = model["course_completion"]["criteria"]
+    criteria[1] = {"type": "course", "cmid": 999, "idnumber": None}
+    found = [r for r in ck07_of(model, template()) if r.state is State.FINDING]
+    assert len(found) == 1 and "removed" in (found[0].message or "")

@@ -219,6 +219,9 @@ CK07_CRITERIA_ABSENT = (
     "The criteria of the {where} were not compared: this backup does not carry them. Make a full "
     "course backup and try again."
 )
+CK07_TEMPLATE_ABSENT = (
+    "The template model does not carry the {what}, so they were not compared."
+)
 CK07_UNREAD = (
     "Part of the protected item {idnumber} could not be compared ({field}). Compare it with the "
     "template in Moodle."
