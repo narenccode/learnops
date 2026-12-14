@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import datetime
 import json
 import threading
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +20,20 @@ from checker import messages, runs, worker
 from test_runs import db, needs_database  # noqa: F401 - db is a fixture
 
 DAY = datetime.date(2026, 12, 12)
+
+
+class Connection:
+    """Takes the audit entry the worker writes with each result."""
+
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, Any]] = []
+
+    @contextlib.contextmanager
+    def transaction(self) -> Iterator[None]:
+        yield
+
+    def execute(self, query: str, params: Any = None) -> None:
+        self.statements.append((query, params))
 
 
 class Queue:
@@ -62,7 +79,7 @@ def test_a_queued_backup_is_checked_stored_and_deleted(
 ) -> None:
     write(tmp_path / "u1.mbz", course_files())
     fake = queue(backup("My course.mbz"))
-    assert worker.process_next(object(), tmp_path) is True  # type: ignore[arg-type]
+    assert worker.process_next(Connection(), tmp_path) is True  # type: ignore[arg-type]
     [(status, report)] = fake.ended
     assert status == "succeeded"
     assert report["input"] == {
@@ -78,7 +95,7 @@ def test_an_unreadable_upload_fails_with_the_reason_and_is_deleted(
 ) -> None:
     (tmp_path / "u1.mbz").write_bytes(b"junk")
     fake = queue(backup())
-    worker.process_next(object(), tmp_path)  # type: ignore[arg-type]
+    worker.process_next(Connection(), tmp_path)  # type: ignore[arg-type]
     assert fake.ended == [("failed", {"error": messages.BACKUP_UNREADABLE})]
     assert not (tmp_path / "u1.mbz").exists()
 
@@ -88,7 +105,7 @@ def test_a_missing_upload_fails(
     tmp_path: Path, queue: Any, source: runs.Source
 ) -> None:
     fake = queue(source)
-    worker.process_next(object(), tmp_path)  # type: ignore[arg-type]
+    worker.process_next(Connection(), tmp_path)  # type: ignore[arg-type]
     assert fake.ended == [("failed", {"error": messages.WORKER_NO_UPLOAD})]
 
 
@@ -100,14 +117,14 @@ def test_a_link_in_the_upload_folder_is_never_followed(
     folder.mkdir()
     (folder / "u1.mbz").symlink_to(outside)
     fake = queue(backup())
-    worker.process_next(object(), folder)  # type: ignore[arg-type]
+    worker.process_next(Connection(), folder)  # type: ignore[arg-type]
     assert fake.ended[0][0] == "failed"
     assert outside.exists() and not (folder / "u1.mbz").is_symlink()
 
 
 def test_a_package_run_says_it_is_not_built(tmp_path: Path, queue: Any) -> None:
     fake = queue(runs.Source("package", "course.zip", "u1.zip"))
-    worker.process_next(object(), tmp_path)  # type: ignore[arg-type]
+    worker.process_next(Connection(), tmp_path)  # type: ignore[arg-type]
     assert fake.ended == [("failed", {"error": messages.WORKER_NO_PACKAGES})]
 
 
@@ -125,7 +142,7 @@ def test_an_unexpected_error_fails_the_run_and_the_worker_goes_on(
         raise KeyError("course content")
 
     monkeypatch.setattr(worker, "check_backup", boom)
-    done = worker.serve(object(), tmp_path, once=True, stop=threading.Event())  # type: ignore[arg-type]
+    done = worker.serve(Connection(), tmp_path, once=True, stop=threading.Event())  # type: ignore[arg-type]
     assert done == 2
     assert [status for status, _ in fake.ended] == ["failed", "failed"]
     logged = capsys.readouterr().out
@@ -140,7 +157,7 @@ def test_a_stop_request_ends_the_loop(tmp_path: Path, queue: Any) -> None:
     fake = queue(backup())
     stop = threading.Event()
     stop.set()
-    assert worker.serve(object(), tmp_path, once=False, stop=stop) == 0  # type: ignore[arg-type]
+    assert worker.serve(Connection(), tmp_path, once=False, stop=stop) == 0  # type: ignore[arg-type]
     assert len(fake.waiting) == 1
 
 
@@ -195,7 +212,7 @@ def test_a_report_the_database_refuses_ends_the_run_as_failed(
         fake.end(connection, run_id, status, results)
 
     monkeypatch.setattr(runs, "end", refusing)
-    assert worker.process_next(object(), tmp_path) is True  # type: ignore[arg-type]
+    assert worker.process_next(Connection(), tmp_path) is True  # type: ignore[arg-type]
     assert fake.ended == [("failed", {"error": messages.WORKER_UNEXPECTED})]
     assert not (tmp_path / "u1.mbz").exists()
 
@@ -229,3 +246,22 @@ def test_a_queued_run_goes_through_the_real_table(
     assert refused is not None and refused.status == "failed"
     assert refused.results == {"error": messages.WORKER_UNEXPECTED}
     assert worker.process_next(db, tmp_path) is False
+    # One entry per run: the refused report's transaction left none behind.
+    audited = db.execute(
+        "SELECT object_ids->>'run_id' FROM shared.audit_log WHERE action = 'run.end'"
+    ).fetchall()
+    assert sorted(row[0] for row in audited) == sorted([str(first), str(second)])
+
+
+@pytest.mark.parametrize("owner", [None, runs.Owner("https://lms.invalid", "42", "7")])
+def test_the_end_of_a_run_is_audited_as_the_worker(
+    tmp_path: Path, queue: Any, owner: runs.Owner | None
+) -> None:
+    fake = queue(backup())
+    fake.waiting = [dataclasses.replace(run, owner=owner) for run in fake.waiting]
+    connection = Connection()
+    worker.process_next(connection, tmp_path)  # type: ignore[arg-type]
+    [(query, params)] = connection.statements
+    assert "shared.audit_log" in query
+    assert "system:checker-worker" in str(params) and "run.end" in str(params)
+    assert ("https://lms.invalid" in str(params)) is (owner is not None)

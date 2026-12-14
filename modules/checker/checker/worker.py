@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import psycopg
+from audit_log import AuditEntry, AuditError, record
 
 from . import messages, runs
 from .check import check_backup
@@ -43,19 +44,39 @@ def process_next(connection: psycopg.Connection[Any], upload_dir: Path) -> bool:
     try:
         status, results = _check(run, upload)
         try:
-            runs.end(connection, run.id, status, results)
+            _end(connection, run, status, results)
         except (ValueError, psycopg.DataError) as error:
             # A report the database cannot hold (a NUL character, say) must not leave the run
             # `running` or stop the worker.
             _log("run_error", run_id=str(run.id), error=type(error).__name__)
             status = "failed"
-            runs.end(connection, run.id, status, {"error": messages.WORKER_UNEXPECTED})
+            _end(connection, run, status, {"error": messages.WORKER_UNEXPECTED})
         _log("run_ended", run_id=str(run.id), status=status)
     finally:
         # The upload is kept only until it is checked (design §5.1), also when the check failed.
         if upload is not None:
             upload.unlink(missing_ok=True)
     return True
+
+
+def _end(
+    connection: psycopg.Connection[Any],
+    run: runs.Run,
+    status: Literal["succeeded", "failed"],
+    results: dict[str, Any],
+) -> None:
+    """The result and its audit entry are saved together or not at all (OPS-06)."""
+    entry = AuditEntry(
+        module="checker",
+        actor="system:checker-worker",
+        action="run.end",
+        iss=run.owner.iss if run.owner else None,
+        lti_context_id=run.owner.context_id if run.owner else None,
+        object_ids={"run_id": str(run.id)},
+    )
+    with connection.transaction():
+        runs.end(connection, run.id, status, results)
+        record(connection, entry)
 
 
 def _check(
@@ -130,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
     except UsageError as error:
         print(str(error), file=sys.stderr)
-    except psycopg.Error as error:
+    except (psycopg.Error, AuditError) as error:
         # The message of a database error can hold the address: print the class name only.
         print(
             messages.WORKER_DATABASE.format(
