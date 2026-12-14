@@ -108,6 +108,22 @@ def test_the_csrf_token_of_the_answer_reaches_the_principal(gateway: Gateway) ->
     )
 
 
+def test_the_csrf_token_is_not_in_the_printed_form_of_the_principal(
+    gateway: Gateway,
+) -> None:
+    # The token is a secret for as long as the session lives (an HMAC keyed by the cookie). A log
+    # line, an exception or a failing test's output that prints the principal must not carry it.
+    gateway.raw = json.dumps(answer(csrf_token=GOOD)).encode()
+    principal = ask(gateway.url)
+    assert GOOD not in repr(principal) and GOOD not in str(principal)
+    assert principal.csrf_token == GOOD  # still readable by the route that checks it
+    other = Principal(
+        principal.iss, principal.sub, principal.role, principal.context_id,
+        principal.context_title, HEX[::-1] * 4,
+    )  # fmt: skip
+    assert principal != other  # equality still compares the token
+
+
 def test_an_answer_without_a_csrf_token_gives_none(gateway: Gateway) -> None:
     # An older gateway sends none. The Principal says so; it never invents a value.
     assert ask(gateway.url).csrf_token is None

@@ -1931,6 +1931,7 @@ with one client; Studio's behaviour and imports are unchanged.
 | `Principal.csrf_token`: the gateway's CSRF token reaches a tool, and `None` stands for an answer without one (an older gateway) | SEC-09, SEC-02 | `test_the_csrf_token_of_the_answer_reaches_the_principal`, `test_an_answer_without_a_csrf_token_gives_none` |
 | A token that is present but not 64 lowercase hexadecimal digits is refused as a bad answer, so a garbled value is never kept | SEC-09, SEC-02 | `test_a_csrf_token_that_is_not_a_token_is_refused` |
 | The shape the gateway writes (`lti.gateway.csrf.csrf_token`) is the shape the client accepts | SEC-09 | `test_the_gateway_s_own_token_has_the_shape_the_client_accepts` |
+| The token is left out of the printed form of a `Principal`, so a log line or a failing test's output does not carry it; equality still compares it | SEC-09, SEC-02 | `test_the_csrf_token_is_not_in_the_printed_form_of_the_principal` |
 
 | Behaviour | Requirement | Tests (`modules/checker/tests/test_check_backup.py`) |
 |---|---|---|

@@ -15,8 +15,8 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 # The cookie the gateway sets (ADR 0001 section 8.2). The browser sends it to Studio because both
@@ -65,8 +65,9 @@ class Principal:
     # The token a route that changes something checks with `lti.gateway.csrf.csrf_ok` (SEC-09).
     # None when the gateway's answer carries none (an older gateway). `csrf_ok` refuses an empty
     # expected token, so a route passes `principal.csrf_token or ""` and a missing token never
-    # lets a request through.
-    csrf_token: str | None = None
+    # lets a request through. A SECRET for as long as the session lives: never log it. It is left
+    # out of `repr`, so printing the principal does not print it.
+    csrf_token: str | None = field(default=None, repr=False)
 
 
 class SessionSource(Protocol):
