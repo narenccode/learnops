@@ -4,7 +4,6 @@
 **/__pycache__
 testdata
 docs
-contracts
 .env
 .env.*
 !.env.example
