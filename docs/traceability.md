@@ -2164,7 +2164,8 @@ No route or page yet.
 
 One row per Video requirement, as on `main` `60a02d9`; the sections above give the rule-by-rule tests. "Demo" is
 the step of PRD §E5. The PRD gives Bloom levels by topic (C4.12), not by requirement, so the levels here are
-**PROPOSED**. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
+**PROPOSED**. FR-V-10 follows the C4.12 topic "upload" (L3), FR-V-12 "processing pipeline" (L6) and FR-V-15
+"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
 real ffmpeg, model, BigBlueButton or Moodle.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
@@ -2176,7 +2177,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
 | FR-V-06 summary | `summary/test_summary_step.py` (fake model) | none | Survey (L2) |
 | FR-V-07 slide index | `slides/test_slides_step.py` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Develop (L3) |
+| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
 | FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
 | FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
 | FR-V-11 re-process | `reprocess/`; **approve not on `main`** (#386) | none | Develop (L3) |
