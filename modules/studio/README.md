@@ -40,6 +40,27 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
+## Building a `.mbz` (FR-S-06, library only)
+
+`studio.backup.build_mbz(folder, now=<unix time>, timezone="UTC")` turns a valid course package folder into the bytes of a
+Moodle backup (`.mbz`) in `full` mode. It is a library call: no job, no build record, no route and no command yet.
+
+- **Format.** Moodle 5.3 only (decision 0017). The element names and their order come from decision 0028.
+- **Activities.** Page, assignment (points, marking workflow, completion on submit, the submission types) and label. A section
+  that waits for the previous task, or for a start date, gets Moodle's availability JSON.
+- **Refused, by name, before anything is written:** a package with validation errors or a protected `idnumber`, an `h5p`
+  activity (Release 5), a `url` activity (B1 does not say where its address comes from), `sections-only` mode (FR-S-07), a
+  marking table that does not add up, an unknown time zone and a character that XML cannot hold.
+- **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
+- **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
+- **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
+  is the placeholder `http://localhost`.
+
+**Not verified:** that Moodle restores the file. Only the harness can show that (design row 16). It will also show whether
+`.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
+
+**Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
+
 ## Session and course access (FR-S-10, library and one route)
 
 Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
