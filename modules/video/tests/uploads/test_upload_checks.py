@@ -31,6 +31,7 @@ def test_the_four_types_are_accepted(name: str, extension: str) -> None:
         ("a.avi", 1),
         ("mp4", 1),
         ("a.mp4.exe", 1),
+        (".mp4", 1),
         ("a.mp4", 0),
         ("a.mp4", -1),
         ("a.mp4", 4 * 1024**3 + 1),
@@ -103,3 +104,34 @@ def test_the_settings_can_be_lowered() -> None:
 def test_a_setting_outside_its_range_is_refused(env: dict[str, str]) -> None:
     with pytest.raises(SettingError):
         UploadLimits.from_env(env)
+
+
+def _box(kind: bytes) -> bytes:
+    return b"\x00\x00\x00\x08" + kind + bytes(20)
+
+
+@pytest.mark.parametrize("kind", [b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"])
+def test_a_mov_may_start_with_any_quicktime_box(kind: bytes) -> None:
+    check_content("mov", _box(kind))
+
+
+@pytest.mark.parametrize(
+    "head", [_box(b"abcd"), _box(b"MOOV"), MKV, b"moov" + bytes(20), b""]
+)
+def test_a_mov_with_any_other_start_is_refused(head: bytes) -> None:
+    with pytest.raises(UploadRefused):
+        check_content("mov", head)
+
+
+@pytest.mark.parametrize(
+    ("limit", "shown"),
+    [
+        (4 * 1024**3, "4 GB."),
+        (1536 * 1024**2, "1.5 GB."),
+        (500 * 1024**2, "500 MB."),
+        (1000, "1000 bytes."),
+    ],
+)
+def test_the_size_limit_is_shown_in_readable_units(limit: int, shown: str) -> None:
+    with pytest.raises(UploadRefused, match=shown.replace(".", r"\.")):
+        check_declared("a.mp4", limit + 1, UploadLimits(max_bytes=limit))

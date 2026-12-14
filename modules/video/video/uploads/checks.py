@@ -51,16 +51,26 @@ def _number(env: Mapping[str, str], name: str, default: int, maximum: int) -> in
     return int(raw)
 
 
+def _readable(size: int) -> str:
+    """A size a mentor can read, never rounded up past the limit."""
+    for unit, bytes_in_unit in (("GB", 1024**3), ("MB", 1024**2)):
+        if size >= bytes_in_unit:
+            return f"{size * 10 // bytes_in_unit / 10:g} {unit}"
+    return f"{size} bytes"
+
+
 def check_declared(filename: str, size: int, limits: UploadLimits) -> str:
     """Before an upload starts: the extension (lowercase) if the name and size are acceptable."""
-    _, dot, extension = filename.rpartition(".")
+    name, _, extension = filename.rpartition(".")
     extension = extension.lower()
-    if not dot or extension not in EXTENSIONS:
+    if not name or extension not in EXTENSIONS:  # no dot also leaves no name
         raise UploadRefused(messages.BAD_TYPE)
     if size <= 0:
         raise UploadRefused(messages.EMPTY)
     if size > limits.max_bytes:
-        raise UploadRefused(messages.TOO_LARGE.format(limit=limits.max_bytes))
+        raise UploadRefused(
+            messages.TOO_LARGE.format(limit=_readable(limits.max_bytes))
+        )
     return extension
 
 
