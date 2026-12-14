@@ -47,11 +47,15 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
 - **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
   until the grading database exists (design §13 row 13).
 - The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
-  the token. Control characters in Moodle's names are replaced.
+  the token. Control characters in Moodle's names are replaced, and so is any character the output
+  cannot encode (for example an arrow on Windows when the output is redirected to a file).
 
 **Rules:** a team-submission assignment, one that is not graded in points (a Scale assignment is graded
 in Moodle; guide, 7 Dec 2026), one whose description Moodle does not show yet, and one with marking
-workflow off are skipped, with the reason. Only submitted work is graded.
+workflow off are skipped, with the reason. Only submitted work is graded, and only in a marking state a
+draft can be written over (the guarded write's own states): a submission already ready for release or
+released is listed with its state, not graded, and not counted "to grade" (B4 R3). A mentor's own
+unreleased grade (B4 R16) is not in Moodle's submissions answer, so only the write can refuse that.
 
 **Not done yet:** the marking table (Moodle sends it as HTML; the shared parser reads the Markdown form
 only, and the HTML form is to be agreed with Course Studio), the report file download, suspended

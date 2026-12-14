@@ -46,7 +46,9 @@ def assignment(id_: int, cmid: int, **change: Any) -> dict[str, Any]:
     return row | change
 
 
-def submission(user: int, status: str = "submitted") -> dict[str, Any]:
+def submission(
+    user: int, status: str = "submitted", state: str = "notmarked"
+) -> dict[str, Any]:
     text = f"<p>Repository: https://example.org/r{user}</p><p>Demo: https://example.org/d{user}</p><p>{SECRET_TEXT}</p>"
     return {
         "id": user,
@@ -55,7 +57,7 @@ def submission(user: int, status: str = "submitted") -> dict[str, Any]:
         "status": status,
         "groupid": 0,
         "timemodified": 1795610928,
-        "gradingstatus": "notmarked",
+        "gradingstatus": state,
         "plugins": [
             {
                 "type": "onlinetext",
@@ -67,10 +69,16 @@ def submission(user: int, status: str = "submitted") -> dict[str, Any]:
 
 class FakeMoodle:
     def __init__(
-        self, failure: Exception | None = None, course_found: bool = True
+        self,
+        failure: Exception | None = None,
+        course_found: bool = True,
+        rows: list[dict[str, Any]] | None = None,
     ) -> None:
         self.failure = failure
         self.course_found = course_found
+        self.rows = (
+            rows if rows is not None else [submission(21), submission(22, "new")]
+        )
         self.functions: list[str] = []
 
     def call(
@@ -94,9 +102,8 @@ class FakeMoodle:
             }
         assert function == "mod_assign_get_submissions"
         assert params == {"assignmentids": [32]}
-        rows = [submission(21), submission(22, "new")]
         return {
-            "assignments": [{"assignmentid": 32, "submissions": rows}],
+            "assignments": [{"assignmentid": 32, "submissions": self.rows}],
             "warnings": [],
         }
 
@@ -243,3 +250,46 @@ def test_control_characters_in_moodle_names_are_not_printed() -> None:
 
     _, out, _ = run([*BASE, "--dry-run"], Evil())
     assert "\x1b" not in out and "Week" in out
+
+
+def test_released_and_ready_for_release_work_is_listed_but_not_to_grade() -> None:
+    """Review on #397: three submitted learners in notmarked, readyforrelease and released."""
+    rows = [
+        submission(21),
+        submission(23, state="readyforrelease"),
+        submission(24, state="released"),
+    ]
+    code, out, _ = run([*BASE, "--dry-run"], FakeMoodle(rows=rows))
+    assert code == 0
+    assert "1 submissions to grade" in out
+    assert "learner 21, attempt 0: to grade" in out
+    assert "learner 23, attempt 0: not graded, already ready for release" in out
+    assert "learner 24, attempt 0: not graded, already released" in out
+    code, out, _ = run([*BASE, "--check"], FakeMoodle(rows=rows))
+    assert code == 0 and "1 submissions to grade" in out
+
+
+def test_a_name_the_output_cannot_encode_does_not_stop_the_run() -> None:
+    """Review on #397: Windows, output redirected, cp1252; an arrow in a Moodle name."""
+
+    class Arrow(FakeMoodle):
+        def call(
+            self, settings: SiteSettings, function: str, params: Mapping[str, Any]
+        ) -> Any:
+            answer = super().call(settings, function, params)
+            if function == "mod_assign_get_assignments":
+                answer["courses"][0]["assignments"][0]["name"] = "Week 1 \u2192 RAG"
+            return answer
+
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252")
+    err = io.StringIO()
+    fake = Arrow()
+    code = main(
+        [*BASE, "--dry-run"], environ=ENV, transport=lambda: fake, out=out, err=err
+    )
+    out.flush()
+    assert (code, err.getvalue()) == (0, "")
+    text = raw.getvalue().decode("cp1252")
+    assert '"Week 1 ? RAG"' in text
+    assert "Not done in this version" in text  # the run reached its end

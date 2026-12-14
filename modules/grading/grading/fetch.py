@@ -7,7 +7,11 @@ refused with a message and the mentor grades it in Moodle):
 * the grade type must be points (Scale or no grade is refused);
 * an assignment whose description Moodle does not show yet is skipped (no marking table to read);
 * marking workflow off is skipped, because no draft could be written to it (B4 R13);
-* only submitted work is graded; a draft or new row is listed as not submitted.
+* only submitted work is graded; a draft or new row is listed as not submitted;
+* a submission already `readyforrelease` or `released` is listed with its state and not graded, and
+  a state the write could not write over is listed as unknown: the same states as the guarded write
+  (B4 R3, R12; libs/moodle_ws grade_write), so the plan never shows a learner the write would refuse
+  for its state (review on #397). A mentor's own unreleased grade (R16) is not in this answer.
 
 Not read yet, and said so in the plan: the marking table (Moodle sends it as HTML and the shared
 parser reads the Markdown form of B1.3 only) and the report file (no download on `main` yet).
@@ -20,6 +24,7 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from moodle_ws import Assignment, Course, Submission
+from moodle_ws.grade_write import LOCKED_STATES, WRITABLE_STATES
 
 from .submission_content import (
     REPORT_FILES,
@@ -35,7 +40,14 @@ AssignmentStatus = Literal[
     "description_hidden",
     "workflow_off",
 ]
-SubmissionStatus = Literal["to_grade", "not_submitted"]
+SubmissionStatus = Literal[
+    "to_grade", "not_submitted", "ready_for_release", "released", "state_unknown"
+]
+# Moodle's workflow state -> the plan's status, for a submitted row the write would refuse (R3).
+_LOCKED_STATUS: Final[Mapping[str, SubmissionStatus]] = {
+    "readyforrelease": "ready_for_release",
+    "released": "released",
+}
 MarkingTable = Literal["not_read_html", "not_needed"]
 # Moodle's text formats: 1 is FORMAT_HTML (what the 5.3 editor sends), 2 is FORMAT_PLAIN.
 TEXT_FORMATS: Final[Mapping[int, Literal["html", "plain"]]] = {1: "html", 2: "plain"}
@@ -126,13 +138,22 @@ def assignment_status(assignment: Assignment) -> AssignmentStatus:
 
 
 def _submission_plan(submission: Submission) -> SubmissionPlan:
+    status = submission_status(submission)
+    parts = _parts(submission) if status == "to_grade" else {}
+    return SubmissionPlan(submission.user_id, submission.attempt_number, status, parts)
+
+
+def submission_status(submission: Submission) -> SubmissionStatus:
+    """Submitted work in a state a draft may be written over is "to_grade"; anything else says why
+    not. The states are the guarded write's own, so the two never disagree."""
     if submission.status != "submitted":
-        return SubmissionPlan(
-            submission.user_id, submission.attempt_number, "not_submitted", {}
-        )
-    return SubmissionPlan(
-        submission.user_id, submission.attempt_number, "to_grade", _parts(submission)
-    )
+        return "not_submitted"
+    state = submission.grading_status
+    if state in LOCKED_STATES:
+        return _LOCKED_STATUS[state]
+    if state not in WRITABLE_STATES:
+        return "state_unknown"
+    return "to_grade"
 
 
 def _parts(submission: Submission) -> dict[str, str]:

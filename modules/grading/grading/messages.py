@@ -77,12 +77,12 @@ CONFIG_WRONG_TYPE: Final = (
 CONFIG_REPEATED_KEY: Final = "The --config file names a key twice. Keep one."
 CHECK_OK: Final = (
     "OK: Moodle answered. Course found; {assignments} assignments, {to_grade} to grade, "
-    "{submissions} submitted."
+    "{submissions} submissions to grade."
 )
 DRY_RUN_HEADER: Final = "Dry run: Moodle was read; nothing is stored, sent or changed."
 DRY_RUN_COURSE: Final = (
     "Course {course_id} ({shortname}): {assignments} assignments, {to_grade} to grade, "
-    "{submissions} submitted."
+    "{submissions} submissions to grade."
 )
 DRY_RUN_ASSIGNMENT: Final = 'Assignment cmid {cmid} "{name}": {status}.'
 DRY_RUN_TABLE: Final = (
@@ -101,4 +101,7 @@ STATUS_TEXT: Final = {
     "description_hidden": "skipped, Moodle does not show its description yet",
     "workflow_off": "skipped, marking workflow is off (no draft could be written)",
     "not_submitted": "not submitted",
+    "ready_for_release": "not graded, already ready for release in Moodle (not written)",
+    "released": "not graded, already released in Moodle (not written)",
+    "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }

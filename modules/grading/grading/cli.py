@@ -8,7 +8,8 @@ fetched submissions cannot be stored until the grading database exists: an unbui
 like a finished one. Nothing is stored or sent, so there is nothing to undo.
 
 The output holds counts, ids, statuses and reason codes only: never submission text, links, names
-or the token. Moodle's names are printed with control characters replaced.
+or the token. Moodle's names are printed with control characters replaced, and with any character
+the output cannot encode (a Windows console page when the output is redirected) replaced too.
 """
 
 from __future__ import annotations
@@ -169,7 +170,7 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
     print(
         messages.DRY_RUN_COURSE.format(
             course_id=plan.course.id,
-            shortname=_clean(plan.course.shortname),
+            shortname=_clean(plan.course.shortname, out),
             assignments=plan.assignment_count,
             to_grade=plan.to_grade_count,
             submissions=plan.submission_count,
@@ -180,7 +181,7 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
         status = messages.STATUS_TEXT[assignment.status]
         print(
             messages.DRY_RUN_ASSIGNMENT.format(
-                cmid=assignment.cmid, name=_clean(assignment.name), status=status
+                cmid=assignment.cmid, name=_clean(assignment.name, out), status=status
             ),
             file=out,
         )
@@ -200,7 +201,13 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
     print(messages.DRY_RUN_FOOTER, file=out)
 
 
-def _clean(text: str) -> str:
+def _clean(text: str, out: TextIO) -> str:
     """Moodle's text with every control character replaced, so it cannot move the cursor or
-    start a new line in the terminal."""
-    return "".join(char if char.isprintable() else "?" for char in text)
+    start a new line in the terminal, and with every character the output's encoding cannot hold
+    replaced, so a name such as "Week 1 \u2192 RAG" cannot stop the run (review on #397)."""
+    printable = "".join(char if char.isprintable() else "?" for char in text)
+    encoding = getattr(out, "encoding", None) or "utf-8"
+    try:
+        return printable.encode(encoding, errors="replace").decode(encoding)
+    except LookupError:  # an encoding Python does not know: keep ASCII only
+        return printable.encode("ascii", errors="replace").decode("ascii")

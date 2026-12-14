@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from grading.fetch import plan_fetch
 from moodle_ws import Assignment, Course, OnlineText, Submission, SubmittedFile
+from moodle_ws.grade_write import LOCKED_STATES, WRITABLE_STATES
 
 COURSE = Course(id=6, shortname="DEMO", fullname="Demo course")
 GOOD = Assignment(
@@ -89,6 +92,35 @@ def test_only_submitted_work_is_graded() -> None:
         (23, "not_submitted"),
     ]
     assert plan.assignments[0].submissions[1].parts == {}
+
+
+@pytest.mark.parametrize(
+    ("state", "status"),
+    [
+        *((state, "to_grade") for state in sorted(WRITABLE_STATES)),
+        ("readyforrelease", "ready_for_release"),
+        ("released", "released"),
+        ("graded", "state_unknown"),  # marking workflow off on this learner
+        ("", "state_unknown"),
+        ("somethingnew", "state_unknown"),
+    ],
+)
+def test_submitted_work_is_graded_only_in_a_state_the_write_accepts(
+    state: str, status: str
+) -> None:
+    """Review on #397: readyforrelease and released were listed "to grade", though the write
+    refuses them (B4 R3). The states are the write's own."""
+    plan = plan_fetch(COURSE, [GOOD], {32: [submission(grading_status=state)]})
+    row = plan.assignments[0].submissions[0]
+    assert row.status == status
+    assert (row.parts != {}) is (status == "to_grade")
+    assert plan.submission_count == (1 if status == "to_grade" else 0)
+
+
+def test_every_locked_state_of_the_write_is_not_graded() -> None:
+    for state in LOCKED_STATES:
+        plan = plan_fetch(COURSE, [GOOD], {32: [submission(grading_status=state)]})
+        assert plan.assignments[0].submissions[0].status != "to_grade"
 
 
 def test_missing_and_repeated_labels_are_reported_by_part() -> None:
