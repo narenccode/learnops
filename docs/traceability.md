@@ -577,7 +577,7 @@ FR-C-09 (through the checker's course lookup) and FR-G-01 will use; it implement
 | Rule | Source | Test |
 |---|---|---|
 | The token is sent only in the POST body; no redirect, no environment proxy; per-operation timeout, overall read deadline, size limit; Moodle error answers fail closed (on the 5.3 lab only `invalidtoken` was observed; the other codes are NOT VERIFIED) | SEC-03, R11 | `test_http_transport.py` |
-| No grade write goes over HTTP while B4 R16 to R18 are not enforced: refused before the first read, and again by the transport | B4 R16, R17, R18; C-09 | `test_http_transport.py` |
+| A whole draft-grade write goes over HTTP only after the state and R16 reads, then is read back (writes were switched off until R16 to R18 were enforced) | B4 R1, R16; C-09 | `test_http_transport.py`: `test_a_draft_grade_write_goes_over_http_after_the_checks` |
 | Only allow-listed functions are sent; the list comes from the contract example | B4 §2a, guide on Q1 | `test_allowlist.py` |
 | A grade write sends `readyforrelease`, never `released` | B4 §3, C-09 | `test_client.py` |
 | One token per site, from the environment only | B4 §1, Q24, SEC-03, C-06 | `test_config.py` |
@@ -1960,3 +1960,20 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+
+## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
+
+Files: `libs/moodle_ws/grade_write.py`, `libs/moodle_ws/client.py`, tests in
+`libs/moodle_ws/tests/test_grade_rules_r16_r18.py`. FR-G-06 is not implemented by these rules; the
+write worker uses them. Tests use fakes that follow the Moodle source and the 5.3 lab shapes. One write
+was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then undone by hand (README).
+
+| Rule | Source | Test |
+|---|---|---|
+| R16: `mod_assign_get_grades` is read before the write; a learner with a grade of 0 or more is `REFUSED_ALREADY_GRADED` and nothing is sent; no row, warning code 3, an empty or null value or a negative value is no grade; another learner's grade does not count | B4 R16 (guide, #112, 26 Nov); lab 26 Nov and 7 Dec | `test_r16_the_grades_are_read_before_the_write`, `test_r16_a_learner_with_a_grade_is_refused_and_nothing_is_sent`, `test_r16_every_form_of_no_grade_lets_the_write_go_ahead`, `test_r16_a_null_grade_is_no_grade`, `test_r16_another_learners_grade_does_not_count`; `test_grade_write.py`: `test_r16_a_lock_between_the_state_check_and_the_grades_read_is_refused` |
+| R16: grades that cannot be read refuse the write (`REFUSED_STATE_UNKNOWN`, or `ACCESS_DENIED` for a permission error) | B4 R16, R12 (fail closed) | `test_r16_grades_that_cannot_be_read_refuse_the_write`, `test_r16_a_failed_grades_read_sends_nothing` |
+| R16 (review on #344): `mod_assign_get_grades` returns only the latest attempt's row, so only the latest attempt (`lastattempt.submission`, or `teamsubmission` for a team assignment, both seen on the 5.3 lab on 7 Dec) is written to; another or an unreadable attempt is `REFUSED_STATE_UNKNOWN` before the grades read | B4 R16, §6a, R12 | `test_r16_a_hidden_grade_on_an_earlier_attempt_is_never_replaced`, `test_r16_a_write_to_an_attempt_after_the_latest_is_refused`, `test_r16_the_latest_attempt_is_written`, `test_r16_a_team_assignment_reads_the_team_submission`, `test_r16_a_latest_attempt_that_cannot_be_read_refuses_the_write` |
+| R17: a feedback comment while the assignment's comments are off is `REFUSED_COMMENTS_OFF` before any call; comments off with no comment is written | B4 R17 | `test_r17_a_comment_with_comments_off_is_refused_before_any_call`, `test_r17_comments_off_without_a_comment_is_written`, `test_r17_a_comment_with_comments_on_is_written` |
+| R17 (review on #344): a parameter name with `[` or `]` (a flat `plugindata[...]` name), or a `plugindata` that is not a mapping, is `InvalidParameters` before any call, with comments on or off | B4 R17 | `test_r17_flat_names_or_a_plugindata_that_is_not_a_mapping_are_refused` |
+| R18: separate groups on the course or the assignment, or an unreadable group mode, is `REFUSED_GROUP_MODE` before any call | B4 R18 | `test_r18_separate_groups_is_refused_before_any_call`, `test_the_context_marks_separate_groups_on_the_course_or_the_assignment` |
+| The write context: three reads once per assignment; bad ids refused before reading; an assignment not in the course is `UnexpectedResponse`; a missing context or one for another assignment refuses the write before anything is sent | B4 R17, R18 | `test_the_context_reads_course_contents_and_assignment`, `test_the_context_reads_whether_comments_are_on`, `test_an_assignment_not_in_the_course_is_unexpected`, `test_bad_ids_are_refused_before_reading`, `test_a_missing_or_other_context_refuses_the_write` |
