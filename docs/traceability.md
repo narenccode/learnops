@@ -1851,6 +1851,17 @@ a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips wi
 | A shown reason holds no warning, log line, control character or media path | UI-05, OPS-04 | `test_a_warning_printed_last_does_not_become_the_reason`, `test_the_reason_has_no_control_characters_no_media_root_and_a_limit` |
 | Job changes are audited with the course | OPS-06 | `test_a_job_that_succeeds_makes_the_lesson_ready_and_is_audited` |
 
+## Video lesson names and record (`modules/video/video/lessons/`), FR-V-02 (part), Release 3
+
+No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DATABASE_URL`**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/lessons/` |
+|---|---|---|
+| The folder follows the B6.1 template; slugs are lowercase ASCII with hyphens; numbers 1 to 99 | FR-V-02, B6.1 | `test_the_folder_follows_the_b6_template`, `test_slugs_are_lowercase_ascii_with_single_hyphens`, `test_numbers_are_from_1_to_99` |
+| A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
+| A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
+| The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+
 ## Video lesson status (`modules/video/video/status/`, `libs/lti_session`), FR-V-10 (part), Release 3
 
 Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
