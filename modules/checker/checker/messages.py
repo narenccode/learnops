@@ -486,3 +486,41 @@ ERR_TARGET = (
     "--target-points must be a number above zero, such as 100. Fix it and run again."
 )
 ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."
+
+WEB_SESSION_ENDED = (
+    "Your session has ended. Open the course checker again from your course."
+)
+WEB_SESSION_WRONG_TOOL = (
+    "This session belongs to another tool. Open the course checker from your course."
+)
+WEB_NOT_ALLOWED = (
+    "Only a mentor or an administrator of the course can use the course checker."
+)
+WEB_GATEWAY_NOT_SET_UP = "The sign-in gateway does not know the course checker. Ask your administrator to set it up."
+WEB_GATEWAY_UNAVAILABLE = (
+    "Your session cannot be checked now. Try again in a few minutes."
+)
+WEB_GATEWAY_BAD_ANSWER = (
+    "The sign-in gateway gave an answer that cannot be used. Tell your administrator."
+)
+WEB_CSRF_REFUSED = (
+    "This upload was not accepted because it could not be confirmed as yours. "
+    "Reload the page and upload again."
+)
+WEB_LENGTH_REQUIRED = (
+    "The upload did not say how large it is. Upload the file from the page."
+)
+WEB_UPLOAD_MISSING = "No file was received. Choose a .mbz backup and upload again."
+WEB_RUN_NOT_FOUND = (
+    "This check does not exist in your course. Open the list of checks and choose one."
+)
+WEB_STORAGE_UNAVAILABLE = "Nothing was saved. Try again in a few minutes."
+WEB_INTERNAL_ERROR = (
+    "Something went wrong. Try again, and tell your administrator if it repeats."
+)
+WEB_SETTING_MISSING = "{name} is not set. Set it in the environment and start again."
+WEB_SETTING_ADDRESS = (
+    "{name} must start with http:// or https://. Fix it and start again."
+)
+WEB_SETTING_NUMBER = "{name} must be a whole number above zero. Fix it and start again."
+WEB_SETTING_FOLDER = "{name} is not a folder. Create it, then start again."

@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import os
 import secrets
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
 from uuid import UUID
@@ -41,6 +42,7 @@ def queue_backup(
     run_date: datetime.date,
     upload_dir: Path,
     max_bytes: int,
+    on_queued: Callable[[UUID], None] | None = None,
 ) -> UUID:
     """Store the upload and queue one run for it. Nothing stays behind when either step fails."""
     upload = f"{secrets.token_hex(16)}.mbz"
@@ -53,7 +55,10 @@ def queue_backup(
     path = upload_dir / upload
     try:
         _store(stream, path, max_bytes)
-        return runs.create(connection, source, run_date, owner)
+        run_id = runs.create(connection, source, run_date, owner)
+        if on_queued is not None:  # the audit entry: a failure here keeps no upload
+            on_queued(run_id)
+        return run_id
     except BaseException:
         path.unlink(missing_ok=True)
         raise

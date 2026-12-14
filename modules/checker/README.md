@@ -115,3 +115,18 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+
+## Mentor web API (FR-C-09)
+
+```powershell
+$env:PYTHONPATH = "modules/checker;libs"; uvicorn checker.web:create_app --factory --no-access-log --port 8020
+```
+
+Settings: `CHECKER_DATABASE_URL`, `CHECKER_UPLOAD_DIR`, `CHECKER_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL`,
+`SITE_TIMEZONE`, and optionally `CHECKER_MAX_UPLOAD_MB`, `CHECKER_LTI_GATEWAY_TIMEOUT_SECONDS`. The
+database account needs the checker's own tables and `INSERT` on `shared.audit_log`.
+
+Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, `GET /api/session`,
+`GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs` (multipart field `backup`, a `.mbz`, with the
+`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. Undo: stop
+the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
