@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, Protocol
 
 from audit_log import AuditEntry, record
@@ -12,6 +12,8 @@ ABANDONED_DAYS: Final = (
     30  # design section 9: an unfinished upload, from its last activity
 )
 ACTOR: Final = "system:video-retention"
+REMOVE_ACTOR: Final = "system:video-remove"
+TRASH_DAYS: Final = 30  # a removed lesson can be restored this long (design section 6)
 
 _LESSON_COLUMNS = "l.id, l.course_slug, l.lesson_id, l.iss, l.lti_context_id"
 # A lesson with a waiting or running job still needs its files.
@@ -29,6 +31,7 @@ class Lesson:
     lesson_id: str
     iss: str
     context_id: str
+    restorable_when_empty: bool = True  # removed less than TRASH_DAYS ago
 
     @property
     def folder(self) -> str:
@@ -59,6 +62,14 @@ class Repository(Protocol):
 
     def removed_lesson(self, course_slug: str, lesson_id: str) -> Lesson | None: ...
 
+    def lesson(self, course_slug: str, lesson_id: str) -> Lesson | None: ...
+
+    def is_busy(self, lesson: str) -> bool: ...
+
+    def expired_lessons(self) -> list[Lesson]: ...
+
+    def claim_expired(self, lesson: str) -> bool: ...
+
     def mark_raw_deleted(self, lesson: str) -> bool: ...
 
     def delete_upload(self, upload: str) -> bool: ...
@@ -83,8 +94,9 @@ def _lesson(row: Any) -> Lesson:
 class PostgresRepository:
     """Takes an autocommit psycopg connection. Each `mark_` checks again that the row is still due."""
 
-    def __init__(self, connection: Any) -> None:
+    def __init__(self, connection: Any, actor: str = ACTOR) -> None:
         self._db = connection
+        self._actor = actor
 
     def _rows(self, query: str, params: tuple[Any, ...]) -> list[Any]:
         return list(self._db.execute(query, params).fetchall())
@@ -124,11 +136,47 @@ class PostgresRepository:
 
     def removed_lesson(self, course_slug: str, lesson_id: str) -> Lesson | None:
         rows = self._rows(
+            f"SELECT {_LESSON_COLUMNS}, l.removed_at > now() - make_interval(days => %s) "  # noqa: S608
+            "FROM video.lesson l WHERE l.course_slug = %s AND l.lesson_id = %s "
+            "AND l.removed_at IS NOT NULL",
+            (TRASH_DAYS, course_slug, lesson_id),
+        )
+        return (
+            replace(_lesson(rows[0]), restorable_when_empty=rows[0][5])
+            if rows
+            else None
+        )
+
+    def lesson(self, course_slug: str, lesson_id: str) -> Lesson | None:
+        rows = self._rows(
             f"SELECT {_LESSON_COLUMNS} FROM video.lesson l WHERE l.course_slug = %s "  # noqa: S608
-            "AND l.lesson_id = %s AND l.removed_at IS NOT NULL",
+            "AND l.lesson_id = %s AND l.removed_at IS NULL",
             (course_slug, lesson_id),
         )
         return _lesson(rows[0]) if rows else None
+
+    def is_busy(self, lesson: str) -> bool:
+        return self._changed(
+            f"SELECT 1 FROM video.lesson l WHERE l.id = %s AND NOT {_IDLE}",  # noqa: S608
+            (lesson,),
+        )
+
+    def expired_lessons(self) -> list[Lesson]:
+        rows = self._rows(
+            f"SELECT {_LESSON_COLUMNS} FROM video.lesson l "  # noqa: S608
+            "WHERE l.removed_at < now() - make_interval(days => %s) "
+            "ORDER BY l.course_slug, l.lesson_id",
+            (TRASH_DAYS,),
+        )
+        return [_lesson(row) for row in rows]
+
+    def claim_expired(self, lesson: str) -> bool:
+        """Lock the row so it cannot be restored while its files are deleted."""
+        return self._changed(
+            "SELECT id FROM video.lesson WHERE id = %s "
+            "AND removed_at < now() - make_interval(days => %s) FOR UPDATE",
+            (lesson, TRASH_DAYS),
+        )
 
     def mark_raw_deleted(self, lesson: str) -> bool:
         done = self._changed(
@@ -170,7 +218,7 @@ class PostgresRepository:
             self._db,
             AuditEntry(
                 module="video",
-                actor=ACTOR,
+                actor=self._actor,
                 action=action,
                 iss=iss,
                 lti_context_id=context_id,

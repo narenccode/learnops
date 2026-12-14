@@ -26,6 +26,9 @@ class FakeRepository:
         self.stale: list[Upload] = []
         self.old: list[Lesson] = []
         self.removed: list[Lesson] = []
+        self.live: list[Lesson] = []
+        self.expired: list[Lesson] = []
+        self.busy = False
         self.changes: list[tuple[str, str]] = []
         self.audit: list[tuple[str, dict[str, Any]]] = []
         self.asked: dict[str, int] = {}
@@ -49,6 +52,21 @@ class FakeRepository:
         return next(
             (x for x in self.removed if (x.course_slug, x.lesson_id) == wanted), None
         )
+
+    def lesson(self, course_slug: str, lesson_id: str) -> Lesson | None:
+        wanted = (course_slug, lesson_id)
+        return next(
+            (x for x in self.live if (x.course_slug, x.lesson_id) == wanted), None
+        )
+
+    def is_busy(self, lesson: str) -> bool:
+        return self.busy
+
+    def expired_lessons(self) -> list[Lesson]:
+        return self.expired
+
+    def claim_expired(self, lesson: str) -> bool:
+        return self._mark("purged", lesson)
 
     def _mark(self, what: str, key: str) -> bool:
         if self.still_due:

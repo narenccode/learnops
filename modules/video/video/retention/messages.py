@@ -28,9 +28,13 @@ BY_HAND = (
 RAW_DUE = "raw files to delete: {folder} ({count})"
 STALE_DUE = "abandoned upload to remove: {upload} of lesson {lesson}"
 LESSON_DUE = "lesson old enough to remove: {folder}"
+PURGE_DUE = "removed over 30 days ago, to delete for good: {folder}"
 NOTHING_DUE = "Nothing is due."
 NOT_CHANGED = "Nothing was changed. Run with --apply to carry this out."
-DONE = "Done: raw files of {raw} lesson(s), {stale} abandoned upload(s), {lessons} lesson(s) removed."
+DONE = (
+    "Done: raw files of {raw} lesson(s), {stale} abandoned upload(s), {lessons} lesson(s) removed, "
+    "{purged} removed lesson(s) deleted for good."
+)
 UNDO = (
     "Undo: a removed lesson comes back with `--restore <its folder>`. Deleted raw files can only come "
     "from a backup."
@@ -50,3 +54,16 @@ IN_THE_WAY = (
 )
 WOULD_RESTORE = "Would restore {folder} ({count} files). Nothing was changed."
 RESTORED = "Restored {folder}. Undo: `--apply --lessons` removes it again once it is old enough."
+
+# `python -m video.remove`
+REMOVE_BAD_OPTIONS = (
+    "Those options were not understood. Run `python -m video.remove --help`."
+)
+NO_LESSON = "No lesson with that folder was found. It may already be removed."
+BUSY = "That lesson has a job waiting or running, so it was not removed. Try again when it has finished."
+CAN_REMOVE = "{folder} can be removed ({count} files). Nothing was changed."
+CONFIRM_REMOVE = (
+    "Remove {folder}? Snippets already pasted into Moodle for it stop playing until it is restored. "
+    "Type yes to go on: "
+)
+REMOVED_DONE = "Removed {folder}. Undo within 30 days: `python -m video.retention --restore {folder}`."

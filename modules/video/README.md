@@ -261,6 +261,7 @@ python -m video.retention --check              # exit 1 when something is due
 python -m video.retention --apply              # delete due raw files and abandoned uploads
 python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
 python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
 ```
 
 - **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
@@ -269,10 +270,10 @@ python -m video.retention --restore courses/<course>/<module>/<lesson>
 - **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
   older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
 - Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
-- **Undo:** `--restore` for a removed lesson; the trash is not emptied by this command. Deleted raw files come only
-  from a backup.
-- **Not built:** `video remove <lesson>`, emptying the trash after 30 days, moving a waiting `.pending/` version
-  with its lesson, and running it on a schedule. **NOT VERIFIED** on the lab host or with a real upload server.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
 
 ## Logs
 

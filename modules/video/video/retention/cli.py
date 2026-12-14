@@ -22,6 +22,7 @@ from media_storage.base import InvalidKeyError, MediaStore, StorageError, check_
 from media_storage.config import StorageConfigError, StorageSettings, create_store
 from video.retention import actions, messages
 from video.retention.repository import (
+    ACTOR,
     Lesson,
     PostgresRepository,
     RawFiles,
@@ -74,7 +75,7 @@ def _parser() -> _Parser:
     return parser
 
 
-def _read_config(path: Path) -> dict[str, Any]:
+def _read_config(path: Path, keys: tuple[str, ...] = CONFIG_KEYS) -> dict[str, Any]:
     try:
         loaded = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)  # noqa: S506
     except _Refused:
@@ -82,7 +83,7 @@ def _read_config(path: Path) -> dict[str, Any]:
     except Exception:
         raise _Refused(messages.CONFIG_FAILED) from None
     if not isinstance(loaded, dict) or not all(
-        k in CONFIG_KEYS and isinstance(v, bool) for k, v in loaded.items()
+        k in keys and isinstance(v, bool) for k, v in loaded.items()
     ):
         raise _Refused(messages.CONFIG_FAILED)
     return loaded
@@ -97,10 +98,11 @@ def _days(env: Mapping[str, str], name: str, default: int | None) -> int | None:
     return int(raw)
 
 
-def _connect(url: str) -> Repository:
+def _connect(url: str, actor: str = ACTOR) -> Repository:
     import psycopg  # only a real run needs the driver
 
-    return PostgresRepository(psycopg.connect(url, autocommit=True, connect_timeout=10))
+    connection = psycopg.connect(url, autocommit=True, connect_timeout=10)
+    return PostgresRepository(connection, actor)
 
 
 @dataclass
@@ -108,6 +110,7 @@ class _Due:
     raw: list[RawFiles]
     stale: list[Upload]
     lessons: list[Lesson]
+    expired: list[Lesson]
 
 
 def _show(due: _Due) -> None:
@@ -117,6 +120,8 @@ def _show(due: _Due) -> None:
         print(messages.STALE_DUE.format(upload=upload.id, lesson=upload.lesson_id))
     for lesson in due.lessons:
         print(messages.LESSON_DUE.format(folder=lesson.folder))
+    for lesson in due.expired:
+        print(messages.PURGE_DUE.format(folder=lesson.folder))
 
 
 def _apply(store: MediaStore, repo: Repository, due: _Due) -> int:
@@ -137,12 +142,14 @@ def _apply(store: MediaStore, repo: Repository, due: _Due) -> int:
             stale += actions.remove_upload(store, repo, upload)
     for lesson in due.lessons:
         lessons += actions.remove_lesson(store, repo, lesson)
-    print(messages.DONE.format(raw=raw, stale=stale, lessons=lessons))
+    purged = sum(actions.purge_lesson(store, repo, lesson) for lesson in due.expired)
+    print(messages.DONE.format(raw=raw, stale=stale, lessons=lessons, purged=purged))
     print(messages.UNDO)
     return code
 
 
-def _restore(store: MediaStore, repo: Repository, name: str, dry_run: bool) -> int:
+def _folder(name: str) -> tuple[str, str, str]:
+    """(folder, course slug, lesson id) of `courses/<course>/<module>/<lesson>`."""
     try:
         folder = check_prefix(name)
     except InvalidKeyError:
@@ -150,11 +157,17 @@ def _restore(store: MediaStore, repo: Repository, name: str, dry_run: bool) -> i
     parts = folder.split("/")
     if len(parts) != 4 or parts[0] != "courses":
         raise _Refused(messages.NOT_A_LESSON)
-    lesson = repo.removed_lesson(parts[1], f"{parts[2]}/{parts[3]}")
-    keys = store.list_keys(actions.REMOVED + folder)
-    if lesson is None or not keys:
+    return folder, parts[1], f"{parts[2]}/{parts[3]}"
+
+
+def _restore(store: MediaStore, repo: Repository, name: str, dry_run: bool) -> int:
+    folder, course, lesson_id = _folder(name)
+    lesson = repo.removed_lesson(course, lesson_id)
+    keys = actions.trashed_keys(store, folder)
+    # A lesson removed before it made any file has nothing to move back.
+    if lesson is None or not (keys or lesson.restorable_when_empty):
         raise _Refused(messages.NOT_REMOVED)
-    if store.list_keys(folder):
+    if actions.lesson_keys(store, folder):
         raise _Refused(messages.IN_THE_WAY)
     if dry_run:
         print(messages.WOULD_RESTORE.format(folder=folder, count=len(keys)))
@@ -196,8 +209,13 @@ def _run(
             repo.due_raw(raw_days),
             repo.stale_uploads(),
             repo.old_lessons(wanted) if wanted else [],
+            [
+                x
+                for x in repo.expired_lessons()
+                if actions.trashed_keys(store, x.folder)
+            ],
         )
-        if not (due.raw or due.stale or due.lessons):
+        if not (due.raw or due.stale or due.lessons or due.expired):
             print(messages.NOTHING_DUE)
             return 0
         _show(due)
@@ -223,17 +241,10 @@ def _ask(prompt: str) -> str:
         return ""
 
 
-def main(
-    argv: Sequence[str] | None = None,
-    *,
-    env: Mapping[str, str] | None = None,
-    store: MediaStore | None = None,
-    connect: Callable[[str], Repository] = _connect,
-    ask: Callable[[str], str] = _ask,
-) -> int:
+def guarded(run: Callable[[], int]) -> int:
+    """Turn every failure into a message and exit code 2."""
     try:
-        options = _parser().parse_args(argv)
-        return _run(options, os.environ if env is None else env, store, connect, ask)
+        return run()
     except (_Refused, actions.Failed, StorageConfigError) as error:
         print(str(error), file=sys.stderr)
     except StorageError:
@@ -244,3 +255,18 @@ def main(
         # Only the type: a driver's or store's text can hold addresses, passwords or paths.
         print(messages.UNEXPECTED.format(error=type(error).__name__), file=sys.stderr)
     return 2
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    store: MediaStore | None = None,
+    connect: Callable[[str], Repository] = _connect,
+    ask: Callable[[str], str] = _ask,
+) -> int:
+    def run() -> int:
+        options = _parser().parse_args(argv)
+        return _run(options, os.environ if env is None else env, store, connect, ask)
+
+    return guarded(run)

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from media_storage.local import LocalStore
-from video.retention import cli
+from video.retention import cli, remove
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 REPO = Path(__file__).resolve().parents[4]
@@ -118,3 +118,24 @@ def test_apply_deletes_only_what_is_due_and_restore_brings_a_lesson_back(
     assert db.execute(
         "SELECT removed_at FROM video.lesson WHERE id = %s", (old,)
     ).fetchone() == (None,)
+
+
+def test_remove_then_purge_after_thirty_days(db: Any, tmp_path: Path) -> None:
+    store = LocalStore(tmp_path / "media")
+    lesson(db, "01-old", 1)
+    folder = "courses/intro/01-basics/01-old"
+    store.put_bytes(f"{folder}/720p.mp4", b"x")
+    run = {"env": ENV, "store": store}
+    assert remove.main([folder], ask=lambda prompt: "yes", **run) == 0
+    assert cli.main(["--check"], **run) == 0  # removed today: still restorable
+    db.execute("UPDATE video.lesson SET removed_at = now() - interval '31 days'")
+    assert cli.main(["--check"], **run) == 1
+    assert cli.main(["--apply"], **run) == 0
+    assert store.list_keys(".trash") == []
+    assert cli.main(["--restore", folder], **run) == 2
+    assert db.execute(
+        "SELECT actor, action FROM shared.audit_log ORDER BY id"
+    ).fetchall() == [
+        ("system:video-remove", "lesson.remove"),
+        ("system:video-retention", "lesson.purge"),
+    ]

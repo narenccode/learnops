@@ -10,6 +10,7 @@ from video.retention import messages
 from video.retention.repository import Lesson, RawFiles, Repository, Upload
 
 REMOVED: Final = ".trash/removed/"
+PENDING: Final = ".pending/"  # a re-processed version waiting for approval
 
 
 class Failed(Exception):
@@ -66,6 +67,33 @@ def _move_back(
         raise Failed(messages.BY_HAND.format(source=target, target=source)) from None
 
 
+def lesson_keys(store: MediaStore, folder: str) -> list[str]:
+    """The published folder and any version waiting for approval: they are removed together."""
+    return store.list_keys(folder) + store.list_keys(PENDING + folder)
+
+
+def trashed_keys(store: MediaStore, folder: str) -> list[str]:
+    return store.list_keys(REMOVED + folder) + store.list_keys(
+        REMOVED + PENDING + folder
+    )
+
+
+def purge_lesson(store: MediaStore, repo: Repository, lesson: Lesson) -> bool:
+    """Delete for good what was removed more than TRASH_DAYS ago."""
+    keys = trashed_keys(store, lesson.folder)
+    with repo.transaction():
+        if not repo.claim_expired(lesson.id):
+            return False
+        repo.record(
+            "lesson.purge", lesson.iss, lesson.context_id,
+            {"lesson": lesson.id, "files": len(keys)},
+        )  # fmt: skip
+        # Last, so a failure is tried again by the next run.
+        for key in keys:
+            store.delete(key)
+    return True
+
+
 def remove_lesson(store: MediaStore, repo: Repository, lesson: Lesson) -> bool:
     folder = lesson.folder
     done: list[tuple[str, str]] = []
@@ -76,7 +104,9 @@ def remove_lesson(store: MediaStore, repo: Repository, lesson: Lesson) -> bool:
             repo.record(
                 "lesson.remove", lesson.iss, lesson.context_id, {"lesson": lesson.id}
             )
-            _move_all(store, [(k, REMOVED + k) for k in store.list_keys(folder)], done)
+            _move_all(
+                store, [(k, REMOVED + k) for k in lesson_keys(store, folder)], done
+            )
     except BaseException:  # also a failed commit or Ctrl+C
         _move_back(store, done, folder, REMOVED + folder)
         raise
