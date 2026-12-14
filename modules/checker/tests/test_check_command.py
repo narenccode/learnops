@@ -68,7 +68,7 @@ def test_rules_that_are_not_built_are_listed_as_not_checked(
         if entry["reason_code"] == check.REASON_RULE_NOT_BUILT
     }
     # Written out on purpose: a rule must be removed here in the pull request that builds it.
-    assert set(listed) == {"CK-01", "CK-02", "CK-07", "CK-08"}
+    assert set(listed) == {"CK-01", "CK-02"}
 
 
 @pytest.mark.parametrize("case", B1_CASES, ids=[c["id"] for c in B1_CASES])
@@ -237,12 +237,12 @@ def test_a_missing_or_wrong_time_zone_is_an_error_not_a_result(
 def test_input_that_is_not_a_package_folder_is_an_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    backup = tmp_path / "course.mbz"
-    backup.write_bytes(b"not a folder")
-    for argument in (str(tmp_path / "missing"), str(backup)):
+    other = tmp_path / "course.zip"
+    other.write_bytes(b"not a folder")
+    for argument in (str(tmp_path / "missing"), str(other)):
         assert main(["check", argument]) == 2
         out = capsys.readouterr()
-        assert out.out == "" and "package folder" in out.err
+        assert out.out == "" and "package folder" in out.err and ".mbz" in out.err
 
 
 def test_dry_run_reads_nothing_and_says_it_is_built(
@@ -252,3 +252,43 @@ def test_dry_run_reads_nothing_and_says_it_is_built(
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "does-not-exist" in out
     assert "not built yet" not in out
+
+
+def test_a_template_model_is_read_and_given_to_the_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    model = build_package_model(check.DirectorySource(SAMPLE), "Asia/Kolkata").model
+    path = tmp_path / "template.json"
+    path.write_text(json.dumps(model, default=float), encoding="utf-8")
+    seen: list[Any] = []
+    real = check.run_rules
+
+    def spy(built: Any, reference: Any = None) -> Any:
+        seen.append(reference)
+        return real(built, reference)
+
+    monkeypatch.setattr(check, "run_rules", spy)
+    run(capsys, str(SAMPLE), "--reference-model", str(path))
+    assert seen[0]["course"]["shortname"] == model["course"]["shortname"]
+
+
+@pytest.mark.parametrize(
+    "text", [None, "not json", "[]", "{}", pytest.param("[" * 100_000, id="deep")]
+)
+def test_a_template_model_that_cannot_be_read_is_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str | None
+) -> None:
+    path = tmp_path / "template.json"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    assert main(["check", str(SAMPLE), "--reference-model", str(path)]) == 2
+    out = capsys.readouterr()
+    assert out.out == "" and "template course model" in out.err
+
+
+def test_a_lone_surrogate_in_a_title_still_gives_json() -> None:
+    title = "a\ud800b"  # one lone surrogate character, as a broken backup can hold
+    text = check._json_text({"name": title, "other": "\u0915"})
+    text.encode("utf-8")  # would raise before the fix
+    assert "\\ud800" in text and "\u0915" in text
+    assert json.loads(text)["name"] == title

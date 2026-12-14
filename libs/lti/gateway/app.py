@@ -4,7 +4,7 @@ GET  /health                  the gateway is running
 GET  /lti/jwks                the gateway's public keyset
 GET|POST /lti/login           OIDC login from Moodle, handed to the verifier
 POST /lti/launch/{tool}       verified launch -> session cookie -> redirect to the tool
-GET  /lti/session             the current session, for the Video and Grading applications
+GET  /lti/session             the current session and its CSRF token, for the tools
 
 Run it with:  uvicorn --app-dir libs --factory lti.gateway.app:app_from_env
 """
@@ -30,6 +30,7 @@ from lti.gateway.config import (
     GatewayConfigError,
     config_from_env,
 )
+from lti.gateway.csrf import csrf_token
 from lti.gateway.jwks import load_keyset
 from lti.gateway.routing import Tool, parse_tool, role_allowed
 from lti.gateway.sessions import (
@@ -40,6 +41,7 @@ from lti.gateway.sessions import (
     authorise,
 )
 from lti.gateway.verifier import LaunchRefused, LaunchResult, LaunchVerifier
+from lti.launch import LaunchValidator, Registration
 
 # __Host- makes the browser insist on Secure, Path=/ and no Domain (B3 §6; ADR 0001 §8.2).
 SESSION_COOKIE = "__Host-learnops-session"
@@ -140,7 +142,7 @@ def create_app(
         # The tool is checked before the verifier runs, so an unknown tool uses up no state
         # or nonce.
         tool = parse_tool(tool_name)
-        if tool is None:
+        if tool is None or tool not in config.destinations:
             _log("launch_refused", reason="tool_unknown")
             return _error(404, "tool_unknown", messages.UNKNOWN_TOOL)
         if verifier is None:
@@ -183,12 +185,11 @@ def create_app(
         response.set_cookie(
             SESSION_COOKIE,
             token,
-            max_age=IDLE_LIMIT_SECONDS,
             path="/",
             secure=True,
             httponly=True,
             samesite="lax",
-        )
+        )  # no Max-Age: the server ends an idle session (B3 §6; ADR 0001 §8.2)
         _forget_state(response)
         return response
 
@@ -200,7 +201,7 @@ def create_app(
         wanted_tool = None
         if tool is not None:
             wanted_tool = parse_tool(tool)
-            if wanted_tool is None:
+            if wanted_tool is None or wanted_tool not in config.destinations:
                 return _error(404, "tool_unknown", messages.UNKNOWN_TOOL)
         try:
             if not token:
@@ -217,18 +218,9 @@ def create_app(
             "tool": current.tool.value,
             "launch": launch_view,
             "idle_limit_seconds": IDLE_LIMIT_SECONDS,
+            "csrf_token": csrf_token(token),
         }
         response = JSONResponse(body)
-        # Every authenticated request is activity (B3 §6), so the cookie lifetime moves too.
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            max_age=IDLE_LIMIT_SECONDS,
-            path="/",
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -237,7 +229,7 @@ def create_app(
 
 def _tool_from_target(config: GatewayConfig, target_link_uri: str) -> Tool | None:
     """Match Moodle's target link exactly against the configured launch URLs."""
-    for tool in Tool:
+    for tool in config.destinations:
         if target_link_uri == config.launch_url(tool):
             return tool
     return None
@@ -274,5 +266,22 @@ def _forget_state(response: Response) -> None:
 
 
 def app_from_env(env: Mapping[str, str] | None = None) -> FastAPI:
-    """Entry point for uvicorn. Launches answer 503 until the launch verifier is plugged in."""
-    return create_app(config_from_env(os.environ if env is None else env))
+    """Entry point for uvicorn: the configured Moodle site, checked by `lti.launch` (SEC-01)."""
+    config = config_from_env(os.environ if env is None else env)
+    return create_app(config, verifier=validator_for(config))
+
+
+def validator_for(config: GatewayConfig) -> LaunchValidator:
+    """The validator for the one registered platform (B3 §7.1)."""
+    platform = config.platform
+    return LaunchValidator(
+        [
+            Registration(
+                issuer=platform.issuer,
+                client_id=platform.client_id,
+                deployment_ids=platform.deployment_ids,
+                auth_login_url=platform.auth_login_url,
+                jwks_url=platform.jwks_url,
+            )
+        ]
+    )
