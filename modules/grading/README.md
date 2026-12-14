@@ -123,7 +123,16 @@ local server with a certificate authority made for the test.
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue) and `grading.worker_heartbeat`,
 applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
-[migrations/README.md](migrations/README.md). No code uses them yet.
+[migrations/README.md](migrations/README.md).
+
+**Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
+job), `claim` (the oldest due job of the types asked for, with `FOR UPDATE SKIP LOCKED` and a lease; an expired
+lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`),
+`extend_lease`, `finish` and `fail` (only the lease holder; `fail` queues the job again after a delay while it
+has attempts left), and `heartbeat`. **A `write` job runs once:** it is never claimed again after its lease
+expires and never queued again after a failure; it waits for the mentor (design §10.1; B4 R8, R11). Settings:
+`GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20). No worker
+uses the queue yet.
 
 ## Tests
 
