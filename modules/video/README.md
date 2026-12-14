@@ -253,6 +253,13 @@ recording every step in `video.step`.
 second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
 sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
 
+## Upload file checks (part of FR-V-01)
+
+`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
+and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
+purpose: both are the same kind of container. **Nothing calls it yet:** the
+upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+
 ## Lesson status (FR-V-10)
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
