@@ -260,6 +260,20 @@ and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An
 purpose: both are the same kind of container. **Nothing calls it yet:** the
 upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
 
+## Lesson status (FR-V-10)
+
+With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
+service answers:
+
+- `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
+- `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
+  `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
+
+Mentors and administrators only. These routes return data; the page that shows them is not built. The session
+client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
+container. **Undo:** unset either variable to turn the routes off.
+
 ## Approve or discard (C-09, part of FR-V-11)
 
 `video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
@@ -273,6 +287,6 @@ failed swap cannot be put back, the message names the files. **Undo:** copy the 
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
-`user` (LTI `sub`) and `course` (LTI context id) are present and empty until LTI is wired. Only
+`user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.
