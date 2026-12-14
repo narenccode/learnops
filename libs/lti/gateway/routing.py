@@ -13,13 +13,17 @@ from enum import StrEnum
 class Tool(StrEnum):
     VIDEO = "video"
     GRADING = "grading"
+    CHECKER = "checker"
+    STUDIO = "studio"
 
 
-# Both baseline tools accept the two B3 v1 roles. Learner never reaches here: it is refused
+# Every tool accepts the two B3 v1 roles. Learner never reaches here: it is refused
 # during verification (PRD EXT-07), and this check refuses it again if it ever did.
 ALLOWED_ROLES: dict[Tool, frozenset[str]] = {
     Tool.VIDEO: frozenset({"mentor", "administrator"}),
     Tool.GRADING: frozenset({"mentor", "administrator"}),
+    Tool.CHECKER: frozenset({"mentor", "administrator"}),
+    Tool.STUDIO: frozenset({"mentor", "administrator"}),
 }
 
 

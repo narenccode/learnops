@@ -31,6 +31,11 @@ CONFIG_BAD_URL = (
     "for example http://gateway:8000, or remove it."
 )
 
+CONFIG_BAD_DATABASE_URL = (
+    "{name} is not a PostgreSQL address (its text is not repeated here because it can hold a "
+    "password). Set it to a postgresql:// address, or remove it."
+)
+
 HEALTH_OK = "ok"
 
 SESSION_ENDED = "Your session has ended or was not found. Open Course Studio again from your course in Moodle."
@@ -54,6 +59,14 @@ GATEWAY_BAD_ANSWER = (
 GATEWAY_NOT_SET_UP = (
     "Course Studio is not registered with the sign-in service yet. Ask the LearnOps administrator "
     "to finish the Moodle tool setup."
+)
+DATABASE_NOT_CONFIGURED = (
+    "Course Studio cannot reach its database because STUDIO_DATABASE_URL is not set. Ask the "
+    "LearnOps administrator to set it."
+)
+DATABASE_DOWN = (
+    "Course Studio could not reach its database just now, so nothing was changed. Try again in "
+    "a minute, and tell the LearnOps administrator if it keeps happening."
 )
 COURSE_NOT_LINKED = (
     "This course is not set up for Course Studio yet. Open Course Studio again from the course in "
