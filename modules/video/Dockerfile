@@ -12,6 +12,7 @@ COPY modules/video/video ./video
 # Shared libraries the module imports (storage adapter, FR-V-12, and the key rules it uses, C-08).
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
+COPY libs/audit_log ./audit_log
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home --user-group learnops
