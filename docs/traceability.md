@@ -2065,6 +2065,6 @@ Command line only; the administrator route is not built. `test_reprocess_postgre
 | Rule | PRD | Test(s) in `modules/video/tests/reprocess/` |
 |---|---|---|
 | An approved lesson's new files wait aside; the served ones stay | FR-V-11, C-09 | `test_a_rerun_of_an_approved_lesson_writes_to_the_waiting_folder`, `test_a_rerun_keeps_the_lesson_ready_and_waits_if_approved` |
-| The path does not change and a failed re-run changes nothing | FR-V-11 | `test_a_first_run_or_a_draft_lesson_is_written_in_place`, `test_a_failed_rerun_leaves_the_lesson_as_it_was` |
+| The path does not change and a failed re-run changes nothing | FR-V-11 | `test_only_a_first_run_is_written_in_place`, `test_a_draft_rerun_that_fails_midway_changes_no_served_file`, `test_a_finished_draft_rerun_replaces_the_files_and_keeps_the_old_ones`, `test_a_failed_rerun_leaves_the_lesson_as_it_was` |
 | One job at a time, only with the raw file, audited | OPS-06, OPS-10 | `test_what_cannot_be_rerun_is_refused`, `test_one_job_at_a_time_and_a_dry_run_changes_nothing` |
 | `--dry-run`, `--check` | C-05, OPS-05 | `test_the_lesson_folder_is_asked_for`, `test_only_a_lesson_folder_is_accepted`, `test_a_refusal_is_1_and_a_missing_database_is_2` |

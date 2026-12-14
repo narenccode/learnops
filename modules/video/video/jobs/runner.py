@@ -34,10 +34,19 @@ class Store(Protocol):
 
 Execute = Callable[[str, Lesson], "str | None"]
 Prepare = Callable[[Lesson], None]
+Publish = Callable[[Lesson, str], None]
+
+
+def _retry_in(job: Job) -> int | None:
+    return RETRY_BACKOFF_S * job.attempts if job.attempts < job.max_attempts else None
 
 
 def run_one(
-    store: Store, execute: Execute, worker: str, prepare: Prepare | None = None
+    store: Store,
+    execute: Execute,
+    worker: str,
+    prepare: Prepare | None = None,
+    publish: Publish | None = None,
 ) -> bool:
     """Returns False when nothing was due. A step that succeeded earlier is not run again."""
     job = store.claim(worker)
@@ -66,10 +75,18 @@ def run_one(
         store.step_finished(job.id, name, worker, "failed", reason)
         if name in OPTIONAL:
             continue
-        retry = (
-            RETRY_BACKOFF_S * job.attempts if job.attempts < job.max_attempts else None
-        )
-        store.fail(job, lesson, worker, reason, retry)
+        store.fail(job, lesson, worker, reason, _retry_in(job))
         return True
+    if publish:
+        if not store.heartbeat(job.id, worker):
+            return True
+        # Read again: a lesson approved while the steps ran must not be written over.
+        lesson = replace(store.lesson(job.lesson_id), reprocess=job.reprocess)
+        try:
+            publish(lesson, job.id)
+        except OSError:  # its text can hold paths
+            reason = "The new files could not be put in place. The old ones are kept."
+            store.fail(job, lesson, worker, reason, _retry_in(job))
+            return True
     store.succeed(job, lesson, worker)
     return True

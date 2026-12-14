@@ -94,8 +94,9 @@ class Lesson:
 
     @property
     def writes_aside(self) -> bool:
-        """A re-run of an approved lesson waits for approval; the served files stay (C-09)."""
-        return self.approved and self.reprocess
+        """A re-run never writes over the served files. An approved lesson's new version then waits
+        for approval (C-09); a draft's replaces the old one only when every step has finished."""
+        return self.reprocess
 
 
 WAITING = ".pending"
@@ -163,6 +164,31 @@ def clear_waiting(lesson: Lesson, root: Path) -> None:
         shutil.rmtree(folder)
 
 
+def publish_draft(lesson: Lesson, root: Path, job_id: str) -> None:
+    """Swap a draft lesson's finished re-run in, keeping the old folder under .trash/. Safe to
+    repeat: a recovered job whose swap already happened finds nothing waiting."""
+    if not lesson.reprocess or lesson.approved:
+        return
+    commands(
+        "manifest", lesson, root
+    )  # refuses a folder name that could leave the store
+    folder = Path("courses") / lesson.course_slug / lesson.lesson_id
+    new, live = root / WAITING / folder, root / folder
+    if not new.is_dir():
+        return
+    old = root / ".trash" / folder / f"reprocess-{job_id}"
+    if live.exists():
+        old.parent.mkdir(parents=True, exist_ok=True)
+        live.rename(old)
+    try:
+        live.parent.mkdir(parents=True, exist_ok=True)
+        new.rename(live)
+    except OSError:
+        if old.exists():
+            old.rename(live)
+        raise
+
+
 class Steps:
     """Runs one step and returns `succeeded` or `skipped`; raises StepFailed."""
 
@@ -180,6 +206,9 @@ class Steps:
 
     def prepare(self, lesson: Lesson) -> None:
         clear_waiting(lesson, self._root)
+
+    def publish(self, lesson: Lesson, job_id: str) -> None:
+        publish_draft(lesson, self._root, job_id)
 
     def __call__(self, name: str, lesson: Lesson) -> str:
         flag = FLAGS.get(name)

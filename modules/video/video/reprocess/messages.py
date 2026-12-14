@@ -12,6 +12,6 @@ WOULD = "{folder} would be processed again as version {version}."
 QUEUED = "{folder} is queued to be processed again as version {version}."
 UNDO = (
     "Undo before it runs: set the job's state to failed. After it: discard the waiting version "
-    "of an approved lesson, or restore a draft lesson's folder from the backup."
+    "of an approved lesson, or move a draft lesson's old folder back from .trash/."
 )
 FAILED = "Nothing was queued: an unexpected error ({kind}). Try again."
