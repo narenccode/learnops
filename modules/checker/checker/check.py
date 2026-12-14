@@ -49,7 +49,7 @@ MAX_ENTRIES_VARIABLE = "CHECKER_MAX_ARCHIVE_ENTRIES"
 MEGABYTE = 1024 * 1024
 CK_RULES = tuple(f"CK-{number:02d}" for number in range(1, 14))
 # Rules whose code is not on `main` yet. Remove a rule here in the pull request that builds it.
-NOT_BUILT = ("CK-01", "CK-02")
+NOT_BUILT: tuple[str, ...] = ()
 
 REASON_PACKAGE_FAILED_B1 = "package_failed_b1"
 REASON_RULE_NOT_BUILT = "rule_not_built"
@@ -92,7 +92,7 @@ def _check(
             for rule in CK_RULES
         ]
     else:
-        results = run_rules(built.model, reference)
+        results = run_rules(built.model, reference, as_of=run_date)
         results += [
             _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
             for rule in NOT_BUILT
@@ -145,7 +145,7 @@ def _check_backup(
         )
     except BackupInvalid as invalid:
         raise UsageError(str(invalid)) from invalid
-    results = run_rules(built.model, reference)
+    results = run_rules(built.model, reference, as_of=run_date)
     results += [
         _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
         for rule in NOT_BUILT
