@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
-from lti.gateway.csrf import CSRF_HEADER, csrf_ok
+from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
 
 from video import messages
 from video.status.repository import Lessons
@@ -71,7 +71,7 @@ def add_status_routes(
         lesson_id: str, request: Request, who: Principal = Depends(principal)
     ) -> Any:
         if not csrf_ok(
-            expected=who.csrf_token,
+            expected=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
             header=request.headers.get(CSRF_HEADER),
             origin=request.headers.get("Origin"),
             base_url=base_url,

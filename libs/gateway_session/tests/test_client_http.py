@@ -186,12 +186,3 @@ def test_the_cookie_never_goes_to_a_proxy_named_in_the_environment(
         assert ask(gateway.url).sub == "user-7"
     finally:
         unused.close()
-
-
-@pytest.mark.parametrize(("sent", "kept"), [("t0ken", "t0ken"), (None, ""), (5, "")])
-def test_the_csrf_token_is_kept_only_when_it_is_text(
-    gateway: Gateway, sent: Any, kept: str
-) -> None:
-    body = answer() if sent is None else {**answer(), "csrf_token": sent}
-    gateway.raw = json.dumps(body).encode()
-    assert ask(gateway.url).csrf_token == kept

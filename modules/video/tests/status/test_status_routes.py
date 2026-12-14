@@ -8,12 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal
+from lti.gateway.csrf import csrf_token
 from video.config import Settings
 from video.web import create_app
 
-MENTOR = Principal(
-    "https://moodle.invalid", "7", "mentor", "42", None, "the-session-token"
-)
+MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42", None)
 BASE = "https://gateway.invalid"
 LESSON_ID = "11111111-1111-1111-1111-111111111111"
 LESSON = {
@@ -25,7 +24,8 @@ LESSON = {
     "failed_step": "transcribe",
     "error": "No speech. Try again.",
 }
-HEADER = {"X-LearnOps-CSRF": "the-session-token", "Origin": BASE}
+TOKEN = csrf_token("abc")  # the token of the session cookie the test client sends
+HEADER = {"X-LearnOps-CSRF": TOKEN, "Origin": BASE}
 
 
 class Sessions:
@@ -120,7 +120,8 @@ def test_a_refused_session_reads_nothing(status: int, code: str) -> None:
         {"Origin": BASE},
         {**HEADER, "X-LearnOps-CSRF": "another-token"},
         {**HEADER, "Origin": "https://elsewhere.invalid"},
-        {"X-LearnOps-CSRF": "the-session-token"},
+        {"X-LearnOps-CSRF": TOKEN},
+        {**HEADER, "X-LearnOps-CSRF": csrf_token("another-session")},
     ],
 )
 def test_a_retry_that_did_not_come_from_our_page_is_refused(

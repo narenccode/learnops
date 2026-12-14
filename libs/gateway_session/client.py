@@ -59,8 +59,6 @@ class Principal:
     role: str
     context_id: str
     context_title: str | None
-    # Sent back by the tool's page on every change (SEC-09, `lti.gateway.csrf`). Empty: refuse changes.
-    csrf_token: str = ""
 
 
 class SessionSource(Protocol):
@@ -165,10 +163,7 @@ class GatewaySessions:
             ):  # the gateway refuses it first; this is the second check (EXT-07)
                 raise self._refused(403, "not_allowed")
             raise self._refused(503, "gateway_bad_answer")
-        token = body.get("csrf_token")
-        return Principal(
-            iss, sub, role, context_id, title, token if isinstance(token, str) else ""
-        )
+        return Principal(iss, sub, role, context_id, title)
 
 
 def _error_code(error: urllib.error.HTTPError) -> str | None:

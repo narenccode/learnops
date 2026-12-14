@@ -261,7 +261,7 @@ service answers:
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
-  `X-LearnOps-CSRF` (from `GET /lti/session`) and our own `Origin` (SEC-09).
+  `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
 Mentors and administrators only. These routes return data; the page that shows them is not built. The session
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
