@@ -237,12 +237,12 @@ def test_a_missing_or_wrong_time_zone_is_an_error_not_a_result(
 def test_input_that_is_not_a_package_folder_is_an_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    backup = tmp_path / "course.mbz"
-    backup.write_bytes(b"not a folder")
-    for argument in (str(tmp_path / "missing"), str(backup)):
+    other = tmp_path / "course.zip"
+    other.write_bytes(b"not a folder")
+    for argument in (str(tmp_path / "missing"), str(other)):
         assert main(["check", argument]) == 2
         out = capsys.readouterr()
-        assert out.out == "" and "package folder" in out.err
+        assert out.out == "" and "package folder" in out.err and ".mbz" in out.err
 
 
 def test_dry_run_reads_nothing_and_says_it_is_built(
@@ -252,3 +252,11 @@ def test_dry_run_reads_nothing_and_says_it_is_built(
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "does-not-exist" in out
     assert "not built yet" not in out
+
+
+def test_a_lone_surrogate_in_a_title_still_gives_json() -> None:
+    title = "a\ud800b"  # one lone surrogate character, as a broken backup can hold
+    text = check._json_text({"name": title, "other": "\u0915"})
+    text.encode("utf-8")  # would raise before the fix
+    assert "\\ud800" in text and "\u0915" in text
+    assert json.loads(text)["name"] == title
