@@ -3,8 +3,9 @@
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
 **Status: parts of FR-G-01 and FR-G-02.** The submission-content reader, the `grading fetch` command
-(read-only: `--dry-run` and `--check`) and the `http_ok` check exist. There is no web page, worker or
-database yet, so nothing is stored.
+(read-only: `--dry-run` and `--check`), the `http_ok` check and the first database migrations (the
+`grading` schema and its job queue tables) exist. There is no web page or worker yet, and nothing writes
+to the database, so nothing is stored.
 
 ## Submission content (PRD B1.5)
 
@@ -107,6 +108,12 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
+## Database (design §5)
+
+`migrations/` holds the `grading` schema, `grading.job` (the job queue) and `grading.worker_heartbeat`,
+applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+[migrations/README.md](migrations/README.md). No code uses them yet.
+
 ## Tests
 
 ```text
@@ -115,4 +122,6 @@ pytest -q modules/grading/tests
 
 ## Configuration and undo
 
-The reader has no settings. Nothing in this module stores or sends anything yet.
+The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
+`DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
+the jobs; take a backup first).

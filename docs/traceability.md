@@ -2056,3 +2056,18 @@ No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
 | An approved lesson gets its relative path and a video with captions | FR-V-13, C-08 | `test_an_approved_lesson_gets_its_path_and_a_video_with_captions` |
 | Nothing for a draft, an unfinished lesson or another course | C-09, SEC-02 | `test_no_snippet_before_approval_or_for_another_course`, `test_the_lesson_is_looked_up_within_the_course` |
 | Only an https base is used and the HTML cannot be broken out of | SEC-05 | `test_only_a_plain_https_base_is_used`, `test_a_base_address_cannot_break_out_of_the_attribute` |
+
+## Grading: the `grading` schema and its job queue tables (`modules/grading/migrations`), Release 4
+
+Files: `modules/grading/migrations/0001_grading_schema`, `0002_job`, `0003_worker_heartbeat` (`up` and `down`);
+tests in `modules/grading/tests/test_grading_migrations_static.py` (no database) and
+`test_grading_migrations_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty
+database). Foundation for FR-G-01 to FR-G-08 (design §13 row 13, first part): no queue code, no worker and
+nothing writes to the tables yet. **The PostgreSQL tests have not been run** (no database where they were
+written).
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| OPS-07, decision 0024: numbered `up` and `down` scripts from `0001`, the first creates the schema, each `down` drops exactly what its `up` created, never with `CASCADE`, and only the `grading` schema is touched; no grants | `test_every_file_name_follows_decision_0024`, `test_every_up_has_a_down_and_the_numbers_have_no_gaps`, `test_the_first_migration_creates_the_grading_schema`, `test_each_down_drops_exactly_what_its_up_creates`, `test_down_scripts_never_cascade`, `test_no_url_columns_no_grants_and_only_the_grading_schema`; live: `test_down_removes_the_schema_and_up_applies_again` | — | Apply |
+| FR-G-01 to FR-G-08 (foundation), design §5.2: `grading.job` and `grading.worker_heartbeat` have the design's columns and no other; times are `timestamptz`; the six job types and five statuses | `test_the_queue_tables_and_no_other_exist`, `test_every_column_of_the_design_is_present_and_no_other`, `test_the_job_key_is_a_generated_uuid_and_run_id_is_required`, `test_every_time_is_timestamptz`, `test_every_state_list_is_a_check_with_exactly_the_design_values`, `test_the_heartbeat_key_is_worker_and_host`; live: `test_a_fetch_job_is_queued_with_the_defaults`, `test_a_heartbeat_is_one_row_per_worker_and_host` | — | Apply |
+| Design §5.3, B4 R8, R11: one job per idempotency key, which names its type; a `write` job runs once (`max_attempts` 1); a lease has an owner and an expiry together and a running job holds one; only `fetch` and `similarity` have no version; claiming uses `FOR UPDATE SKIP LOCKED` with indexes for due jobs and expired leases | `test_the_job_rules_of_design_5_3`, `test_the_claim_index_of_design_5_3`; live: `test_queuing_the_same_key_twice_is_refused`, `test_the_design_rules_refuse_a_bad_job`, `test_a_write_job_runs_once_and_a_running_job_holds_a_lease`, `test_the_claim_query_of_design_5_3_skips_a_locked_job` | — | Analyse |
