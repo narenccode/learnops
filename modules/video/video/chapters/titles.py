@@ -15,7 +15,7 @@ from typing import Any, Final, Protocol
 
 from audit_log import AuditEntry, Connection, record
 
-from media_storage.base import MediaStore
+from media_storage.base import MediaStore, NotFoundError, StorageError
 from video.chapters import messages, step
 
 MAX_TITLE: Final = 200
@@ -45,10 +45,14 @@ def _one_editor(database: Database, lesson: str) -> Iterator[None]:
 
 def _read(store: MediaStore, lesson: str) -> list[dict[str, Any]]:
     key = f"{lesson}/{step.CHAPTERS_FILE}"
-    if not store.exists(key):
-        raise step.StepError(messages.EDIT_NO_CHAPTERS)
     try:
+        if not store.exists(key):
+            raise step.StepError(messages.EDIT_NO_CHAPTERS)
         chapters = json.loads(store.read_bytes(key, max_bytes=MAX_BYTES))
+    except NotFoundError:  # removed between the two calls
+        raise step.StepError(messages.EDIT_NO_CHAPTERS) from None
+    except StorageError:  # its text is not for the user
+        raise step.StepError(messages.EDIT_STORE_FAILED) from None
     except (ValueError, RecursionError):
         raise step.StepError(messages.EDIT_BAD_FILE) from None
     if step.chapter_issues(chapters, None):
@@ -134,6 +138,10 @@ def _edit(
             _put_back(store, lesson, kept)
             if isinstance(error, Exception):
                 raise step.StepError(messages.EDIT_NOT_RECORDED) from None
+        if isinstance(
+            error, StorageError
+        ):  # put_bytes is all or nothing: the file is as it was
+            raise step.StepError(messages.EDIT_STORE_FAILED) from None
         raise
     return changed
 

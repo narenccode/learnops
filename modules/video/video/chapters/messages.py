@@ -90,6 +90,7 @@ EDIT_NO_CHAPTERS = (
     "This lesson has no chapters yet. Wait for processing to finish, then edit them."
 )
 EDIT_BAD_FILE = "The stored chapters cannot be read. Process the lesson again."
+EDIT_STORE_FAILED = "The media store could not be used, so the titles were not changed. Try again in a moment."
 EDIT_BAD_TITLE = "Give every chapter a title of 1 to 200 ordinary characters."
 EDIT_WRONG_COUNT = (
     "Send one title for each of the {count} chapters. Reload the page and try again."

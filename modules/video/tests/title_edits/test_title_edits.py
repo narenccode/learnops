@@ -11,8 +11,9 @@ from typing import Any
 import pytest
 from audit_log.entry import AuditError
 
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
-from video.chapters import step
+from video.chapters import messages, step
 from video.chapters.titles import edit_titles
 
 LESSON = "courses/intro/01-basics/01-welcome"
@@ -220,3 +221,21 @@ def test_the_database_lock_is_held_during_the_edit_and_then_released(
         )  # fmt: skip
         assert seen == [False]
         assert other.execute(take, (name,)).fetchone() == (True,)
+
+
+@pytest.mark.parametrize("call", ["exists", "read_bytes", "put_bytes"])
+def test_a_storage_failure_changes_nothing_and_hides_its_text(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise StorageError("s3cretvalue at /srv/media")
+
+    before = store.read_bytes(TARGET)
+    database = FakeDatabase()
+    with monkeypatch.context() as patch:
+        patch.setattr(store, call, broken)
+        with pytest.raises(step.StepError) as caught:
+            edit(store, database, ["One", "Two"])
+    assert str(caught.value) == messages.EDIT_STORE_FAILED
+    assert store.read_bytes(TARGET) == before
+    assert database.committed == []
