@@ -90,7 +90,7 @@ DRY_RUN_TABLE: Final = (
 )
 DRY_RUN_SUBMISSION: Final = "  learner {user_id}, attempt {attempt}: {status}{parts}"
 DRY_RUN_FOOTER: Final = (
-    "Not done in this version: the marking table, the report file download, suspended learners "
+    "Not done in this version: the marking table, suspended learners "
     "(Moodle leaves their rows out) and storing."
 )
 STATUS_TEXT: Final = {

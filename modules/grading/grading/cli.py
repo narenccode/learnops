@@ -2,8 +2,8 @@
 
     python -m grading fetch --site moodle53 --course-shortname <name> --dry-run | --check
 
---dry-run reads Moodle and lists what a fetch would take; --check tests that Moodle answers (exit 0
-OK, 1 course not found). A normal run is refused with exit 2 before Moodle is contacted, because
+--dry-run reads Moodle, report files included (in memory, never saved), and lists what a fetch
+would take; --check tests that Moodle answers and downloads nothing (exit 0 OK, 1 course not found). A normal run is refused with exit 2 before Moodle is contacted, because
 fetched submissions cannot be stored until the grading database exists: an unbuilt step never looks
 like a finished one. Nothing is stored or sent, so there is nothing to undo.
 
@@ -27,6 +27,7 @@ from moodle_ws import (
     MoodleError,
     MoodleTransport,
     Site,
+    SubmittedFile,
     find_course,
     get_assignments,
     get_submissions,
@@ -36,7 +37,7 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
-from .fetch import FetchPlan, plan_fetch
+from .fetch import FetchPlan, ReadFile, plan_fetch
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -150,7 +151,9 @@ def _run(
     assignments = get_assignments(client, course.id)
     ids = plan_fetch(course, assignments, {}).assignment_ids_to_read()
     rows = get_submissions(client, ids) if ids else {}
-    plan = plan_fetch(course, assignments, rows)
+    # Only --dry-run downloads report files; --check tests that Moodle answers.
+    read_file = None if settings.get("check") else _file_reader(client)
+    plan = plan_fetch(course, assignments, rows, read_file)
     if settings.get("check"):
         print(
             messages.CHECK_OK.format(
@@ -163,6 +166,14 @@ def _run(
         return EXIT_OK
     _print_plan(plan, out)
     return EXIT_OK
+
+
+def _file_reader(client: MoodleClient) -> ReadFile:
+    def read(file: SubmittedFile, max_bytes: int) -> bytes:
+        # fetch.py refuses an external file (no path) before calling this.
+        return client.download(str(file.path), max_bytes, expected_size=file.size)
+
+    return read
 
 
 def _print_plan(plan: FetchPlan, out: TextIO) -> None:

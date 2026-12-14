@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from grading.cli import main
-from moodle_ws import MoodleUnreachable, SiteSettings, TokenInvalid
+from moodle_ws import FileNotFound, MoodleUnreachable, SiteSettings, TokenInvalid
 
 ENV = {
     "MOODLE53_URL": "https://moodle53.lab.invalid",
@@ -80,6 +80,14 @@ class FakeMoodle:
             rows if rows is not None else [submission(21), submission(22, "new")]
         )
         self.functions: list[str] = []
+        self.files: dict[str, bytes] = {}
+        self.downloads: list[str] = []
+
+    def download(self, settings: SiteSettings, path: str, max_bytes: int) -> bytes:
+        self.downloads.append(path)
+        if path not in self.files:
+            raise FileNotFound("not found")
+        return self.files[path][:max_bytes]
 
     def call(
         self, settings: SiteSettings, function: str, params: Mapping[str, Any]
@@ -293,3 +301,73 @@ def test_a_name_the_output_cannot_encode_does_not_stop_the_run() -> None:
     text = raw.getvalue().decode("cp1252")
     assert '"Week 1 ? RAG"' in text
     assert "Not done in this version" in text  # the run reached its end
+
+
+# --- the report file (B1.5 rule 4) -----------------------------------------------------------
+
+REPORT_TEXT = "I chose a queue because the private jobs are slow."
+FILE_PATH = (
+    "webservice/pluginfile.php/99/assignsubmission_file/submission_files/7/report.md"
+)
+
+
+def with_report_file(
+    user: int, name: str = "report.md", size: int | None = None
+) -> dict[str, Any]:
+    """A submission whose online text has no Report: section, and one uploaded file."""
+    row = submission(user)
+    row["plugins"][0]["editorfields"][0]["text"] = (
+        f"<p>Repository: https://example.org/r{user}</p><p>Demo: https://example.org/d{user}</p>"
+    )
+    entry = {
+        "filename": name,
+        "filesize": len(REPORT_TEXT.encode()) if size is None else size,
+        "mimetype": "text/markdown",
+        "isexternalfile": False,
+        "fileurl": f"{ENV['MOODLE53_URL']}/{FILE_PATH}",
+    }
+    row["plugins"].append(
+        {"type": "file", "fileareas": [{"area": "submission_files", "files": [entry]}]}
+    )
+    return row
+
+
+def test_dry_run_downloads_the_report_file_and_never_prints_it() -> None:
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    code, out, err = run([*BASE, "--dry-run"], moodle)
+    assert (code, err) == (0, "")
+    assert (
+        "learner 21, attempt 0: to grade; repository found; demo found; report found"
+        in out
+    )
+    assert moodle.downloads == [FILE_PATH]
+    assert "private" not in out and "pluginfile" not in out and "faketoken" not in out
+
+
+def test_check_downloads_nothing() -> None:
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    code, _, _ = run([*BASE, "--check"], moodle)
+    assert code == 0 and moodle.downloads == []
+
+
+def test_a_report_file_moodle_cannot_find_is_a_reason_not_a_stop() -> None:
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    code, out, _ = run([*BASE, "--dry-run"], moodle)
+    assert code == 0
+    assert "report report_file_not_found" in out
+
+
+def test_a_file_of_another_length_than_moodle_listed_stops_the_fetch() -> None:
+    """An error answer instead of the file (seen on the lab, 8 Dec 2026) is never read as text."""
+    moodle = FakeMoodle(rows=[with_report_file(21, size=999)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    code, out, err = run([*BASE, "--dry-run"], moodle)
+    assert code == 2 and "private" not in out + err
+
+
+def test_a_report_file_too_large_is_not_downloaded() -> None:
+    moodle = FakeMoodle(rows=[with_report_file(21, size=2_000_000)])
+    code, out, _ = run([*BASE, "--dry-run"], moodle)
+    assert code == 0 and "report report_file_too_large" in out
+    assert moodle.downloads == []

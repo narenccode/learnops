@@ -13,17 +13,24 @@ refused with a message and the mentor grades it in Moodle):
   (B4 R3, R12; libs/moodle_ws grade_write), so the plan never shows a learner the write would refuse
   for its state (review on #397). A mentor's own unreleased grade (R16) is not in this answer.
 
+The report file (B1.5 rule 4) is downloaded only when the online text has no `Report:` section:
+report.md, else report.txt, one file and no other (design SEC-05). It is refused before downloading
+when Moodle lists it as external or larger than REPORT_MAX_BYTES, and after when it is not UTF-8
+text; it is read in memory and never saved. The reader is passed in, so these rules stay pure and
+--check downloads nothing. A file Moodle cannot find is a reason code; any other Moodle failure
+(for example "Can download files" off on the service) stops the fetch, as every other read does.
+
 Not read yet, and said so in the plan: the marking table (Moodle sends it as HTML and the shared
-parser reads the Markdown form of B1.3 only) and the report file (no download on `main` yet).
+parser reads the Markdown form of B1.3 only).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from moodle_ws import Assignment, Course, Submission
+from moodle_ws import Assignment, Course, FileNotFound, Submission, SubmittedFile
 from moodle_ws.grade_write import LOCKED_STATES, WRITABLE_STATES
 
 from .submission_content import (
@@ -52,6 +59,11 @@ MarkingTable = Literal["not_read_html", "not_needed"]
 # Moodle's text formats: 1 is FORMAT_HTML (what the 5.3 editor sends), 2 is FORMAT_PLAIN.
 TEXT_FORMATS: Final[Mapping[int, Literal["html", "plain"]]] = {1: "html", 2: "plain"}
 PARTS: Final = ("repository", "demo", "report")
+# Proposed (the design says "size-capped" without a number): far above any report a word count
+# asks for, small enough to hold in memory.
+REPORT_MAX_BYTES: Final = 1_000_000
+# One submitted file and the most bytes to take: the file's bytes, or a MoodleError.
+ReadFile = Callable[[SubmittedFile, int], bytes]
 
 
 @dataclass(frozen=True)
@@ -99,15 +111,18 @@ def plan_fetch(
     course: Course,
     assignments: Sequence[Assignment],
     submissions: Mapping[int, Sequence[Submission]],
+    read_file: ReadFile | None = None,
 ) -> FetchPlan:
-    """The plan for one course. `submissions` holds the rows of the assignments to grade."""
+    """The plan for one course. `submissions` holds the rows of the assignments to grade.
+    `read_file` downloads a report file; without it, no file is read."""
     plans = []
     for assignment in assignments:
         status = assignment_status(assignment)
         rows: tuple[SubmissionPlan, ...] = ()
         if status == "to_grade":
             rows = tuple(
-                _submission_plan(s) for s in submissions.get(assignment.id, ())
+                _submission_plan(s, read_file)
+                for s in submissions.get(assignment.id, ())
             )
         plans.append(
             AssignmentPlan(
@@ -137,9 +152,11 @@ def assignment_status(assignment: Assignment) -> AssignmentStatus:
     return "to_grade"
 
 
-def _submission_plan(submission: Submission) -> SubmissionPlan:
+def _submission_plan(
+    submission: Submission, read_file: ReadFile | None
+) -> SubmissionPlan:
     status = submission_status(submission)
-    parts = _parts(submission) if status == "to_grade" else {}
+    parts = _parts(submission, read_file) if status == "to_grade" else {}
     return SubmissionPlan(submission.user_id, submission.attempt_number, status, parts)
 
 
@@ -156,7 +173,7 @@ def submission_status(submission: Submission) -> SubmissionStatus:
     return "to_grade"
 
 
-def _parts(submission: Submission) -> dict[str, str]:
+def _parts(submission: Submission, read_file: ReadFile | None) -> dict[str, str]:
     text = ""
     kind: Literal["html", "plain"] = "plain"
     if submission.online_text is not None:
@@ -165,7 +182,7 @@ def _parts(submission: Submission) -> dict[str, str]:
             return dict.fromkeys(PARTS, "text_format_not_read")
         text, kind = submission.online_text.text, format_
     try:
-        content = read_submission_content(text, kind, {})  # no file is downloaded yet
+        content = read_submission_content(text, kind, {})
     except NotDefinedInV1 as refused:
         return dict.fromkeys(PARTS, f"not_defined_{refused.reason}")
     found: dict[str, str] = {
@@ -173,7 +190,46 @@ def _parts(submission: Submission) -> dict[str, str]:
         "demo": content.demo.error or "found",
         "report": content.report.error or "found",
     }
-    has_report_file = any(f.name in REPORT_FILES for f in submission.files)
-    if found["report"] == "field_missing" and has_report_file:
-        found["report"] = "report_file_not_downloaded"
+    report_file = _report_file(submission.files)
+    if found["report"] == "field_missing" and report_file is not None:
+        found["report"] = _report_from_file(text, kind, report_file, read_file)
     return found
+
+
+def _report_file(files: Sequence[SubmittedFile]) -> SubmittedFile | None:
+    """Rule 4: report.md, else report.txt."""
+    for name in REPORT_FILES:
+        for file in files:
+            if file.name == name:
+                return file
+    return None
+
+
+def _report_from_file(
+    text: str,
+    kind: Literal["html", "plain"],
+    file: SubmittedFile,
+    read_file: ReadFile | None,
+) -> str:
+    """ "found" or why the report file could not be used. Its text is never kept."""
+    if read_file is None:
+        return "report_file_not_downloaded"
+    if file.external or file.path is None:
+        return "report_file_external"
+    if file.size > REPORT_MAX_BYTES:
+        return "report_file_too_large"
+    try:
+        data = read_file(file, REPORT_MAX_BYTES)
+    except FileNotFound:
+        return "report_file_not_found"
+    try:
+        body = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "report_file_not_text"
+    if "\x00" in body:
+        return "report_file_not_text"
+    try:
+        content = read_submission_content(text, kind, {file.name: body})
+    except NotDefinedInV1 as refused:
+        return f"not_defined_{refused.reason}"
+    return content.report.error or "found"
