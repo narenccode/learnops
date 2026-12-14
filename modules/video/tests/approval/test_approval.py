@@ -16,7 +16,11 @@ WHO = core.Who("mentor", "https://moodle.invalid", "7")
 
 class Database:
     def __init__(
-        self, review: str = "draft", pending: str | None = None, state: str = "ready"
+        self,
+        review: str = "draft",
+        pending: str | None = None,
+        state: str = "ready",
+        busy: bool = False,
     ) -> None:
         self.row: tuple[Any, ...] | None = (
             "intro",
@@ -24,6 +28,7 @@ class Database:
             state,
             review,
             pending,
+            busy,
         )
         self.ran: list[str] = []
         self.fail_audit = False
@@ -88,6 +93,7 @@ def test_if_the_entry_cannot_be_written_every_file_goes_back(store: MediaStore) 
     ("database", "message"),
     [
         (Database(state="processing"), messages.NOT_READY),
+        (Database(busy=True), messages.NOT_READY),
         (Database("approved"), messages.ALREADY),
         (Database("approved", "1.1.0"), messages.FILES_MISSING),
     ],

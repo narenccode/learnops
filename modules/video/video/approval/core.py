@@ -21,8 +21,9 @@ PENDING = ".pending/"
 REPLACED = ".trash/replaced/"
 
 _LOCK = (
-    "SELECT course_slug, lesson_id, state, review_state, pending_pipeline_version FROM video.lesson "
-    "WHERE id = %s AND iss = %s AND lti_context_id = %s AND removed_at IS NULL FOR UPDATE"
+    "SELECT course_slug, lesson_id, state, review_state, pending_pipeline_version, EXISTS ("
+    "SELECT 1 FROM video.job j WHERE j.lesson_id = l.id AND j.state IN ('queued', 'running')) "
+    "FROM video.lesson l WHERE id = %s AND iss = %s AND lti_context_id = %s AND removed_at IS NULL FOR UPDATE OF l"
 )
 
 
@@ -45,17 +46,18 @@ class _Row:
     state: str
     review_state: str
     pending: str | None
+    busy: bool
 
 
 def _lock(db: Any, lesson: str, who: Who) -> _Row:
     row = db.execute(_LOCK, (lesson, who.iss, who.context_id)).fetchone()
     if row is None:
         raise Refused(messages.NOT_FOUND)
-    course, lesson_id, state, review_state, pending = row
+    course, lesson_id, state, review_state, pending, busy = row
     require_slug(course, "course_slug")
     if not validate_relative_path(lesson_id):
         raise Refused(messages.NOT_FOUND)
-    return _Row(f"courses/{course}/{lesson_id}", state, review_state, pending)
+    return _Row(f"courses/{course}/{lesson_id}", state, review_state, pending, busy)
 
 
 def _audit(db: Any, action: str, lesson: str, who: Who) -> None:
@@ -108,7 +110,7 @@ def approve(db: Any, store: MediaStore, lesson: str, who: Who) -> None:
     try:
         with db.transaction():
             row = _lock(db, lesson, who)
-            if row.state != "ready":
+            if row.state != "ready" or row.busy:  # its files may still be changing
                 raise Refused(messages.NOT_READY)
             if row.pending is None and row.review_state == "approved":
                 raise Refused(messages.ALREADY)
