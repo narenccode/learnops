@@ -20,7 +20,7 @@ from model_interface.transcript import segment_time_errors
 from model_interface.validation import b5_validator, first_problem
 
 from video.chapters import messages
-from video.storage.base import MediaStore, NotFoundError, StorageError
+from media_storage.base import MediaStore, NotFoundError, StorageError
 
 TASK: Final = "video_chapters"
 TRANSCRIPT_FILE: Final = "transcript.en.json"
