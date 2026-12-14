@@ -34,7 +34,7 @@ MODEL_FAILED = (
     "Run the step again when the model service is available."
 )
 STORE_FAILED = (
-    "The media store could not be used ({detail}), so nothing new was written. "
+    "The media store could not be used, so nothing new was written. "
     "Check the storage settings and run the step again."
 )
 CONFIG_FAILED = (
