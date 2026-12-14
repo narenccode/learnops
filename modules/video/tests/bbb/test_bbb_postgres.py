@@ -82,3 +82,40 @@ def test_one_row_holds_the_last_successful_poll(db: Any) -> None:
     assert db.execute(
         "SELECT kind, count(*) FROM video.job GROUP BY kind"
     ).fetchall() == [("bbb_poll", 1)]
+
+
+def test_two_polls_at_once_take_different_lesson_numbers(db: Any) -> None:
+    import threading
+
+    import psycopg
+
+    course = Course("https://moodle.invalid", "7", "ai-101")
+    preview = PostgresRepository(db).next_lesson_id("ai-101", "all", "intro")
+    assert preview is not None
+    made: list[str] = []
+    with (
+        psycopg.connect(URL, autocommit=True) as first,
+        psycopg.connect(URL, autocommit=True) as second,
+    ):
+
+        def take(connection: Any, record: str) -> None:
+            lesson = PostgresRepository(connection).create(record, course, preview, "T")
+            assert lesson is not None
+            made.append(lesson.lesson_id)
+
+        other = threading.Thread(target=take, args=(second, "rec-2"))
+        with first.transaction():  # the first poll holds the lock until this ends
+            take(first, "rec-1")
+            other.start()
+            other.join(timeout=1)
+            assert made == ["live-all/01-intro"]
+        other.join(timeout=10)
+    assert made == ["live-all/01-intro", "live-all/02-intro"]
+
+
+def test_the_same_recording_is_created_once(db: Any) -> None:
+    course = Course("https://moodle.invalid", "7", "ai-101")
+    repo = PostgresRepository(db)
+    first = repo.create("rec-1", course, "live-all/01-intro", "T")
+    assert repo.create("rec-1", course, "live-all/01-intro", "T") == first
+    assert db.execute("SELECT count(*) FROM video.lesson").fetchone() == (1,)

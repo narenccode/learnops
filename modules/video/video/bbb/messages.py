@@ -22,3 +22,6 @@ NEVER_POLLED = "No successful poll yet."
 WATCHING = "Polling BigBlueButton every {seconds} seconds. Stop with Ctrl+C."
 RETRY_IN = "Trying again in {seconds} seconds."
 BAD_SECONDS = "VIDEO_BBB_POLL_SECONDS must be a whole number from 30 to 86400."
+FULL = (
+    "Recording {record}: its cohort folder has no free lesson number, so it was left."
+)

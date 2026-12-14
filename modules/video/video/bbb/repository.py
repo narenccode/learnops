@@ -45,7 +45,7 @@ class Repository(Protocol):
     ) -> str | None: ...
     def create(
         self, record_id: str, course: Course, lesson_id: str, title: str
-    ) -> Lesson: ...
+    ) -> Lesson | None: ...
     def queue(self, lesson: Lesson, record_id: str, key: str, size: int) -> None: ...
     def poll_succeeded(self) -> None: ...
     def last_poll(self) -> datetime | None: ...
@@ -115,8 +115,24 @@ class PostgresRepository:
 
     def create(
         self, record_id: str, course: Course, lesson_id: str, title: str
-    ) -> Lesson:
+    ) -> Lesson | None:
+        """The number in `lesson_id` is only a preview: it is chosen again here, under a lock, so that
+        two polls at once cannot take the same one. None when the cohort folder is full."""
         with self._db.transaction():
+            self._db.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"video.bbb:{course.slug}",),
+            )
+            found = self.lesson(record_id)
+            if found is not None:  # another poll created it first
+                return found
+            cohort, name = lesson_id.split("/")
+            free = self.next_lesson_id(
+                course.slug, cohort.removeprefix("live-"), name.split("-", 1)[1]
+            )
+            if free is None:
+                return None
+            lesson_id = free
             row = self._db.execute(
                 "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, "
                 "source_ref, state) VALUES (%s, %s, %s, %s, %s, 'bbb', %s, 'uploading') RETURNING id",

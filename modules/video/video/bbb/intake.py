@@ -73,9 +73,14 @@ def poll(
             added += 1
             continue
         if not plan.id:
-            plan = repo.create(
+            made = repo.create(
                 record, plan.course, plan.lesson_id, mapping.title(recording)
             )
+            if made is None:
+                say(messages.FULL.format(record=record))
+                left += 1
+                continue
+            plan = made
         try:
             _fetch(source, repo, store, plan, record, url)
         except BbbError:
