@@ -211,9 +211,12 @@ def test_the_labs_own_ranges_can_be_blocked_too() -> None:
 )
 def test_numeric_and_local_names_are_refused_with_the_real_resolver(host: str) -> None:
     fetched: list[Any] = []
-    result = check_http_ok(
-        f"http://{host}/", fetch=lambda *args: fetched.append(args) or (200, None)
-    )
+
+    def fetch(*args: Any) -> Any:
+        fetched.append(args)
+        return 200, None
+
+    result = check_http_ok(f"http://{host}/", fetch=fetch)
     assert result.result == "error" and result.reason_code in (
         "address_not_public",
         "not_http_url",
