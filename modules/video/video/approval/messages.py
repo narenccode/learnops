@@ -10,3 +10,7 @@ FILES_MISSING = (
     "The newer version's files are not all there, so nothing was changed. Discard it and "
     "process the lesson again."
 )
+NOT_RESTORED = (
+    "Approval failed and these files could not be put back: {files}. Ask the administrator to "
+    "restore them from .trash/replaced/ before anyone approves this lesson again."
+)

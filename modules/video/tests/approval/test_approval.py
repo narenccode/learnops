@@ -68,6 +68,10 @@ def waiting(store: MediaStore) -> None:
     store.put_bytes(f".pending/{FOLDER}/lesson.json", b"{}")
 
 
+def files(store: MediaStore) -> dict[str, bytes]:
+    return {key: store.read_bytes(key) for key in store.list_keys("")}
+
+
 def test_a_first_run_is_approved_and_audited(store: MediaStore) -> None:
     database = Database()
     core.approve(database, store, "id", WHO)
@@ -184,3 +188,61 @@ def test_the_older_backup_is_dropped_only_when_the_swap_is_committed(
     kept = store.read_bytes(f".trash/replaced/{FOLDER}/720p.mp4")
     assert kept == (b"older" if fail else b"old")
     assert store.list_keys(".trash/superseded") == []
+
+
+def test_the_lesson_file_is_never_missing_while_swapping(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store.put_bytes(f"{FOLDER}/lesson.json", b"old lesson")
+    waiting(store)
+    move, seen = store.move, []
+
+    def watched(source: str, destination: str) -> None:
+        move(source, destination)
+        seen.append(store.exists(f"{FOLDER}/lesson.json"))
+
+    monkeypatch.setattr(store, "move", watched)
+    core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+    assert seen and all(seen)
+    assert store.read_bytes(f"{FOLDER}/lesson.json") == b"{}"
+    assert store.read_bytes(f".trash/replaced/{FOLDER}/lesson.json") == b"old lesson"
+
+
+@pytest.mark.parametrize("working_moves", range(4))  # the swap makes four moves
+def test_a_move_that_fails_puts_everything_back(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch, working_moves: int
+) -> None:
+    store.put_bytes(f"{FOLDER}/lesson.json", b"old lesson")
+    waiting(store)
+    before, move, calls = files(store), store.move, []
+
+    def fails_once(source: str, destination: str) -> None:
+        calls.append(source)
+        if len(calls) == working_moves + 1:
+            raise StorageError("disk")
+        move(source, destination)
+
+    monkeypatch.setattr(store, "move", fails_once)
+    with pytest.raises(StorageError):
+        core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+    assert files(store) == before
+
+
+def test_an_undo_that_also_fails_carries_on_and_names_the_files(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting(store)
+    move, calls = store.move, []
+
+    def breaks(source: str, destination: str) -> None:
+        calls.append(source)
+        if len(calls) in (3, 4):  # the third move, then the first move back
+            raise StorageError("disk")
+        move(source, destination)
+
+    monkeypatch.setattr(store, "move", breaks)
+    with pytest.raises(core.Refused, match="could not be put back") as refused:
+        core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+    assert isinstance(refused.value.__cause__, StorageError)
+    assert f"{FOLDER}/720p.mp4" in str(refused.value)
+    assert len(calls) > 4  # it went on after the failed move back

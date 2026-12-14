@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -83,37 +84,66 @@ def _audit(db: Any, action: str, lesson: str, who: Who) -> None:
 
 
 class _Moves:
-    """Moves that can all be taken back."""
+    """File changes that can all be taken back."""
 
     def __init__(self, store: MediaStore) -> None:
         self._store = store
-        self._done: list[tuple[str, str]] = []
+        self._done: list[tuple[str, Callable[[], None]]] = []
 
     def move(self, source: str, destination: str) -> None:
         self._store.move(source, destination)
-        self._done.append((source, destination))
+        self._done.append((source, lambda: self._store.move(destination, source)))
 
-    def undo(self) -> None:
-        for source, destination in reversed(self._done):
+    def replace(self, source: str, destination: str, backup: str) -> None:
+        """Move `source` over an existing file, which is never missing; its old bytes go to `backup`."""
+        old = self._store.read_bytes(destination)  # for `lesson.json`: small
+        self._store.put_bytes(backup, old)
+        self._done.append((backup, lambda: self._store.delete(backup)))
+        self._store.move(source, destination)
+
+        def back() -> None:
             self._store.move(destination, source)
+            self._store.put_bytes(destination, old)
+
+        self._done.append((destination, back))
+
+    def undo(self) -> list[str]:
+        """Take every change back, carrying on after a failure. Returns the files still out of place."""
+        left = []
+        for key, back in reversed(self._done):
+            try:
+                back()
+            except Exception:  # the others must still be tried
+                left.append(key)
+        return sorted(left)
 
 
 def _swap(store: MediaStore, moves: _Moves, folder: str) -> list[str]:
     """Return the older backup's new keys: delete them only once the approval is committed."""
-    waiting = store.list_keys(PENDING + folder)
-    if (
-        f"{PENDING}{folder}/lesson.json" not in waiting
-    ):  # written last (FR-V-08): the set is whole
+    manifest = f"{folder}/lesson.json"
+    waiting = set(store.list_keys(PENDING + folder))
+    if PENDING + manifest not in waiting:  # written last (FR-V-08): the set is whole
         raise Refused(messages.FILES_MISSING)
     aside = f"{SUPERSEDED}{uuid.uuid4().hex}/"  # a name no other run uses
     superseded = []
     for key in store.list_keys(REPLACED + folder):
         superseded.append(aside + key.removeprefix(REPLACED))
         moves.move(key, superseded[-1])
-    for key in store.list_keys(folder):
-        moves.move(key, REPLACED + key)
-    for key in waiting:
-        moves.move(key, key.removeprefix(PENDING))
+    served = set(store.list_keys(folder))
+    # The new files first, each right after its old one; `lesson.json` stays until it is replaced,
+    # so a reader never finds the lesson gone.
+    for source in sorted(waiting - {PENDING + manifest}):
+        key = source.removeprefix(PENDING)
+        if key in served:
+            moves.move(key, REPLACED + key)
+        moves.move(source, key)
+    if manifest in served:
+        moves.replace(PENDING + manifest, manifest, REPLACED + manifest)
+    else:
+        moves.move(PENDING + manifest, manifest)
+    for key in sorted(served):  # what the new version no longer has
+        if key != manifest and PENDING + key not in waiting:
+            moves.move(key, REPLACED + key)
     return superseded
 
 
@@ -137,8 +167,12 @@ def approve(db: Any, store: MediaStore, lesson: str, who: Who) -> None:
                 (who.sub, lesson),
             )
             _audit(db, "lesson.approve", lesson, who)
-    except BaseException:  # the database rolled back, so the files must too
-        moves.undo()
+    except BaseException as error:  # the database rolled back, so the files must too
+        left = moves.undo()
+        if left:
+            raise Refused(
+                messages.NOT_RESTORED.format(files=", ".join(left))
+            ) from error
         raise
     try:
         for key in superseded:

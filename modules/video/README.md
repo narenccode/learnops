@@ -260,7 +260,8 @@ an audit entry. If a re-processed version waits under `.pending/<folder>/`, it i
 the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
 `discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
 the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
-time, so a reader in that moment can see a mix. **Undo:** copy the old files back from `.trash/replaced/`.
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
 
 ## Logs
 
