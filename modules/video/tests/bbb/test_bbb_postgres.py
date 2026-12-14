@@ -135,7 +135,7 @@ def test_two_polls_download_one_recording_once(db: Any, tmp_path: Path) -> None:
         "course_shortname) VALUES ('https://moodle.invalid', '7', 'site', 7, 'AI 101')"
     )
     recording = Recording(
-        "rec-1", "Intro", {mapping.COURSE_ID_KEY: "7"}, "https://bbb.invalid/a.mp4"
+        "rec-1", "Intro", "https://bbb.invalid/a.mp4", {mapping.COURSE_ID_KEY: "7"}
     )
     started, release = threading.Event(), threading.Event()
     downloads: list[str] = []

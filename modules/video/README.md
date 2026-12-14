@@ -304,6 +304,35 @@ lesson folder's slugs (a transcode outside `courses/` is recorded without them).
 `VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
 `--check` need no database. The entry says a run was started, not that it succeeded.
 
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
+- **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
+  change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
+  there by hand.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```

@@ -2143,6 +2143,23 @@ No route or page yet.
 |---|---|---|
 | Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
 
+## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
+
+`test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.
+
+| Rule | PRD | Test(s) in `modules/video/tests/retention/` |
+|---|---|---|
+| Raw files are deleted a set number of days after the lesson is ready, not while a job needs them | FR-V-15 | `test_apply_deletes_due_raw_files_and_records_it`, `test_apply_deletes_only_what_is_due_and_restore_brings_a_lesson_back`, `test_a_lesson_no_longer_due_is_left_alone` |
+| Unfinished uploads are removed after 30 days | FR-V-15 (design 9) | `test_apply_removes_an_abandoned_upload` |
+| Published lesson folders are never deleted; removal is opt-in, confirmed and restorable | FR-V-15, C-05 | `test_a_file_in_a_published_folder_is_never_deleted`, `test_lessons_are_not_removed_without_the_option_or_the_age`, `test_removing_lessons_needs_a_typed_yes`, `test_remove_then_restore_brings_the_lesson_back`, `test_restore_refuses_what_was_not_removed` |
+| `--dry-run`, `--check`, `--config` | C-05, OPS-05 | `test_without_apply_nothing_changes`, `test_check_is_1_when_something_is_due_and_0_otherwise`, `test_the_config_file_can_make_a_run_dry_and_the_command_line_wins` |
+| Every change is audited; no entry, no change | OPS-06 | `test_a_failed_commit_puts_the_lesson_folder_back` |
+| One lesson can be removed, after a typed yes, with its waiting version, and restored | C-05, FR-V-15 | `test_a_removed_lesson_takes_its_waiting_version_and_both_come_back`, `test_removing_needs_a_typed_yes`, `test_a_busy_or_unknown_lesson_is_not_removed`, `test_looking_changes_nothing` |
+| A removed lesson is deleted for good after 30 days | FR-V-15 (design 6) | `test_the_trash_of_a_lesson_removed_long_ago_is_emptied`, `test_remove_then_purge_after_thirty_days`, `test_a_lesson_with_no_files_is_restorable_only_while_recent` |
+| A lesson with a job queued while retention waits for it is left alone | FR-V-15 | `test_a_job_queued_while_retention_waits_is_seen` |
+| A file is deleted only after the database commit; a failed commit puts it back | FR-V-15 | `test_a_failed_commit_deletes_nothing`, `test_a_file_held_by_a_stopped_run_is_deleted_by_the_next`, `test_a_delete_that_fails_after_the_commit_is_reported` |
+| Nothing is restored after 30 days, even with files still in the trash | FR-V-15 (design 6) | `test_an_expired_lesson_is_not_restored_although_its_files_are_in_the_trash`, `test_a_lesson_that_expires_after_the_lookup_is_not_restored` |
+
 ## Video BigBlueButton intake (`modules/video/video/bbb/`), FR-V-09 (part), Release 3
 
 **NOT VERIFIED** on a real BigBlueButton: the metadata names are unobserved (App-C 4).
