@@ -20,6 +20,7 @@ from video.chapters import messages, step
 
 MAX_TITLE: Final = 200
 MAX_BYTES: Final = 1_000_000
+_JOINERS: Final = "\u200c\u200d"  # needed to write Indic scripts
 # A session lock, not a row lock: the old file is put back after a failed commit, when the
 # transaction's own locks are already gone.
 _LOCK: Final = "SELECT pg_advisory_lock(hashtextextended(%s, 0))"
@@ -62,8 +63,10 @@ def _read(store: MediaStore, lesson: str) -> list[dict[str, Any]]:
 
 def _clean(title: object) -> str:
     text = " ".join(title.split()) if isinstance(title, str) else ""
-    # isprintable() also refuses invisible and direction-changing characters.
-    if not 0 < len(text) <= MAX_TITLE or not text.isprintable():
+    # isprintable() also refuses invisible and direction-changing characters. The two joiners are
+    # allowed inside a title, but a title of nothing else would look empty.
+    visible = "".join(c for c in text if c not in _JOINERS)
+    if not visible.strip() or len(text) > MAX_TITLE or not visible.isprintable():
         raise step.StepError(messages.EDIT_BAD_TITLE)
     return text
 

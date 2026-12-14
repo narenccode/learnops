@@ -239,3 +239,18 @@ def test_a_storage_failure_changes_nothing_and_hides_its_text(
     assert str(caught.value) == messages.EDIT_STORE_FAILED
     assert store.read_bytes(TARGET) == before
     assert database.committed == []
+
+
+@pytest.mark.parametrize("joiner", ["\u200c", "\u200d"])
+def test_indic_titles_keep_their_joiners(store: LocalStore, joiner: str) -> None:
+    title = f"\u0915\u094d{joiner}\u0937"
+    assert edit(store, FakeDatabase(), [title, "Two"]) == 2
+    assert stored(store)[0]["title"] == title
+
+
+@pytest.mark.parametrize("title", ["\u200c", "\u200d \u200c", "a\u200bb", "a\u202eb"])
+def test_joiners_alone_and_other_invisible_characters_are_refused(
+    store: LocalStore, title: str
+) -> None:
+    with pytest.raises(step.StepError):
+        edit(store, FakeDatabase(), [title, "Two"])
