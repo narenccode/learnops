@@ -119,7 +119,7 @@ rendered. The choices are listed at the top of `marking_table_html.py`.
 
 ## What is not checked (always listed in `report.not_checked`)
 
-One guide Page and one task Assignment per week, the points total, completion
+The points total, completion
 on unlock activities, an idnumber never reused across package versions, the marking table (a reader
 exists, see above, but the validator does not call it), the Check vocabulary and `protected_section`. Their ownership or details are still open (see
 `docs/design/studio.md` §12, `docs/design/grading.md` Q39 and the pull requests of this

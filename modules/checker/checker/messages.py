@@ -14,7 +14,8 @@ HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs
 HELP_RUNS_COMMAND = "manage stored runs"
 HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
 
-HELP_INPUT = "the course package folder or .mbz backup"
+HELP_INPUT = "the course package folder (.mbz backups follow in a later change)"
+HELP_JSON = "print the report as JSON instead of text"
 HELP_REFERENCE_MODEL = (
     "course model of the template course, used to compare protected items"
 )
@@ -39,6 +40,7 @@ DRY_RUN = (
     "Dry run: nothing is read or changed. {plan} This command is not built yet "
     "({requirement}, Release 1)."
 )
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
 NOT_BUILT = (
     "`checker {command}` is not built yet ({requirement}, Release 1), so nothing was checked "
     "or changed. Use --dry-run to see what it will do."
@@ -179,4 +181,155 @@ CK12_FIX = (
 CK12_ABSENT = (
     "The model does not list the media {name} refers to, so its media references were not "
     "checked. Build the model from the package or backup with the model builder."
+)
+
+REASON_TOO_LARGE = "the file is too large (more than {limit} bytes)"
+REASON_ALIAS = "the file uses a YAML alias (*name); write the value out instead"
+
+ERR_EXPECT_READ = (
+    "Cannot read the role expectations {path}: {reason}. Correct the file."
+)
+ERR_EXPECT_FIELD = "Role expectations {path}: {field}: {problem}. Correct the file."
+ERR_EXPECT_UNCOVERED = (
+    "Role expectations {path}: the role {role} has no {kind} entry for the {screen} screen. "
+    "Every role needs both kinds on every screen (PRD FR-C-07)."
+)
+ERR_EXPECT_BOTH = (
+    "Role expectations {path}: the role {role} on the {screen} screen lists one text in both "
+    "must_see and must_not_see. Keep it in one."
+)
+EXPECT_TOP_LEVEL = "top level"
+EXPECT_UNKNOWN_KEY = "unknown key: {keys}"
+EXPECT_MISSING_KEY = "missing key: {keys}"
+EXPECT_BAD_VALUE = "the value is not allowed here (rule '{rule}')"
+
+REPORT_HEADER = "Course checker {version}: {kind} {name}, run date {run_date}"
+REPORT_ERRORS = "Errors ({count})"
+REPORT_WARNINGS = "Warnings ({count})"
+REPORT_NOT_CHECKED = "Not checked ({count})"
+REPORT_ENTRY = "  {rule}  {text}"
+REPORT_WHERE = "         Where: {where}"
+REPORT_FIX = "         Fix: {hint}"
+REPORT_ERROR_WORD = "error"
+REPORT_WARNING_WORD = "warning"
+REPORT_SKIPPED = "{count} not checked"
+ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
+ERR_INPUT_KIND = (
+    "{path} is not a folder. So far only a course package folder can be checked; "
+    ".mbz backups follow in a later change."
+)
+ERR_NO_TIMEZONE = (
+    "{name} is not set. Set it to the site's time-zone name, for example Asia/Kolkata "
+    "(see .env.example), and run the command again."
+)
+B1_FINDING = "{message} ({rule})"
+CK_B1 = "The package failed B1 validation, so no rule judged it."
+CK_NOT_BUILT = "This rule is not built yet, so it did not run."
+CK_UNRESOLVED = (
+    "The unlock condition names '{name}', which is not an activity of this package, so "
+    "it could not be followed."
+)
+REPORT_UNPLACED = "A result of {rule} cannot be placed in the report. This is a defect of the checker: report it."
+
+# --- The test-account script (checker.accounts, FR-C-06). Never format the address or a password in.
+ACCOUNTS_HELP = "Create, check or remove the fixed test accounts of the role tests."
+ACCOUNTS_HELP_REMOVE = "delete the accounts this script created, and no other"
+ACCOUNTS_PLAN_CREATE = (
+    "Would create these test accounts where missing: {names}. Nothing was changed."
+)
+ACCOUNTS_PLAN_REMOVE = "Would delete these test accounts: {names}. Nothing was changed."
+ACCOUNTS_NONE = "none"
+ACCOUNTS_NO_VARIABLE = "Set the environment variable {name} and run the command again."
+ACCOUNTS_BAD_ADDRESS = "{name} must be the lab site's address, starting with http:// or https://, with no user name, password or query in it."
+ACCOUNTS_IN_REPOSITORY = "{name} points inside the repository. Passwords must stay outside it: choose another path."
+ACCOUNTS_PLAIN_HTTP = "Note: the site uses plain http, so passwords are not encrypted on the way. Test accounts only."
+ACCOUNTS_BAD_RECORD = "The record file {path} cannot be read as this script wrote it. Restore it, or delete the test accounts in Moodle by hand and remove the file."
+ACCOUNTS_PRESENT = "{name}: already there, nothing to do."
+ACCOUNTS_CREATED = "{name}: created and can sign in."
+ACCOUNTS_READY = "{name}: ready."
+ACCOUNTS_MISSING = "{name}: missing or cannot sign in."
+ACCOUNTS_REMOVED = "{name}: deleted."
+ACCOUNTS_LEFT = "{name}: left alone, because the recorded password does not sign in. Look in Moodle's user list; if it is not there, remove its entry from {path}."
+ACCOUNTS_RECORDED = "Accounts still recorded: {count}."
+ACCOUNTS_FOREIGN = "{name} already exists and was not made by this script. It was not touched. Ask who made it before removing it in Moodle."
+ACCOUNTS_CHANGED = "{name} exists but the recorded password does not work. Delete it in Moodle by hand, then run this again."
+ACCOUNTS_NO_SIGN_IN = "{name} was created but cannot sign in. Look at the user in Moodle (for example a forced password change)."
+ACCOUNTS_NOT_GONE = (
+    "{name} can still sign in after deleting. Look in Moodle's user list."
+)
+ACCOUNTS_NO_USER_ID = (
+    "{name} signed in but the page gave no user id. Nothing was deleted; report this."
+)
+ACCOUNTS_FORM_REFUSED = "Moodle did not accept the new-user form for {name}. Create nothing by hand; report which field shows an error."
+ACCOUNTS_NO_CONFIRMATION = "The delete page for {name} did not look as expected, so nothing was deleted. Delete it in Moodle by hand and report this."
+ACCOUNTS_NOT_ADMIN = (
+    "This account cannot open the new-user page. Sign in with an administrator account."
+)
+ACCOUNTS_SIGN_IN_NOW = "Sign in as administrator in the browser window that opened. The script waits up to 10 minutes."
+ACCOUNTS_NO_PLAYWRIGHT = (
+    "Playwright is not installed. See modules/checker/README.md, 'Test accounts'."
+)
+ACCOUNTS_NO_BROWSER = "The browser could not start ({kind}). If Chromium is not installed, run 'playwright install chromium' (see modules/checker/README.md, 'Test accounts')."
+ACCOUNTS_STEP_FAILED = "The browser step '{step}' failed ({kind}). Nothing else was tried. Report this step."
+ACCOUNTS_STOPPED = "Stopped. Run with --check to see what exists."
+
+BUILD_TIMEZONE = (
+    "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
+    "Asia/Kolkata (see .env.example)."
+)
+BUILD_BODY_NOT_UTF8 = "{path} is not UTF-8 text, so the package was not read."
+BUILD_BODY_NOT_UTF8_FIX = (
+    "Save the file with UTF-8 encoding and check the package again."
+)
+BUILD_BAD_MODEL = (
+    "The model builder made a course model that does not match B2. This is a defect in the "
+    "checker, not in your course. Report it with the package you were checking."
+)
+
+# Stored runs (checker/runs.py)
+RUN_KIND = (
+    "Only a course package or a .mbz backup can be checked. Choose one of the two."
+)
+RUN_NAME = (
+    "The input name must be a file name of at most 255 characters, without folders, line breaks or "
+    "hidden characters. Rename the file and try again."
+)
+RUN_RESULTS = "A successful run needs results that can be written as JSON."
+RUN_LIMIT = "Ask for between 1 and {limit} runs."
+RUN_UPLOAD = "The upload reference must be a plain file name inside CHECKER_UPLOAD_DIR."
+RUN_OWNER = "A web run needs the issuer, the course and the user of the LTI session."
+RUN_NOT_RUNNING = (
+    "Run {run_id} is not running, so it cannot be ended. Reload its status."
+)
+BACKUP_UNREADABLE = (
+    "This file is not a readable Moodle course backup (.mbz). Make a new course backup in "
+    "Moodle and try again."
+)
+BACKUP_UNSAFE = (
+    "The backup holds an unsafe entry (a link, a path outside the backup or a repeated file), "
+    "so it was not read. Make a new course backup in Moodle and try again."
+)
+BACKUP_ENTRIES = (
+    "The backup has more than {limit} entries, so it was not read. Check that it is the right "
+    "file, or raise CHECKER_MAX_ARCHIVE_ENTRIES."
+)
+BACKUP_TOO_LARGE = (
+    "The backup unpacks to something larger than {limit} bytes, so it was not read. Check that "
+    "it is the right file, or raise CHECKER_MAX_UNPACKED_MB."
+)
+BACKUP_BAD_FILE = (
+    "The file {name} inside the backup is missing or cannot be read. Make a new course backup "
+    "in Moodle and try again."
+)
+BACKUP_REPEATED = (
+    "The file {name} inside the backup repeats an activity or section number that is already "
+    "there. Make a new course backup in Moodle and try again."
+)
+BACKUP_NO_SECTION = (
+    "An activity in the backup belongs to a section the backup does not hold. Make a new full "
+    "course backup in Moodle and try again."
+)
+BACKUP_BAD_MODEL = (
+    "The course model made from this backup does not match B2. Report this with the Moodle "
+    "version that made the backup."
 )
