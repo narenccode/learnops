@@ -1992,6 +1992,22 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
 
+## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
+
+**FR-C-09 is not complete:** no web route calls this yet. The database step is faked in these tests.
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_uploads.py`) |
+|---|---|---|
+| An upload is stored under a random name, private to the service, and queued for the mentor's course | FR-C-09, SEC-02, C-08 | `test_the_file_is_stored_under_a_random_name_and_queued_for_the_course` |
+| A wrong kind, name or size is refused with what to do, and no file or run stays | SEC-05, UI-05 | `test_a_refused_upload_queues_nothing_and_leaves_no_file`, `test_an_upload_exactly_at_the_limit_is_accepted`, `test_a_database_failure_leaves_no_file` |
+
+## Course Checker stored-run input (`checker/runs.py`, migration `checker/0002_run_name`), Release 1
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_runs.py`) |
+|---|---|---|
+| A run name holds no format character or line or paragraph separator, in the code and in the table | FR-C-09, SEC-05 | `test_a_separator_or_invisible_character_in_a_name_is_refused`, `test_the_table_refuses_every_hidden_character_the_code_refuses`, `test_the_table_refuses_a_wrong_value` (PostgreSQL) |
+| Results nested too deeply to write are refused before the database | FR-C-09 | `test_results_nested_too_deeply_are_refused_before_the_database` |
+
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 
 Files: `libs/moodle_ws/grade_write.py`, `libs/moodle_ws/client.py`, tests in

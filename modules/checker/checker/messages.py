@@ -470,6 +470,17 @@ BACKUP_BAD_MODEL = (
     "version that made the backup."
 )
 
+# --- Upload intake (checker/uploads.py). The file name is never formatted into a message.
+UPLOAD_NOT_MBZ = (
+    "This is not a Moodle course backup. Choose a .mbz file and upload it again."
+)
+UPLOAD_BAD_NAME = "The file name cannot be used. Rename the file and upload it again."
+UPLOAD_EMPTY = "The file is empty. Choose the backup file and upload it again."
+UPLOAD_TOO_LARGE = (
+    "The file is larger than {limit} MB. Make a backup without user data, or ask the site "
+    "administrator to raise CHECKER_MAX_UPLOAD_MB."
+)
+
 HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"
 ERR_TARGET = (
     "--target-points must be a number above zero, such as 100. Fix it and run again."
