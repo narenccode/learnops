@@ -71,7 +71,6 @@ def create(database: FakeDatabase) -> str:
     return create_lesson(
         database,
         lesson_names("intro", 1, "Basics", 1, "Welcome"),
-        course_slug="intro",
         iss="https://moodle.invalid",
         context_id="42",
         user="7",
@@ -100,3 +99,24 @@ def test_an_existing_lesson_is_refused_and_nothing_is_recorded() -> None:
     with pytest.raises(FormError, match="already has a lesson"):
         create(database)
     assert len(database.queries) == 1 and database.rolled_back
+
+
+def test_the_recorded_course_is_always_the_course_of_the_folder() -> None:
+    database = FakeDatabase(("lesson-1",))
+    names = lesson_names("course-a", 1, "Basics", 1, "Welcome")
+    create_lesson(
+        database, names, iss="https://moodle.invalid", context_id="42", user="7"
+    )
+    assert names.path.startswith("courses/course-a/")
+    assert database.queries[0][1][0] == "course-a"
+
+
+def test_another_course_cannot_be_given_so_nothing_is_recorded() -> None:
+    database = FakeDatabase(("lesson-1",))
+    names = lesson_names("course-a", 1, "Basics", 1, "Welcome")
+    with pytest.raises(TypeError):
+        create_lesson(
+            database, names, course_slug="course-b",  # type: ignore[call-arg]
+            iss="https://moodle.invalid", context_id="42", user="7",
+        )  # fmt: skip
+    assert database.queries == []

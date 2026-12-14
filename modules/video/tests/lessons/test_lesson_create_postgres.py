@@ -45,7 +45,6 @@ def test_one_lesson_and_one_entry_and_a_duplicate_is_refused(db: Any) -> None:
         return create_lesson(
             db,
             lesson_names("intro", 1, "Basics", 1, "Welcome"),
-            course_slug="intro",
             iss="https://moodle.invalid",
             context_id="42",
             user="7",

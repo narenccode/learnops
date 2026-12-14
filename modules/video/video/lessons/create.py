@@ -28,7 +28,6 @@ def create_lesson(
     database: Database,
     names: LessonNames,
     *,
-    course_slug: str,
     iss: str,
     context_id: str,
     user: str,
@@ -38,7 +37,7 @@ def create_lesson(
     with database.transaction():
         row = database.execute(
             _INSERT,
-            (course_slug, names.lesson_id, context_id, iss, names.title, user),
+            (names.course_slug, names.lesson_id, context_id, iss, names.title, user),
         ).fetchone()
         if row is None:
             raise FormError(messages.LESSON_EXISTS)

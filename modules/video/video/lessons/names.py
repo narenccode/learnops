@@ -24,6 +24,11 @@ class LessonNames:
     path: str  # the lesson folder, relative (C-08)
     title: str
 
+    @property
+    def course_slug(self) -> str:
+        """Read from the folder itself, so the record and the folder cannot name different courses."""
+        return self.path.split("/")[1]
+
 
 def clean_title(value: str, name: str) -> str:
     title = " ".join(value.split())
