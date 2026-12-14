@@ -285,7 +285,10 @@ class MoodleClient:
         failure: MoodleError | None = None
         data: object = None
         try:
-            data = download(settings, path, max_bytes)
+            if expected_size is None:
+                data = download(settings, path, max_bytes)
+            else:  # lets the transport tell the file from an error answer (review on #403)
+                data = download(settings, path, max_bytes, expected_size=expected_size)
         except Exception as error:
             failure = _failure_for(error, settings)
         if failure is not None:
