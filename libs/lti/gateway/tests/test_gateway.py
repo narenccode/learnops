@@ -286,16 +286,20 @@ def test_valid_launch_routes_to_its_tool(
     response = launch(client, tool)
     assert response.status_code == 303
     assert response.headers["location"] == destination
-    cookie = response.headers["set-cookie"]
+    cookie = response.headers.get_list("set-cookie")[
+        0
+    ]  # the other one clears the state
     assert cookie.startswith(f"{SESSION_COOKIE}=")
     for attribute in (
         "HttpOnly",
         "Secure",
         "SameSite=lax",
         "Path=/",
-        f"Max-Age={IDLE_LIMIT_SECONDS}",
     ):
         assert attribute.lower() in cookie.lower()
+    # A tool that asks /lti/session server to server cannot renew a browser cookie, so the
+    # cookie must not expire by itself: only the server ends the session.
+    assert "max-age" not in cookie.lower() and "expires" not in cookie.lower()
     assert "x.y.z" not in cookie  # the raw ID token never leaves the gateway
 
 
@@ -406,6 +410,8 @@ def test_session_returns_the_launch_without_any_token(config: GatewayConfig) -> 
         "42",
     )
     assert "id_token" not in response.text and "nonce" not in response.text
+    # The answer holds the CSRF token: nothing on the way may keep a copy (SEC-09).
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("cookie", [None, "not-a-real-session"])

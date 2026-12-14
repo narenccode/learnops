@@ -331,7 +331,7 @@ With a CK-04 finding on week 3, `unreachable_explained` holds one entry instead 
 {"item": {"section": 3, "idnumber": "wk-03", "title": "Week 3"}, "explained_by": ["CK-04"]}
 ```
 
-**Why items are `not checked` (Proposal, review A5; §12 item 19).** Every `not_checked` entry carries a `reason_code` besides its text reason. The codes are a Proposal: `grade_condition`, `grade_based_completion`, `hidden_item`, `unsupported_condition`, `null_value`, `package_model_lacks_data`, `media_refs_absent`, `ungraded_assignment` and `protected_item`. The CLI and web summary lines show how many items are `not checked` for each code, for example "2 not checked: 1 grade_based_completion, 1 package_model_lacks_data". **Known limitation:** on a real course whose completion is graded (`use_grade`, `pass_grade`), a mentor gives the grade, so the simulation cannot judge it and CK-01 reports less there; the count per code makes that visible instead of hiding it.
+**Why items are `not checked` (Proposal, review A5; §12 item 19).** Every `not_checked` entry carries a `reason_code` besides its text reason. The codes are a Proposal: `grade_condition`, `grade_based_completion`, `hidden_item`, `unsupported_condition`, `null_value`, `package_model_lacks_data`, `course_too_large` (CK-01 only), `media_refs_absent`, `ungraded_assignment` and `protected_item`. The CLI and web summary lines show how many items are `not checked` for each code, for example "2 not checked: 1 grade_based_completion, 1 package_model_lacks_data". **Known limitation:** on a real course whose completion is graded (`use_grade`, `pass_grade`), a mentor gives the grade, so the simulation cannot judge it and CK-01 reports less there; the count per code makes that visible instead of hiding it.
 
 **The run date** used by the availability evaluator is in the report header and in `input.run_date` (§3.5, §6.2).
 
@@ -387,6 +387,7 @@ Records an individual course-checking or comparison run.
 | input | JSON | Input type and safe reference to the source package or backup |
 | version | String | Checker version used |
 | results | JSON | Findings, rule IDs, severity, messages and fix hints |
+| lti_iss | String, nullable | The LTI issuer of the Moodle site. Stored with `lti_context`, because a context id means nothing without its issuer (B3 §7); a web request must match both. Null for a CLI run |
 | lti_context | String, nullable | The LTI context id (B3) of the course the run belongs to (review A7). Set for a web run, null for a CLI run. A web request may read a run only when this equals the context of its LTI session (SEC-02) |
 | started_by_sub | String, nullable | The LTI `sub` of the mentor who started a web run (pseudonymous; no name or email, B3 §10.1); null for a CLI run |
 | run_date | Date | The run date the availability evaluator used (`--as-of`, §3.5) |
