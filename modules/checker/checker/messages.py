@@ -204,6 +204,45 @@ CK12_ABSENT = (
     "checked. Build the model from the package or backup with the model builder."
 )
 
+CK01_FINDING = (
+    "{name} can never be reached by a learner: its access condition can never be met."
+)
+CK01_FIX = (
+    "Change the access condition of {name}, or of the item it waits for, so a learner who works "
+    "through the course in order can reach it."
+)
+CK01_EXPLAINED = "{name} cannot be reached: explained by {rules}."
+CK01_UNKNOWN = (
+    "It was not possible to tell whether a learner can reach {name}. Check its access conditions "
+    "in Moodle."
+)
+
+CK01_TOO_MANY = (
+    "CK-01 was not run: the course has {count} sections and activities, more than the {limit} "
+    "it can follow. Check the access conditions in Moodle."
+)
+CK01_TOO_DEEP = (
+    "CK-01 was not run: a chain of access conditions is too long to follow. Check the access "
+    "conditions in Moodle."
+)
+
+CK02_FINDING = (
+    "{name} can never be marked complete: its completion rule asks for {condition}, which this "
+    "activity does not have."
+)
+CK02_FIX = (
+    "Change the completion rule of {name} to one the activity supports, for example 'view' for "
+    "a page, or add the missing grade item."
+)
+CK02_SUBMIT = "a submission"
+CK02_USE_GRADE = "a grade"
+CK02_PASS_GRADE = "a passing grade"
+CK02_AND = " and "
+CK02_UNSURE = (
+    "{name} completes on submission, and it is not known whether the type '{type}' takes one. "
+    "Check the completion rule in Moodle."
+)
+
 COURSE_COMPLETION = "course completion"
 BADGE = "badge '{name}'"
 BADGES = "badges"
@@ -301,6 +340,9 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
+REPORT_EXPLAINED = (
+    "Unreachable because of another finding ({count}), not counted as errors:"
+)
 ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder or a .mbz backup file."
 ERR_INPUT_KIND = (
     "{path} is neither a course package folder nor a .mbz backup file. "
