@@ -2137,6 +2137,12 @@ No route or page yet.
 | Transcode, slides and the lesson file record an entry before writing | OPS-06 | `test_a_run_into_a_lesson_folder_is_audited_with_its_slugs`, `test_slides_are_audited_and_need_a_database`, `test_writing_is_audited_first_and_nothing_is_written_without_a_database` |
 | No entry, no change; the driver's text is not shown | OPS-06, C-06 | `test_without_a_database_nothing_is_transcoded`, `test_an_entry_that_cannot_be_saved_stops_the_write_without_the_drivers_text` |
 
+## Audit log follow-up (`libs/audit_log`), OPS-06
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.
