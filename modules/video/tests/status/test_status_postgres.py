@@ -95,3 +95,26 @@ def test_retry_queues_the_job_again_and_records_who_asked(db: Any) -> None:
         "SELECT action, actor, lti_context_id FROM shared.audit_log"
     ).fetchall() == [("job.retry_requested", "7", "42")]
     assert lessons().retry(MENTOR, lesson) is False  # no longer failed
+
+
+def test_retry_queues_a_failed_reprocess_job_not_the_older_process_job(db: Any) -> None:
+    lesson = failed_lesson(db)
+    db.execute(
+        "UPDATE video.job SET state = 'succeeded', created_at = now() - interval '1 day'"
+    )
+    again = db.execute(
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, max_attempts, "
+        "error_message) VALUES (%s, 'reprocess', 'failed', '1.1.0', 3, 3, 'No. Try again.') "
+        "RETURNING id",
+        (lesson,),
+    ).fetchone()[0]
+    assert lessons().retry(MENTOR, lesson) is True
+    assert db.execute(
+        "SELECT kind, state, attempts FROM video.job ORDER BY created_at"
+    ).fetchall() == [
+        ("process", "succeeded", 3),
+        ("reprocess", "queued", 0),
+    ]
+    assert db.execute("SELECT object_ids->>'job' FROM shared.audit_log").fetchall() == [
+        (str(again),)
+    ]

@@ -88,7 +88,7 @@ class PostgresLessons:
             job = db.execute(
                 "UPDATE video.job SET state = 'queued', attempts = 0, run_after = now(), "
                 "error_message = NULL, finished_at = NULL WHERE id = (SELECT id FROM video.job "
-                "WHERE lesson_id = %s AND kind = 'process' ORDER BY created_at DESC LIMIT 1) "
+                "WHERE lesson_id = %s AND kind IN ('process', 'reprocess') ORDER BY created_at DESC LIMIT 1) "
                 "AND state = 'failed' RETURNING id",
                 (lesson_id,),
             ).fetchone()
