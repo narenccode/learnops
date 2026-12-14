@@ -7,7 +7,7 @@ A Scale assignment has no points to compare, but `grade_item` holds `max_grade` 
 cannot yet tell one from a points assignment. The guide approved an optional B2 `grade_item.type`
 on 7 December 2026; once it exists, a Scale assignment is `not checked`."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from .. import messages
@@ -18,14 +18,17 @@ from .result import Result, State
 RULE = "CK-09"
 
 
-def ck09(model: Mapping[str, Any]) -> list[Result]:
-    return [_judge(entry) for entry in activities(model, "assignment")]
+def ck09(
+    model: Mapping[str, Any], protected_idnumbers: Collection[str] = ()
+) -> list[Result]:
+    protected = {*PROTECTED, *protected_idnumbers}
+    return [_judge(entry, protected) for entry in activities(model, "assignment")]
 
 
-def _judge(entry: Entry) -> Result:
+def _judge(entry: Entry, protected: Collection[str]) -> Result:
     grade = entry.data["grade_item"]
     table = entry.data.get("marking_table")
-    if entry.item.idnumber in PROTECTED:
+    if entry.item.idnumber in protected:
         return _not_checked(entry, messages.CK09_PROTECTED, "protected_item")
     if grade is None:
         # The guide (issue #112, 5 December 2026): graded assignments only. B1.3 still says every
