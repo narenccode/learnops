@@ -37,6 +37,8 @@ def build(folder: str, base_url: str) -> Snippet:
     parts = urllib.parse.urlsplit(base)
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
         raise SnippetRefused(messages.NO_BASE)
+    if "@" in parts.netloc:  # a user name or password would be pasted into the Page
+        raise SnippetRefused(messages.NO_BASE)
     at = html.escape(f"{base}/{folder}", quote=True)
     return Snippet(
         folder,

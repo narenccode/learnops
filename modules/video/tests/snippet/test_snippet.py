@@ -57,7 +57,17 @@ def test_the_lesson_is_looked_up_within_the_course() -> None:
 
 
 @pytest.mark.parametrize(
-    "base", ["", "http://media.lab.invalid", "https://", "https://h/?a=1"]
+    "base",
+    [
+        "",
+        "http://media.lab.invalid",
+        "https://",
+        "https://h/?a=1",
+        "https://user:made-up@h.invalid",
+        "https://user@h.invalid",
+        "https://:made-up@h.invalid",
+        "https://@h.invalid",
+    ],
 )
 def test_only_a_plain_https_base_is_used(base: str) -> None:
     with pytest.raises(SnippetRefused):
