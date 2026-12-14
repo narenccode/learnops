@@ -60,28 +60,37 @@ Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/g
 uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
 ```
 
-Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
-the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
+Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
+the `LTI_*` settings. Pending logins are held in memory too.
+
+If Moodle's HTTPS certificate comes from a private authority, as the lab's does, start the gateway
+with `SSL_CERT_FILE` set to that authority's certificate file. Without it the gateway cannot fetch
+Moodle's keys, and every launch answers `401` "could not be verified".
+
+Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
+Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
 
 Sessions are held in memory so far, so the gateway **refuses to start** unless
 `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06, OI-07). Set it only for local
 tests and the lab. A deployment with more than one process, or one that must survive a restart, needs a
 PostgreSQL store, which does not exist yet.
 
+## Checker and Studio launches, and CSRF
+
+`CHECKER_APP_URL` and `STUDIO_APP_URL` are optional; register `/lti/launch/checker` or
+`/lti/launch/studio` in Moodle for the tools you set. `GET /lti/session` also returns
+`csrf_token`. A tool's page sends it back in the `X-LearnOps-CSRF` header, and its web API checks
+it, and the `Origin`, with `lti.gateway.csrf.csrf_ok` (SEC-09, ADR 0001 OI-20).
+
 ## Not done yet
 
-- The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
-  and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
 - Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
   `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
-- CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,
-  OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
-  cookie and an Origin check. Not built; the gateway has no such request yet.
-- A launch route for the course checker (only Video and Grading exist).
+- No tool calls `csrf_ok` yet; each web API must, on every request that changes something.
 - A rate limit on `/lti/login`. Moodle's issuer and client id are public, so a script could fill
   the 10,000 pending logins and push out a real one.
-- Both tools allow the same two roles, so the per-tool role check refuses nobody yet. Review it
-  before a third tool is added.
+- Every tool allows the same two roles, so the per-tool role check refuses nobody yet.
 - A launch from a live Moodle is **not verified**. ADR 0001 is not `Approved`, and its
   implementation is not approved until the lab check is recorded.
 
