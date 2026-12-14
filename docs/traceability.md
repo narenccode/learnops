@@ -2043,3 +2043,16 @@ PRD C2.7, first acceptance line. The four package variants and the B8.2 package 
 |---|---|---|
 | Each of the 14 planted errors is reported on its element, with nothing unexpected | FR-C-02, FR-C-03 | `test_a_planted_error_in_a_package_is_found`, `test_a_planted_error_in_a_backup_is_found` |
 | The sample package has no error; the sample backups only the missing tables | FR-C-02 | `test_the_sample_course_package_has_no_error`, `test_a_sample_course_backup_has_no_error_but_the_missing_tables` |
+
+## Video lesson status (`modules/video/video/status/`, `libs/gateway_session`), FR-V-10 (part), Release 3
+
+Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
+`TEST_DATABASE_URL`**. `test_gateway_contract.py` runs the client against the real gateway app with a hand-made session; **NOT VERIFIED** with a Moodle launch.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Only a checked mentor or administrator session reads anything; a learner is refused | SEC-02, EXT-07 | `libs/gateway_session/tests/test_client_http.py`; `test_a_real_session_answer_becomes_the_principal`, `test_the_real_refusals_are_understood`; `test_without_a_cookie_nothing_is_read`, `test_a_refused_session_reads_nothing` |
+| A course sees and retries only its own lessons | SEC-02 | `test_the_list_and_detail_show_the_failed_step_to_its_own_course_only`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| The failed step and its reason are shown; only a failed lesson can be retried | FR-V-10 | `test_one_lesson_has_its_steps_and_an_unknown_one_is_404`, `test_a_lesson_that_has_not_failed_is_not_retried` |
+| A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
