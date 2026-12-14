@@ -237,7 +237,13 @@ recording every step in `video.step`.
 - Each step gets only the settings it needs: no database password or other service's key unless it uses it.
 - A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
-- Nothing creates jobs yet; the upload (FR-V-01) will.
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. The new files are written under `.pending/<folder>/`: an approved lesson's wait there for
+  approval; a draft lesson's replace its folder only when the run has finished, and the old folder is kept at
+  `.trash/<folder>/reprocess-<job id>/`. **Undo:** set the job's state to `failed` before it runs; for a draft
+  lesson that has run, move that old folder back.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
@@ -280,6 +286,23 @@ container. **Undo:** unset either variable to turn the routes off.
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
 site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
 
 ## Logs
 
