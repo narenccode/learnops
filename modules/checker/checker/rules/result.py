@@ -8,6 +8,8 @@ class State(StrEnum):
     PASS = "pass"
     FINDING = "finding"
     NOT_CHECKED = "not checked"
+    # CK-01 only: unreachable, but another finding is the cause, so it is not counted (§3.6)
+    EXPLAINED = "unreachable, explained"
 
 
 @dataclass(frozen=True)
@@ -23,8 +25,9 @@ class Item:
 class Result:
     rule: str
     state: State
-    item: Item | None  # None: the course as a whole (CK-03)
+    item: Item | None  # None: the course as a whole
     message: str | None = None  # None for a pass
     fix_hint: str | None = None  # findings only
     reason_code: str | None = None  # not checked only (§3.6)
     severity: str = "error"  # every v1 rule is an error (§12 item 12)
+    explained_by: tuple[str, ...] = ()

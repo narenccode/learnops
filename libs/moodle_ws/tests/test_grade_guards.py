@@ -34,7 +34,7 @@ from moodle_ws import (
 )
 from moodle_ws.messages import PINNED_ZERO_REQUIRED, WRITE_NEEDS_HELPER
 
-from .conftest import VALID_WRITE
+from .conftest import VALID_WRITE, WRITE_CONTEXT
 from .fake_transport import FakeTransport
 from .source_fake import SourceFakeMoodle
 
@@ -144,7 +144,11 @@ def _r15_refused(
     reasons: list[str] = []
 
     def send_unchanged(
-        client: Any, checked: Mapping[str, Any], max_grade: object, send: Any
+        client: Any,
+        checked: Mapping[str, Any],
+        max_grade: object,
+        context: Any,
+        send: Any,
     ) -> Any:
         try:
             send(params)
@@ -153,7 +157,7 @@ def _r15_refused(
         return None
 
     monkeypatch.setattr(moodle_ws.grade_write, "_checked_write", send_unchanged)
-    client.write_draft_grade(VALID_WRITE, 100)
+    client.write_draft_grade(VALID_WRITE, 100, WRITE_CONTEXT)
     assert reasons == [PINNED_ZERO_REQUIRED]
     assert transport.calls == []
 
@@ -326,7 +330,9 @@ def test_the_internal_send_cannot_stand_in_for_the_guarded_sender(
         return client._send(SAVE, dict(values))
 
     with pytest.raises(GradeWriteNotAllowed):
-        moodle_ws.grade_write._checked_write(client, VALID_WRITE, 100, internal)
+        moodle_ws.grade_write._checked_write(
+            client, VALID_WRITE, 100, WRITE_CONTEXT, internal
+        )
     assert moodle.count(SAVE) == 0
     assert moodle.grade is None
 
@@ -339,7 +345,11 @@ def test_the_guarded_sender_works_once(
     outcomes: list[str] = []
 
     def twice(
-        client: Any, params: Mapping[str, Any], max_grade: object, send: Any
+        client: Any,
+        params: Mapping[str, Any],
+        max_grade: object,
+        context: Any,
+        send: Any,
     ) -> Any:
         send(params)
         try:
@@ -349,7 +359,7 @@ def test_the_guarded_sender_works_once(
         return None
 
     monkeypatch.setattr(moodle_ws.grade_write, "_checked_write", twice)
-    MoodleClient(settings, transport).write_draft_grade(VALID_WRITE, 100)
+    MoodleClient(settings, transport).write_draft_grade(VALID_WRITE, 100, WRITE_CONTEXT)
     assert outcomes == [WRITE_NEEDS_HELPER]
     assert [name for name, _ in transport.calls] == [SAVE]
 
@@ -362,7 +372,11 @@ def test_the_guarded_sender_is_used_up_even_if_the_send_fails(
     outcomes: list[str] = []
 
     def retry_after_a_failure(
-        client: Any, params: Mapping[str, Any], max_grade: object, send: Any
+        client: Any,
+        params: Mapping[str, Any],
+        max_grade: object,
+        context: Any,
+        send: Any,
     ) -> Any:
         # A raw TimeoutError from the transport becomes the library's own MoodleUnreachable.
         with pytest.raises(MoodleUnreachable):
@@ -375,7 +389,7 @@ def test_the_guarded_sender_is_used_up_even_if_the_send_fails(
         return None
 
     monkeypatch.setattr(moodle_ws.grade_write, "_checked_write", retry_after_a_failure)
-    MoodleClient(settings, transport).write_draft_grade(VALID_WRITE, 100)
+    MoodleClient(settings, transport).write_draft_grade(VALID_WRITE, 100, WRITE_CONTEXT)
     assert outcomes == [WRITE_NEEDS_HELPER]
     assert len(transport.calls) == 1
 

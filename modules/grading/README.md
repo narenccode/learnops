@@ -2,8 +2,9 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: one piece of FR-G-01.** Only the submission-content reader exists. There is no command,
-web page, worker or database yet, and nothing here contacts Moodle.
+**Status: parts of FR-G-01 and FR-G-02.** The submission-content reader, the `grading fetch` command
+(read-only: `--dry-run` and `--check`) and the `http_ok` check exist. There is no web page, worker or
+database yet, so nothing is stored.
 
 ## Submission content (PRD B1.5)
 
@@ -28,6 +29,76 @@ Labels are matched in ASCII only, ignoring case: a look-alike letter (such as th
 `Repoſitory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
 editor would show it inside one; B1.5 leaves line endings open.
 
+## `grading fetch` (FR-G-01, read-only)
+
+```text
+cd modules/grading
+PYTHONPATH=../../libs python -m grading fetch --site moodle53 --course-shortname <name> --dry-run
+PYTHONPATH=../../libs python -m grading fetch --site moodle53 --course-shortname <name> --check
+```
+
+Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `libs/moodle_ws`). `--config
+<file.yaml>` takes the keys `site`, `course-shortname`, `dry-run` and `check`; the command line wins
+(decision 0020).
+
+- `--dry-run` reads Moodle (the course, its assignments, the submissions of the assignments to grade) and
+  lists, per assignment, whether it would be graded and why not; per submission, whether it was submitted
+  and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
+- `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
+- **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
+  until the grading database exists (design §13 row 13).
+- The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
+  the token. Control characters in Moodle's names are replaced, and so is any character the output
+  cannot encode (for example an arrow on Windows when the output is redirected to a file).
+
+**Rules:** a team-submission assignment, one that is not graded in points (a Scale assignment is graded
+in Moodle; guide, 7 Dec 2026), one whose description Moodle does not show yet, and one with marking
+workflow off are skipped, with the reason. Only submitted work is graded, and only in a marking state a
+draft can be written over (the guarded write's own states): a submission already ready for release or
+released is listed with its state, not graded, and not counted "to grade" (B4 R3). A mentor's own
+unreleased grade (B4 R16) is not in Moodle's submissions answer, so only the write can refuse that.
+
+**Not done yet:** the marking table (Moodle sends it as HTML; the shared parser reads the Markdown form
+only, and the HTML form is to be agreed with Course Studio), the report file download, suspended
+learners (Moodle leaves their rows out; lab check 11), and storing. **Not run against a Moodle site.**
+
+**Undo:** nothing is stored or sent, so there is nothing to undo.
+
+## The `http_ok` check (PRD C3.5, design §9.3)
+
+```python
+from grading.http_ok import check_http_ok
+
+result = check_http_ok(content.demo.value)   # result.result: "pass", "fail" or "error"
+```
+
+The demo URL must return HTTP 2xx within 10 s. It runs no learner code, uses the standard library
+only and keeps only the result, a reason code, the status and the time.
+
+- Only `http` and `https`, with no user or password in the address.
+- **Public addresses only.** The name is resolved once and every address must be public: loopback,
+  private, link-local, cloud metadata, shared address space, multicast and reserved ranges are refused,
+  also in their IPv4-mapped and NAT64 IPv6 forms and numeric forms such as `0x7f.1`. Any other IPv6
+  address must be global unicast (`2000::/3`). One non-public answer refuses the name. `blocked=` adds
+  the lab's own ranges.
+- The connection goes to the checked address, with the real host name for `Host` and the certificate.
+- At most 3 redirects, each checked again; no proxy; no body read. **One 10 s deadline for the whole
+  check:** a watchdog shuts the connection down when it runs out (for HTTPS, the TLS connection, from
+  before the handshake), so a server that answers one byte at a time cannot hold it longer, and an
+  answer after the deadline is a timeout, not a pass.
+- Every input gives a result, never an exception: a host that is not a valid DNS name, a redirect that
+  cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/café`)
+  is percent-encoded, as a browser would send it.
+- `fail`: a status other than 2xx, a timeout, a refused connection, a name that does not resolve.
+  `error`: not http(s), a credential in the address, a host that is not a DNS name, a non-public
+  address, too many redirects. An `error` never counts as a pass.
+
+**Not yet:** the http_check worker and job queue (they need the shared migration tool, #303), and the
+settings `GRADING_HTTP_OK_*` (the defaults are in the code until then). **Known limitation:** the
+operating system's name lookup has no timeout of its own, so the watchdog covers the connection but
+not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
+local server with a certificate authority made for the test.
+
 ## Tests
 
 ```text
@@ -36,4 +107,4 @@ pytest -q modules/grading/tests
 
 ## Configuration and undo
 
-No settings, and nothing is stored or sent, so there is nothing to undo.
+The reader has no settings. Nothing in this module stores or sends anything yet.
