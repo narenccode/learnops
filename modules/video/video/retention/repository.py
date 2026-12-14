@@ -211,9 +211,10 @@ class PostgresRepository:
 
     def mark_restored(self, lesson: str) -> bool:
         return self._changed(
-            "UPDATE video.lesson SET removed_at = NULL WHERE id = %s AND removed_at IS NOT NULL "
-            "RETURNING id",
-            (lesson,),
+            # Checked again here: the 30 days may have ended since the lesson was looked up.
+            "UPDATE video.lesson SET removed_at = NULL WHERE id = %s "
+            "AND removed_at > now() - make_interval(days => %s) RETURNING id",
+            (lesson, TRASH_DAYS),
         )
 
     def record(

@@ -171,3 +171,14 @@ def test_a_job_queued_while_retention_waits_is_seen(db: Any, mark: str) -> None:
             )
         thread.join(timeout=10)
     assert seen == [False]
+
+
+def test_a_lesson_that_expires_after_the_lookup_is_not_restored(db: Any) -> None:
+    lesson_id = lesson(db, "01-old", 200)
+    aged = "UPDATE video.lesson SET removed_at = now() - make_interval(days => %s)"
+    repo = PostgresRepository(db)
+    db.execute(aged, (29,))
+    found = repo.removed_lesson("intro", "01-basics/01-old")
+    assert found is not None and found.restorable
+    db.execute(aged, (31,))
+    assert repo.mark_restored(lesson_id) is False
