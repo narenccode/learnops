@@ -42,7 +42,8 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
 (decision 0020).
 
 - `--dry-run` reads Moodle (the course, its assignments, the submissions of the assignments to grade) and
-  lists, per assignment, whether it would be graded and why not; per submission, whether it was submitted
+  lists, per assignment, whether it would be graded and why not, and its marking table's criteria and
+  points (or why the table could not be used); per submission, whether it was submitted
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
 - **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
@@ -58,19 +59,26 @@ draft can be written over (the guarded write's own states): a submission already
 released is listed with its state, not graded, and not counted "to grade" (B4 R3). A mentor's own
 unreleased grade (B4 R16) is not in Moodle's submissions answer, so only the write can refuse that.
 
+**Marking table (B1.3):** read from the assignment description with the shared reader in
+`libs/contracts` (`read_marking_table_html`, the one Course Studio's HTML is read back with; PRD EXT-09).
+An assignment is skipped, with the reason, when its description is not HTML, has no marking table, has
+one outside the exact form (the reader's reason code and criterion row are printed, never the table's
+text), or when the table's total is not the assignment's maximum grade in Moodle: the write would refuse
+that one (`grade_scale_mismatch`, design "grade composition"). Fix it in Course Studio or Moodle, then
+fetch again.
+
 **Report file (B1.5 rule 4, design SEC-05):** only `--dry-run` downloads, and only when the online text
 has no `Report:` section: `report.md`, else `report.txt`, one file per submission and no other. It is
 refused before downloading when Moodle lists it as external (`report_file_external`) or larger than
 1 MB (`report_file_too_large`; the limit is proposed, the design gives none), and after when it is not
 UTF-8 text or holds a NUL byte (`report_file_not_text`). A length other than the size Moodle listed
 stops the run (an error answer is never read as the file), and a file of exactly the listed size is
-the learner's file even when it holds JSON that looks like Moodle's error (review on #403). It is read in memory, its words counted, and
-never saved or printed. A file Moodle cannot find is `report_file_not_found`; any other Moodle failure
-stops the run with exit 2, for example when the service lacks "Can download files" (`libs/moodle_ws`).
-`--check` downloads nothing.
+the learner's file even when it holds JSON that looks like Moodle's error (review on #403). It is read
+in memory, its words counted, and never saved or printed. A file Moodle cannot find is
+`report_file_not_found`; any other Moodle failure stops the run with exit 2, for example when the
+service lacks "Can download files" (`libs/moodle_ws`). `--check` downloads nothing.
 
-**Not done yet:** the marking table (Moodle sends it as HTML; the shared parser reads the Markdown form
-only, and the HTML form is to be agreed with Course Studio), suspended
+**Not done yet:** suspended
 learners (Moodle leaves their rows out; lab check 11), and storing. **Not run against a Moodle site.**
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.

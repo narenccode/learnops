@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from contracts import Criterion, MarkingTable, render_marking_table_html
 from grading.cli import main
 from moodle_ws import FileNotFound, MoodleUnreachable, SiteSettings, TokenInvalid
 from moodle_ws.http_transport import HttpTransport
@@ -22,6 +23,19 @@ ENV = {
     "MOODLE53_WS_TOKEN": "faketoken4tests",
 }
 SECRET_TEXT = "Report: a private reflection"
+TABLE_TEXT = "The demo link opens the app."
+TABLE = render_marking_table_html(
+    MarkingTable(
+        "table",
+        (
+            Criterion("Working demo", 6, TABLE_TEXT, ()),
+            Criterion("Report", 4, "The report explains two choices.", ()),
+        ),
+        10,
+    ),
+    10,
+).html
+assert TABLE is not None
 
 
 def assignment(id_: int, cmid: int, **change: Any) -> dict[str, Any]:
@@ -30,7 +44,7 @@ def assignment(id_: int, cmid: int, **change: Any) -> dict[str, Any]:
         "cmid": cmid,
         "course": 6,
         "name": f"Week {id_}",
-        "intro": "<p>task</p>",
+        "intro": f"<p>task</p>{TABLE}",
         "introformat": 1,
         "grade": 10,
         "markingworkflow": 1,
@@ -143,7 +157,7 @@ def test_dry_run_lists_what_a_fetch_would_take() -> None:
     assert "cmid 84" in out and "to grade" in out
     assert "cmid 85" in out and "team submission" in out
     assert "learner 21" in out and "learner 22" in out
-    assert "marking table: not read" in out.lower()
+    assert "marking table: 2 criteria, 10 points" in out
     assert moodle.functions == [
         "core_course_get_courses_by_field",
         "mod_assign_get_assignments",
@@ -156,6 +170,67 @@ def test_the_output_never_holds_submission_text_or_links() -> None:
     assert (
         SECRET_TEXT not in out and "example.org" not in out and "faketoken" not in out
     )
+    assert TABLE_TEXT not in out  # the table's text is Moodle's, not ours to print
+
+
+class Tables(FakeMoodle):
+    """Assignment 32 with the description given; the others as in FakeMoodle."""
+
+    def __init__(self, intro: str, grade: int = 10) -> None:
+        super().__init__()
+        self.intro, self.grade = intro, grade
+
+    def call(
+        self, settings: SiteSettings, function: str, params: Mapping[str, Any]
+    ) -> Any:
+        if function == "mod_assign_get_submissions":
+            self.functions.append(function)
+            raise AssertionError("an assignment that is not to grade is never read")
+        answer = super().call(settings, function, params)
+        if function == "mod_assign_get_assignments":
+            first = answer["courses"][0]["assignments"][0]
+            first["intro"], first["grade"] = self.intro, self.grade
+        return answer
+
+
+@pytest.mark.parametrize(
+    ("intro", "grade", "lines"),
+    [
+        (
+            "<p>task</p>",
+            10,
+            ["skipped, its description has no marking table. Fix the marking table"],
+        ),
+        (
+            str(TABLE).replace("<td>6</td>", "<td>six</td>"),
+            10,
+            [
+                "skipped, its marking table could not be read",
+                "marking table: not in the exact form (bad_points, criterion row 1). Fix the",
+            ],
+        ),
+        (
+            str(TABLE),
+            20,
+            [
+                "skipped, its marking table's total is not the assignment's maximum grade",
+                "marking table: 2 criteria, 10 points; the assignment's maximum grade in Moodle "
+                "is 20. Fix the marking table",
+            ],
+        ),
+    ],
+)
+def test_an_assignment_without_a_good_table_is_listed_with_why_and_not_read(
+    intro: str, grade: int, lines: list[str]
+) -> None:
+    moodle = Tables(intro, grade)
+    code, out, err = run([*BASE, "--dry-run"], moodle)
+    assert (code, err) == (0, "")
+    assert "2 assignments, 0 to grade, 0 submissions to grade" in out
+    for line in lines:
+        assert line in out
+    assert "mod_assign_get_submissions" not in moodle.functions
+    assert "six" not in out and TABLE_TEXT not in out
 
 
 def test_check_is_ok_when_the_reads_answer() -> None:

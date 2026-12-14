@@ -37,7 +37,7 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
-from .fetch import FetchPlan, ReadFile, plan_fetch
+from .fetch import AssignmentPlan, FetchPlan, ReadFile, plan_fetch
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -196,8 +196,9 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
             ),
             file=out,
         )
-        if assignment.marking_table == "not_read_html":
-            print(messages.DRY_RUN_TABLE, file=out)
+        table_line = _table_line(assignment)
+        if table_line is not None:
+            print(table_line, file=out)
         for row in assignment.submissions:
             parts = "".join(f"; {name} {code}" for name, code in row.parts.items())
             print(
@@ -210,6 +211,25 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
                 file=out,
             )
     print(messages.DRY_RUN_FOOTER, file=out)
+
+
+def _table_line(assignment: AssignmentPlan) -> str | None:
+    """What was read of the marking table: counts, a reason code and a row number only, never the
+    table's text (it comes from Moodle)."""
+    table, problem = assignment.marking_table, assignment.table_problem
+    if problem is not None:
+        where = (
+            messages.DRY_RUN_TABLE_ROW.format(row=problem.row) if problem.row else ""
+        )
+        return messages.DRY_RUN_TABLE_PROBLEM.format(code=problem.code, where=where)
+    if table is None:
+        return None
+    values = {"criteria": len(table.criteria), "points": table.points_total}
+    if assignment.status == "grade_scale_mismatch":
+        return messages.DRY_RUN_TABLE_TOTAL.format(
+            max_grade=assignment.max_grade, **values
+        )
+    return messages.DRY_RUN_TABLE.format(**values)
 
 
 def _clean(text: str, out: TextIO) -> str:
