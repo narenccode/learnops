@@ -64,8 +64,9 @@ If Moodle's HTTPS certificate comes from a private authority, as the lab's does,
 with `SSL_CERT_FILE` set to that authority's certificate file. Without it the gateway cannot fetch
 Moodle's keys, and every launch answers `401` "could not be verified".
 
-Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
-the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
+Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
+Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
 
 Sessions are held in memory so far, so the gateway **refuses to start** unless
 `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06, OI-07). Set it only for local

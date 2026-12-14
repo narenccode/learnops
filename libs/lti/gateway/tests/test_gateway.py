@@ -410,6 +410,8 @@ def test_session_returns_the_launch_without_any_token(config: GatewayConfig) -> 
         "42",
     )
     assert "id_token" not in response.text and "nonce" not in response.text
+    # The answer holds the CSRF token: nothing on the way may keep a copy (SEC-09).
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("cookie", [None, "not-a-real-session"])
