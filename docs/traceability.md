@@ -1421,7 +1421,7 @@ build) is answered. It is not connected to a job queue or a web page yet.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| `720p.mp4` is 1280x720 H.264 with AAC; `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
 | "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or none is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
 | Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files; if one move fails, the earlier files are put back (and kept in the temporary folder if they cannot be) | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs`, `test_a_failed_save_restores_every_earlier_output`, `test_a_failed_first_save_leaves_no_partial_result`, `test_earlier_files_are_kept_when_they_cannot_be_put_back` |
 | An output must be H.264 at its size, with AAC audio when the source has audio and no audio stream when it has none (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected`, `test_a_source_without_audio_gives_outputs_without_audio` |
@@ -1861,3 +1861,9 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+
+## Video: recordings without sound (`modules/video/video/transcode/`), FR-V-03, Release 3
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| A source with no sound is refused at once with a message that says why | FR-V-03, UI-05 | `test_a_video_without_sound_is_refused_before_anything_is_made` |
