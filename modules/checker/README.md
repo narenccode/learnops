@@ -94,6 +94,12 @@ python -m pytest modules/checker
 MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
+## Stored runs
+
+`checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
+command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m db_migrate up`
+(`libs/db_migrate`). `python -m db_migrate down checker` removes it **and every stored run**.
+
 ## Undo
 
 Nothing to undo: `checker check` only reads the package and prints. The undo commands
