@@ -142,7 +142,11 @@ checked, per-operation timeout, overall deadline, no retry.
 - A JSON answer holding `exception` or `errorcode` is Moodle's error and becomes the typed error, never
   the file. A download Moodle refuses comes back as HTTP 200 with
   `{"error": …, "errorcode": "accessexception", …}` (5.3 lab, 8 Dec 2026). Any other content is the
-  file; a learner's own JSON file holding `errorcode` is refused too (fail closed).
+  file. **With `expected_size`, an answer of exactly that length is the file**, even JSON holding
+  `errorcode`: a learner's own file may hold such text, and refusing it stopped a whole course's fetch
+  (review on #403). Moodle's error has its own length (125 bytes for a 66-byte file on the lab), so it
+  is still caught; only an error answer of exactly the listed size would be taken as the file.
+  Without `expected_size`, such JSON is refused (fail closed).
 
 **Checked on the 5.3 lab, 8 Dec 2026** (by hand, fictional data): with "Can download files" on, a
 66-byte file came back whole and its size matched. **Not verified:** which HTTP status Moodle gives for
