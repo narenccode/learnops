@@ -24,7 +24,7 @@ A Moodle course backup with the protected items (PRD B1.4), course completion an
 | Source | Fictional, original content written for LearnOps. No real learner data, real course content or third-party material |
 | Licence or consent | Apache-2.0, the same as the repository (PRD C-11, root `LICENSE`); confirmed by the guide on PR #61. No consent needed: no real person's work is included |
 
-## B8.3 Planted-error courses (owner: Student 2), built; not asserted
+## B8.3 Planted-error courses (owner: Student 2), built; asserted
 
 Variants based on B8.2, each with one known error from the checker catalogue (PRD C2.3), for testing
 the Course Checker in Release 1. CK-07 and the proposed CK-08 case instead use the merged course with
@@ -36,7 +36,7 @@ the B8.1 template as their baseline.
 | Source and licence | Fictional, derived from B8.2 (Apache-2.0, the same as the repository). No real learner data |
 | Status | **Built, not yet asserted.** All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). The guide answered the three questions on #256 on 30 November 2026 (decision 0022) |
 | Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v1`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
-| What the tests prove | The dataset is well formed and every entry maps to a valid CK rule (the tests do not read the `.mbz` files, which are in the release). **They do not show that the checker detects anything.** No checker exists yet; the 100 % target (PRD C2.7) is measured in Release 1 |
+| What the tests prove | `libs/contracts` checks the dataset is well formed. `modules/checker/tests/test_planted_errors.py` checks that the checker reports each planted error (PRD C2.7); without `CHECKER_B83_DIR` that covers the package variants only |
 
 **Layout.** `<variant-id>/package/` is a full copy of the B8.2 package with exactly one file changed.
 B8.2 is never changed. The folders `missing-body`, `duplicate-id`, `protected-id` and `invalid-mode`
@@ -130,7 +130,7 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
   values (input, `completion.xml` before and after, output) are recorded in this B8.3 section and in the
   notes of the `testdata-b8-3-v1` release, not only in the uncommitted `<output>.report.json`.
 
-**The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. CK-08 remains `assertable: false` until its scripted fixture is created and verified not to trigger CK-07. CK-12 remains `assertable: false` until the shared extractor is implemented and tested.
+**The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. Since 14 December 2026 all 14 are asserted by `modules/checker/tests/test_planted_errors.py`: the 4 package variants always, the 10 `.mbz` variants when `CHECKER_B83_DIR` names the folder with the release files. The v2 backups carry no marking table in Moodle, so CK-09 also reports the four tasks on them; the files are to be built again in the Release 1 lab.
 
 **CK-03 is expected on two variants (guide, issue #256, answer 2).** `ck-07-protected-item-changed` changes the merged course total from 200 to 180 (Final project 100 to 80), and `ck-11-graded-practice-h5p` adds a 10-point item (100 to 110). Both totals differ from the target given to the builder, so CK-03 reports them as a separate finding, and `also_expected` is `[CK-03]` for both. The Moodle files are not changed to hide it. `ck-11` also carries Moodle's default display name for the shared admin account and user id 2 in its content-bank file; there is no username, no e-mail and no `users.xml`. The guide accepted this and said not to rebuild it (answer 3).
 

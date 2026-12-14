@@ -122,23 +122,13 @@ def test_mapping_is_confirmed_by_design_owner() -> None:
     assert confirmation["date"] == "2026-11-26"
 
 
-def test_ck_12_is_not_asserted_because_the_shared_extractor_is_not_implemented() -> (
-    None
-):
-    (ck12,) = [v for v in _variants() if v["id"] == "ck-12-full-url-media"]
-    assert ck12["assertable"] is False
-    assert "item 19" in ck12["notes"]
-    assert "not implemented" in ck12["notes"] or "not built" in ck12["notes"]
-
-
-def test_ck_08_is_not_asserted_until_the_scripted_edit_is_built_and_checked_against_ck_07() -> (
-    None
-):
-    (ck08,) = [
-        v for v in _variants() if v["id"] == "ck-08-completion-criteria-missing-item"
-    ]
-    assert ck08["assertable"] is False
-    assert "approved in principle" in ck08["notes"].lower()
+def test_ck_08_and_ck_12_are_asserted_now_that_their_prerequisites_are_met() -> None:
+    by_id = {v["id"]: v for v in _variants()}
+    for name in ("ck-12-full-url-media", "ck-08-completion-criteria-missing-item"):
+        assert by_id[name].get("assertable", True) is True
+    assert "item 19" in by_id["ck-12-full-url-media"]["notes"]
+    notes = by_id["ck-08-completion-criteria-missing-item"]["notes"]
+    assert "approved in principle" in notes.lower()
 
 
 EXPLAINED_BY = {"CK-04", "CK-05", "CK-13"}
@@ -245,9 +235,8 @@ def test_ck_09_change_is_the_one_declared() -> None:
 
 
 def test_ck_12_url_is_in_the_source_file_only() -> None:
-    # Source-level check only. It does NOT show that the URL reaches media_refs of the B2 model or
-    # that a checker reports CK-12: the CK-12 scope is decided (issue #232, point 6) but the shared
-    # extractor (FR-C-01) is not implemented, so the expected finding is marked assertable: false.
+    # Source-level check only; the checker finding itself is asserted in
+    # modules/checker/tests/test_planted_errors.py.
     body = _text("ck-12-full-url-media", "weeks/01-guide.md")
     assert "https://example.invalid/diagram.png" in body
 
