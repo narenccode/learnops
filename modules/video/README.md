@@ -274,6 +274,13 @@ Mentors and administrators only. These routes return data; the page that shows t
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
 
+## Embed snippet (FR-V-13, part)
+
+`video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
+into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
+`MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
+site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
