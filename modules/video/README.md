@@ -1,9 +1,14 @@
-# Video service (`modules/video`), Release 3 skeleton
+# Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4). This skeleton gives the Video module the pieces every LearnOps service
-has (PRD OPS-01 to OPS-04): configuration from the environment, JSON logs, `GET /health`, and a
-Compose entry. It has **no** upload, processing, database or LTI yet; those arrive in later pull
-requests, one requirement each (design `docs/design/video.md`, section 13).
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+
+- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
+  routes, and the commands for re-processing, retention and removal.
+- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
+  snippet are code with no route or page that calls them.
+- **Missing:** the upload server and form, every web page, and approving a new version.
+
+The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
 The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
@@ -335,26 +340,52 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 
 ## Backup and restore (OPS-08)
 
-Back up **both**, with the web service and the worker stopped so that they match: the tool database (the `video`
-and `shared` schemas) and the media store.
+This is a **whole-tool** operation, not a Video-only one. The `shared` schema holds other modules' rows (the
+audit log and course links): restoring it **rolls their data back too**, so agree it with every module owner.
+A backup is the tool database (the `video` and `shared` schemas) **and** the media store, taken at the same time.
+
+**Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
+gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
+`video.retention`, `video.remove`, `video.reprocess` and the BigBlueButton poll).
+
+### Back up
 
 ```powershell
 pg_dump -Fc -n shared -n video -f video-tool.dump "<database address>"
 ```
 
-Media store: with `MEDIA_STORAGE=local`, copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/`
-included. With `s3`, use the storage provider's own copy or versioning tools.
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included.
+- `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
+  provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
+  metadata (such as content type). Note the number of objects.
 
-Restore into an **empty** database whose accounts (roles) already exist, and put the media folder back:
+Start the services again when both copies have finished without an error.
 
-```powershell
-pg_restore --exit-on-error --single-transaction -d "<empty database address>" video-tool.dump
-```
+### Restore
 
-`shared` also holds other modules' rows (the audit log and course links), so restoring it is a whole-tool step,
-agreed with the other module owners. A backup holds lecture recordings and personal data: keep it outside the
-repository and delete it as `docs/data-map.md` says. **Tried** on a throwaway PostgreSQL 16 with one lesson row;
-**NOT VERIFIED** on the lab, with the module's restricted account, or with an S3 store.
+1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
+
+   ```powershell
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" video-tool.dump
+   ```
+
+2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of objects with the one you noted.
+3. Check that the two match. Every key listed by the first query must exist, and every folder listed by the
+   second must hold `lesson.json` under `courses/<course>/`:
+
+   ```sql
+   SELECT u.storage_key FROM video.upload u JOIN video.lesson l ON l.id = u.lesson_id
+    WHERE u.state = 'complete' AND l.raw_deleted_at IS NULL AND l.removed_at IS NULL;
+   SELECT course_slug, lesson_id FROM video.lesson WHERE state = 'ready' AND removed_at IS NULL;
+   ```
+
+4. Start the services only when the restore exited without an error and the check passed.
+
+A backup holds lecture recordings and personal data: keep it outside the repository and delete it as
+`docs/data-map.md` says. The database dump and restore were **tried** on a throwaway PostgreSQL 16 with one lesson
+row. **NOT VERIFIED:** the media steps and the check, the lab, the module's restricted account, and **restoring
+from S3**.
 
 ## Logs
 
