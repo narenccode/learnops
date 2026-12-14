@@ -4,19 +4,23 @@ The call shape (task video_summary, input {"segments": [...]}, output {"summary_
 PROPOSED: only the 4000-character limit is recorded as agreed. model.run() retries once when the
 answer breaks the schema (PRD B5.2); there is no further retry here.
 
-No command calls make_summary() yet: a caller must record the audit entry (OPS-06) first, and
-nothing on main writes one.
+make_summary() records the audit entry (OPS-06) in the caller's database transaction: entry, then
+file, then commit. No entry means no file: a failed write rolls the entry back, and a failed commit
+puts the earlier file back.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any, Final
+from contextlib import AbstractContextManager
+from typing import Any, Final, Protocol
 
 import model_interface as model
+from audit_log import AuditEntry, Connection, record
+from audit_log.entry import check as check_entry
 
 from video.chapters import step as chapters
-from video.storage.base import MediaStore
+from media_storage.base import MediaStore
 from video.summary import messages
 
 TASK: Final = "video_summary"
@@ -40,6 +44,23 @@ OUTPUT_SCHEMA: Final = {
         "summary_md": {"type": "string", "pattern": "\\S", "maxLength": MAX_CHARS}
     },
 }
+
+
+class Database(Connection, Protocol):
+    def transaction(self) -> AbstractContextManager[Any]: ...
+
+
+def audit_entry(lesson: str) -> AuditEntry:
+    """A command has no LTI course, so the lesson folder's slugs stand for which course and lesson."""
+    parts = lesson.split("/")
+    names = ("course", "module", "lesson")
+    ids = dict(zip(names, parts[-3:])) if len(parts) >= 3 else {"lesson": parts[-1]}
+    return AuditEntry(
+        module="video",
+        actor="system:video-summary",
+        action="summary.write",
+        object_ids=ids,
+    )
 
 
 class StepError(Exception):
@@ -111,9 +132,44 @@ def write_summary(store: MediaStore, lesson: str, text: str, stamp: str) -> str 
     return kept
 
 
-def make_summary(store: MediaStore, lesson: str, stamp: str) -> str | None:
-    """The whole step, for the future audited caller. Returns the trash key of a replaced file."""
+def put_back(store: MediaStore, lesson: str, kept: str | None) -> None:
+    """Undo `write_summary`: the earlier file again, or no file. The backup stays in `.trash/`."""
+    target = f"{lesson}/{SUMMARY_FILE}"
+    try:
+        if kept is None:
+            store.delete(target)
+        else:
+            store.put_bytes(target, store.read_bytes(kept))
+    except Exception:
+        message = (
+            messages.DELETE_BY_HAND.format(target=target)
+            if kept is None
+            else messages.RESTORE_BY_HAND.format(target=target, backup=kept)
+        )
+        raise StepError(message) from None
+
+
+def make_summary(
+    store: MediaStore, lesson: str, stamp: str, database: Database
+) -> str | None:
+    """The whole step, audited. Returns the trash key of a replaced file."""
     refuse_published(store, lesson)
+    entry = audit_entry(lesson)
+    check_entry(
+        entry
+    )  # before the model: a name the audit log refuses must not cost a call
     text = draft_summary(read_inputs(store, lesson))
     refuse_published(store, lesson)  # published while the model was running
-    return write_summary(store, lesson, text, stamp)
+    written = False
+    try:
+        with database.transaction():
+            record(database, entry)
+            kept = write_summary(store, lesson, text, stamp)
+            written = True
+    except BaseException as error:  # Ctrl+C too: no changed file without its entry
+        if written:  # the commit itself failed or was interrupted
+            put_back(store, lesson, kept)
+            if isinstance(error, Exception):
+                raise StepError(messages.NOT_RECORDED) from None
+        raise
+    return kept

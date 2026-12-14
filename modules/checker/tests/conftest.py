@@ -9,5 +9,8 @@ import sys
 from pathlib import Path
 
 MODULE_ROOT = Path(__file__).resolve().parents[1]
-if str(MODULE_ROOT) not in sys.path:
-    sys.path.insert(0, str(MODULE_ROOT))
+# libs/ too: without it `contracts` can resolve to the schema folder at the repository root.
+LIBS = MODULE_ROOT.parents[1] / "libs"
+for extra in (MODULE_ROOT, LIBS):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
