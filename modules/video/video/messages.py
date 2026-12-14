@@ -35,3 +35,12 @@ WORKER_NEEDS_LOCAL_STORE = (
 )
 HEALTH_OK = "ok"
 INTERNAL_ERROR = "Internal Server Error"
+
+AUDIT_NOT_SET = (
+    "Nothing was written: every change needs an audit entry (OPS-06), and VIDEO_DATABASE_URL is not set. "
+    "Set it to the Video module's database address, or use --dry-run or --check."
+)
+AUDIT_UNAVAILABLE = (
+    "Nothing was written: the audit entry could not be saved ({error}). Check VIDEO_DATABASE_URL and "
+    "that the database is running."
+)

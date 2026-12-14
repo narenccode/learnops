@@ -1861,3 +1861,10 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+
+## Video command audit entries (`modules/video/video/step_audit.py`), OPS-06, Release 3
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Transcode, slides and the lesson file record an entry before writing | OPS-06 | `test_a_run_into_a_lesson_folder_is_audited_with_its_slugs`, `test_slides_are_audited_and_need_a_database`, `test_writing_is_audited_first_and_nothing_is_written_without_a_database` |
+| No entry, no change; the driver's text is not shown | OPS-06, C-06 | `test_without_a_database_nothing_is_transcoded`, `test_an_entry_that_cannot_be_saved_stops_the_write_without_the_drivers_text` |

@@ -253,6 +253,13 @@ recording every step in `video.step`.
 second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
 sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
 
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.

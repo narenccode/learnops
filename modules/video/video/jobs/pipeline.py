@@ -72,10 +72,14 @@ _EXTRA_PREFIXES = {
 }
 # A proxy address can hold a password, so only the steps that use the network get it.
 _PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
+_AUDIT = ("VIDEO_DATABASE_URL",)  # the steps that write their own audit entry
 _EXTRA_NAMES = {
+    "transcode": _AUDIT,
+    "slides": _AUDIT,
+    "manifest": _AUDIT,
     "transcribe": _PROXIES,
     "chapters": _PROXIES,
-    "summary": (*_PROXIES, "VIDEO_DATABASE_URL"),  # it writes its own audit entry
+    "summary": (*_PROXIES, *_AUDIT),
 }
 
 

@@ -1,6 +1,7 @@
 """FR-V-03 command line: --dry-run, --check, --config, exit codes 0, 1 and 2 (OPS-05)."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from video.transcode import cli
@@ -9,7 +10,7 @@ from video.transcode.errors import TranscodeError
 
 from fake_ffmpeg import FakeRunner, probe_json
 
-ENV = {"FFMPEG_H264_ENCODER": "libx264"}
+ENV = {"FFMPEG_H264_ENCODER": "libx264", "VIDEO_DATABASE_URL": "postgresql://unused"}
 
 
 def fake() -> FakeRunner:
@@ -179,3 +180,27 @@ def test_settings_read_the_flag_and_defaults() -> None:
 def test_bad_settings_are_rejected(bad: dict[str, str]) -> None:
     with pytest.raises((ConfigError, TranscodeError)):
         TranscodeSettings.from_env(bad)
+
+
+def test_a_run_into_a_lesson_folder_is_audited_with_its_slugs(
+    tmp_path: Path, audit: Any
+) -> None:
+    out = tmp_path / "courses" / "intro" / "01-a" / "01-b"
+    assert (
+        cli.main([str(src(tmp_path)), str(out), "--dry-run"], env=ENV, runner=fake())
+        == 0
+    )
+    assert audit.entries == []
+    assert cli.main([str(src(tmp_path)), str(out)], env=ENV, runner=fake()) == 0
+    (entry,) = audit.entries
+    assert entry[1:3] == ("system:video-transcode", "transcode.start")
+    assert any("intro" in str(value) for value in entry)
+
+
+def test_without_a_database_nothing_is_transcoded(tmp_path: Path) -> None:
+    env = {"FFMPEG_H264_ENCODER": "libx264"}
+    runner = fake()
+    assert (
+        cli.main([str(src(tmp_path)), str(tmp_path / "o")], env=env, runner=runner) == 2
+    )
+    assert not (tmp_path / "o" / "720p.mp4").exists()
