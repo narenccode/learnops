@@ -510,6 +510,9 @@ WEB_CSRF_REFUSED = (
 WEB_LENGTH_REQUIRED = (
     "The upload did not say how large it is. Upload the file from the page."
 )
+WEB_UPLOAD_UNREADABLE = (
+    "The upload could not be read. Choose one .mbz backup and upload it again."
+)
 WEB_UPLOAD_MISSING = "No file was received. Choose a .mbz backup and upload again."
 WEB_RUN_NOT_FOUND = (
     "This check does not exist in your course. Open the list of checks and choose one."

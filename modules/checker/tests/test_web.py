@@ -6,6 +6,8 @@ The database is faked here; `test_runs.py` covers the SQL on PostgreSQL.
 from __future__ import annotations
 
 import datetime
+import os
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,7 +16,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from checker import runs, web
+from checker import runs, uploads, web
 from checker.errors import UsageError
 from fastapi.testclient import TestClient
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal
@@ -96,6 +98,13 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Store:
         lambda _, run_id, *, iss, context_id: next(
             (r for r in store.mine(iss, context_id) if r.id == run_id), None
         ),
+    )
+    monkeypatch.setattr(
+        runs,
+        "waiting_uploads",
+        lambda _: {
+            r.source.upload for r in store.runs if r.status in ("queued", "running")
+        },
     )
     return store
 
@@ -201,6 +210,7 @@ def test_another_session_s_token_does_not_pass(store: Store, tmp_path: Path) -> 
         (BACKUP, "course.zip", 400, "upload_not_mbz"),
         (b"", "course.mbz", 400, "upload_empty"),
     ],
+    ids=["over-the-limit", "far-over", "not-gzip", "wrong-suffix", "empty"],
 )
 def test_a_wrong_upload_says_why_and_leaves_nothing(
     store: Store, tmp_path: Path, data: bytes, name: str, status: int, code: str
@@ -279,3 +289,93 @@ def test_on_postgresql_the_run_and_its_audit_entry_are_saved_together(
         db.execute("ALTER TABLE shared.audit_log_away RENAME TO audit_log")
     assert len(made.get("/api/runs").json()["runs"]) == 1
     assert len(list(tmp_path.iterdir())) == 1
+    stray = tmp_path / ("b" * 32 + ".mbz")
+    stray.write_bytes(b"x")
+    for path in tmp_path.iterdir():
+        age(path)
+    assert uploads.remove_leftovers(db, tmp_path) == 1
+    assert not stray.exists() and len(list(tmp_path.iterdir())) == 1
+
+
+def age(path: Path) -> Path:
+    old = time.time() - 7200
+    os.utime(path, (old, old))
+    return path
+
+
+def test_a_failed_commit_leaves_a_file_that_a_later_upload_removes(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @contextmanager
+    def fails_at_commit() -> Iterator[None]:
+        saved = list(store.runs)
+        yield
+        store.runs[:] = saved  # rolled back
+        raise psycopg.OperationalError("commit failed")
+
+    working = store.connection.transaction
+    monkeypatch.setattr(store.connection, "transaction", fails_at_commit)
+    assert upload(client(store, tmp_path)).status_code == 503
+    assert store.runs == []
+    [leftover] = tmp_path.iterdir()  # kept: the commit might have got through
+    monkeypatch.setattr(store.connection, "transaction", working)
+    age(leftover)
+    assert upload(client(store, tmp_path)).status_code == 202
+    [kept] = tmp_path.iterdir()
+    assert kept.name == store.runs[0].source.upload
+
+
+def test_only_old_files_of_our_own_that_no_run_names_are_removed(
+    store: Store, tmp_path: Path
+) -> None:
+    upload(client(store, tmp_path))
+    [queued] = tmp_path.iterdir()
+    age(queued)
+    fresh = tmp_path / ("a" * 32 + ".mbz")
+    other = tmp_path / "keep-me.mbz"
+    fresh.write_bytes(b"x")
+    other.write_bytes(b"x")
+    age(other)
+    assert uploads.remove_leftovers(store.connection, tmp_path) == 0  # type: ignore[arg-type]
+    age(fresh)
+    assert uploads.remove_leftovers(store.connection, tmp_path) == 1  # type: ignore[arg-type]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        [queued.name, other.name]
+    )
+
+
+def test_a_chunked_upload_is_refused_before_its_body_is_stored(
+    store: Store, tmp_path: Path
+) -> None:
+    headers = {**GOOD, "Transfer-Encoding": "chunked"}
+    answer = upload(client(store, tmp_path), headers=headers)
+    assert (answer.status_code, answer.json()["error"]) == (411, "length_required")
+    assert not store.runs and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("multipart/form-data", b"no boundary"),
+        ("multipart/form-data; boundary=x", b"not a multipart body"),
+        (
+            "multipart/form-data; boundary=x",
+            b"".join(
+                b'--x\r\nContent-Disposition: form-data; name="backup"; filename="%d.mbz"'
+                b"\r\n\r\nx\r\n" % number
+                for number in (1, 2)
+            )
+            + b"--x--\r\n",
+        ),
+    ],
+    ids=["no-boundary", "broken", "two-files"],
+)
+def test_a_form_that_cannot_be_read_gets_our_answer(
+    store: Store, tmp_path: Path, content_type: str, body: bytes
+) -> None:
+    headers = {**GOOD, "Content-Type": content_type}
+    answer = client(store, tmp_path).post("/api/runs", content=body, headers=headers)
+    assert answer.status_code == 400, answer.text
+    assert answer.json()["error"] in ("upload_unreadable", "upload_missing")
+    assert answer.json()["message"]
+    assert not store.runs and not list(tmp_path.iterdir())

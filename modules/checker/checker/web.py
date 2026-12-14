@@ -33,7 +33,10 @@ from gateway_session import (
     SessionSource,
 )
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
-from starlette.datastructures import UploadFile
+from python_multipart.exceptions import MultipartParseError
+from starlette.datastructures import FormData, UploadFile
+from starlette.exceptions import HTTPException
+from starlette.formparsers import MultiPartException
 
 from . import messages, runs, uploads
 from .check import today
@@ -241,7 +244,32 @@ def create_app(
             raise _Refused(404, "run_not_found", messages.WEB_RUN_NOT_FOUND)
         return {**_summary(run), "results": run.results}
 
+    def remove_leftovers() -> None:
+        try:
+            with database() as connection:
+                removed = uploads.remove_leftovers(connection, config.upload_dir)
+        except (psycopg.Error, OSError) as error:  # never a reason to refuse an upload
+            log_line("cleanup_failed", level="ERROR", error=type(error).__name__)
+            return
+        if removed:
+            log_line("leftover_uploads_removed", count=removed)
+
+    async def read_form(request: Request) -> FormData:
+        try:
+            return await request.form(max_files=1, max_fields=1)
+        except (
+            HTTPException,
+            MultiPartException,
+            MultipartParseError,
+            KeyError,
+            ValueError,
+        ):
+            raise _Refused(
+                400, "upload_unreadable", messages.WEB_UPLOAD_UNREADABLE
+            ) from None
+
     def queue(file: UploadFile, principal: Principal) -> UUID:
+        remove_leftovers()
         owner = runs.Owner(principal.iss, principal.context_id, principal.sub)
         with database() as connection, connection.transaction():
 
@@ -280,18 +308,23 @@ def create_app(
         ):
             raise _Refused(403, "csrf_refused", messages.WEB_CSRF_REFUSED)
         length = request.headers.get("content-length", "")
-        if not (length.isascii() and length.isdigit()):
+        # A chunked body is as long as it likes, whatever Content-Length says.
+        chunked = "transfer-encoding" in request.headers
+        if chunked or not (length.isascii() and length.isdigit()):
             raise _Refused(411, "length_required", messages.WEB_LENGTH_REQUIRED)
         limit = config.max_upload_bytes // _MB
         if int(length) > config.max_upload_bytes + _FORM_OVERHEAD:
             raise _Refused(
                 413, "upload_too_large", messages.UPLOAD_TOO_LARGE.format(limit=limit)
             )
-        async with request.form(max_files=1, max_fields=1) as form:
+        form = await read_form(request)
+        try:
             file = form.get("backup")
             if not isinstance(file, UploadFile):
                 raise _Refused(400, "upload_missing", messages.WEB_UPLOAD_MISSING)
             run_id = await run_in_threadpool(queue, file, principal)
+        finally:
+            await form.close()
         return {"id": str(run_id), "status": "queued"}
 
     return app

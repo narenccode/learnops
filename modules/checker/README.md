@@ -128,5 +128,7 @@ database account needs the checker's own tables and `INSERT` on `shared.audit_lo
 
 Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, `GET /api/session`,
 `GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs` (multipart field `backup`, a `.mbz`, with the
-`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. Undo: stop
+`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
+an hour old and no waiting run names it. Nothing limits how many uploads a course may have
+waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
 the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.

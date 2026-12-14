@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import os
 import gzip
 import io
 import stat
@@ -56,7 +57,8 @@ def test_the_file_is_stored_under_a_random_name_and_queued_for_the_course(
     [stored] = list(tmp_path.iterdir())
     assert stored.name == source.upload and "course" not in stored.name
     assert stored.read_bytes() == BACKUP
-    assert stat.S_IMODE(stored.stat().st_mode) == 0o600
+    if os.name != "nt":  # Windows has no such file mode
+        assert stat.S_IMODE(stored.stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize(
