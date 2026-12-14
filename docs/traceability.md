@@ -1908,6 +1908,16 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
 
+## Shared gateway session client (`libs/gateway_session`), SEC-02, FR-C-09 and FR-S-10
+
+Moved from `modules/studio/studio/auth.py` so the checker's web view and Studio read the gateway's session
+with one client; Studio's behaviour and imports are unchanged.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Studio's session checks, now through the shared client | SEC-02, FR-S-10 | `modules/studio/tests/test_studio_session.py` |
+| Each tool supplies its own sentences, and a missing one fails at start-up | UI-05, SEC-02 | `libs/gateway_session/tests/test_client.py` |
+
 | Behaviour | Requirement | Tests (`modules/checker/tests/test_check_backup.py`) |
 |---|---|---|
 | CK-03 on a backup needs `--target-points`; without it the rule is `not checked` | FR-C-03, FR-C-04 | `test_ck03_on_a_backup_is_judged_only_against_a_given_target`, `test_a_target_that_is_not_a_positive_number_is_a_usage_error`, `test_a_package_takes_no_target` |
