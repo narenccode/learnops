@@ -1386,7 +1386,7 @@ failed to build (`useradd video`: the base image already has that group), which 
 | Logs are JSON with request id, action, status, duration, and empty `user` and `course` until LTI exists; fields off the allow-list and exception text never appear | OPS-04 | `test_each_line_is_one_json_object_with_the_required_fields`, `test_fields_that_are_not_on_the_allow_list_are_dropped`, `test_an_exception_logs_its_class_only_never_its_text`, `test_the_level_filters_lines`, `test_configuring_twice_does_not_duplicate_lines` |
 | The access log holds the route template, never the path, query string or headers; a valid request id is kept and an invalid one replaced; an unhandled error is a 500 logged by class only | OPS-04, SEC-03 | `test_every_request_is_logged_with_id_action_and_status`, `test_query_strings_and_headers_never_reach_the_log`, `test_an_unknown_path_is_logged_as_unmatched_without_the_path`, `test_an_unhandled_error_is_a_500_and_the_log_has_the_class_not_the_text`, `test_a_valid_request_id_is_kept_and_an_invalid_one_is_replaced` |
 | The image runs uvicorn without its own access log and not as root; no interactive docs; no media route exists, so nothing under `.pending/` or `.trash/` can be served | OPS-04, design §9 | `test_the_image_starts_uvicorn_without_its_own_access_log`, `test_the_image_does_not_run_as_root`, `test_the_interactive_docs_are_not_exposed`, `test_the_skeleton_serves_no_media_and_no_pending_or_trash_paths` |
-| **NOT YET IMPLEMENTED (foundation only).** The worker is a separate process and Compose service that takes no jobs. There is no job queue, no heavy work and nothing that shows a worker running on another host by configuration; they come with the later queue work (design work row 6) | OPS-10 | None. No test here is evidence for OPS-10 (`test_the_worker_stops_cleanly_when_asked` shows only a clean stop) |
+| The worker is a separate process and Compose service (the job queue is in its own section below) | OPS-10 | `test_the_worker_stops_cleanly_when_asked` shows only a clean stop |
 | Process behaviour found in the peer review of the Studio skeleton (#296), which this skeleton follows: uvicorn's lines are JSON and its access log is off; the worker refuses any argument (exit 2) without repeating it; a busy health port or a bad setting ends with one JSON line and exit 2, no traceback; Compose passes the worker health port through | OPS-02, OPS-04 | `test_video_process.py`: `test_uvicorn_lines_are_written_as_json_and_its_access_log_is_off`, `test_the_worker_refuses_an_argument_instead_of_starting`, `test_a_busy_health_port_ends_with_the_message_and_exit_code_2`, `test_a_bad_setting_ends_with_the_message_and_exit_code_2`, `test_compose_passes_the_worker_health_port_through` |
 | The README gives install, configure, run, check and undo steps | OPS-09 | Read by a reviewer; no test |
 
@@ -1684,8 +1684,8 @@ been compared with how Moodle shows the same page. Tests: `modules/studio/tests/
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
-with a real model. **FR-V-06 in part:** the command only previews and checks; it writes nothing until an
-audit entry can be recorded (OPS-06). Mentor approval (C-09) is not built. The 4000-character limit was
+with a real model. **FR-V-06 in part:** a run writes the file with an
+audit entry in the same transaction (OPS-06, this command only). Mentor approval (C-09) is not built. The 4000-character limit was
 agreed on 7 December 2026 ([reply](https://github.com/narenccode/learnops/pull/324#issuecomment-7490513068));
 the call shape is **PROPOSED**, not yet confirmed: task `video_summary`, input `{"segments": [...]}`,
 output `{"summary_md": string}`.
@@ -1695,11 +1695,13 @@ output `{"summary_md": string}`.
 | Summary written as a draft from sorted spoken segments | FR-V-06, B5.1 | `test_writes_the_summary_as_a_draft`, `test_only_sorted_spoken_segments_are_sent` |
 | Call shape; task names unique | B5.1 | `test_the_call_shape_proposed_for_video_summary`, `test_task_names_are_unique_with_the_chapters_task` |
 | A bad answer or transcript writes nothing | B5.2, UI-05 | `test_an_answer_that_breaks_the_shape_writes_nothing`, `test_no_usable_transcript_stops_before_the_model` |
-| The command writes nothing without an audit entry | OPS-06 | `test_the_command_writes_nothing_until_audit_logging_exists` |
+| The command writes nothing without an audit entry | OPS-06 | `test_without_a_database_setting_nothing_is_written` |
 | HTML, links, images and web addresses refused | C-09, B5.2 | `test_html_links_and_images_are_refused`, `test_ordinary_markdown_is_kept` |
 | Published lesson unchanged; backups kept | C-09, C-05 | `test_a_published_lesson_is_not_changed`, `test_reruns_in_the_same_second_keep_every_backup` |
 | Feature flag, off by default | EXT-05, B6.2 | `test_switched_off_by_default`, `test_a_flag_that_is_not_true_or_false_is_refused` |
 | `--dry-run`, `--check`, `--config` | OPS-05, C-05 | `test_dry_run_calls_and_changes_nothing`, `test_check_is_read_only`, `test_config_file_and_bad_options`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_an_unexpected_error_is_exit_2_without_its_text` |
+| A run writes the file and one audit entry; no entry means no file; a failed write leaves no entry; an unreachable database stops before the model; a failed commit puts the earlier file back, or says how to do it by hand | FR-V-06, OPS-06 | `test_a_run_writes_the_summary_and_records_one_audit_entry`, `test_nothing_is_written_when_the_entry_cannot_be_recorded`, `test_a_failed_write_commits_no_entry`, `test_an_unreachable_database_stops_before_the_model`, `test_a_failed_commit_puts_the_file_back`, `test_a_failed_restore_keeps_the_backup_and_says_how_to_recover` |
+
 ## LTI gateway: configuration, sessions and tool routing (B3 consumer)
 
 Files: `libs/lti/gateway/`, tests in `libs/lti/gateway/tests/test_gateway.py`. Launch validation
@@ -1831,6 +1833,23 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## Video job queue and worker (`modules/video/video/jobs/`), OPS-10 (part), Release 3
+
+Heavy work runs in the worker, not in a web request. **NOT VERIFIED:** in a container, on the `tools` host, or on
+a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips without `TEST_DATABASE_URL`**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/jobs/` |
+|---|---|---|
+| Steps run in order, each recorded; succeeded steps are not repeated | OPS-10, C4.5 | `test_the_steps_run_in_order_and_the_job_succeeds`, `test_a_retry_does_not_repeat_the_steps_that_succeeded` |
+| A failed required step is retried with a wait, then fails the job; summary and slides do not stop it | C4.8 | `test_a_required_step_that_fails_stops_the_job_and_asks_for_a_retry`, `test_the_last_attempt_is_not_retried`, `test_an_optional_step_that_fails_does_not_stop_the_job`, `test_a_failed_job_is_queued_for_later_and_then_fails_for_good` |
+| One worker per job; a job left running is recovered; only its holder may finish it | C4.5 | `test_two_workers_never_claim_the_same_job`, `test_a_job_left_running_is_recovered_and_only_its_new_holder_may_finish_it` |
+| Errors shown are the step's own message, never a traceback or an error's text | UI-05, OPS-04 | `test_the_reason_is_the_steps_message_and_never_a_traceback`, `test_an_unexpected_error_is_recorded_without_its_text`, `test_the_worker_keeps_running_after_a_failed_poll_and_logs_only_the_type` |
+| Programs are argument lists; a title cannot become an option | SEC-05 | `test_each_command_is_a_list_and_a_title_cannot_become_an_option` |
+| A worker that lost its job stops and cannot change its steps | OPS-10 | `test_a_worker_that_lost_its_job_stops`, `test_a_worker_that_lost_its_job_cannot_touch_the_steps` |
+| Each step sees only the settings it needs; paths are checked before use | SEC-05, C-08 | `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit`, `test_a_path_that_leaves_the_store_starts_nothing` |
+| A shown reason holds no warning, log line, control character or media path | UI-05, OPS-04 | `test_a_warning_printed_last_does_not_become_the_reason`, `test_the_reason_has_no_control_characters_no_media_root_and_a_limit` |
+| Job changes are audited with the course | OPS-06 | `test_a_job_that_succeeds_makes_the_lesson_ready_and_is_audited` |
 
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
