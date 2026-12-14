@@ -160,24 +160,49 @@ cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) 
 
 ## Summary step (FR-V-06)
 
-`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
-of a lesson. It is a **temporary development command**: design section 6 does not list it.
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` makes, previews or checks the
+summary of a lesson. It is a **temporary development command**: design section 6 does not list it.
 
-- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
-  before the store or the model is touched, because no audit entry can be recorded: the
-  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
-- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
-  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+- **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
+  before the store or the model is touched without it. The entry is recorded in the same transaction as
+  the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
+  removed). If that also fails, the message says which file to restore or delete by hand. If the database
+  saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
+- Ctrl+C during the commit also puts the file back. A killed process cannot: check the audit log after one.
+- The database account needs `INSERT` on `shared.audit_log`. No migration grants it: database roles and grants,
+  and who creates them on the `tools` host, are still open in decision 0024. **NOT VERIFIED** on the lab database.
+- The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
+  course context id is empty.
+- It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
 - **AI draft:** a mentor must check it (C-09). Approval is not built yet.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
-- **Undo:** the command changes nothing, so there is nothing to undo.
+- **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
+  stays.
 
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
+
+## Manifest step (FR-V-08)
+
+`python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
+files and writes `cues.json` (an empty list, if there is none) and then, **last**, `lesson.json`. It is a
+**temporary development command**: design section 6 does not list it.
+
+- **Required:** `720p.mp4` (1280x720, H.264, AAC), `poster.jpg`, `captions.en.vtt`, `transcript.en.json`,
+  `chapters.json`. **Listed when present:** `360p.mp4`, `camera.mp4`, `screen.mp4`, `slides.json`,
+  `summary.en.md`.
+- Nothing is written when a file is missing or invalid, or a chapter, slide or cue time is past the video
+  length. A lesson that already has `lesson.json` is refused.
+- The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
+- `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
+- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
+
+**NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
 
 ## Slide index step (FR-V-07)
 
