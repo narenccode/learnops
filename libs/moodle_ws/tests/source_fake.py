@@ -4,9 +4,12 @@ NOT a recording and NOT lab-verified. Every behaviour here is what B4 records fr
 code (contracts/moodle-ws.v1.md §6a, §7) or what the guide read in it (§3a, PR #64):
 
 * get_submission_status: `lastattempt.gradingstatus` is the workflow state; `lastattempt` is left
-  out when the learner lacks viewownsubmissionsummary (R6, lab check 12).
+  out when the learner lacks viewownsubmissionsummary (R6, lab check 12). The latest attempt is in
+  `lastattempt.submission.attemptnumber`, or `teamsubmission` for a team assignment (5.3 lab, 7 Dec).
 * get_grades: `assignments[].grades[]` with `userid`, `attemptnumber` and `grade` as text with five
-  decimals (R1, R9; the decimals are lab check 13); "no grades" is a warning.
+  decimals (R1, R9; the decimals are lab check 13); "no grades" is a warning. Only the row of the
+  learner's LATEST attempt is returned (`s.latest = 1`, B4 §6a): a grade on an earlier attempt is
+  not in the answer.
 * save_grade on 5.3: a submission already in readyforrelease or released keeps its old grade and
   state while the call looks successful. On 4.5 it is overwritten (R3, lab check 16).
 * get_grades before the write (R16): the same answer; a learner with no grade has no row, a grade
@@ -40,11 +43,16 @@ class SourceFakeMoodle:
     version: str
     state: str = "notmarked"
     grade: str | None = None
-    attempt: int = 0
+    attempt: int = 0  # the attempt the stored grade belongs to
+    # The learner's latest attempt; None means the attempt of the stored grade.
+    latest_attempt: int | None = None
+    team: bool = False  # a team assignment: the attempt is in `teamsubmission`
     max_grade: Decimal = Decimal(100)
     show_lastattempt: bool = True
     # Other learners' grade rows in the get_grades answer.
     other_rows: list[dict[str, Any]] = field(default_factory=list)
+    # Returned by every get_submission_status call instead of the modelled answer.
+    status_answer: Any = None
     # Returned by the first get_grades call instead of the modelled answer (R16 tests).
     first_grades_answer: Any = None
     # The three reads behind a write context (R17, R18); None leaves the field out.
@@ -88,10 +96,22 @@ class SourceFakeMoodle:
             return answer
         return self._status_answer()
 
+    @property
+    def latest(self) -> int:
+        return self.attempt if self.latest_attempt is None else self.latest_attempt
+
     def _status_answer(self) -> Any:
+        if self.status_answer is not None:
+            return self.status_answer
         if not self.show_lastattempt:
             return {}
-        return {"lastattempt": {"gradingstatus": self.state}}
+        part = "teamsubmission" if self.team else "submission"
+        return {
+            "lastattempt": {
+                "gradingstatus": self.state,
+                part: {"attemptnumber": self.latest, "status": "submitted"},
+            }
+        }
 
     def _course(self, params: Mapping[str, Any]) -> Any:
         row: dict[str, Any] = {"id": COURSE, "shortname": "DEMO", "fullname": "Demo"}
@@ -139,7 +159,8 @@ class SourceFakeMoodle:
         if self.first_grades_answer is not None:
             answer, self.first_grades_answer = self.first_grades_answer, None
             return answer
-        if self.grade is None and not self.other_rows:
+        own_row = self.grade is not None and self.attempt == self.latest
+        if not own_row and not self.other_rows:
             return {
                 "assignments": [],
                 "warnings": [
@@ -147,7 +168,7 @@ class SourceFakeMoodle:
                 ],
             }
         rows = list(self.other_rows)
-        if self.grade is not None:
+        if own_row:
             rows.append(
                 {"userid": LEARNER, "attemptnumber": self.attempt, "grade": self.grade}
             )

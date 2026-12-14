@@ -354,7 +354,12 @@ class _ScriptedMoodle:
     def _answer(self, function: str) -> Any:
         if function == "mod_assign_get_submission_status":
             state = "readyforrelease" if self.saved else "inmarking"
-            return {"lastattempt": {"gradingstatus": state}}
+            return {
+                "lastattempt": {
+                    "gradingstatus": state,
+                    "submission": {"attemptnumber": 0},
+                }
+            }
         if function == "mod_assign_get_grades":
             if not self.saved:
                 warning = {"item": "assignment", "itemid": 7, "warningcode": "3"}

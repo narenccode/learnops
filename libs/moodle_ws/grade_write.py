@@ -19,14 +19,19 @@ Fail-closed rules the guide decided on PR #72 (15 Nov; B4 R12 to R14, documented
 The guide's rules of 26 Nov (#112; B4 R16 to R18), each refused before anything is sent:
 * R16: mod_assign_get_grades is read before the write; a learner with a grade of 0 or more is
   REFUSED_ALREADY_GRADED. No row, an empty or null value, or a negative value is no grade. Grades
-  that cannot be read are REFUSED_STATE_UNKNOWN (fail closed; no new outcome name);
-* R17: a feedback comment when the assignment's comments are off is REFUSED_COMMENTS_OFF;
+  that cannot be read are REFUSED_STATE_UNKNOWN (fail closed; no new outcome name). get_grades
+  returns only the latest attempt's row (B4 §6a), so the write must be to the latest attempt, read
+  from the status answer; any other or unreadable attempt is REFUSED_STATE_UNKNOWN (review on #344);
+* R17: a feedback comment when the assignment's comments are off is REFUSED_COMMENTS_OFF. A
+  parameter name holding `[` or `]` (a flat `plugindata[...]` name) is InvalidParameters, so a
+  comment cannot pass R17 under another spelling (review on #344);
 * R18: a course or assignment in separate-groups mode is REFUSED_GROUP_MODE.
 R17 and R18 come from a WriteContext, read once per assignment by read_write_context().
 
 The response fields read here (`lastattempt.gradingstatus`; `assignments[].grades[]` with
 `userid`, `attemptnumber`, `grade`; `warnings[]`) come from the Moodle 4.5 and 5.3 source (B4 §6a,
-§7). They are NOT verified on a lab site (lab checks 12 and 13).
+§7). They are NOT verified on a lab site (lab checks 12 and 13). `lastattempt.submission.attemptnumber`
+(or `teamsubmission` for a team assignment) was seen in the 5.3 lab answers of 7 Dec 2026.
 """
 
 from __future__ import annotations
@@ -168,6 +173,31 @@ def grading_status(answer: object) -> str | None:
         return None
     status = last.get("gradingstatus")
     return status if isinstance(status, str) else None
+
+
+def latest_attempt(answer: object) -> int | None:
+    """The learner's latest attempt number from a mod_assign_get_submission_status answer, or None.
+
+    Read from `lastattempt.submission`, or `lastattempt.teamsubmission` for a team assignment (both
+    shapes seen on the 5.3 lab, 7 Dec 2026). If both are present they must agree."""
+    if not isinstance(answer, Mapping):
+        return None
+    last = answer.get("lastattempt")
+    if not isinstance(last, Mapping):
+        return None
+    numbers: list[int] = []
+    for key in ("submission", "teamsubmission"):
+        part = last.get(key)
+        if part is None:
+            continue
+        number = part.get("attemptnumber") if isinstance(part, Mapping) else None
+        if not is_explicit_attempt(number):
+            return None
+        assert isinstance(number, int)  # for mypy
+        numbers.append(number)
+    if not numbers or any(number != numbers[0] for number in numbers):
+        return None
+    return numbers[0]
 
 
 def _rows(value: object) -> list[Mapping[str, Any]] | None:
@@ -417,6 +447,7 @@ def _checked_write(
     if context.separate_groups:
         return _result(Outcome.REFUSED_GROUP_MODE)
     plugindata = values.get("plugindata")
+    _refuse_flat_names(values, plugindata)
     if isinstance(plugindata, Mapping) and COMMENT_PLUGIN_DATA in plugindata:
         if not context.comments_enabled:
             return _result(Outcome.REFUSED_COMMENTS_OFF)
@@ -434,6 +465,10 @@ def _checked_write(
     refusal = _refusal_for_state(grading_status(before))
     if refusal is not None:
         return _result(refusal)
+    # R16 sees only the latest attempt's grade (get_grades, B4 §6a). A write to an earlier attempt
+    # could replace a grade R16 cannot see, so only the latest attempt is written to.
+    if latest_attempt(before) != attemptnumber:
+        return _result(Outcome.REFUSED_STATE_UNKNOWN)
 
     # R16: read before write. A mentor's own unreleased grade is never replaced.
     try:
@@ -466,6 +501,19 @@ def _checked_write(
     return _result(
         Outcome.VERIFIED if verified else Outcome.NOT_VERIFIED, write_sent=True
     )
+
+
+def _refuse_flat_names(values: Mapping[str, Any], plugindata: object) -> None:
+    """R17 looks for the comment in a `plugindata` mapping. The transport sends a flat name such as
+    `plugindata[assignfeedbackcomments_editor][text]` as it is, and Moodle reads it as the same
+    comment, so a name holding a bracket is refused, at the top and inside `plugindata`."""
+    names = list(values)
+    if plugindata is not None:
+        if not isinstance(plugindata, Mapping):
+            raise InvalidParameters(messages.FLAT_PARAMETER_NAMES)
+        names.extend(plugindata)
+    if any("[" in str(name) or "]" in str(name) for name in names):
+        raise InvalidParameters(messages.FLAT_PARAMETER_NAMES)
 
 
 def _refusal_for_state(state: str | None) -> Outcome | None:

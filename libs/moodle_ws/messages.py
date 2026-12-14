@@ -60,8 +60,9 @@ OUTCOME_REFUSED_OUT_OF_RANGE: Final = (
     "grade and approve it again."
 )
 OUTCOME_REFUSED_STATE_UNKNOWN: Final = (
-    "The learner's current grading state could not be read, so nothing was sent: LearnOps cannot "
-    "show the grade is not locked. Check the learner in Moodle."
+    "The learner's current grading state or latest attempt could not be confirmed, so nothing was "
+    "sent: LearnOps cannot show the grade is not locked, or the draft is not for the latest "
+    "attempt. Check the learner in Moodle."
 )
 OUTCOME_REFUSED_WORKFLOW_OFF: Final = (
     "Marking workflow is off for this assignment, so nothing was sent: the grade could be shown "
@@ -75,6 +76,10 @@ OUTCOME_REFUSED_COMMENTS_OFF: Final = (
 OUTCOME_REFUSED_GROUP_MODE: Final = (
     "This course or assignment uses separate groups, which LearnOps cannot read yet, so nothing "
     "was sent. Grade it in Moodle."
+)
+FLAT_PARAMETER_NAMES: Final = (
+    "A grade write takes plugindata as a mapping, and no parameter name with [ or ], so nothing "
+    "was sent to Moodle. Pass the feedback inside a plugindata mapping."
 )
 WRITE_CONTEXT_REQUIRED: Final = (
     "A grade write needs the write context of its own assignment, from read_write_context(), so "

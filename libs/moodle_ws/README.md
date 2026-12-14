@@ -229,6 +229,8 @@ B4 rules R12 to R14. The last row is this library's own choice, stricter than th
 | R16: the pre-write grades answer cannot be read (a warning other than "no grades", code 3, for this assignment; a field of the wrong type; a grade that is not a number) | `REFUSED_STATE_UNKNOWN`, nothing sent | No new outcome name; a grade that cannot be read cannot be shown to be absent |
 | R18: the course **or** the assignment is in separate groups (mode 1), or a group mode cannot be read | `REFUSED_GROUP_MODE` | Stricter than Moodle's effective mode. Separate groups was never run on the lab (course 6 is mode 0) |
 | R17: comments count as on only when `configs` has the comments plugin's `enabled` set to `"1"` | Anything else is off | Fail closed |
+| R16: the attempt written is not the learner's latest (`lastattempt.submission.attemptnumber`, or `teamsubmission` for a team assignment), or it cannot be read | `REFUSED_STATE_UNKNOWN`, nothing sent | `mod_assign_get_grades` returns only the latest attempt's row (B4 §6a), so a grade on an earlier attempt is invisible to R16 (review on #344) |
+| A parameter name with `[` or `]` (a flat `plugindata[...]` name), or a `plugindata` that is not a mapping | `InvalidParameters`, before any call | The transport sends a flat name as it is, which would pass a comment around R17 (review on #344) |
 
 ## Writing one draft grade (B4 §3a, R1 to R18)
 
@@ -251,13 +253,15 @@ that copy for every check and for the write, and sends `mod_assign_save_grade` *
 1. Refuses a grade below 0 or above `max_grade` (`REFUSED_OUT_OF_RANGE`, R9). Moodle would ignore it
    silently. The caller reads `max_grade` from the assignment (lab check 2). Then, from the context
    and with no call: separate groups (`REFUSED_GROUP_MODE`, R18), and a comment in `plugindata`
-   (`assignfeedbackcomments_editor`) while comments are off (`REFUSED_COMMENTS_OFF`, R17).
+   (`assignfeedbackcomments_editor`) while comments are off (`REFUSED_COMMENTS_OFF`, R17). Feedback
+   goes only in a `plugindata` mapping: a name with `[` or `]` raises `InvalidParameters`.
 2. Reads the learner's state and writes only over an unlocked marking-workflow state (see
    [Outcomes](#outcomes-of-a-draft-grade-write-b4-3a-3b)). A permission error is `ACCESS_DENIED` (R10).
+   The attempt written must be the learner's latest from that same answer, else
+   `REFUSED_STATE_UNKNOWN`: `mod_assign_get_grades` returns only the latest attempt's row.
    Then reads `mod_assign_get_grades` and refuses a learner who already has a grade of 0 or more
    (`REFUSED_ALREADY_GRADED`, R16). No row, a "no grades" warning (code 3, seen on the lab on
-   7 Dec), an empty or null value, or a negative value (`-1.00000`) is no grade. A grade on an
-   earlier attempt counts. A mentor can still release between this read and the write: an accepted
+   7 Dec), an empty or null value, or a negative value (`-1.00000`) is no grade. A mentor can still release between this read and the write: an accepted
    risk on 5.3 (B4 R16).
 3. Writes once, through a sender that exists only inside this call. If the answer is lost or cannot
    be understood, it does **not** write again (R11). A permission or token error from the write is

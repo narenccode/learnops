@@ -113,10 +113,68 @@ def test_r16_another_learners_grade_does_not_count(settings: SiteSettings) -> No
     assert write(moodle, settings).outcome is Outcome.VERIFIED
 
 
-def test_r16_a_grade_on_an_earlier_attempt_still_counts(settings: SiteSettings) -> None:
-    moodle = SourceFakeMoodle("5.3", state="inmarking", grade="6.00000", attempt=0)
+def test_r16_a_hidden_grade_on_an_earlier_attempt_is_never_replaced(
+    settings: SiteSettings,
+) -> None:
+    """Review on #344: the mentor graded attempt 0 and allowed attempt 1, so get_grades returns no
+    row for the learner. A draft for attempt 0 must not overwrite the mentor's 7."""
+    moodle = SourceFakeMoodle(
+        "5.3", state="inmarking", grade="7.00000", attempt=0, latest_attempt=1
+    )
+    result = write(moodle, settings, attemptnumber=0)
+    assert result.outcome is Outcome.REFUSED_STATE_UNKNOWN
+    assert not result.write_sent
+    assert moodle.count(SAVE) == 0
+    assert names(moodle) == [STATUS]  # refused before the R16 read
+    assert moodle.grade == "7.00000"
+
+
+def test_r16_a_write_to_an_attempt_after_the_latest_is_refused(
+    settings: SiteSettings,
+) -> None:
+    moodle = SourceFakeMoodle("5.3", state="inmarking")
     result = write(moodle, settings, attemptnumber=1)
-    assert result.outcome is Outcome.REFUSED_ALREADY_GRADED
+    assert result.outcome is Outcome.REFUSED_STATE_UNKNOWN
+    assert moodle.count(SAVE) == 0
+
+
+def test_r16_the_latest_attempt_is_written(settings: SiteSettings) -> None:
+    moodle = SourceFakeMoodle("5.3", state="inmarking", latest_attempt=1)
+    result = write(moodle, settings, attemptnumber=1)
+    assert result.outcome is Outcome.VERIFIED
+    assert moodle.attempt == 1
+
+
+def test_r16_a_team_assignment_reads_the_team_submission(
+    settings: SiteSettings,
+) -> None:
+    """A team assignment has `teamsubmission` and no `submission` (5.3 lab, 7 Dec 2026)."""
+    moodle = SourceFakeMoodle("5.3", state="inmarking", team=True)
+    assert write(moodle, settings).outcome is Outcome.VERIFIED
+
+
+@pytest.mark.parametrize(
+    "lastattempt",
+    [
+        {},  # neither submission nor teamsubmission
+        {"submission": {}},
+        {"submission": {"attemptnumber": -1}},
+        {"submission": {"attemptnumber": "0"}},
+        {"submission": {"attemptnumber": True}},
+        {"submission": []},
+        {"submission": {"attemptnumber": 0}, "teamsubmission": {"attemptnumber": 1}},
+    ],
+)
+def test_r16_a_latest_attempt_that_cannot_be_read_refuses_the_write(
+    settings: SiteSettings, lastattempt: dict[str, Any]
+) -> None:
+    moodle = SourceFakeMoodle("5.3", state="inmarking")
+    moodle.status_answer = {
+        "lastattempt": {"gradingstatus": "inmarking", **lastattempt}
+    }
+    result = write(moodle, settings)
+    assert result.outcome is Outcome.REFUSED_STATE_UNKNOWN
+    assert moodle.count(SAVE) == 0
 
 
 def _unreadable_grades() -> list[Any]:
@@ -199,6 +257,29 @@ def test_r17_comments_off_without_a_comment_is_written(settings: SiteSettings) -
 def test_r17_a_comment_with_comments_on_is_written(settings: SiteSettings) -> None:
     moodle = SourceFakeMoodle("5.3", state="inmarking")
     assert write(moodle, settings, plugindata=COMMENT).outcome is Outcome.VERIFIED
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        # Review on #344: the transport sends a flat name as it is, and Moodle reads the comment.
+        {"plugindata[assignfeedbackcomments_editor][text]": "Good work"},
+        {"plugindata[assignfeedbackcomments_editor][format]": 1},
+        {"plugindata": {"assignfeedbackcomments_editor[text]": "Good work"}},
+        {"plugindata": [COMMENT]},
+        {"plugindata": "Good work"},
+    ],
+)
+@pytest.mark.parametrize("comments_enabled", [False, True])
+def test_r17_flat_names_or_a_plugindata_that_is_not_a_mapping_are_refused(
+    settings: SiteSettings, change: dict[str, Any], comments_enabled: bool
+) -> None:
+    """Refused whether comments are on or off: there is one way to give feedback, the mapping."""
+    moodle = SourceFakeMoodle("5.3", state="inmarking")
+    context = replace(CONTEXT, comments_enabled=comments_enabled)
+    with pytest.raises(InvalidParameters):
+        write(moodle, settings, context, **change)
+    assert moodle.calls == []
 
 
 # --- R18: separate groups ----------------------------------------------------------------------
