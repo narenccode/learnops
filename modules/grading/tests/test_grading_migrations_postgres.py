@@ -81,10 +81,12 @@ def _job(conn: Any, **change: Any) -> uuid.UUID:
     return row[0]
 
 
-def _refused(conn: Any, **change: Any) -> None:
-    with pytest.raises(psycopg.errors.IntegrityError):  # type: ignore[union-attr]
+def _refused(conn: Any, constraint: str, **change: Any) -> None:
+    """The insert is refused, and by `constraint`: a case refused by another rule tests nothing."""
+    with pytest.raises(psycopg.errors.IntegrityError) as raised:  # type: ignore[union-attr]
         with conn.transaction():
             _job(conn, **change)
+    assert raised.value.diag.constraint_name == constraint
 
 
 def test_a_fetch_job_is_queued_with_the_defaults(conn: Any) -> None:
@@ -98,30 +100,44 @@ def test_a_fetch_job_is_queued_with_the_defaults(conn: Any) -> None:
 def test_queuing_the_same_key_twice_is_refused(conn: Any) -> None:
     key = f"fetch:moodle53:6:84:{uuid.uuid4()}"
     _job(conn, idempotency_key=key)
-    _refused(conn, idempotency_key=key)
+    _refused(conn, "job_idempotency_key_key", idempotency_key=key)
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("constraint", "change"),
     [
-        {"type": "grade"},
-        {"status": "waiting"},
-        {"idempotency_key": "check:moodle53:6"},  # the key must name its own type
-        {"type": "write", "max_attempts": 2, "version_id": uuid.uuid4()},
-        {"attempts": -1},
-        {"max_attempts": 0},
-        {"lease_owner": "fetch-1"},  # an owner without an expiry
-        {"status": "running"},  # running without a lease
-        {"version_id": uuid.uuid4()},  # a fetch is not about one version
-        {"type": "check", "idempotency_key": "check:v:r"},  # a check is
-        {"payload": psycopg.types.json.Jsonb([1]) if psycopg else None},
-        {"status": "done"},  # ended without finished_at
-        {"site_id": ""},
-        {"moodle_course_id": 0},
+        ("job_type_check", {"type": "grade", "idempotency_key": "grade:moodle53:6"}),
+        ("job_status_check", {"status": "waiting"}),
+        # The key must name its own type.
+        ("job_key_names_its_type", {"idempotency_key": "check:moodle53:6"}),
+        (
+            "job_write_runs_once",
+            {
+                "type": "write",
+                "max_attempts": 2,
+                "version_id": uuid.uuid4(),
+                "idempotency_key": "write:v:e",
+            },
+        ),
+        ("job_attempts_check", {"attempts": -1}),
+        ("job_attempts_check", {"max_attempts": 0}),
+        ("job_lease_whole", {"lease_owner": "fetch-1"}),  # an owner, no expiry
+        ("job_running_has_lease", {"status": "running"}),
+        ("job_version_by_type", {"version_id": uuid.uuid4()}),  # a fetch has none
+        ("job_version_by_type", {"type": "check", "idempotency_key": "check:v:r"}),
+        (
+            "job_payload_object",
+            {"payload": psycopg.types.json.Jsonb([1]) if psycopg else None},
+        ),
+        ("job_finished_when_ended", {"status": "done"}),  # no finished_at
+        ("job_site_id_check", {"site_id": ""}),
+        ("job_moodle_course_id_check", {"moodle_course_id": 0}),
     ],
 )
-def test_the_design_rules_refuse_a_bad_job(conn: Any, change: dict[str, Any]) -> None:
-    _refused(conn, **change)
+def test_the_design_rules_refuse_a_bad_job(
+    conn: Any, constraint: str, change: dict[str, Any]
+) -> None:
+    _refused(conn, constraint, **change)
 
 
 def test_a_write_job_runs_once_and_a_running_job_holds_a_lease(conn: Any) -> None:

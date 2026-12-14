@@ -2063,8 +2063,10 @@ Files: `modules/grading/migrations/0001_grading_schema`, `0002_job`, `0003_worke
 tests in `modules/grading/tests/test_grading_migrations_static.py` (no database) and
 `test_grading_migrations_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty
 database). Foundation for FR-G-01 to FR-G-08 (design §13 row 13, first part): no queue code, no worker and
-nothing writes to the tables yet. **The PostgreSQL tests have not been run** (no database where they were
-written).
+nothing writes to the tables yet. The PostgreSQL tests were run on 14 Dec 2026 on a local, throwaway
+PostgreSQL 16.16 (20 passed; each refusal is checked by the name of the rule that refused it);
+`python -m db_migrate up`, `up --check`, `down grading` three times and `up` again ran on an empty
+database with every area's migrations. CI has no PostgreSQL, so CI skips them.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
