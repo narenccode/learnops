@@ -2032,3 +2032,16 @@ results do not (they need #303). Run only against a fake network and local test 
 | Review on #398, C3.5: the 10 s deadline covers the whole exchange, over HTTP and HTTPS (a watchdog shuts the connection down, the TLS socket itself for HTTPS; an answer after the deadline is a timeout) | `test_a_slow_trickle_is_a_timeout_at_the_deadline`, `test_a_slow_trickle_over_https_is_a_timeout_at_the_deadline`, `test_an_answer_after_the_deadline_is_a_timeout_not_a_pass` | — | Analyse |
 | Review on #398: every input gives a result: a host that is not a DNS name, a redirect that cannot be joined, an address that cannot be sent are `error`; a resolver `ValueError` is a failed name; a non-ASCII path or redirect is percent-encoded | `test_a_host_that_is_not_a_dns_name_is_an_error_with_the_real_resolver`, `test_a_resolver_value_error_is_a_failed_name`, `test_a_redirect_that_cannot_be_joined_is_an_error`, `test_an_address_that_cannot_be_sent_is_an_error`, `test_a_non_ascii_path_and_redirect_are_percent_encoded`, `test_a_non_ascii_path_reaches_a_real_server_encoded` | — | Analyse |
 | Review on #398, design §9.3: IPv6 outside `2000::/3` (IPv4-compatible, site-local) is refused; HTTPS checks the certificate and the real name while connecting to the checked address | `test_an_address_that_is_not_public_is_refused`, `test_https_goes_to_the_checked_address_with_the_real_name`, `test_https_refuses_a_certificate_the_system_does_not_trust`, `test_https_refuses_a_certificate_for_another_name` | — | Analyse |
+
+## Video lesson status (`modules/video/video/status/`, `libs/gateway_session`), FR-V-10 (part), Release 3
+
+Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
+`TEST_DATABASE_URL`**. `test_gateway_contract.py` runs the client against the real gateway app with a hand-made session; **NOT VERIFIED** with a Moodle launch.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| Only a checked mentor or administrator session reads anything; a learner is refused | SEC-02, EXT-07 | `libs/gateway_session/tests/test_client_http.py`; `test_a_real_session_answer_becomes_the_principal`, `test_the_real_refusals_are_understood`; `test_without_a_cookie_nothing_is_read`, `test_a_refused_session_reads_nothing` |
+| A course sees and retries only its own lessons | SEC-02 | `test_the_list_and_detail_show_the_failed_step_to_its_own_course_only`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| The failed step and its reason are shown; only a failed lesson can be retried | FR-V-10 | `test_one_lesson_has_its_steps_and_an_unknown_one_is_404`, `test_a_lesson_that_has_not_failed_is_not_retried` |
+| A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
+| Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
