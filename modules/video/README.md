@@ -297,6 +297,13 @@ the sign-in check and the front end. Edits of one lesson run one at a time
 The chapters step does not take this lock. **Undo:** copy the
 backup from `.trash/<lesson>/` over `chapters.json`.
 
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
