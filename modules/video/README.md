@@ -253,6 +253,29 @@ recording every step in `video.step`.
 second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
 sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
 
+## Backup and restore (OPS-08)
+
+Back up **both**, with the web service and the worker stopped so that they match: the tool database (the `video`
+and `shared` schemas) and the media store.
+
+```powershell
+pg_dump -Fc -n shared -n video -f video-tool.dump "<database address>"
+```
+
+Media store: with `MEDIA_STORAGE=local`, copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/`
+included. With `s3`, use the storage provider's own copy or versioning tools.
+
+Restore into an **empty** database whose accounts (roles) already exist, and put the media folder back:
+
+```powershell
+pg_restore --exit-on-error --single-transaction -d "<empty database address>" video-tool.dump
+```
+
+`shared` also holds other modules' rows (the audit log and course links), so restoring it is a whole-tool step,
+agreed with the other module owners. A backup holds lecture recordings and personal data: keep it outside the
+repository and delete it as `docs/data-map.md` says. **Tried** on a throwaway PostgreSQL 16 with one lesson row;
+**NOT VERIFIED** on the lab, with the module's restricted account, or with an S3 store.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.

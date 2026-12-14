@@ -3,6 +3,18 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
+## Release 3 (in preparation; not tagged) — Video
+
+### Added
+
+- Video pipeline steps: transcode, captions, chapters, summary, slide index and lesson file, run by a job queue.
+- `libs/media_storage`: local folder or S3-compatible bucket.
+- Lesson folder names and the lesson record; backup and restore steps.
+
+### Known limitations
+
+See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the lab.
+
 ## Release 0 (in preparation; not tagged or accepted)
 
 Written 28 November 2026 from the contents of `main` (`8ac213e`) and updated on 1 December 2026 after decision 0023. "On main" means merged, not accepted: the
