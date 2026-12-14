@@ -340,21 +340,22 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 
 ## Backup and restore (OPS-08)
 
-This is a **whole-tool** operation, not a Video-only one. The `shared` schema holds other modules' rows (the
-audit log and course links): restoring it **rolls their data back too**, so agree it with every module owner.
-A backup is the tool database (the `video` and `shared` schemas) **and** the media store, taken at the same time.
+This is a **whole-tool** operation, not a Video-only one: back up the **whole** tool database (every module's
+schema) **and** the media store, at the same time. A dump of only `shared` and `video` would restore a
+`shared.schema_migration` table that says other modules' migrations are applied while their tables are missing.
+Restoring **replaces every module's data** with what it was at the backup, so agree it with every module owner.
 
 **Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
 gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
-`video.retention`, `video.remove`, `video.reprocess` and the BigBlueButton poll).
+`video.retention`, `video.remove` and `video.reprocess`).
 
 ### Back up
 
 ```powershell
-pg_dump -Fc -n shared -n video -f video-tool.dump "<database address>"
+pg_dump -Fc -f learnops-tool.dump "<database address>"
 ```
 
-- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included.
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included. Note the number of files.
 - `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
   provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
   metadata (such as content type). Note the number of objects.
@@ -366,13 +367,13 @@ Start the services again when both copies have finished without an error.
 1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
 
    ```powershell
-   pg_restore --exit-on-error --single-transaction -d "<empty database address>" video-tool.dump
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" learnops-tool.dump
    ```
 
 2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
-   `MEDIA_S3_BUCKET` under the same keys. Compare the number of objects with the one you noted.
-3. Check that the two match. Every key listed by the first query must exist, and every folder listed by the
-   second must hold `lesson.json` under `courses/<course>/`:
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
+3. Check that the two match. Every key listed by the first query must exist, and for every row of the
+   second, `courses/<course_slug>/<lesson_id>/lesson.json` must exist:
 
    ```sql
    SELECT u.storage_key FROM video.upload u JOIN video.lesson l ON l.id = u.lesson_id
