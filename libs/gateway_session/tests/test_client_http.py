@@ -95,6 +95,65 @@ def test_a_session_gives_the_principal(gateway: Gateway) -> None:
     ]
 
 
+HEX = "0123456789abcdef"
+GOOD = HEX * 4  # the shape the gateway sends: 64 lowercase hexadecimal digits
+
+
+def test_the_csrf_token_of_the_answer_reaches_the_principal(gateway: Gateway) -> None:
+    gateway.raw = json.dumps(answer(csrf_token=GOOD)).encode()
+    principal = ask(gateway.url)
+    assert principal.csrf_token == GOOD
+    assert principal == Principal(
+        "https://moodle.example.test", "user-7", "mentor", "42", "Demo course", GOOD
+    )
+
+
+def test_an_answer_without_a_csrf_token_gives_none(gateway: Gateway) -> None:
+    # An older gateway sends none. The Principal says so; it never invents a value.
+    assert ask(gateway.url).csrf_token is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "abc",
+        GOOD[:-1],
+        GOOD + "0",
+        GOOD.upper(),
+        "g" * 64,
+        f" {GOOD[:-1]}",
+        f"{GOOD}\n",
+        f"{GOOD[:32]}\n{GOOD[33:]}",
+        "٠"
+        * 64,  # Arabic-Indic digits: digits for \d, but not hexadecimal digits for us
+        "a" * 100_000,
+        None,
+        7,
+        True,
+        [GOOD],
+        {"value": GOOD},
+    ],
+    ids=lambda value: repr(value)[:24],
+)
+def test_a_csrf_token_that_is_not_a_token_is_refused(
+    gateway: Gateway, value: Any
+) -> None:
+    gateway.raw = json.dumps(answer(csrf_token=value)).encode()
+    assert refusal(gateway.url) == (503, "gateway_bad_answer")
+
+
+def test_the_gateway_s_own_token_has_the_shape_the_client_accepts(
+    gateway: Gateway,
+) -> None:
+    # If the gateway ever changes how it writes the token, this fails here and not in a route.
+    from lti.gateway.csrf import csrf_token
+
+    made = csrf_token("a-session-value")
+    gateway.raw = json.dumps(answer(csrf_token=made)).encode()
+    assert ask(gateway.url).csrf_token == made
+
+
 def test_a_tool_name_cannot_add_to_the_query(gateway: Gateway) -> None:
     with pytest.raises(AccessRefused):
         ask(gateway.url, tool="a&tool=video")

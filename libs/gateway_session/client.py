@@ -36,6 +36,9 @@ ROLES = frozenset({"mentor", "administrator"})
 _CONTEXT_ID = re.compile(r"[1-9][0-9]*")
 # What `secrets.token_urlsafe` produces. Anything else cannot be our cookie and is never sent on.
 _COOKIE_VALUE = re.compile(r"[A-Za-z0-9_-]{1,256}")
+# The CSRF token the gateway derives from the session (`lti.gateway.csrf.csrf_token`): the
+# hexadecimal form of a SHA-256 digest. [0-9a-f], not \d, so no other script's digits pass.
+_CSRF_TOKEN = re.compile(r"[0-9a-f]{64}")
 _MAX_ANSWER_BYTES = 64 * 1024
 
 
@@ -59,6 +62,11 @@ class Principal:
     role: str
     context_id: str
     context_title: str | None
+    # The token a route that changes something checks with `lti.gateway.csrf.csrf_ok` (SEC-09).
+    # None when the gateway's answer carries none (an older gateway). `csrf_ok` refuses an empty
+    # expected token, so a route passes `principal.csrf_token or ""` and a missing token never
+    # lets a request through.
+    csrf_token: str | None = None
 
 
 class SessionSource(Protocol):
@@ -154,6 +162,12 @@ class GatewaySessions:
                 raise ValueError("the title is not text")
             if not _CONTEXT_ID.fullmatch(context_id):
                 raise ValueError("the context id is not a course id")
+            # Absent is an older gateway; present must be a token, so a garbled one is not kept.
+            csrf = body["csrf_token"] if "csrf_token" in body else None
+            if "csrf_token" in body and not (
+                isinstance(csrf, str) and _CSRF_TOKEN.fullmatch(csrf)
+            ):
+                raise ValueError("the csrf token is not a token")
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             # RecursionError: JSON nested thousands deep, which fits in the size limit.
             raise self._refused(503, "gateway_bad_answer") from None
@@ -163,7 +177,7 @@ class GatewaySessions:
             ):  # the gateway refuses it first; this is the second check (EXT-07)
                 raise self._refused(403, "not_allowed")
             raise self._refused(503, "gateway_bad_answer")
-        return Principal(iss, sub, role, context_id, title)
+        return Principal(iss, sub, role, context_id, title, csrf)
 
 
 def _error_code(error: urllib.error.HTTPError) -> str | None:
