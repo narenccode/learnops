@@ -208,6 +208,11 @@ Routes **confirmed as proposed (Q4)**. Every state-changing request needs CSRF p
 | `POST /lessons/{id}/discard-pending` | A mentor discards a re-processed version that is waiting for approval: deletes it from `.pending/` and clears `pending_pipeline_version`; the approved outputs stay served; writes an audit entry [C-09, FR-V-11, OPS-06] (**Proposed**, Q17) | Mentor (own course), Administrator |
 | `POST /lessons/{id}/reprocess` | Re-run processing with a new `pipeline_version` [FR-V-11, §C4.2] | Administrator |
 
+**Deviation in the approve step (recorded at implementation; for the guide to confirm).** "Swapped in atomically"
+above is not met: the media store can only move one file at a time, so a reader can briefly see old and new files
+together. `lesson.json` is replaced in one move and is never missing; a swap that fails is put back; a process that
+is killed in the middle leaves files to be restored by hand from `.trash/replaced/`.
+
 Payloads are Pydantic models. Rules: a launch with any role not listed is refused with a clear message; authorisation on every request from the LTI session: role + course context [SEC-02].
 
 ### UI baseline (PRD A14)
