@@ -115,7 +115,10 @@ def test_a_link_in_the_upload_folder_is_never_followed(
     outside = write(tmp_path / "outside.mbz", course_files())
     folder = tmp_path / "uploads"
     folder.mkdir()
-    (folder / "u1.mbz").symlink_to(outside)
+    try:
+        (folder / "u1.mbz").symlink_to(outside)
+    except OSError:  # Windows without the right to make links
+        pytest.skip("links cannot be made here")
     fake = queue(backup())
     worker.process_next(Connection(), folder)  # type: ignore[arg-type]
     assert fake.ended[0][0] == "failed"
@@ -265,3 +268,17 @@ def test_the_end_of_a_run_is_audited_as_the_worker(
     assert "shared.audit_log" in query
     assert "system:checker-worker" in str(params) and "run.end" in str(params)
     assert ("https://lms.invalid" in str(params)) is (owner is not None)
+
+
+@pytest.mark.parametrize(
+    "extra", [["--token=s3cretvalue"], ["s3cretvalue"], ["--once=s3cretvalue"]]
+)
+def test_a_wrong_argument_is_refused_without_its_value(
+    extra: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        worker.main(extra)
+    assert stopped.value.code == 2
+    shown = capsys.readouterr()
+    assert shown.out == "" and "s3cretvalue" not in shown.err
+    assert messages.WORKER_ARGUMENTS in shown.err

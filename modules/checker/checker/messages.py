@@ -490,6 +490,10 @@ ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package state
 # --- The check worker (checker/worker.py). Never format the database address in.
 WORKER_HELP = "Run the queued course checks."
 WORKER_HELP_ONCE = "check what is queued now, then stop"
+WORKER_ARGUMENTS = (
+    "Some arguments were not understood, so nothing was run. They are not repeated here. "
+    "Use --help to see the options."
+)
 WORKER_DRY_RUN = (
     "Dry run: would check each queued run, store its report and delete its upload. "
     "Nothing was read or changed."

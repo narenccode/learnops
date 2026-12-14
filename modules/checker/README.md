@@ -125,4 +125,5 @@ tests the settings and the table, `--dry-run` does nothing. It has no undo of it
 run is written to the audit log, so the database account also needs `INSERT` on `shared.audit_log`.
 
 Limits today: only `.mbz` uploads (a package zip needs the shared zip reader), and a run whose
-worker was killed stays `running`.
+worker was killed stays `running`. So does one whose result the database could not take (the worker
+exits with 2), and its upload is deleted by then.

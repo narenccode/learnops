@@ -2002,6 +2002,7 @@ tests except `test_a_queued_run_goes_through_the_real_table`, which needs `TEST_
 | A queued backup is checked outside a web request, its report stored and its upload deleted | FR-C-09, OPS-10 | `test_a_queued_backup_is_checked_stored_and_deleted` |
 | A run that cannot be checked ends `failed` with what to do next, and the worker goes on | UI-05 | `test_an_unreadable_upload_fails_with_the_reason_and_is_deleted`, `test_a_missing_upload_fails`, `test_a_package_run_says_it_is_not_built`, `test_an_unexpected_error_fails_the_run_and_the_worker_goes_on` |
 | A link is never followed; logs and errors hold no address, name or content | SEC-05 | `test_a_link_in_the_upload_folder_is_never_followed`, `test_a_database_failure_never_prints_the_address` |
+| A wrong argument is refused and not repeated | OPS-05, C-06 | `test_a_wrong_argument_is_refused_without_its_value` |
 | The end of a run is audited as the worker, in the same transaction as its result | OPS-06 | `test_the_end_of_a_run_is_audited_as_the_worker`, `test_a_queued_run_goes_through_the_real_table` |
 
 ## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1

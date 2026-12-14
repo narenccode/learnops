@@ -20,7 +20,7 @@ import sys
 import threading
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 import psycopg
 from audit_log import AuditEntry, AuditError, record
@@ -33,6 +33,14 @@ from .report import to_json
 DATABASE_VARIABLE = "CHECKER_DATABASE_URL"
 UPLOAD_DIR_VARIABLE = "CHECKER_UPLOAD_DIR"
 POLL_SECONDS = 2.0
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse repeats what was typed, which can be a pasted secret (C-06)."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(2, messages.WORKER_ARGUMENTS + "\n")
 
 
 def process_next(connection: psycopg.Connection[Any], upload_dir: Path) -> bool:
@@ -125,7 +133,7 @@ def serve(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="checker.worker", description=messages.WORKER_HELP, allow_abbrev=False
     )
     parser.add_argument("--once", action="store_true", help=messages.WORKER_HELP_ONCE)
