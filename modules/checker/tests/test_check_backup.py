@@ -37,6 +37,14 @@ def test_a_backup_is_checked_and_reported_as_mbz(
     assert code == (1 if report["summary"]["errors"] else 0)
 
 
+def test_the_backup_suffix_may_be_in_capitals(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    backup = write(tmp_path / "COURSE.MBZ", course_files())
+    _, report, _ = run(capsys, str(backup))
+    assert report["input"]["kind"] == "mbz"
+
+
 def test_a_planted_error_in_a_backup_is_found(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -85,7 +93,7 @@ def test_a_bad_limit_setting_is_exit_2(
     monkeypatch.setenv("CHECKER_MAX_UNPACKED_MB", value)
     code, report, err = run(capsys, str(backup))
     assert code == 2 and report == {}
-    assert "CHECKER_MAX_UNPACKED_MB" in err
+    assert "CHECKER_MAX_UNPACKED_MB must be a whole number above zero" in err
 
 
 def test_input_that_is_not_a_package_folder_or_backup_is_an_error(
@@ -99,7 +107,7 @@ def test_input_that_is_not_a_package_folder_or_backup_is_an_error(
         assert out.out == "" and ".mbz" in out.err
 
 
-@pytest.mark.parametrize("value", ["abc", "0", "-1", "nan", "inf"])
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "nan", "inf", "1000001"])
 def test_a_target_that_is_not_a_positive_number_is_a_usage_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
 ) -> None:

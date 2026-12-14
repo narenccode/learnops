@@ -255,7 +255,8 @@ def test_dry_run_reads_nothing_and_says_it_is_built(
 
 
 def test_a_lone_surrogate_in_a_title_still_gives_json() -> None:
-    text = check._json_text({"name": "a\\ud800b", "other": "\u0915"})
+    title = "a\ud800b"  # one lone surrogate character, as a broken backup can hold
+    text = check._json_text({"name": title, "other": "\u0915"})
     text.encode("utf-8")  # would raise before the fix
-    assert "\\\\ud800" in text and "\u0915" in text
-    assert json.loads(text)["name"] == "a\\ud800b"
+    assert "\\ud800" in text and "\u0915" in text
+    assert json.loads(text)["name"] == title
