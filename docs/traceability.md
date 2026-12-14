@@ -1850,3 +1850,15 @@ a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips wi
 | Each step sees only the settings it needs; paths are checked before use | SEC-05, C-08 | `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit`, `test_a_path_that_leaves_the_store_starts_nothing` |
 | A shown reason holds no warning, log line, control character or media path | UI-05, OPS-04 | `test_a_warning_printed_last_does_not_become_the_reason`, `test_the_reason_has_no_control_characters_no_media_root_and_a_limit` |
 | Job changes are audited with the course | OPS-06 | `test_a_job_that_succeeds_makes_the_lesson_ready_and_is_audited` |
+
+## Video re-processing (`modules/video/video/reprocess/`, `jobs/`), FR-V-11 (part), Release 3
+
+Command line only; the administrator route is not built. `test_reprocess_postgres.py` **skips without
+`TEST_DATABASE_URL`**. **NOT VERIFIED** with real media.
+
+| Rule | PRD | Test(s) in `modules/video/tests/reprocess/` |
+|---|---|---|
+| An approved lesson's new files wait aside; the served ones stay | FR-V-11, C-09 | `test_a_rerun_of_an_approved_lesson_writes_to_the_waiting_folder`, `test_a_rerun_keeps_the_lesson_ready_and_waits_if_approved` |
+| The path does not change and a failed re-run changes nothing | FR-V-11 | `test_a_first_run_or_a_draft_lesson_is_written_in_place`, `test_a_failed_rerun_leaves_the_lesson_as_it_was` |
+| One job at a time, only with the raw file, audited | OPS-06, OPS-10 | `test_what_cannot_be_rerun_is_refused`, `test_one_job_at_a_time_and_a_dry_run_changes_nothing` |
+| `--dry-run`, `--check` | C-05, OPS-05 | `test_the_lesson_folder_is_asked_for`, `test_only_a_lesson_folder_is_accepted`, `test_a_refusal_is_1_and_a_missing_database_is_2` |

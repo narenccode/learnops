@@ -237,7 +237,11 @@ recording every step in `video.step`.
 - Each step gets only the settings it needs: no database password or other service's key unless it uses it.
 - A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
-- Nothing creates jobs yet; the upload (FR-V-01) will.
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. An approved lesson's new files are written under `.pending/<folder>/` and wait for
+  approval; a draft lesson is rewritten in place. **Undo:** set the job's state to `failed` before it runs.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the

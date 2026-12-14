@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Protocol
 
 from video.jobs.pipeline import OPTIONAL, PIPELINE, Lesson, StepFailed
@@ -32,15 +33,20 @@ class Store(Protocol):
 
 
 Execute = Callable[[str, Lesson], "str | None"]
+Prepare = Callable[[Lesson], None]
 
 
-def run_one(store: Store, execute: Execute, worker: str) -> bool:
+def run_one(
+    store: Store, execute: Execute, worker: str, prepare: Prepare | None = None
+) -> bool:
     """Returns False when nothing was due. A step that succeeded earlier is not run again."""
     job = store.claim(worker)
     if job is None:
         return False
-    lesson = store.lesson(job.lesson_id)
+    lesson = replace(store.lesson(job.lesson_id), reprocess=job.reprocess)
     done = store.succeeded_steps(job.id)
+    if prepare and not done:
+        prepare(lesson)
     for name in PIPELINE:
         if name in done:
             continue

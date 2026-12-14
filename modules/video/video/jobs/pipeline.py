@@ -8,6 +8,7 @@ is recorded as failed and `manifest` (required) fails the job.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -88,6 +89,16 @@ class Lesson:
     iss: str
     lti_context_id: str
     source_key: str | None  # the completed main upload, relative to the storage root
+    approved: bool = False  # a mentor approved the files now served
+    reprocess: bool = False  # set for a `reprocess` job (FR-V-11)
+
+    @property
+    def writes_aside(self) -> bool:
+        """A re-run of an approved lesson waits for approval; the served files stay (C-09)."""
+        return self.approved and self.reprocess
+
+
+WAITING = ".pending"
 
 
 class StepFailed(Exception):
@@ -108,6 +119,11 @@ def step_env(name: str, env: Mapping[str, str]) -> dict[str, str]:
     return {**kept, "PYTHONWARNINGS": "ignore"}
 
 
+def output_root(lesson: Lesson, root: Path) -> Path:
+    """The steps build every output path from their media root, so a waiting version needs no other change."""
+    return root / WAITING if lesson.writes_aside else root
+
+
 def commands(name: str, lesson: Lesson, root: Path) -> list[str]:
     try:  # the database does not check the course slug, so check before building any path
         require_slug(lesson.course_slug, "course_slug")
@@ -124,11 +140,27 @@ def commands(name: str, lesson: Lesson, root: Path) -> list[str]:
             raise StepFailed(
                 "No finished upload was found for this lesson. Upload the video again."
             )
-        return [*start, str(root / lesson.source_key), str(root / key)]
+        return [
+            *start,
+            str(root / lesson.source_key),
+            str(output_root(lesson, root) / key),
+        ]
     if name == "manifest":
         # One argument, so a title that starts with "-" is never read as an option.
         return [*start, key, f"--title={lesson.title}"]
     return [*start, key]
+
+
+def clear_waiting(lesson: Lesson, root: Path) -> None:
+    """A new re-run starts from an empty waiting folder."""
+    if not lesson.writes_aside:
+        return
+    commands(
+        "manifest", lesson, root
+    )  # refuses a folder name that could leave the store
+    folder = root / WAITING / "courses" / lesson.course_slug / lesson.lesson_id
+    if folder.is_dir():
+        shutil.rmtree(folder)
 
 
 class Steps:
@@ -146,15 +178,21 @@ class Steps:
         self._timeout = timeout_s
         self._run = run
 
+    def prepare(self, lesson: Lesson) -> None:
+        clear_waiting(lesson, self._root)
+
     def __call__(self, name: str, lesson: Lesson) -> str:
         flag = FLAGS.get(name)
         if flag and self._env.get(flag[0], flag[1]).strip().lower() != "true":
             return "skipped"
         command = commands(name, lesson, self._root)
+        env = step_env(name, self._env)
+        if lesson.writes_aside:
+            env["MEDIA_ROOT"] = str(output_root(lesson, self._root))
         try:
             result = self._run(
                 command,
-                env=step_env(name, self._env),
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=self._timeout,

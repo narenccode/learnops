@@ -52,7 +52,7 @@ def make_poll(
         with connect(url) as database:
             store = JobStore(database)
             store.recover_stale(settings.step_timeout_seconds + STALE_MARGIN_S)
-            while not stop.is_set() and run_one(store, steps, worker):
+            while not stop.is_set() and run_one(store, steps, worker, steps.prepare):
                 log.info("job_run", extra={"action": "job run"})
 
     return poll
