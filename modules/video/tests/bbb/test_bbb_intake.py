@@ -1,0 +1,140 @@
+from pathlib import Path
+
+import pytest
+
+from media_storage.base import MediaStore
+from media_storage.config import StorageSettings, create_store
+from video.bbb.cli import main
+from video.bbb.client import BbbError, Recording
+from video.bbb.repository import Course, Lesson
+
+SERVER = "https://bbb.lab.invalid/"
+ON = {"FEATURE_BBB_INTAKE": "true"}
+
+
+class Source:
+    def __init__(self, *recordings: Recording, broken: bool = False) -> None:
+        self.found, self.broken = list(recordings), broken
+
+    def recordings(self) -> list[Recording]:
+        return self.found
+
+    def on_server(self, url: str) -> bool:
+        return url.startswith(SERVER)
+
+    def download(self, url: str, destination: Path) -> None:
+        if self.broken:
+            raise BbbError("download failed")
+        destination.write_bytes(b"video")
+
+
+class Repo:
+    def __init__(self, links: int = 1) -> None:
+        self.links = [("https://moodle.invalid", "7", "AI 101")] * links
+        self.lessons: dict[str, Lesson] = {}
+        self.queued: list[tuple[str, int]] = []
+
+    def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]:
+        return self.links if moodle_course_id == 7 else []
+
+    def lesson(self, record_id: str) -> Lesson | None:
+        return self.lessons.get(record_id)
+
+    def next_lesson_id(self, course_slug: str, cohort: str, topic: str) -> str:
+        return f"live-{cohort}/{len(self.lessons) + 1:02d}-{topic}"
+
+    def create(
+        self, record_id: str, course: Course, lesson_id: str, title: str
+    ) -> Lesson:
+        lesson = Lesson(f"id-{record_id}", course, lesson_id, "uploading")
+        self.lessons[record_id] = lesson
+        return lesson
+
+    def queue(self, lesson: Lesson, record_id: str, key: str, size: int) -> None:
+        self.queued.append((key, size))
+        self.lessons[record_id] = Lesson(
+            lesson.id, lesson.course, lesson.lesson_id, "queued"
+        )
+
+
+def recording(
+    record: str = "abc-1", course: str = "7", url: str | None = SERVER + "v.mp4"
+) -> Recording:
+    return Recording(record, "Intro to AI!", url, {"bbb-context-id": course})
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> MediaStore:
+    env = {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "media")}
+    return create_store(StorageSettings.from_env(env))
+
+
+def run(source: Source, repo: Repo, store: MediaStore, *argv: str) -> int:
+    return main(list(argv), env=ON, source=source, repo=repo, store=store)
+
+
+def test_a_recording_is_fetched_and_queued_once_in_the_live_class_folder(
+    store: MediaStore,
+) -> None:
+    repo, source = Repo(), Source(recording())
+    assert run(source, repo, store) == 0
+    assert run(source, repo, store) == 0
+    assert repo.lessons["abc-1"].folder == "courses/ai-101/live-all/01-intro-to-ai"
+    assert repo.queued == [("raw/id-abc-1/main.mp4", 5)]
+    assert store.read_bytes("raw/id-abc-1/main.mp4") == b"video"
+
+
+@pytest.mark.parametrize("flags", [("--dry-run",), ("--check",)])
+def test_dry_run_and_check_change_nothing(
+    store: MediaStore, flags: tuple[str, ...]
+) -> None:
+    repo = Repo()
+    assert run(Source(recording()), repo, store, *flags) == (
+        1 if "--check" in flags else 0
+    )
+    assert repo.lessons == {} and repo.queued == [] and store.list_keys() == []
+
+
+@pytest.mark.parametrize(
+    ("found", "links"),
+    [
+        (recording(course="8"), 1),
+        (recording(course="x"), 1),
+        (recording(), 2),
+        (recording(url=None), 1),
+        (recording(url="https://other.invalid/v.mp4"), 1),
+        (recording(record="../up"), 1),
+    ],
+)
+def test_a_recording_that_cannot_be_placed_is_left(
+    store: MediaStore, found: Recording, links: int
+) -> None:
+    repo = Repo(links)
+    assert run(Source(found), repo, store) == 1
+    assert repo.lessons == {} and store.list_keys() == []
+
+
+def test_a_failed_download_is_tried_again_in_the_same_lesson(store: MediaStore) -> None:
+    repo = Repo()
+    assert run(Source(recording(), broken=True), repo, store) == 1
+    assert repo.queued == []
+    assert run(Source(recording()), repo, store) == 0
+    assert len(repo.lessons) == 1 and len(repo.queued) == 1
+
+
+def test_the_intake_is_off_unless_switched_on(
+    store: MediaStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main([], env={}, source=Source(recording()), repo=Repo(), store=store) == 0
+    assert "FEATURE_BBB_INTAKE" in capsys.readouterr().out
+
+
+def test_an_unreachable_server_is_reported_without_details(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class Down(Source):
+        def recordings(self) -> list[Recording]:
+            raise BbbError("request failed")
+
+    assert main([], env=ON, source=Down(), repo=Repo(), store=object()) == 2  # type: ignore[arg-type]
+    assert "BBB_URL" in capsys.readouterr().err

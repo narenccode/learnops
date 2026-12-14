@@ -246,6 +246,26 @@ recording every step in `video.step`.
   there with their own message.
 - **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
 
+## BigBlueButton intake (FR-V-09, part)
+
+```
+python -m video.bbb            # fetch new recordings and queue them
+python -m video.bbb --dry-run  # say what would happen
+python -m video.bbb --check    # exit 1 when something is new
+```
+
+Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
+storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
+server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
+with an audit entry, and queued for the normal pipeline. A failed download is tried again on the next run.
+
+- **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
+  lab. Cohort falls back to `all`.
+- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
+  every recording is left until something does.
+- **Not built:** running it on a timer (one run does one poll), and the "last successful poll" on the status page.
+- **Undo:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.

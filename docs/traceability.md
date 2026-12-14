@@ -1850,3 +1850,15 @@ a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips wi
 | Each step sees only the settings it needs; paths are checked before use | SEC-05, C-08 | `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit`, `test_a_path_that_leaves_the_store_starts_nothing` |
 | A shown reason holds no warning, log line, control character or media path | UI-05, OPS-04 | `test_a_warning_printed_last_does_not_become_the_reason`, `test_the_reason_has_no_control_characters_no_media_root_and_a_limit` |
 | Job changes are audited with the course | OPS-06 | `test_a_job_that_succeeds_makes_the_lesson_ready_and_is_audited` |
+
+## Video BigBlueButton intake (`modules/video/video/bbb/`), FR-V-09 (part), Release 3
+
+**NOT VERIFIED** on a real BigBlueButton: the metadata names are unobserved (App-C 4).
+`test_bbb_postgres.py` **skips without `TEST_DATABASE_URL`**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/bbb/` |
+|---|---|---|
+| Only the published video format is taken, once, into the live-class folder | FR-V-09, B6.1 | `test_only_the_published_video_format_is_taken`, `test_a_recording_is_fetched_and_queued_once_in_the_live_class_folder` |
+| The secret signs the call and is never shown; only the BigBlueButton server is fetched from | SEC-05, C-06 | `test_the_call_is_signed_and_the_secret_stays_out_of_the_address`, `test_nothing_is_fetched_from_another_server` |
+| What cannot be placed is left; a failed download is tried again | C4.8 | `test_a_recording_that_cannot_be_placed_is_left`, `test_a_failed_download_is_tried_again_in_the_same_lesson` |
+| `--dry-run`, `--check`; the lesson is audited | C-05, OPS-06 | `test_dry_run_and_check_change_nothing`, `test_a_recording_becomes_a_lesson_an_upload_and_one_job` |
