@@ -50,12 +50,15 @@ and `libs/media_paths`; **no image was built**, so that is checked only by a tes
   undecided (design section 12), so the same `STUDIO_DATABASE_URL` serves reads and writes for now.
 
 **Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
-unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both:
+unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both.
+The dump holds `shared` as well as `studio`: a package points at its course in `shared.course_link`, and a
+dump of `studio` alone cannot be restored (the foreign key fails, or the course gets a new link and its
+packages are not found).
 
 ```bash
-pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
 tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
-# restore: load the SQL into an empty database (after the shared tables), then unpack the archive
+# restore: load the SQL into an empty database (it creates both schemas), then unpack the archive
 tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
 ```
 
@@ -190,10 +193,11 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo, which deletes every package, version and build row.** Back the schema up first:
+**Undo, which deletes every package, version and build row.** Back the schemas up first (`shared` too, so
+that the dump can be restored, as above):
 
 ```bash
-pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
 PYTHONPATH=libs python -m db_migrate down studio
 ```

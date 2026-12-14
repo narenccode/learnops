@@ -1990,6 +1990,8 @@ Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests
 | A stored version unpacks and validates | FR-S-02, B1 | `test_a_stored_version_unpacks_and_validates` |
 | Studio has no default storage folder, reads only `STUDIO_STORAGE_` variables, and refuses `s3` in Release 2 | OPS-02, EXT-04, design section 12 item 29 | `tests/test_storage_config.py` |
 | The Studio image copies the shared storage adapter and key rules | OPS-01 | `tests/test_studio_dockerfile.py` |
+| The image holds every shared library the module imports and the schemas `contracts` reads; the store imports and validates from only the files the `COPY` lines give | OPS-01 | `test_every_shared_library_the_module_imports_is_in_the_image`, `test_the_store_imports_and_finds_its_schemas_from_only_the_files_the_image_copies` |
+| The README's database dump holds `shared` and `studio`, and restores into an empty database (checked on PostgreSQL 16: the old `studio`-only dump fails on `shared`) | OPS-08 | `tests/test_studio_readme_backup.py` |
 
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 
