@@ -48,7 +48,11 @@ CONFIRM = (
 )
 NOT_CONFIRMED = "Not confirmed, so nothing was changed."
 NOT_A_LESSON = "Give the lesson folder, such as courses/<course>/<module>/<lesson>."
-NOT_REMOVED = "No removed lesson with that folder was found, or its files are no longer in the trash."
+NOT_REMOVED = (
+    "No lesson with that folder can be restored: it was not removed, or it was removed more than "
+    "30 days ago."
+)
+LEFT_OVER = "The change is saved, but some files could not be deleted. Delete them by hand under {folder}."
 IN_THE_WAY = (
     "That folder already has files, so nothing was restored. Move them away first."
 )

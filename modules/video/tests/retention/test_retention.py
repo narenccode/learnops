@@ -290,3 +290,60 @@ def test_an_unexpected_error_shows_only_its_type(
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
     assert messages.UNEXPECTED.split("{")[0] in err
+
+
+def all_keys(store: LocalStore) -> list[str]:
+    return sorted(store.list_keys())
+
+
+@pytest.mark.parametrize("what", ["raw", "upload", "purge"])
+def test_a_failed_commit_deletes_nothing(
+    store: LocalStore, repo: FakeRepository, what: str
+) -> None:
+    if what == "raw":
+        due(repo)
+    elif what == "upload":
+        repo.stale = [
+            Upload("upload-1", "lesson-1", RAW, "https://moodle.invalid", "42")
+        ]
+    else:
+        store.put_bytes(f"{TRASHED}/720p.mp4", b"gone")
+        repo.expired = [LESSON]
+    before = all_keys(store)
+    repo.commit_error = True
+    assert run(store, repo, "--apply") == 2
+    assert all_keys(store) == before and repo.changes == [] and repo.audit == []
+
+
+@pytest.mark.parametrize("what", ["raw", "purge"])
+def test_a_file_held_by_a_stopped_run_is_deleted_by_the_next(
+    store: LocalStore, repo: FakeRepository, what: str
+) -> None:
+    if what == "raw":
+        due(repo)
+        key = RAW
+    else:
+        key = f"{TRASHED}/720p.mp4"
+        store.put_bytes(key, b"gone")
+        repo.expired = [LESSON]
+    store.move(key, f".trash/deleting/{key}")
+    assert run(store, repo, "--apply") == 0
+    assert store.list_keys(".trash/deleting") == [] and not store.exists(key)
+
+
+def test_a_delete_that_fails_after_the_commit_is_reported(
+    store: LocalStore,
+    repo: FakeRepository,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(key: str) -> None:
+        raise OSError("s3cretvalue")
+
+    due(repo)
+    monkeypatch.setattr(store, "delete", broken)
+    assert run(store, repo, "--apply") == 2
+    assert repo.changes == [("raw", "lesson-1")]
+    assert store.exists(f".trash/deleting/{RAW}")
+    err = capsys.readouterr().err
+    assert ".trash/deleting/" in err and "s3cretvalue" not in err

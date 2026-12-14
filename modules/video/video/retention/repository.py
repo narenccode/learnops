@@ -31,7 +31,7 @@ class Lesson:
     lesson_id: str
     iss: str
     context_id: str
-    restorable_when_empty: bool = True  # removed less than TRASH_DAYS ago
+    restorable: bool = True  # removed less than TRASH_DAYS ago
 
     @property
     def folder(self) -> str:
@@ -141,11 +141,7 @@ class PostgresRepository:
             "AND l.removed_at IS NOT NULL",
             (TRASH_DAYS, course_slug, lesson_id),
         )
-        return (
-            replace(_lesson(rows[0]), restorable_when_empty=rows[0][5])
-            if rows
-            else None
-        )
+        return replace(_lesson(rows[0]), restorable=rows[0][5]) if rows else None
 
     def lesson(self, course_slug: str, lesson_id: str) -> Lesson | None:
         rows = self._rows(

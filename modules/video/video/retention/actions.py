@@ -1,16 +1,20 @@
 """The changes themselves. Each one is a database change, its audit entry and the files, together:
-if the entry or a file cannot be written, the transaction rolls back and moved files are moved back."""
+if the entry or a file cannot be written, or the commit fails, moved files are moved back. A file is
+deleted only after the commit; until then it is held under .trash/deleting/."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Final
 
-from media_storage.base import MediaStore
+from media_storage.base import MediaStore, NotFoundError
 from video.retention import messages
 from video.retention.repository import Lesson, RawFiles, Repository, Upload
 
 REMOVED: Final = ".trash/removed/"
 PENDING: Final = ".pending/"  # a re-processed version waiting for approval
+HELD: Final = ".trash/deleting/"  # to be deleted once the database change is committed
 
 
 class Failed(Exception):
@@ -22,30 +26,56 @@ def in_published_area(key: str) -> bool:
     return key.split("/")[0] == "courses"
 
 
+@contextmanager
+def _deleting(store: MediaStore) -> Iterator[list[tuple[str, str]]]:
+    """Wraps a transaction. Yields a list to fill with `_hold`: those files are put back if anything
+    fails, the commit included, and deleted for good only after it."""
+    held: list[tuple[str, str]] = []
+    try:
+        yield held
+    except BaseException:  # also a failed commit or Ctrl+C
+        _move_back(store, held, "the same path without that prefix", HELD)
+        raise
+    try:
+        for _, hold in held:
+            store.delete(hold)
+    except Exception:
+        raise Failed(messages.LEFT_OVER.format(folder=HELD)) from None
+
+
+def _hold(store: MediaStore, keys: list[str], held: list[tuple[str, str]]) -> None:
+    for key in keys:
+        try:
+            store.move(key, HELD + key)
+        except NotFoundError:
+            # Already gone, or held by a run that stopped before its commit: then delete it now.
+            if not store.exists(HELD + key):
+                continue
+        held.append((key, HELD + key))
+
+
 def delete_raw(store: MediaStore, repo: Repository, raw: RawFiles) -> bool:
     lesson = raw.lesson
-    with repo.transaction():
+    with _deleting(store) as held, repo.transaction():
         if not repo.mark_raw_deleted(lesson.id):
             return False
         repo.record(
             "raw.delete", lesson.iss, lesson.context_id,
             {"lesson": lesson.id, "files": len(raw.keys)},
         )  # fmt: skip
-        # Last, so a failure rolls the mark back and the next run tries again.
-        for key in raw.keys:
-            store.delete(key)
+        _hold(store, list(raw.keys), held)
     return True
 
 
 def remove_upload(store: MediaStore, repo: Repository, upload: Upload) -> bool:
-    with repo.transaction():
+    with _deleting(store) as held, repo.transaction():
         if not repo.delete_upload(upload.id):
             return False
         repo.record(
             "upload.abandoned.delete", upload.iss, upload.context_id,
             {"lesson": upload.lesson_id, "upload": upload.id},
         )  # fmt: skip
-        store.delete(upload.key)
+        _hold(store, [upload.key], held)
     return True
 
 
@@ -78,19 +108,27 @@ def trashed_keys(store: MediaStore, folder: str) -> list[str]:
     )
 
 
+def purgeable_keys(store: MediaStore, folder: str) -> list[str]:
+    """What is in the trash, and what a stopped purge was still holding."""
+    held = store.list_keys(HELD + REMOVED + folder) + store.list_keys(
+        HELD + REMOVED + PENDING + folder
+    )
+    return sorted(
+        set(trashed_keys(store, folder)) | {key.removeprefix(HELD) for key in held}
+    )
+
+
 def purge_lesson(store: MediaStore, repo: Repository, lesson: Lesson) -> bool:
     """Delete for good what was removed more than TRASH_DAYS ago."""
-    keys = trashed_keys(store, lesson.folder)
-    with repo.transaction():
+    keys = purgeable_keys(store, lesson.folder)
+    with _deleting(store) as held, repo.transaction():
         if not repo.claim_expired(lesson.id):
             return False
         repo.record(
             "lesson.purge", lesson.iss, lesson.context_id,
             {"lesson": lesson.id, "files": len(keys)},
         )  # fmt: skip
-        # Last, so a failure is tried again by the next run.
-        for key in keys:
-            store.delete(key)
+        _hold(store, keys, held)
     return True
 
 

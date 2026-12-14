@@ -121,5 +121,14 @@ def test_a_lesson_with_no_files_is_restorable_only_while_recent(
         f".pending/{FOLDER}"
     ):
         lesson_store.delete(key)
-    repo.removed = [replace(LESSON, restorable_when_empty=recent)]
+    repo.removed = [replace(LESSON, restorable=recent)]
     assert run(lesson_store, repo, "--restore", FOLDER) == code
+
+
+def test_an_expired_lesson_is_not_restored_although_its_files_are_in_the_trash(
+    store: LocalStore, repo: FakeRepository
+) -> None:
+    store.put_bytes(f"{TRASHED}/720p.mp4", b"old")
+    repo.removed = [replace(LESSON, restorable=False)]
+    assert run(store, repo, "--restore", FOLDER) == 2
+    assert store.exists(f"{TRASHED}/720p.mp4") and repo.changes == []

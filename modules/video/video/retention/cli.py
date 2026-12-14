@@ -164,8 +164,8 @@ def _restore(store: MediaStore, repo: Repository, name: str, dry_run: bool) -> i
     folder, course, lesson_id = _folder(name)
     lesson = repo.removed_lesson(course, lesson_id)
     keys = actions.trashed_keys(store, folder)
-    # A lesson removed before it made any file has nothing to move back.
-    if lesson is None or not (keys or lesson.restorable_when_empty):
+    # A lesson removed before it made any file has nothing to move back; that is still a restore.
+    if lesson is None or not lesson.restorable:
         raise _Refused(messages.NOT_REMOVED)
     if actions.lesson_keys(store, folder):
         raise _Refused(messages.IN_THE_WAY)
@@ -212,7 +212,7 @@ def _run(
             [
                 x
                 for x in repo.expired_lessons()
-                if actions.trashed_keys(store, x.folder)
+                if actions.purgeable_keys(store, x.folder)
             ],
         )
         if not (due.raw or due.stale or due.lessons or due.expired):
