@@ -2017,6 +2017,22 @@ The checks only: no upload server, route or page yet. File heads in the tests ar
 | The content must match the type, not only the extension | SEC-05 | `test_matching_content_is_accepted`, `test_content_that_is_not_the_named_container_is_refused` |
 | Chunk size configurable, default 90 MB, below the 100 MB proxy limit | FR-V-01 | `test_the_defaults_fit_the_proxy`, `test_the_settings_can_be_lowered`, `test_a_setting_outside_its_range_is_refused` |
 
+## Grading: the `http_ok` check (`modules/grading`), Release 4
+
+Files: `modules/grading/grading/http_ok.py`, tests in `modules/grading/tests/test_http_ok.py`. Part of
+FR-G-02: **FR-G-02 is not complete.** The check exists; the http_check worker, the queue and stored
+results do not (they need #303). Run only against a fake network and local test servers on 127.0.0.1.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-02 (part), C3.5: a 2xx answer within 10 s passes; another status, a timeout, a refused connection or an unresolved name fails; one deadline covers the whole check | `test_a_2xx_answer_passes`, `test_an_empty_path_is_asked_as_slash`, `test_another_status_fails`, `test_a_demo_that_does_not_answer_fails`, `test_a_name_that_does_not_resolve_fails`, `test_the_whole_check_has_one_deadline` | E5 step 4 (later) | Apply |
+| Design §9.3: only http(s) without credentials; every address must be public (loopback, private, link-local, metadata, shared, multicast, reserved, IPv4-mapped, NAT64, numeric forms); one non-public answer refuses the name; extra ranges can be blocked; refused before connecting (`error`) | `test_a_url_that_is_not_plain_http_is_an_error`, `test_an_address_that_is_not_public_is_refused`, `test_a_public_address_is_allowed`, `test_one_private_answer_among_public_ones_refuses_the_name`, `test_the_labs_own_ranges_can_be_blocked_too`, `test_numeric_and_local_names_are_refused_with_the_real_resolver` | — | Analyse |
+| Design §9.3: at most 3 redirects, each checked again for scheme and address | `test_a_redirect_is_followed_and_checked_again`, `test_a_relative_redirect_stays_on_the_same_host`, `test_a_redirect_to_a_private_address_is_refused`, `test_a_redirect_to_another_scheme_is_refused`, `test_more_than_three_redirects_is_an_error`, `test_a_redirect_without_a_location_fails` | — | Analyse |
+| Design §9.3: the connection goes to the checked address with the real host name (no second lookup) | `test_the_pinned_connection_goes_to_the_checked_address_with_the_real_host_name` | — | Apply |
+| Review on #398, C3.5: the 10 s deadline covers the whole exchange, over HTTP and HTTPS (a watchdog shuts the connection down, the TLS socket itself for HTTPS; an answer after the deadline is a timeout) | `test_a_slow_trickle_is_a_timeout_at_the_deadline`, `test_a_slow_trickle_over_https_is_a_timeout_at_the_deadline`, `test_an_answer_after_the_deadline_is_a_timeout_not_a_pass` | — | Analyse |
+| Review on #398: every input gives a result: a host that is not a DNS name, a redirect that cannot be joined, an address that cannot be sent are `error`; a resolver `ValueError` is a failed name; a non-ASCII path or redirect is percent-encoded | `test_a_host_that_is_not_a_dns_name_is_an_error_with_the_real_resolver`, `test_a_resolver_value_error_is_a_failed_name`, `test_a_redirect_that_cannot_be_joined_is_an_error`, `test_an_address_that_cannot_be_sent_is_an_error`, `test_a_non_ascii_path_and_redirect_are_percent_encoded`, `test_a_non_ascii_path_reaches_a_real_server_encoded` | — | Analyse |
+| Review on #398, design §9.3: IPv6 outside `2000::/3` (IPv4-compatible, site-local) is refused; HTTPS checks the certificate and the real name while connecting to the checked address | `test_an_address_that_is_not_public_is_refused`, `test_https_goes_to_the_checked_address_with_the_real_name`, `test_https_refuses_a_certificate_the_system_does_not_trust`, `test_https_refuses_a_certificate_for_another_name` | — | Analyse |
+
 ## Video lesson status (`modules/video/video/status/`, `libs/gateway_session`), FR-V-10 (part), Release 3
 
 Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
