@@ -46,6 +46,27 @@ NOT_BUILT = (
     "or changed. Use --dry-run to see what it will do."
 )
 ERROR = "Error: {message}"
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
+HELP_JSON = "print the result as JSON"
+
+DIFF_SUMMARY = (
+    "Differences: {differences}. Unmatched: {unmatched}. Not compared: {not_compared}."
+)
+DIFF_COURSE = "course"
+DIFF_ITEM = "section {section}, {name}"
+DIFF_CHANGED = "{kind}: {where}: {field} was {a}, now {b}"
+DIFF_PRESENCE = "{kind}: {where}: {field}"
+DIFF_UNMATCHED = "unmatched in model {side}: {where} (give it its own idnumber)"
+DIFF_SKIPPED = "not compared: {where}: {field} ({reason})"
+DIFF_UNREADABLE = (
+    "{path} could not be read ({reason}). Give the path of a course model file."
+)
+DIFF_NOT_JSON = "{path} is not JSON. Give a course model file (B2)."
+DIFF_INVALID = (
+    "{path} is not a valid course model ({count} problems, the first at {place}). Build the "
+    "model again with the model builder."
+)
+DIFF_WHOLE_FILE = "the whole file"
 
 ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
 ERR_BOTH_MODES = (
@@ -447,6 +468,17 @@ BACKUP_NO_SECTION = (
 BACKUP_BAD_MODEL = (
     "The course model made from this backup does not match B2. Report this with the Moodle "
     "version that made the backup."
+)
+
+# --- Upload intake (checker/uploads.py). The file name is never formatted into a message.
+UPLOAD_NOT_MBZ = (
+    "This is not a Moodle course backup. Choose a .mbz file and upload it again."
+)
+UPLOAD_BAD_NAME = "The file name cannot be used. Rename the file and upload it again."
+UPLOAD_EMPTY = "The file is empty. Choose the backup file and upload it again."
+UPLOAD_TOO_LARGE = (
+    "The file is larger than {limit} MB. Make a backup without user data, or ask the site "
+    "administrator to raise CHECKER_MAX_UPLOAD_MB."
 )
 
 HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"

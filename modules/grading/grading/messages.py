@@ -79,18 +79,25 @@ CHECK_OK: Final = (
     "OK: Moodle answered. Course found; {assignments} assignments, {to_grade} to grade, "
     "{submissions} submissions to grade."
 )
+TABLE_FIX: Final = "Fix the marking table in Course Studio or Moodle, then fetch again."
 DRY_RUN_HEADER: Final = "Dry run: Moodle was read; nothing is stored, sent or changed."
 DRY_RUN_COURSE: Final = (
     "Course {course_id} ({shortname}): {assignments} assignments, {to_grade} to grade, "
     "{submissions} submissions to grade."
 )
 DRY_RUN_ASSIGNMENT: Final = 'Assignment cmid {cmid} "{name}": {status}.'
-DRY_RUN_TABLE: Final = (
-    "  marking table: not read (Moodle sends it as HTML; not parsed yet)"
+DRY_RUN_TABLE: Final = "  marking table: {criteria} criteria, {points} points"
+DRY_RUN_TABLE_TOTAL: Final = (
+    "  marking table: {criteria} criteria, {points} points; the assignment's maximum grade in "
+    "Moodle is {max_grade}. " + TABLE_FIX
 )
+DRY_RUN_TABLE_PROBLEM: Final = (
+    "  marking table: not in the exact form ({code}{where}). " + TABLE_FIX
+)
+DRY_RUN_TABLE_ROW: Final = ", criterion row {row}"
 DRY_RUN_SUBMISSION: Final = "  learner {user_id}, attempt {attempt}: {status}{parts}"
 DRY_RUN_FOOTER: Final = (
-    "Not done in this version: the marking table, the report file download, suspended learners "
+    "Not done in this version: suspended learners "
     "(Moodle leaves their rows out) and storing."
 )
 STATUS_TEXT: Final = {
@@ -100,6 +107,15 @@ STATUS_TEXT: Final = {
     "no_grade": "skipped, the assignment has no grade",
     "description_hidden": "skipped, Moodle does not show its description yet",
     "workflow_off": "skipped, marking workflow is off (no draft could be written)",
+    "description_not_html": (
+        "skipped, its description is not HTML (Course Studio writes HTML; another format is not "
+        "read)"
+    ),
+    "table_missing": "skipped, its description has no marking table. " + TABLE_FIX,
+    "table_invalid": "skipped, its marking table could not be read (B1.3)",
+    "grade_scale_mismatch": (
+        "skipped, its marking table's total is not the assignment's maximum grade"
+    ),
     "not_submitted": "not submitted",
     "ready_for_release": "not graded, already ready for release in Moodle (not written)",
     "released": "not graded, already released in Moodle (not written)",
