@@ -255,15 +255,16 @@ sign-in check and the upload, which are not built. **Undo:** delete the lesson r
 
 ## Lesson status (FR-V-10)
 
-With `VIDEO_LTI_GATEWAY_URL` and `VIDEO_DATABASE_URL` set, the web service answers:
+With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
+service answers:
 
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
-- `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the header
-  `X-LearnOps-Request: 1`, which a page on another site cannot send.
+- `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
+  `X-LearnOps-CSRF` (from `GET /lti/session`) and our own `Origin` (SEC-09).
 
 Mentors and administrators only. These routes return data; the page that shows them is not built. The session
-client is tested against the real gateway app (`libs/lti_session`); **NOT VERIFIED** with a Moodle launch or in a
+client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
 
 ## Logs

@@ -7,11 +7,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from lti_session import SESSION_COOKIE, AccessRefused, Principal
+from gateway_session import SESSION_COOKIE, AccessRefused, Principal
 from video.config import Settings
 from video.web import create_app
 
-MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42")
+MENTOR = Principal(
+    "https://moodle.invalid", "7", "mentor", "42", None, "the-session-token"
+)
+BASE = "https://gateway.invalid"
 LESSON_ID = "11111111-1111-1111-1111-111111111111"
 LESSON = {
     "id": LESSON_ID,
@@ -22,7 +25,7 @@ LESSON = {
     "failed_step": "transcribe",
     "error": "No speech. Try again.",
 }
-HEADER = {"X-LearnOps-Request": "1"}
+HEADER = {"X-LearnOps-CSRF": "the-session-token", "Origin": BASE}
 
 
 class Sessions:
@@ -59,7 +62,9 @@ class Lessons:
 def client(
     lessons: Lessons, sessions: Sessions | None = None, cookie: bool = True
 ) -> TestClient:
-    app = create_app(Settings.from_env({}), status=(sessions or Sessions(), lessons))
+    app = create_app(
+        Settings.from_env({}), status=(sessions or Sessions(), lessons, BASE)
+    )
     made = TestClient(app, base_url="https://testserver")
     if cookie:
         made.cookies.set(SESSION_COOKIE, "abc")
@@ -93,7 +98,7 @@ def test_without_a_cookie_nothing_is_read() -> None:
     [
         (401, "session_ended"),
         (403, "not_allowed"),
-        (403, "wrong_tool"),
+        (403, "session_wrong_tool"),
         (503, "gateway_unavailable"),
         (503, "gateway_not_set_up"),
         (503, "gateway_bad_answer"),
@@ -101,16 +106,34 @@ def test_without_a_cookie_nothing_is_read() -> None:
 )
 def test_a_refused_session_reads_nothing(status: int, code: str) -> None:
     lessons = Lessons()
-    answer = client(lessons, Sessions(AccessRefused(status, code))).get("/lessons")
+    answer = client(
+        lessons, Sessions(AccessRefused(status, code, "Open it from Moodle."))
+    ).get("/lessons")
     assert (answer.status_code, answer.json()["error"]) == (status, code)
     assert lessons.asked == []
 
 
-def test_a_failed_lesson_can_be_retried_only_from_the_page() -> None:
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Origin": BASE},
+        {**HEADER, "X-LearnOps-CSRF": "another-token"},
+        {**HEADER, "Origin": "https://elsewhere.invalid"},
+        {"X-LearnOps-CSRF": "the-session-token"},
+    ],
+)
+def test_a_retry_that_did_not_come_from_our_page_is_refused(
+    headers: dict[str, str],
+) -> None:
+    lessons = Lessons()
+    answer = client(lessons).post(f"/lessons/{LESSON_ID}/retry", headers=headers)
+    assert answer.status_code == 403 and lessons.retried == []
+
+
+def test_a_failed_lesson_can_be_retried_from_the_page() -> None:
     lessons = Lessons()
     api = client(lessons)
-    assert api.post(f"/lessons/{LESSON_ID}/retry").status_code == 403
-    assert lessons.retried == []
     assert api.post(f"/lessons/{LESSON_ID}/retry", headers=HEADER).status_code == 202
     assert lessons.retried == [LESSON_ID]
 

@@ -19,7 +19,9 @@ COPY libs/audit_log ./audit_log
 COPY libs/model_interface ./model_interface
 COPY libs/contracts ./contracts
 COPY contracts /contracts
-COPY libs/lti_session ./lti_session
+# The session client of a tool behind the gateway (SEC-02), and the gateway's CSRF check (SEC-09).
+COPY libs/gateway_session ./gateway_session
+COPY libs/lti ./lti
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home --user-group learnops

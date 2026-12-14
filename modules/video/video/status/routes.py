@@ -7,19 +7,18 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
-from lti_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
+from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
+from lti.gateway.csrf import CSRF_HEADER, csrf_ok
 
 from video import messages
 from video.status.repository import Lessons
 
-# A page on another site cannot add this header without a CORS permission we never give, so it
-# cannot retry a lesson with the mentor's cookie.
-REQUEST_HEADER = "X-LearnOps-Request"
 NO_STORE = {"Cache-Control": "no-store"}
-REFUSALS = {
+# The shared session client's codes in this module's words (PRD UI-05).
+SESSION_MESSAGES = {
     "session_ended": messages.SESSION_ENDED,
+    "session_wrong_tool": messages.WRONG_TOOL,
     "not_allowed": messages.NOT_ALLOWED,
-    "wrong_tool": messages.WRONG_TOOL,
     "gateway_not_set_up": messages.GATEWAY_NOT_SET_UP,
     "gateway_unavailable": messages.GATEWAY_DOWN,
     "gateway_bad_answer": messages.GATEWAY_BAD_ANSWER,
@@ -30,18 +29,22 @@ def _answer(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": code, "message": message}, status, headers=NO_STORE)
 
 
-def add_status_routes(app: FastAPI, sessions: SessionSource, lessons: Lessons) -> None:
+def add_status_routes(
+    app: FastAPI, sessions: SessionSource, lessons: Lessons, base_url: str
+) -> None:
+    """`base_url` is the address users open, for the CSRF check's `Origin`."""
+
     def principal(request: Request) -> Principal:
         cookie = request.cookies.get(SESSION_COOKIE)
         if not cookie:
-            raise AccessRefused(401, "session_ended")
+            raise AccessRefused(401, "session_ended", messages.SESSION_ENDED)
         who = sessions.session(cookie)
         request.state.principal = who
         return who
 
     @app.exception_handler(AccessRefused)
     async def refused(_request: Request, error: AccessRefused) -> JSONResponse:
-        return _answer(error.status, error.code, REFUSALS[error.code])
+        return _answer(error.status, error.code, error.message)
 
     router = APIRouter()
 
@@ -67,7 +70,12 @@ def add_status_routes(app: FastAPI, sessions: SessionSource, lessons: Lessons) -
     def retry(
         lesson_id: str, request: Request, who: Principal = Depends(principal)
     ) -> Any:
-        if request.headers.get(REQUEST_HEADER) != "1":
+        if not csrf_ok(
+            expected=who.csrf_token,
+            header=request.headers.get(CSRF_HEADER),
+            origin=request.headers.get("Origin"),
+            base_url=base_url,
+        ):
             return _answer(403, "not_from_the_page", messages.NOT_FROM_THE_PAGE)
         if not known(lesson_id) or lessons.get(who, lesson_id) is None:
             return not_found()

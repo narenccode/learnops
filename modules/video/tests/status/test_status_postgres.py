@@ -7,13 +7,13 @@ from typing import Any
 
 import pytest
 
-from lti_session import Principal
+from gateway_session import Principal
 from video.status.repository import PostgresLessons
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 REPO = Path(__file__).resolve().parents[4]
-MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42")
-OTHER = Principal("https://moodle.invalid", "8", "mentor", "43")
+MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42", None)
+OTHER = Principal("https://moodle.invalid", "8", "mentor", "43", None)
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 

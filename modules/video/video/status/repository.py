@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager
 from typing import Any, Protocol
 
 from audit_log import AuditEntry, record
-from lti_session import Principal
+from gateway_session import Principal
 
 _LESSONS = (
     "SELECT l.id, l.lesson_id, l.title, l.state, j.id, j.error_message, "

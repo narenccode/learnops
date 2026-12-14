@@ -23,7 +23,7 @@ from video.health import Health, health_payload
 from video.logs import LOGGER_NAME, configure_logging
 
 if TYPE_CHECKING:
-    from lti_session import SessionSource
+    from gateway_session import SessionSource
 
     from video.status.repository import Lessons
 
@@ -35,29 +35,35 @@ VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 log = logging.getLogger("video.web")
 
 
-def _status_parts(env: Mapping[str, str]) -> "tuple[SessionSource, Lessons] | None":
+def _status_parts(
+    env: Mapping[str, str],
+) -> "tuple[SessionSource, Lessons, str] | None":
     gateway = env.get("VIDEO_LTI_GATEWAY_URL", "").strip()
     database = env.get("VIDEO_DATABASE_URL", "").strip()
-    if not (gateway.startswith(("http://", "https://")) and database):
+    public = env.get("GATEWAY_BASE_URL", "").strip()  # the address users open, for CSRF
+    web = ("http://", "https://")
+    if not (gateway.startswith(web) and public.startswith(web) and database):
         return None
     # Imported here, so a service without these settings starts without the shared libraries.
     import psycopg
-    from lti_session import GatewaySessions
+    from gateway_session import GatewaySessions
 
     from video.status.repository import PostgresLessons
+    from video.status.routes import SESSION_MESSAGES
 
     def connect() -> Any:
         return psycopg.connect(database, autocommit=True, connect_timeout=10)
 
-    return GatewaySessions(gateway, "video", timeout_seconds=5), PostgresLessons(
-        connect
+    sessions = GatewaySessions(
+        gateway, tool="video", messages=SESSION_MESSAGES, timeout_seconds=5
     )
+    return sessions, PostgresLessons(connect), public
 
 
 def create_app(
     settings: Settings | None = None,
     *,
-    status: "tuple[SessionSource, Lessons] | None" = None,
+    status: "tuple[SessionSource, Lessons, str] | None" = None,
 ) -> FastAPI:
     """`status` is for tests; the service builds it from the environment."""
     settings = settings or load_or_exit(os.environ)

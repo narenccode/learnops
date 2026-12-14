@@ -15,11 +15,17 @@ import pytest
 import uvicorn
 
 from lti.gateway.app import create_app
+from lti.gateway.csrf import csrf_token
 from lti.gateway.config import config_from_env
 from lti.gateway.routing import Tool
 from lti.gateway.sessions import InMemorySessionStore
 from lti.gateway.verifier import LaunchResult
-from lti_session import AccessRefused, GatewaySessions, Principal
+from gateway_session import (
+    MESSAGE_CODES,
+    AccessRefused,
+    GatewaySessions,
+    Principal,
+)
 
 EXAMPLES = (
     Path(__file__).resolve().parents[3] / "contracts" / "examples" / "lti-launch.v1"
@@ -74,21 +80,30 @@ def gateway() -> Iterator[Running]:
 
 
 def ask(gateway: Running, cookie: str, tool: str = "video") -> Principal:
-    return GatewaySessions(gateway.url, tool, timeout_seconds=5).session(cookie)
+    messages = {code: code for code in MESSAGE_CODES}
+    client = GatewaySessions(
+        gateway.url, tool=tool, messages=messages, timeout_seconds=5
+    )
+    return client.session(cookie)
 
 
 def test_a_real_session_answer_becomes_the_principal(gateway: Running) -> None:
     cookie = gateway.store.create(gateway.launch, Tool.VIDEO)
     launch = gateway.launch
     assert ask(gateway, cookie) == Principal(
-        launch.iss, launch.sub, launch.role, launch.context.id
+        launch.iss,
+        launch.sub,
+        launch.role,
+        launch.context.id,
+        launch.context.title,
+        csrf_token(cookie),
     )
 
 
 @pytest.mark.parametrize(
     ("session_tool", "asked", "cookie", "refusal"),
     [
-        (Tool.GRADING, "video", None, (403, "wrong_tool")),
+        (Tool.GRADING, "video", None, (403, "session_wrong_tool")),
         (Tool.VIDEO, "video", "not-a-session", (401, "session_ended")),
         (Tool.VIDEO, "nothing", None, (503, "gateway_not_set_up")),
     ],

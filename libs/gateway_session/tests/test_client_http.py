@@ -150,8 +150,10 @@ def test_a_learner_is_refused_even_if_the_gateway_let_one_through(
         b"not json",
         b"[" * 30_000 + b"]" * 30_000,
         b" " * (64 * 1024) + json.dumps(answer()).encode(),
+        # What is read still parses, so only the size check can refuse this one.
+        json.dumps(answer()).encode() + b" " * (64 * 1024),
     ],
-    ids=["not json", "deeply nested", "too long"],
+    ids=["not json", "deeply nested", "too long", "padded after"],
 )
 def test_an_answer_that_cannot_be_read_safely_is_refused(
     gateway: Gateway, raw: bytes
@@ -184,3 +186,12 @@ def test_the_cookie_never_goes_to_a_proxy_named_in_the_environment(
         assert ask(gateway.url).sub == "user-7"
     finally:
         unused.close()
+
+
+@pytest.mark.parametrize(("sent", "kept"), [("t0ken", "t0ken"), (None, ""), (5, "")])
+def test_the_csrf_token_is_kept_only_when_it_is_text(
+    gateway: Gateway, sent: Any, kept: str
+) -> None:
+    body = answer() if sent is None else {**answer(), "csrf_token": sent}
+    gateway.raw = json.dumps(body).encode()
+    assert ask(gateway.url).csrf_token == kept
