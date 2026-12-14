@@ -1,0 +1,161 @@
+"""Studio web service: GET /health, a request id on every request, the access log, and the session.
+
+Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
+Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). No database
+and no package routes yet; they come in later pull requests.
+"""
+
+import logging
+import os
+import re
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from studio import messages
+from studio.auth import (
+    SESSION_COOKIE,
+    AccessRefused,
+    GatewaySessions,
+    Principal,
+    SessionSource,
+)
+from studio.config import Settings, load_or_exit
+from studio.course_access import CourseLinks
+from studio.db import PostgresCourseLinks, read_only_connection
+from studio.health import Health, health_payload
+from studio.logs import LOGGER_NAME, configure_logging
+
+SERVICE_NAME = "studio-web"
+REQUEST_ID_HEADER = "X-Request-Id"
+# A caller may supply an id so that a request can be followed across services. Anything else is replaced.
+VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+log = logging.getLogger("studio.web")
+
+
+class Course(BaseModel):
+    id: str
+    title: str | None = None
+
+
+class SessionView(BaseModel):
+    """What the front end may know about the session. No name, email, `sub` or cookie."""
+
+    role: str
+    course: Course
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    sessions: SessionSource | None = None,
+    course_links: CourseLinks | None = None,
+) -> FastAPI:
+    """`sessions` and `course_links` are for tests; the service asks the gateway named by
+    STUDIO_LTI_GATEWAY_URL and reads `shared.course_link` from STUDIO_DATABASE_URL."""
+    settings = settings or load_or_exit(os.environ)
+    if sessions is None and settings.lti_gateway_url:
+        sessions = GatewaySessions(
+            settings.lti_gateway_url,
+            timeout_seconds=settings.lti_gateway_timeout_seconds,
+        )
+    if course_links is None and settings.database_url:
+        url, timeout = settings.database_url, settings.database_timeout_seconds
+        course_links = PostgresCourseLinks(
+            lambda: read_only_connection(url, timeout_seconds=timeout)
+        )
+    # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
+    # tests do) keeps its own handler.
+    if not logging.getLogger(LOGGER_NAME).handlers:
+        configure_logging(settings.log_level)
+
+    # No interactive docs: the skeleton exposes only what a route below declares.
+    app = FastAPI(
+        title="LearnOps Course Studio", docs_url=None, redoc_url=None, openapi_url=None
+    )
+
+    app.state.course_links = course_links
+
+    @app.middleware("http")
+    async def request_log(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        supplied = request.headers.get(REQUEST_ID_HEADER, "")
+        request_id = supplied if VALID_REQUEST_ID.match(supplied) else str(uuid.uuid4())
+        started = time.perf_counter()
+        status = 500
+        error_type: str | None = None
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        except Exception as error:  # noqa: BLE001 - logged by class name only, then answered as a 500
+            error_type = type(error).__name__
+            response = JSONResponse(
+                {"detail": "Internal Server Error"}, status_code=500
+            )
+        response.headers[REQUEST_ID_HEADER] = request_id
+
+        # The route template ("/api/packages/{id}"), never the raw path, query or headers: any of them
+        # can hold a token or a name. An unmatched path is not logged at all.
+        route = request.scope.get("route")
+        template = getattr(route, "path", None)
+        action = f"{request.method} {template}" if template else "unmatched"
+        extra: dict[str, object] = {
+            "request_id": request_id,
+            "action": action,
+            "status": status,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        }
+        if error_type:
+            extra["error_type"] = error_type
+        principal = getattr(request.state, "principal", None)
+        if (
+            principal is not None
+        ):  # who and where, from a checked session; never a name or email
+            extra["user"] = principal.sub
+            extra["course"] = principal.context_id
+        log.info("request", extra=extra)
+        return response
+
+    @app.exception_handler(AccessRefused)
+    async def access_refused(_request: Request, refused: AccessRefused) -> JSONResponse:
+        response = JSONResponse(
+            {"error": refused.code, "message": refused.message},
+            status_code=refused.status,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def require_principal(request: Request) -> Principal:
+        """The checked session of this request, or a refusal (SEC-02). Used by every route but /health."""
+        if sessions is None:
+            raise AccessRefused(
+                503, "gateway_not_configured", messages.GATEWAY_NOT_CONFIGURED
+            )
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if not cookie:
+            raise AccessRefused(401, "session_ended", messages.SESSION_ENDED)
+        principal = sessions.session(cookie)
+        request.state.principal = principal
+        return principal
+
+    @app.get("/health", response_model=Health)
+    def health() -> Health:
+        return health_payload(SERVICE_NAME)
+
+    @app.get("/api/session", response_model=SessionView)
+    def session_view(principal: Principal = Depends(require_principal)) -> JSONResponse:
+        view = SessionView(
+            role=principal.role,
+            course=Course(id=principal.context_id, title=principal.context_title),
+        )
+        response = JSONResponse(view.model_dump(exclude_none=True))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return app

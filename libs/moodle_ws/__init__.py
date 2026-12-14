@@ -8,11 +8,20 @@ Every web-services call in LearnOps goes through MoodleClient. See README.md in 
 """
 
 from . import messages
+from .assignments import (
+    Assignment,
+    OnlineText,
+    Submission,
+    SubmittedFile,
+    get_assignments,
+    get_submissions,
+)
 from .allowlist import AllowList, load_allowlist
 from .client import MoodleClient, create_client
 from .config import Site, SiteSettings, load_site
 from .courses import Course, find_course
 from .errors import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -27,8 +36,10 @@ from .errors import (
 )
 from .grade_write import (
     Outcome,
+    WriteContext,
     WriteResult,
     grading_status,
+    read_write_context,
     result_for,
     stored_grade_matches,
     write_draft_grade,
@@ -41,7 +52,12 @@ from .transport import MoodleTransport
 
 __all__ = [
     "AllowList",
+    "Assignment",
+    "OnlineText",
+    "Submission",
+    "SubmittedFile",
     "Course",
+    "FileNotFound",
     "FunctionNotAllowed",
     "GradeWriteNotAllowed",
     "HttpTransport",
@@ -62,9 +78,12 @@ __all__ = [
     "TransportLimits",
     "UnexpectedResponse",
     "WorkflowStateNotAllowed",
+    "WriteContext",
     "WriteResult",
     "create_client",
     "find_course",
+    "get_assignments",
+    "get_submissions",
     "grade_in_range",
     "grading_status",
     "load_allowlist",
@@ -72,6 +91,7 @@ __all__ = [
     "load_site",
     "messages",
     "parse_grade",
+    "read_write_context",
     "redact",
     "result_for",
     "safe_url",
