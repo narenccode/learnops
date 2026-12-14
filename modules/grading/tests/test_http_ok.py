@@ -8,6 +8,7 @@ reaches the internet; the certificates are made for the test and thrown away.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import socket
 import ssl
@@ -414,32 +415,44 @@ def _local(port: int, tls: ssl.SSLContext | None = None) -> Callable[..., Any]:
     return fetch
 
 
-@pytest.fixture
-def trickle_server() -> Iterator[int]:
-    """Sends a 200 answer one byte every 0.2 s: each read is quick, the whole answer is not."""
+@contextlib.contextmanager
+def _trickle(tls: ssl.SSLContext | None = None) -> Iterator[int]:
+    """Sends a 200 answer one byte every 0.2 s: each read is quick, the whole answer is not.
+    With `tls`, the same over HTTPS."""
     listener = socket.create_server(("127.0.0.1", 0))
     stop = threading.Event()
 
     def serve() -> None:
         while not stop.is_set():
             try:
-                conn, _ = listener.accept()
+                plain, _ = listener.accept()
+                conn = (
+                    plain if tls is None else tls.wrap_socket(plain, server_side=True)
+                )
             except OSError:
-                return
+                continue  # includes a client that gave up during the handshake
             with conn:
-                conn.recv(4096)
-                for byte in b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n":
-                    if stop.wait(0.2):
-                        return
-                    try:
+                try:
+                    conn.recv(4096)
+                    for byte in b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n":
+                        if stop.wait(0.2):
+                            return
                         conn.sendall(bytes([byte]))
-                    except OSError:
-                        break
+                except OSError:
+                    continue  # the client shut the connection down
 
     threading.Thread(target=serve, daemon=True).start()
-    yield listener.getsockname()[1]
-    stop.set()
-    listener.close()
+    try:
+        yield listener.getsockname()[1]
+    finally:
+        stop.set()
+        listener.close()
+
+
+@pytest.fixture
+def trickle_server() -> Iterator[int]:
+    with _trickle() as port:
+        yield port
 
 
 def test_a_slow_trickle_is_a_timeout_at_the_deadline(trickle_server: int) -> None:
@@ -513,10 +526,9 @@ def _cert(
     return builder.sign(issuer_key, hashes.SHA256())
 
 
-@pytest.fixture
-def tls_server(tmp_path: Path) -> Iterator[tuple[int, ssl.SSLContext, list[str]]]:
-    """An HTTPS server on 127.0.0.1 for TLS_NAME, a client context that trusts its authority,
-    and the TLS names the clients asked for (SNI)."""
+def _tls_contexts(tmp_path: Path) -> tuple[ssl.SSLContext, ssl.SSLContext]:
+    """A server context with a certificate for TLS_NAME, and a client context that trusts the
+    authority that signed it."""
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca = _cert("LearnOps test CA", ca_key, None, ca_key, ca=True)
     key = ec.generate_private_key(ec.SECP256R1())
@@ -530,9 +542,20 @@ def tls_server(tmp_path: Path) -> Iterator[tuple[int, ssl.SSLContext, list[str]]
             serialization.NoEncryption(),
         )
     )
-    names: list[str] = []
     server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server_tls.load_cert_chain(cert_file, key_file)
+    client_tls = ssl.create_default_context(
+        cadata=ca.public_bytes(serialization.Encoding.PEM).decode("ascii")
+    )
+    return server_tls, client_tls
+
+
+@pytest.fixture
+def tls_server(tmp_path: Path) -> Iterator[tuple[int, ssl.SSLContext, list[str]]]:
+    """An HTTPS server on 127.0.0.1 for TLS_NAME, a client context that trusts its authority,
+    and the TLS names the clients asked for (SNI)."""
+    server_tls, client_tls = _tls_contexts(tmp_path)
+    names: list[str] = []
     server_tls.sni_callback = lambda sock, name, ctx: names.append(str(name))
 
     class Handler(BaseHTTPRequestHandler):
@@ -553,9 +576,6 @@ def tls_server(tmp_path: Path) -> Iterator[tuple[int, ssl.SSLContext, list[str]]
 
     server = TLSServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    client_tls = ssl.create_default_context(
-        cadata=ca.public_bytes(serialization.Encoding.PEM).decode("ascii")
-    )
     yield server.server_port, client_tls, names
     server.shutdown()
 
@@ -587,3 +607,20 @@ def test_https_refuses_a_certificate_for_another_name(
         fetch_pinned(
             "127.0.0.1", "other.lab.invalid", port, "https", "/", 5.0, client_tls
         )
+
+
+def test_a_slow_trickle_over_https_is_a_timeout_at_the_deadline(tmp_path: Path) -> None:
+    """Most demo links are HTTPS: the deadline must hold after the TLS handshake too (review on
+    #398: the watchdog was watching the socket wrap_socket had emptied)."""
+    server_tls, client_tls = _tls_contexts(tmp_path)
+    with _trickle(server_tls) as port:
+        started = time.monotonic()
+        result = check_http_ok(
+            f"https://{TLS_NAME}/",
+            resolver=lambda h, p: [PUBLIC],
+            fetch=_local(port, client_tls),
+            timeout_s=1.0,
+        )
+        elapsed = time.monotonic() - started
+    assert (result.result, result.reason_code) == ("fail", "timeout")
+    assert elapsed < 3.0

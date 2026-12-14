@@ -233,7 +233,9 @@ class _Watchdog:
 
 def _shut(sock: socket.socket) -> None:
     try:
-        sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked read, which close() may not
+        # Wakes a blocked read, which close() may not. The plain socket's shutdown, also for an
+        # SSLSocket: SSLSocket.shutdown would drop its TLS state under the reading thread.
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except OSError:
         pass  # already closed
 
@@ -269,10 +271,14 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
     def connect(self) -> None:
         raw = socket.create_connection((self._ip, self.port), self.timeout)
-        self._watchdog.watch(
-            raw
-        )  # before the handshake, which a slow server can stretch too
-        self.sock = self._tls.wrap_socket(raw, server_hostname=self.host)
+        # wrap_socket moves the connection into the SSLSocket and leaves `raw` empty, so the
+        # watchdog watches the SSLSocket, from before the handshake (review on #398).
+        tls_sock = self._tls.wrap_socket(
+            raw, server_hostname=self.host, do_handshake_on_connect=False
+        )
+        self.sock = tls_sock
+        self._watchdog.watch(tls_sock)
+        tls_sock.do_handshake()
 
 
 def _target(url: object) -> _Target | None:

@@ -83,8 +83,9 @@ only and keeps only the result, a reason code, the status and the time.
   the lab's own ranges.
 - The connection goes to the checked address, with the real host name for `Host` and the certificate.
 - At most 3 redirects, each checked again; no proxy; no body read. **One 10 s deadline for the whole
-  check:** a watchdog shuts the connection down when it runs out, so a server that answers one byte
-  at a time cannot hold it longer, and an answer after the deadline is a timeout, not a pass.
+  check:** a watchdog shuts the connection down when it runs out (for HTTPS, the TLS connection, from
+  before the handshake), so a server that answers one byte at a time cannot hold it longer, and an
+  answer after the deadline is a timeout, not a pass.
 - Every input gives a result, never an exception: a host that is not a valid DNS name, a redirect that
   cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/café`)
   is percent-encoded, as a browser would send it.
