@@ -2154,5 +2154,5 @@ No route or page yet.
 | The secret signs the call and is never shown; only the BigBlueButton server is fetched from | SEC-05, C-06 | `test_the_call_is_signed_and_the_secret_stays_out_of_the_address`, `test_nothing_is_fetched_from_another_server` |
 | What cannot be placed is left; a failed download is tried again | C4.8 | `test_a_recording_that_cannot_be_placed_is_left`, `test_a_failed_download_is_tried_again_in_the_same_lesson` |
 | `--dry-run`, `--check`; the lesson is audited | C-05, OPS-06 | `test_dry_run_and_check_change_nothing`, `test_a_recording_becomes_a_lesson_an_upload_and_one_job` |
-| Two polls at once never take the same lesson number or recording | FR-V-09 | `test_two_polls_at_once_take_different_lesson_numbers`, `test_the_same_recording_is_created_once` |
+| Two polls at once never take the same lesson number or recording | FR-V-09 | `test_two_polls_at_once_take_different_lesson_numbers`, `test_the_same_recording_is_created_once`, `test_two_polls_download_one_recording_once` |
 | Polls on a timer, waits longer while unreachable, and keeps the last successful poll | FR-V-09, C4.8 | `test_watching_backs_off_while_unreachable_and_recovers`, `test_the_last_successful_poll_is_recorded_and_shown`, `test_one_row_holds_the_last_successful_poll`, `test_watching_refuses_a_dry_run_or_a_bad_interval` |

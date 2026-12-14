@@ -7,6 +7,10 @@ from typing import Any
 
 import pytest
 
+from media_storage.local import LocalStore
+from video.bbb import mapping
+from video.bbb.client import Recording
+from video.bbb.intake import poll
 from video.bbb.repository import Course, PostgresRepository
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -119,3 +123,54 @@ def test_the_same_recording_is_created_once(db: Any) -> None:
     first = repo.create("rec-1", course, "live-all/01-intro", "T")
     assert repo.create("rec-1", course, "live-all/01-intro", "T") == first
     assert db.execute("SELECT count(*) FROM video.lesson").fetchone() == (1,)
+
+
+def test_two_polls_download_one_recording_once(db: Any, tmp_path: Path) -> None:
+    import threading
+
+    import psycopg
+
+    db.execute(
+        "INSERT INTO shared.course_link (iss, lti_context_id, site_id, moodle_course_id, "
+        "course_shortname) VALUES ('https://moodle.invalid', '7', 'site', 7, 'AI 101')"
+    )
+    recording = Recording(
+        "rec-1", "Intro", {mapping.COURSE_ID_KEY: "7"}, "https://bbb.invalid/a.mp4"
+    )
+    started, release = threading.Event(), threading.Event()
+    downloads: list[str] = []
+
+    class Slow:
+        def recordings(self) -> list[Recording]:
+            return [recording]
+
+        def on_server(self, url: str) -> bool:
+            return True
+
+        def download(self, url: str, destination: Path) -> None:
+            downloads.append(url)
+            started.set()
+            release.wait(timeout=10)
+            destination.write_bytes(b"video")
+
+    store = LocalStore(tmp_path / "media")
+    results: list[tuple[int, int]] = []
+    with (
+        psycopg.connect(URL, autocommit=True) as first,
+        psycopg.connect(URL, autocommit=True) as second,
+    ):
+        one = threading.Thread(
+            target=lambda: results.append(
+                poll(Slow(), PostgresRepository(first), store, lambda text: None)
+            )
+        )
+        one.start()
+        assert started.wait(timeout=10)
+        assert poll(Slow(), PostgresRepository(second), store, lambda text: None) == (
+            0,
+            0,
+        )
+        release.set()
+        one.join(timeout=10)
+    assert results == [(1, 0)] and len(downloads) == 1
+    assert db.execute("SELECT count(*) FROM video.job").fetchone() == (1,)

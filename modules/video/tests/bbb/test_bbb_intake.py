@@ -1,5 +1,7 @@
 import threading
 from datetime import UTC, datetime
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -45,6 +47,10 @@ class Repo:
 
     def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]:
         return self.links if moodle_course_id == 7 else []
+
+    @contextmanager
+    def claim(self, record_id: str) -> Iterator[bool]:
+        yield True
 
     def lesson(self, record_id: str) -> Lesson | None:
         return self.lessons.get(record_id)

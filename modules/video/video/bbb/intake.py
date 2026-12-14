@@ -72,21 +72,29 @@ def poll(
             say(messages.NEW.format(record=record, folder=plan.folder))
             added += 1
             continue
-        if not plan.id:
-            made = repo.create(
-                record, plan.course, plan.lesson_id, mapping.title(recording)
-            )
-            if made is None:
-                say(messages.FULL.format(record=record))
+        with repo.claim(record) as mine:
+            if not mine:
+                continue  # another poll is downloading it
+            # Read again: it may have been queued since the first look.
+            current = repo.lesson(record)
+            if current and current.state != "uploading":
+                continue
+            plan = current or plan
+            if not plan.id:
+                made = repo.create(
+                    record, plan.course, plan.lesson_id, mapping.title(recording)
+                )
+                if made is None:
+                    say(messages.FULL.format(record=record))
+                    left += 1
+                    continue
+                plan = made
+            try:
+                _fetch(source, repo, store, plan, record, url)
+            except BbbError:
+                say(messages.DOWNLOAD_FAILED.format(record=record))
                 left += 1
                 continue
-            plan = made
-        try:
-            _fetch(source, repo, store, plan, record, url)
-        except BbbError:
-            say(messages.DOWNLOAD_FAILED.format(record=record))
-            left += 1
-            continue
         say(messages.ADDED.format(record=record, folder=plan.folder))
         added += 1
     return added, left

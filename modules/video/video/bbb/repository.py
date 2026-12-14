@@ -6,6 +6,8 @@ A new lesson is recorded as `uploading` first; only a finished download adds the
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
@@ -39,6 +41,7 @@ class Lesson:
 
 class Repository(Protocol):
     def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]: ...
+    def claim(self, record_id: str) -> AbstractContextManager[bool]: ...
     def lesson(self, record_id: str) -> Lesson | None: ...
     def next_lesson_id(
         self, course_slug: str, cohort: str, topic: str
@@ -79,6 +82,23 @@ class PostgresRepository:
 
     def close(self) -> None:
         self._db.close()
+
+    @contextmanager
+    def claim(self, record_id: str) -> Iterator[bool]:
+        """Hold one recording for this poll while it is downloaded; False when another poll has it.
+        A session lock: it outlives the transactions inside and ends with the connection."""
+        name = (f"video.bbb.record:{record_id}",)
+        got = self._db.execute(
+            "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", name
+        ).fetchone()[0]
+        try:
+            yield bool(got)
+        finally:
+            if got:
+                with suppress(Exception):  # a lost connection releases it by itself
+                    self._db.execute(
+                        "SELECT pg_advisory_unlock(hashtextextended(%s, 0))", name
+                    )
 
     def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]:
         rows = self._db.execute(
