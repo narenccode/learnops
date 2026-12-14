@@ -80,7 +80,10 @@ def check_content(extension: str, head: bytes) -> None:
     if extension == "mp4":
         ok = head[4:8] == b"ftyp"
     elif extension == "mov":
-        ok = head[4:8] in _MOV_ATOMS  # older QuickTime files have no ftyp box
+        # Older QuickTime files have no ftyp box. The ftyp brand is deliberately not checked: MP4 and
+        # MOV are the same kind of container, both types are accepted and ffmpeg reads either, so an
+        # MP4 named .mov is harmless and refusing it would only stop a mentor's upload.
+        ok = head[4:8] in _MOV_ATOMS
     elif extension == "mkv":
         ok = head.startswith(_EBML) and (b"matroska" in head or b"webm" in head)
     elif extension == "webm":

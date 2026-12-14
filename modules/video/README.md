@@ -256,7 +256,8 @@ sign-in check and the upload, which are not built. **Undo:** delete the lesson r
 ## Upload file checks (part of FR-V-01)
 
 `video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
-and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). **Nothing calls it yet:** the
+and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
+purpose: both are the same kind of container. **Nothing calls it yet:** the
 upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
 
 ## Logs

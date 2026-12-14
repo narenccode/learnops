@@ -135,3 +135,8 @@ def test_a_mov_with_any_other_start_is_refused(head: bytes) -> None:
 def test_the_size_limit_is_shown_in_readable_units(limit: int, shown: str) -> None:
     with pytest.raises(UploadRefused, match=shown.replace(".", r"\.")):
         check_declared("a.mp4", limit + 1, UploadLimits(max_bytes=limit))
+
+
+@pytest.mark.parametrize("brand", [b"qt  ", b"isom", b"mp42"])
+def test_a_mov_is_accepted_with_a_quicktime_or_an_mp4_brand(brand: bytes) -> None:
+    check_content("mov", b"\x00\x00\x00\x20ftyp" + brand + bytes(20))
