@@ -40,7 +40,9 @@ GATEWAY_NOT_SET_UP = "Sign-in is not set up for Video yet. Tell your administrat
 GATEWAY_DOWN = "Your session could not be checked. Try again in a moment."
 GATEWAY_BAD_ANSWER = "Your session could not be checked. Tell your administrator."
 LESSON_NOT_FOUND = "That lesson is not in this course. Go back to the lesson list."
-NOT_FAILED = "Only a failed lesson can be retried. Reload the list to see its state."
+NOT_FAILED = (
+    "This lesson has no failed processing to retry. Reload the list to see its state."
+)
 NOT_FROM_THE_PAGE = "The request did not come from the Video page, so nothing was changed. Reload the page."
 STATUS_OFF = "The lesson pages are off: set VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL to turn them on."
 HEALTH_OK = "ok"

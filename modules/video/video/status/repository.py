@@ -78,9 +78,10 @@ class PostgresLessons:
     def retry(self, who: Principal, lesson_id: str) -> bool:
         """Queue a failed lesson's last job again, with its audit entry. False if it has not failed."""
         with self._connect() as db, db.transaction():
+            # Lock the lesson first; change nothing until there is a failed job to queue.
             row = db.execute(
-                "UPDATE video.lesson SET state = 'queued' WHERE id = %s AND iss = %s "
-                "AND lti_context_id = %s AND state = 'failed' AND removed_at IS NULL RETURNING id",
+                "SELECT id FROM video.lesson WHERE id = %s AND iss = %s AND lti_context_id = %s "
+                "AND state = 'failed' AND removed_at IS NULL FOR UPDATE",
                 (lesson_id, who.iss, who.context_id),
             ).fetchone()
             if row is None:
@@ -93,9 +94,10 @@ class PostgresLessons:
                 (lesson_id,),
             ).fetchone()
             if job is None:
-                raise LookupError(
-                    "a failed lesson has no failed job"
-                )  # rolls the lesson back
+                return False
+            db.execute(
+                "UPDATE video.lesson SET state = 'queued' WHERE id = %s", (lesson_id,)
+            )
             record(
                 db,
                 AuditEntry(

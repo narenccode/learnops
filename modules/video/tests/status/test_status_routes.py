@@ -40,12 +40,14 @@ class Lessons:
         self.failed = failed
         self.asked: list[tuple[Any, ...]] = []
         self.retried: list[str] = []
+        self.looked_up: list[str] = []
 
     def list(self, who: Principal) -> list[dict[str, Any]]:
         self.asked.append(("list", who))
         return [LESSON]
 
     def get(self, who: Principal, lesson_id: str) -> dict[str, Any] | None:
+        self.looked_up.append(lesson_id)
         return {**LESSON, "steps": []} if lesson_id == LESSON_ID else None
 
     def retry(self, who: Principal, lesson_id: str) -> bool:
@@ -148,3 +150,12 @@ def test_the_request_log_names_the_user_and_course_and_never_the_cookie() -> Non
     record = [r for r in records if r.getMessage() == "request"][-1]
     assert (record.user, record.course) == ("7", "42")
     assert "abc" not in json.dumps({k: str(v) for k, v in record.__dict__.items()})
+
+
+@pytest.mark.parametrize("bad", ["not-an-id", "{%s}" % LESSON_ID, LESSON_ID + "x"])
+def test_a_badly_shaped_id_never_reaches_the_store(bad: str) -> None:
+    lessons = Lessons()
+    api = client(lessons)
+    assert api.get(f"/lessons/{bad}").status_code == 404
+    assert api.post(f"/lessons/{bad}/retry", headers=HEADER).status_code == 404
+    assert lessons.looked_up == [] and lessons.retried == []

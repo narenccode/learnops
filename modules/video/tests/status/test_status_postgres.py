@@ -118,3 +118,11 @@ def test_retry_queues_a_failed_reprocess_job_not_the_older_process_job(db: Any) 
     assert db.execute("SELECT object_ids->>'job' FROM shared.audit_log").fetchall() == [
         (str(again),)
     ]
+
+
+def test_a_failed_lesson_whose_job_has_not_failed_is_left_as_it_is(db: Any) -> None:
+    lesson = failed_lesson(db)
+    db.execute("UPDATE video.job SET state = 'succeeded'")
+    assert lessons().retry(MENTOR, lesson) is False
+    assert db.execute("SELECT state FROM video.lesson").fetchone() == ("failed",)
+    assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone() == (0,)
