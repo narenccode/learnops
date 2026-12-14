@@ -287,6 +287,16 @@ into a Moodle Page, only for a `ready`, approved lesson of the launched course. 
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
 site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
 
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
