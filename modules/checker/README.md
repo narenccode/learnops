@@ -30,7 +30,7 @@ PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 
 | Command | What it will do | Requirement |
 |---|---|---|
-| `checker check <package-folder> [--json] [--as-of <date>]` | Check a course package; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run. Needs `SITE_TIMEZONE`. `.mbz` input and `--reference-model` follow | FR-C-03, FR-C-04 |
+| `checker check <package-folder or .mbz> [--json] [--as-of <date>] [--target-points <number>]` | Check a course package folder or a Moodle backup; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run (including a backup that cannot be read). Needs `SITE_TIMEZONE`; a backup is limited by `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`. A backup holds no target for graded points: give it with `--target-points`, or CK-03 is `not checked` (never a pass). `--reference-model` follows | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
 | `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |

@@ -14,7 +14,7 @@ HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs
 HELP_RUNS_COMMAND = "manage stored runs"
 HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
 
-HELP_INPUT = "the course package folder (.mbz backups follow in a later change)"
+HELP_INPUT = "the course package folder, or a Moodle backup file (.mbz)"
 HELP_JSON = "print the report as JSON instead of text"
 HELP_REFERENCE_MODEL = (
     "course model of the template course, used to compare protected items"
@@ -213,10 +213,14 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
-ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
+ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder or a .mbz backup file."
 ERR_INPUT_KIND = (
-    "{path} is not a folder. So far only a course package folder can be checked; "
-    ".mbz backups follow in a later change."
+    "{path} is neither a course package folder nor a .mbz backup file. "
+    "Name one of them."
+)
+ERR_LIMIT = (
+    "{name} must be a whole number above zero, for example {example}. "
+    "Correct it (see .env.example) and run the command again."
 )
 ERR_NO_TIMEZONE = (
     "{name} is not set. Set it to the site's time-zone name, for example Asia/Kolkata "
@@ -333,3 +337,9 @@ BACKUP_BAD_MODEL = (
     "The course model made from this backup does not match B2. Report this with the Moodle "
     "version that made the backup."
 )
+
+HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"
+ERR_TARGET = (
+    "--target-points must be a number above zero, such as 100. Fix it and run again."
+)
+ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."
