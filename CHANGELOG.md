@@ -9,6 +9,8 @@ are in `docs/releases/`.
 
 - Video pipeline steps: transcode, captions, chapters, summary, slide index and lesson file, run by a job queue.
 - `libs/media_storage`: local folder or S3-compatible bucket.
+- Upload file checks, lesson status and retry routes, re-processing, chapter title edits, the embed snippet,
+  and retention with remove and restore.
 - Lesson folder names and the lesson record; backup and restore steps.
 
 ### Known limitations

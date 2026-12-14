@@ -33,5 +33,26 @@ WORKER_POLL_FAILED = (
 WORKER_NEEDS_LOCAL_STORE = (
     "The worker runs no jobs: the steps need local files, so set MEDIA_STORAGE=local."
 )
+SESSION_ENDED = "Your session has ended. Open the tool again from your Moodle course."
+NOT_ALLOWED = "Only a mentor or administrator of the course can use this page."
+WRONG_TOOL = "This session is for another tool. Open Video from your Moodle course."
+GATEWAY_NOT_SET_UP = "Sign-in is not set up for Video yet. Tell your administrator."
+GATEWAY_DOWN = "Your session could not be checked. Try again in a moment."
+GATEWAY_BAD_ANSWER = "Your session could not be checked. Tell your administrator."
+LESSON_NOT_FOUND = "That lesson is not in this course. Go back to the lesson list."
+NOT_FAILED = (
+    "This lesson has no failed processing to retry. Reload the list to see its state."
+)
+NOT_FROM_THE_PAGE = "The request did not come from the Video page, so nothing was changed. Reload the page."
+STATUS_OFF = "The lesson pages are off: set VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL to turn them on."
 HEALTH_OK = "ok"
 INTERNAL_ERROR = "Internal Server Error"
+
+AUDIT_NOT_SET = (
+    "Nothing was written: every change needs an audit entry (OPS-06), and VIDEO_DATABASE_URL is not set. "
+    "Set it to the Video module's database address, or use --dry-run or --check."
+)
+AUDIT_UNAVAILABLE = (
+    "Nothing was written: the audit entry could not be saved ({error}). Check VIDEO_DATABASE_URL and "
+    "that the database is running."
+)
