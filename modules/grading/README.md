@@ -67,7 +67,18 @@ text), or when the table's total is not the assignment's maximum grade in Moodle
 that one (`grade_scale_mismatch`, design "grade composition"). Fix it in Course Studio or Moodle, then
 fetch again.
 
-**Not done yet:** the report file download, suspended
+**Report file (B1.5 rule 4, design SEC-05):** only `--dry-run` downloads, and only when the online text
+has no `Report:` section: `report.md`, else `report.txt`, one file per submission and no other. It is
+refused before downloading when Moodle lists it as external (`report_file_external`) or larger than
+1 MB (`report_file_too_large`; the limit is proposed, the design gives none), and after when it is not
+UTF-8 text or holds a NUL byte (`report_file_not_text`). A length other than the size Moodle listed
+stops the run (an error answer is never read as the file), and a file of exactly the listed size is
+the learner's file even when it holds JSON that looks like Moodle's error (review on #403). It is read
+in memory, its words counted, and never saved or printed. A file Moodle cannot find is
+`report_file_not_found`; any other Moodle failure stops the run with exit 2, for example when the
+service lacks "Can download files" (`libs/moodle_ws`). `--check` downloads nothing.
+
+**Not done yet:** suspended
 learners (Moodle leaves their rows out; lab check 11), and storing. **Not run against a Moodle site.**
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.

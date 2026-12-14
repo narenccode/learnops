@@ -1370,6 +1370,21 @@ Decision record `docs/decisions/0024-shared-migrations-layout-and-driver.md`. Th
 | The database tests refuse a database that is not empty | C-07 | `test_empty_guard.py` |
 | On PostgreSQL: up, down, up; `shared.course_link` constraints; audit entries cannot be updated and always name the issuer (**skipped without a database**) | OPS-06, OPS-07, B3 | `test_up_down_up`, `test_course_link_refuses_what_decision_0015_forbids`, `test_audit_log_rows_cannot_be_changed`, `test_audit_log_needs_the_issuer`, `test_audit_log_allows_an_action_with_no_course` |
 
+## Course-model comparison (`checker diff`), Release 1
+
+Files: `modules/checker/checker/compare.py`, `compare_report.py`; tests in `modules/checker/tests/test_compare.py`,
+on the B2 contract examples with small changes.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Sections match by number and activities by idnumber; internal ids never count; an item that cannot be matched is listed, not guessed | FR-C-05; design §3.7; decision 0003 #4, #14 | `test_internal_ids_are_never_compared`, `test_previous_activity_equals_the_activity_it_means`, `test_an_activity_that_cannot_be_matched_is_listed_not_guessed`, `test_added_removed_and_moved_activities`, `test_a_changed_order_names_only_the_item_that_moved`, `test_a_renumbered_section_is_removed_and_added` |
+| Structure, rules and points are compared, sections included; dates in unlock rules count; points are exact | FR-C-05; Student 1, 8 December 2026 | `test_each_activity_field_is_compared`, `test_section_fields_are_compared`, `test_a_changed_date_in_an_unlock_rule_is_a_difference`, `test_an_unlock_rule_on_another_activity_is_a_difference`, `test_points_are_compared_exactly`, `test_course_name_completion_setting_and_target`, `test_criteria_and_badges` |
+| What cannot be compared is listed with a reason and is never called equal by guess | Design §3.7 | `test_what_one_model_does_not_say_is_not_compared`, `test_media_is_compared_only_between_the_same_kind_of_input`, `test_a_reference_to_nothing_is_not_compared_and_not_equal_by_guess`, `test_a_database_id_in_a_rule_is_ignored_and_said` |
+| Exit 0, 1 or 2; JSON on request; an error never quotes the file; a token in a media address is not printed | OPS-05, SEC-06 | `test_exit_0_when_equal_and_1_when_not`, `test_json_output_has_a_summary_and_hides_a_token`, `test_a_file_that_cannot_be_compared_is_exit_2_without_its_content`, `test_the_models_are_not_changed` |
+
+Not claimed: no model built from a real course has been compared (the model builders are not merged), and B2
+holds no body text, marking-table rows or submission types.
+
 ## Course Checker rules CK-07 and CK-08 (`modules/checker/checker/rules`), Release 1
 
 Files: `ck07.py`, `ck08.py`, `references.py`; tests in
@@ -1654,6 +1669,7 @@ file was downloaded on the 5.3 lab on 8 Dec 2026, once the service had "Can down
 | The address, which holds the token, is never in an error, and no original error is attached | SEC-03, C-06 | `test_a_failed_download_never_shows_the_address_or_the_token`, `test_the_transport_alone_never_raises_the_address` |
 | No redirect; size limit of the caller's own; overall deadline; a JSON error answer is typed, a JSON file is a file; a transport without download is `NotSupported` | SEC-03, B4 | `test_a_redirect_is_never_followed`, `test_a_file_larger_than_the_limit_is_refused`, `test_the_call_size_limit_does_not_apply_to_a_file`, `test_a_slow_trickle_is_abandoned_at_the_deadline`, `test_an_error_answer_instead_of_the_file_is_a_typed_error`, `test_a_json_file_without_an_exception_is_just_a_file`, `test_a_transport_without_download_is_not_supported` |
 | Found on the 5.3 lab (8 Dec 2026): Moodle's refusal `{"error": …, "errorcode": "accessexception"}` (HTTP 200, 125 bytes) is `PermissionDenied`, never the file; any `errorcode` answer is an error; an expected size that differs is refused; 404 is `FileNotFound` (not retried), 401 and 403 `PermissionDenied`, another 4xx `UnexpectedResponse`, all without the address | SEC-03, B4 §2, lab 8 Dec | `test_the_labs_access_exception_is_an_error_never_the_file`, `test_an_errorcode_answer_is_moodles_error`, `test_an_http_status_gives_its_own_error_without_the_address`, `test_a_missing_file_is_not_retryable`, `test_an_expected_size_that_differs_is_refused`, `test_a_bad_expected_size_is_refused_before_sending` |
+| Review on #403: with `expected_size`, an answer of exactly the listed size is the file, even JSON holding `errorcode` or `exception` (a learner's report); an error answer of another length is still Moodle's error | SEC-03, B4 §2 | `test_a_file_of_the_listed_size_is_the_file_even_when_it_looks_like_an_error`, `test_an_error_answer_of_another_length_than_listed_is_still_moodles_error`; `modules/grading/tests/test_fetch_cli.py`: `test_a_learners_report_that_looks_like_moodles_error_is_their_report` |
 | Review on #322: an answer that ends before its `Content-Length` (calls and files) is `MoodleUnreachable`, never returned; `http.client`'s IncompleteRead and BadStatusLine never leave the transport; one path rule (`is_site_relative_path`) for the download and the submission read refuses encoded `..`, `.`, `%2f` and `%5c` | SEC-03, C-08 | `test_a_cut_off_file_is_unreachable_not_returned`, `test_a_cut_off_call_answer_is_unreachable_too`, `test_a_whole_answer_with_its_length_is_returned`, `test_a_real_server_that_stops_early_is_caught`, `test_broken_http_never_leaves_the_transport_as_itself`, `test_encoded_dot_and_slash_parts_are_refused_before_sending`, `test_the_download_and_the_submission_read_share_one_path_rule` |
 
 ## FR-S-10 (part): session and course access (`modules/studio/studio/auth.py`, `course_access.py`), Release 2
@@ -1976,6 +1992,22 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
 
+## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
+
+**FR-C-09 is not complete:** no web route calls this yet. The database step is faked in these tests.
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_uploads.py`) |
+|---|---|---|
+| An upload is stored under a random name, private to the service, and queued for the mentor's course | FR-C-09, SEC-02, C-08 | `test_the_file_is_stored_under_a_random_name_and_queued_for_the_course` |
+| A wrong kind, name or size is refused with what to do, and no file or run stays | SEC-05, UI-05 | `test_a_refused_upload_queues_nothing_and_leaves_no_file`, `test_an_upload_exactly_at_the_limit_is_accepted`, `test_a_database_failure_leaves_no_file` |
+
+## Course Checker stored-run input (`checker/runs.py`, migration `checker/0002_run_name`), Release 1
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_runs.py`) |
+|---|---|---|
+| A run name holds no format character or line or paragraph separator, in the code and in the table | FR-C-09, SEC-05 | `test_a_separator_or_invisible_character_in_a_name_is_refused`, `test_the_table_refuses_every_hidden_character_the_code_refuses`, `test_the_table_refuses_a_wrong_value` (PostgreSQL) |
+| Results nested too deeply to write are refused before the database | FR-C-09 | `test_results_nested_too_deeply_are_refused_before_the_database` |
+
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 
 Files: `libs/moodle_ws/grade_write.py`, `libs/moodle_ws/client.py`, tests in
@@ -1998,12 +2030,14 @@ was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then un
 Files: `modules/grading/grading/fetch.py`, `cli.py`, `config.py`, `__main__.py`; tests in
 `modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 is not
 complete.** The command reads Moodle and lists what a fetch would take, with each assignment's marking
-table; it stores nothing and downloads no report file yet. Run only against a fake Moodle.
+table; `--dry-run` downloads report files, in memory only; it stores nothing. Run only against a fake
+Moodle.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
-| FR-G-01 (part): the fetch rules: team submission, not points (Scale, guide 7 Dec), no grade, description not shown, marking workflow off are skipped with the reason; only submitted work is graded, and only in a state the guarded write accepts: ready for release, released or another state is listed with it, not graded and not counted (B4 R3, review on #397); the parts found or their reason code, a report file not downloaded yet said so | `test_fetch.py` (the 13 rule tests, including `test_submitted_work_is_graded_only_in_a_state_the_write_accepts`, `test_every_locked_state_of_the_write_is_not_graded`); `test_fetch_cli.py`: `test_released_and_ready_for_release_work_is_listed_but_not_to_grade` | E5 step 4 (later) | Apply |
+| FR-G-01 (part): the fetch rules: team submission, not points (Scale, guide 7 Dec), no grade, description not shown, marking workflow off are skipped with the reason; only submitted work is graded, and only in a state the guarded write accepts: ready for release, released or another state is listed with it, not graded and not counted (B4 R3, review on #397); the parts found or their reason code; without a file reader (`--check`) a report file is said not downloaded | `test_fetch.py` (the 13 rule tests, including `test_submitted_work_is_graded_only_in_a_state_the_write_accepts`, `test_every_locked_state_of_the_write_is_not_graded`); `test_fetch_cli.py`: `test_released_and_ready_for_release_work_is_listed_but_not_to_grade` | E5 step 4 (later) | Apply |
 | FR-G-01 (part), B1.3, EXT-09: the marking table is read from the description with the shared reader (`read_marking_table_html`), Course Studio's own HTML and the editor's added tags included; a description that is not HTML, no table, a table outside the exact form (the reader's code and row) and a total that is not the maximum grade (`grade_scale_mismatch`, design "grade composition") are skipped with the reason, their submissions not read; the table's text is never printed | `test_fetch.py`: `test_the_marking_table_is_read_with_its_criteria_and_points`, `test_a_table_the_moodle_editor_wrapped_is_still_read`, `test_a_description_without_a_marking_table_is_skipped`, `test_a_broken_marking_table_is_skipped_with_the_readers_reason`, `test_a_table_total_that_is_not_the_maximum_grade_is_skipped`, `test_a_description_that_is_not_html_is_skipped`, `test_the_table_is_read_only_after_the_cheaper_reasons`; `test_fetch_cli.py`: `test_an_assignment_without_a_good_table_is_listed_with_why_and_not_read`, `test_the_output_never_holds_submission_text_or_links` | E5 step 4 (later) | Apply |
+| FR-G-01 (part), B1.5 rule 4, design SEC-05: the report file is downloaded only when the online text has no `Report:` section, `report.md` before `report.txt`, one file; external and over 1 MB (proposed) refused before downloading; not UTF-8 or a NUL byte is `report_file_not_text`; a no-break space is not defined (B1.3); not found is a reason, another Moodle failure or a length other than listed stops the run; not for work that is not to grade; `--check` downloads nothing; the report is never printed | `test_fetch.py`: `test_a_report_file_is_downloaded_and_read_when_the_text_has_no_report`, `test_report_md_is_taken_before_report_txt_and_only_one_file_is_downloaded`, `test_no_file_is_downloaded_when_the_text_has_a_report_or_there_is_no_report_file`, `test_a_report_file_that_cannot_be_used_says_why`, `test_a_report_file_moodle_cannot_find_says_so`, `test_another_moodle_failure_while_downloading_stops_the_fetch`, `test_a_utf8_byte_order_mark_is_not_part_of_the_report`, `test_files_are_not_downloaded_for_work_that_is_not_to_grade`, `test_without_a_file_reader_a_report_file_is_said_not_downloaded`; `test_fetch_cli.py`: `test_dry_run_downloads_the_report_file_and_never_prints_it`, `test_check_downloads_nothing`, `test_a_report_file_moodle_cannot_find_is_a_reason_not_a_stop`, `test_a_file_of_another_length_than_moodle_listed_stops_the_fetch`, `test_a_report_file_too_large_is_not_downloaded` | E5 step 4 (later) | Apply |
 | OPS-05, C-05: `--dry-run` reads and lists, changes nothing; `--check` exit 0 OK, 1 course not found, 2 error; a normal run is refused before Moodle is contacted; bad usage is exit 2 | `test_dry_run_lists_what_a_fetch_would_take`, `test_check_is_ok_when_the_reads_answer`, `test_check_reports_a_missing_course_as_a_problem`, `test_dry_run_with_a_missing_course_is_an_error`, `test_a_normal_run_is_refused_before_contacting_moodle`, `test_bad_usage_is_exit_2` | — | Apply |
 | Decision 0020: `--config` keys are the options, the command line wins; unknown keys, wrong types, repeated keys and bad YAML are refused without echoing the file | `test_the_config_file_supplies_values_and_the_command_line_wins`, `test_a_bad_config_file_is_refused_without_echoing_it`, `test_a_missing_config_file_is_exit_2` | — | Apply |
 | OPS-04, SEC-03, UI-05: the output holds no submission text, link or token; Moodle failures and missing settings are exit 2 with the library's fixed message; control characters in Moodle's names are not printed; a character the output cannot encode is replaced, so the run does not stop (review on #397) | `test_the_output_never_holds_submission_text_or_links`, `test_a_moodle_failure_is_exit_2_with_the_librarys_message`, `test_missing_settings_are_exit_2_and_name_the_variable`, `test_control_characters_in_moodle_names_are_not_printed`, `test_a_name_the_output_cannot_encode_does_not_stop_the_run` | — | Analyse |
@@ -2056,6 +2090,18 @@ No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
 | An approved lesson gets its relative path and a video with captions | FR-V-13, C-08 | `test_an_approved_lesson_gets_its_path_and_a_video_with_captions` |
 | Nothing for a draft, an unfinished lesson or another course | C-09, SEC-02 | `test_no_snippet_before_approval_or_for_another_course`, `test_the_lesson_is_looked_up_within_the_course` |
 | Only an https base is used and the HTML cannot be broken out of | SEC-05 | `test_only_a_plain_https_base_is_used`, `test_a_base_address_cannot_break_out_of_the_attribute` |
+
+## Video re-processing (`modules/video/video/reprocess/`, `jobs/`), FR-V-11 (part), Release 3
+
+Command line only; the administrator route is not built. `test_reprocess_postgres.py` **skips without
+`TEST_DATABASE_URL`**. **NOT VERIFIED** with real media.
+
+| Rule | PRD | Test(s) in `modules/video/tests/reprocess/` |
+|---|---|---|
+| An approved lesson's new files wait aside; the served ones stay | FR-V-11, C-09 | `test_a_rerun_of_an_approved_lesson_writes_to_the_waiting_folder`, `test_a_rerun_keeps_the_lesson_ready_and_waits_if_approved` |
+| The path does not change and a failed re-run changes nothing | FR-V-11 | `test_only_a_first_run_is_written_in_place`, `test_a_draft_rerun_that_fails_midway_changes_no_served_file`, `test_a_finished_draft_rerun_replaces_the_files_and_keeps_the_old_ones`, `test_a_failed_rerun_leaves_the_lesson_as_it_was` |
+| One job at a time, only with the raw file, audited | OPS-06, OPS-10 | `test_what_cannot_be_rerun_is_refused`, `test_one_job_at_a_time_and_a_dry_run_changes_nothing` |
+| `--dry-run`, `--check` | C-05, OPS-05 | `test_the_lesson_folder_is_asked_for`, `test_only_a_lesson_folder_is_accepted`, `test_a_refusal_is_1_and_a_missing_database_is_2` |
 
 ## Video chapter title edits (`modules/video/video/chapters/titles.py`), FR-V-05 (part), Release 3
 
