@@ -78,18 +78,25 @@ only and keeps only the result, a reason code, the status and the time.
 - Only `http` and `https`, with no user or password in the address.
 - **Public addresses only.** The name is resolved once and every address must be public: loopback,
   private, link-local, cloud metadata, shared address space, multicast and reserved ranges are refused,
-  also in their IPv4-mapped and NAT64 IPv6 forms and numeric forms such as `0x7f.1`. One non-public
-  answer refuses the name. `blocked=` adds the lab's own ranges.
+  also in their IPv4-mapped and NAT64 IPv6 forms and numeric forms such as `0x7f.1`. Any other IPv6
+  address must be global unicast (`2000::/3`). One non-public answer refuses the name. `blocked=` adds
+  the lab's own ranges.
 - The connection goes to the checked address, with the real host name for `Host` and the certificate.
-- At most 3 redirects, each checked again; one 10 s deadline for the whole check; no proxy; no body read.
+- At most 3 redirects, each checked again; no proxy; no body read. **One 10 s deadline for the whole
+  check:** a watchdog shuts the connection down when it runs out, so a server that answers one byte
+  at a time cannot hold it longer, and an answer after the deadline is a timeout, not a pass.
+- Every input gives a result, never an exception: a host that is not a valid DNS name, a redirect that
+  cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/café`)
+  is percent-encoded, as a browser would send it.
 - `fail`: a status other than 2xx, a timeout, a refused connection, a name that does not resolve.
-  `error`: not http(s), a credential in the address, a non-public address, too many redirects. An
-  `error` never counts as a pass.
+  `error`: not http(s), a credential in the address, a host that is not a DNS name, a non-public
+  address, too many redirects. An `error` never counts as a pass.
 
 **Not yet:** the http_check worker and job queue (they need the shared migration tool, #303), and the
 settings `GRADING_HTTP_OK_*` (the defaults are in the code until then). **Known limitation:** the
-operating system's name lookup has no timeout of its own. Nothing here has been run against a real
-demo site.
+operating system's name lookup has no timeout of its own, so the watchdog covers the connection but
+not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
+local server with a certificate authority made for the test.
 
 ## Tests
 
