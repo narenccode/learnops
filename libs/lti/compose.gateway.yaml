@@ -1,0 +1,18 @@
+# The gateway on the tools machine, beside the HTTPS reverse proxy (PRD OPS-01). From the repository root:
+#   docker compose -f libs/lti/compose.gateway.yaml up --build -d
+# GATEWAY_ENV_FILE and GATEWAY_CA_FILE are paths outside the repository: the settings file holds
+# the site's addresses and ids, and neither is ever committed.
+services:
+  lti-gateway:
+    build:
+      context: ../..
+      dockerfile: libs/lti/Dockerfile
+    # The host's network, so that "127.0.0.1 only" means the machine's own loopback (Linux).
+    network_mode: host
+    env_file: ${GATEWAY_ENV_FILE:?set GATEWAY_ENV_FILE to the path of the gateway settings file}
+    environment:
+      # Python then trusts this certificate authority when it fetches Moodle's keys.
+      SSL_CERT_FILE: /run/certs/moodle-ca.crt
+    volumes:
+      - ${GATEWAY_CA_FILE:?set GATEWAY_CA_FILE to the path of the CA certificate}:/run/certs/moodle-ca.crt:ro
+    restart: unless-stopped

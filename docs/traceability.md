@@ -1833,3 +1833,11 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
+|---|---|---|
+| Listens on loopback only and believes forwarded headers from the local proxy only | SEC-01, OPS-01 | `test_it_listens_on_loopback_and_believes_only_the_local_proxy` |
+| No raw access log, not root | OPS-04 | `test_no_raw_access_log_and_not_root` |
+| Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
