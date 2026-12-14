@@ -138,6 +138,14 @@ STORE_STORAGE_FAILED = (
     "The package could not be stored just now, so nothing was saved and the earlier version is "
     "unchanged. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
 )
+STORE_CONTENT_CHANGED = (
+    "The stored copy of this version no longer matches what was saved, so it was not used. "
+    "Tell the LearnOps administrator, who can restore the packages from the backup."
+)
+STORE_READBACK_FAILED = (
+    "The package was saved, but Course Studio could not read it back just now. Open the list of "
+    "packages again to see it."
+)
 STORE_DATABASE_FAILED = (
     "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
     "minute, and tell the LearnOps administrator if it keeps happening."

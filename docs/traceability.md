@@ -1991,7 +1991,10 @@ Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests
 | Studio has no default storage folder, reads only `STUDIO_STORAGE_` variables, and refuses `s3` in Release 2 | OPS-02, EXT-04, design section 12 item 29 | `tests/test_storage_config.py` |
 | The Studio image copies the shared storage adapter and key rules | OPS-01 | `tests/test_studio_dockerfile.py` |
 | The image holds every shared library the module imports and the schemas `contracts` reads; the store imports and validates from only the files the `COPY` lines give | OPS-01 | `test_every_shared_library_the_module_imports_is_in_the_image`, `test_the_store_imports_and_finds_its_schemas_from_only_the_files_the_image_copies` |
-| The README's database dump holds `shared` and `studio`, and restores into an empty database (checked on PostgreSQL 16: the old `studio`-only dump fails on `shared`) | OPS-08 | `tests/test_studio_readme_backup.py` |
+| A stored zip is checked against its saved SHA-256 when it is read: a changed or damaged file is removed and refused as `storage_failed`, never exported or unpacked | FR-S-02, SEC-02 | `test_a_stored_zip_that_no_longer_matches_its_hash_is_not_handed_out` |
+| A failure reading back a package that was saved is `read_failed` and does not say nothing was saved | FR-S-02, UI-05 | `test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved` |
+| The README backup dumps the whole database (or `shared` and `studio` with the other modules' migration rows removed on restore), and says the dump is kept like the database (checked on PostgreSQL 16: a `shared`-only restore leaves Checker and Video without tables while `up --check` says nothing to apply) | OPS-08 | `tests/test_studio_readme_backup.py` |
+| An empty `STUDIO_STORAGE_ROOT=` stops Studio at start-up; only no `STUDIO_STORAGE_` variable at all turns package storage off, and `.env.example` says so | OPS-02 | `test_an_empty_storage_root_stops_studio_and_only_no_storage_variable_turns_storage_off`, `test_env_example_does_not_say_an_empty_storage_root_is_allowed` |
 
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 

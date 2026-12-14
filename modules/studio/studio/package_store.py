@@ -46,8 +46,9 @@ _CHUNK = 1024 * 1024
 
 
 class PackageStoreError(Exception):
-    """`code` is stable: bad_slug, slug_taken, version_conflict, not_found, storage_failed or
-    database_unavailable. `message` is for the mentor (PRD UI-05)."""
+    """`code` is stable: bad_slug, slug_taken, version_conflict, not_found, storage_failed (also a
+    stored zip that no longer matches its hash), database_unavailable (nothing was saved) or
+    read_failed (it was saved, but reading it back failed). `message` is for the mentor (PRD UI-05)."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -129,7 +130,11 @@ def create_package(
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
-    package = get_package(connection, course_link_id, package_id)
+    try:
+        package = get_package(connection, course_link_id, package_id)
+    except PackageStoreError:
+        # It is committed: do not tell the author that nothing was saved.
+        raise PackageStoreError("read_failed", messages.STORE_READBACK_FAILED) from None
     assert package is not None  # it was just committed
     return package
 
@@ -201,7 +206,10 @@ def save_version(
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
-    version = _find_version(connection, course_link_id, package_id, number)
+    try:
+        version = _find_version(connection, course_link_id, package_id, number)
+    except PackageStoreError:
+        raise PackageStoreError("read_failed", messages.STORE_READBACK_FAILED) from None
     assert version is not None  # it is the current version, just read under the lock
     return version
 
@@ -249,7 +257,7 @@ def export_version(
 ) -> Version:
     """Copy a stored version (the current one by default) to `destination` as a zip."""
     version = _wanted(connection, course_link_id, package_id, number)
-    _get(store, version.storage_path, destination)
+    _get_checked(store, version, destination)
     return version
 
 
@@ -268,7 +276,7 @@ def unpack_version(
     version = _wanted(connection, course_link_id, package_id, number)
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / "version.zip"
-        _get(store, version.storage_path, archive)
+        _get_checked(store, version, archive)
         return import_zip(archive, target, limits=limits, config=config)
 
 
@@ -312,6 +320,21 @@ def _get(store: MediaStore, key: str, destination: Path) -> None:
         raise PackageStoreError(
             "storage_failed", messages.STORE_STORAGE_FAILED
         ) from None
+
+
+def _get_checked(store: MediaStore, version: Version, destination: Path) -> None:
+    """Read a stored version and check it against the hash saved with it.
+
+    A zip changed or damaged on disk is never handed out: it is removed from `destination` and the
+    error is `storage_failed`, so nothing downstream reads it as the mentor's upload."""
+    _get(store, version.storage_path, destination)
+    digest = hashlib.sha256()
+    with destination.open("rb") as handle:
+        while chunk := handle.read(_CHUNK):
+            digest.update(chunk)
+    if digest.hexdigest() != version.content_hash:
+        destination.unlink()
+        raise PackageStoreError("storage_failed", messages.STORE_CONTENT_CHANGED)
 
 
 def _forget(store: MediaStore, key: str) -> None:

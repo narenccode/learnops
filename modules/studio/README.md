@@ -51,16 +51,32 @@ and `libs/media_paths`; **no image was built**, so that is checked only by a tes
 
 **Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
 unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both.
-The dump holds `shared` as well as `studio`: a package points at its course in `shared.course_link`, and a
-dump of `studio` alone cannot be restored (the foreign key fails, or the course gets a new link and its
-packages are not found).
+A package points at its course in `shared.course_link`, so a dump of `studio` alone cannot be restored. A dump
+of `shared` is not enough either: `shared.schema_migration` also lists the migrations of Checker and Video, so
+after loading it `db_migrate up --check` says "Nothing to apply" while those two schemas do not exist, and both
+modules fail on missing tables. Pick the line that fits the deployment:
+
+```bash
+# One database serves every module (the Compose setup): dump all of it.
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
+tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
+# restore: load the SQL into an empty database (it brings back every schema), then unpack the archive
+tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
+```
+
+To restore Studio alone, dump `shared` and `studio`, and after loading remove the other modules' migration rows,
+so that `db_migrate up` creates their (empty) schemas again:
 
 ```bash
 pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
-tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
-# restore: load the SQL into an empty database (it creates both schemas), then unpack the archive
-tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
+# restore: load the SQL into an empty database, then
+psql "$DATABASE_URL" -c "DELETE FROM shared.schema_migration WHERE area NOT IN ('shared','studio')"
+PYTHONPATH=libs python -m db_migrate up
 ```
+
+Both dumps hold `shared.audit_log` (the audit entries of every module) and `shared.course_link` (the LTI issuer
+and context of each course), and the package rows hold the LTI `iss` and `sub` of each author. The backup file
+is kept like the database: same access, same retention, never in a shared folder or in Git.
 
 A file in `packages/` that no `studio.package_version.storage_path` names can be deleted; that is the only
 cleanup there is, and nothing does it yet.
@@ -193,11 +209,11 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo, which deletes every package, version and build row.** Back the schemas up first (`shared` too, so
+**Undo, which deletes every package, version and build row.** Back the database up first (the whole of it, so
 that the dump can be restored, as above):
 
 ```bash
-pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
 PYTHONPATH=libs python -m db_migrate down studio
 ```

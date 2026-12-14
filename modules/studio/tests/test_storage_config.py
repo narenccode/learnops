@@ -85,3 +85,22 @@ def test_env_example_names_the_two_storage_variables_studio_uses() -> None:
     # Release 2 refuses the s3 backend, so its settings are not offered.
     for name in names[2:]:
         assert name not in text, name
+
+
+def test_an_empty_storage_root_stops_studio_and_only_no_storage_variable_turns_storage_off() -> (
+    None
+):
+    assert Settings.from_env({}).storage is None
+    with pytest.raises(ConfigError):
+        Settings.from_env({"STUDIO_STORAGE_ROOT": ""})
+    with pytest.raises(ConfigError):
+        Settings.from_env({"STUDIO_STORAGE_STORAGE": "local"})
+
+
+def test_env_example_does_not_say_an_empty_storage_root_is_allowed() -> None:
+    text = (REPO / ".env.example").read_text(encoding="utf-8")
+    [line] = [x for x in text.splitlines() if x.startswith("STUDIO_STORAGE_ROOT=")]
+    assert "empty or unset" not in line
+    assert (
+        "remove" in line.lower()
+    )  # the way to switch storage off is to remove the variables

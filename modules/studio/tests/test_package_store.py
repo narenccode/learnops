@@ -407,3 +407,63 @@ def test_saves_at_the_same_time_give_one_winner_and_clear_conflicts(
     ]
     assert count(db, "package_version") == 2
     assert isinstance(package.id, UUID)
+
+
+@needs_database
+def test_a_stored_zip_that_no_longer_matches_its_hash_is_not_handed_out(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    # The hash is stored for this: a zip changed on disk must not be exported or unpacked, and the
+    # mentor must not be told to upload a file they never uploaded.
+    link = course(db)
+    store = LocalStore(tmp_path / "store")
+    package = create_package(db, store, link, "intro-course", folder(tmp_path), AUTHOR)
+    assert package.current is not None
+    (tmp_path / "store" / package.current.storage_path).write_bytes(b"not a zip")
+    target = tmp_path / "out.zip"
+    with pytest.raises(PackageStoreError) as caught:
+        export_version(db, store, link, package.id, target)
+    assert caught.value.code == "storage_failed"
+    assert caught.value.message == messages.STORE_CONTENT_CHANGED
+    assert not target.exists()  # the changed file is not left where it could be used
+    with pytest.raises(PackageStoreError) as unpacked:
+        unpack_version(db, store, link, package.id, tmp_path / "back")
+    assert unpacked.value.code == "storage_failed"
+    assert not (tmp_path / "back").exists()
+
+
+@needs_database
+def test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved(
+    db: Any, course: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = course(db)
+    store = LocalStore(tmp_path / "store")
+
+    def unreadable(*args: Any, **kwargs: Any) -> Any:
+        raise PackageStoreError("database_unavailable", messages.STORE_DATABASE_FAILED)
+
+    monkeypatch.setattr("studio.package_store.get_package", unreadable)
+    with pytest.raises(PackageStoreError) as caught:
+        create_package(db, store, link, "intro-course", folder(tmp_path), AUTHOR)
+    assert caught.value.code == "read_failed"
+    assert caught.value.message == messages.STORE_READBACK_FAILED
+    assert "nothing was saved" not in caught.value.message.lower()
+    assert (
+        count(db, "package") == 1 and count(db, "package_version") == 1
+    )  # it was saved
+
+    monkeypatch.undo()
+    package = list_packages(db, link)[0]
+    monkeypatch.setattr("studio.package_store._find_version", unreadable)
+    with pytest.raises(PackageStoreError) as second:
+        save_version(
+            db,
+            store,
+            link,
+            package.id,
+            folder(tmp_path, "two", change="a second version"),
+            AUTHOR,
+            base_number=1,
+        )
+    assert second.value.code == "read_failed"
+    assert count(db, "package_version") == 2  # also saved
