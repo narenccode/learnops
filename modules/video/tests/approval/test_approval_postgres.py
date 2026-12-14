@@ -99,3 +99,53 @@ def test_no_new_run_can_be_queued_while_the_waiting_files_are_deleted(
     core.discard_pending(db, store, str(lesson), core.Who("mentor", "iss", "7"))
     assert blocked and db.execute("SELECT count(*) FROM video.job").fetchone() == (0,)
     db.execute(queue, (lesson,))  # free again once the discard is committed
+
+
+def _ready(db: Any, tmp_path: Path, pending: str | None = "1.1.0") -> tuple[Any, str]:
+    store = create_store(
+        StorageSettings.from_env(
+            {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "m")}
+        )
+    )
+    store.put_bytes(".pending/courses/intro/01-a/01-b/lesson.json", b"{}")
+    lesson = db.execute(
+        "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, state, "
+        "review_state, pipeline_version, pending_pipeline_version) VALUES ('intro', '01-a/01-b', '7', "
+        "'iss', 'T', 'upload', 'ready', 'approved', '1.0.0', %s) RETURNING id",
+        (pending,),
+    ).fetchone()[0]
+    return store, str(lesson)
+
+
+@pytest.mark.parametrize("state", ["queued", "running"])
+def test_a_job_in_either_busy_state_stops_approve_and_discard(
+    db: Any, tmp_path: Path, state: str
+) -> None:
+    store, lesson = _ready(db, tmp_path)
+    db.execute(
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, max_attempts) "
+        "VALUES (%s, 'reprocess', %s, '1.2.0', 3)",
+        (lesson, state),
+    )
+    for action in (core.approve, core.discard_pending):
+        with pytest.raises(core.Refused, match="not ready"):
+            action(db, store, lesson, core.Who("mentor", "iss", "7"))
+    assert store.list_keys(".pending") != []
+
+
+def test_a_removed_lesson_cannot_be_approved_or_discarded(
+    db: Any, tmp_path: Path
+) -> None:
+    store, lesson = _ready(db, tmp_path)
+    db.execute("UPDATE video.lesson SET removed_at = now()")
+    for action in (core.approve, core.discard_pending):
+        with pytest.raises(core.Refused, match="not in this course"):
+            action(db, store, lesson, core.Who("mentor", "iss", "7"))
+
+
+def test_a_discard_is_audited(db: Any, tmp_path: Path) -> None:
+    store, lesson = _ready(db, tmp_path)
+    core.discard_pending(db, store, lesson, core.Who("mentor", "iss", "7"))
+    assert db.execute("SELECT actor, action FROM shared.audit_log").fetchall() == [
+        ("mentor", "lesson.discard_pending")
+    ]

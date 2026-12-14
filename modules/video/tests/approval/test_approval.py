@@ -246,3 +246,21 @@ def test_an_undo_that_also_fails_carries_on_and_names_the_files(
     assert isinstance(refused.value.__cause__, StorageError)
     assert f"{FOLDER}/720p.mp4" in str(refused.value)
     assert len(calls) > 4  # it went on after the failed move back
+
+
+def test_an_interrupt_in_the_middle_of_a_swap_puts_everything_back(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting(store)
+    before, move, calls = files(store), store.move, []
+
+    def interrupted(source: str, destination: str) -> None:
+        calls.append(source)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+        move(source, destination)
+
+    monkeypatch.setattr(store, "move", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+    assert files(store) == before
