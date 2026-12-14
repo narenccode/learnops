@@ -1022,6 +1022,7 @@ Structure only. Test names are in `test_model_interface_v1.py`.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
+| The schema says B5 v1 is frozen and that changes go through `/contract-change` | PRD B.0 rules 2 and 3, decision 0023 | `test_frozen_label` |
 | `result.meta` has provider, model, input and output tokens, `latency_ms`, `cost_estimate`, `prompt_version` | B5.1, B5.3 | `test_missing_required_field_is_rejected`, `test_wrong_type_or_value_is_rejected` |
 | `provider` is `local`, `hosted` or `fake` (meta and transcript meta) | B5.2, B5.4 | `test_wrong_type_or_value_is_rejected`, `test_wrong_type_or_value_is_rejected`, `test_examples_cover_every_provider` |
 | Token counts and `cost_estimate` are required but may be `null` (not reported) | B5.1, B5.4 | `test_missing_required_field_is_rejected`, `test_valid_variation_is_accepted`, `test_valid_variation_is_accepted`, `test_examples_show_known_and_unknown_usage`, `test_transcript_examples_show_known_and_unknown_cost` |
@@ -1788,6 +1789,27 @@ then the same with `--json`.
 Not claimed: the B1 validator's own `not checked` rules are not listed in the report yet; the new reason codes
 `package_failed_b1`, `rule_not_built` and `unresolved_name` are additions to the design's proposed list.
 
+## `checker check` for a package folder (`modules/checker/checker/check.py`), Release 1
+
+Part of FR-C-04 (the report library is merged; `.mbz` input, `--reference-model` and the simulation rules
+follow). **FR-C-04 is not complete.** Tests: `modules/checker/tests/test_check_command.py`, on the B8.2 sample and the
+B8.3 package variants. Demo step: `checker check testdata/b8-3-planted-errors/ck-03-points-total-mismatch/package`,
+then the same with `--json`.
+
+| Statement | Requirement | Test |
+|---|---|---|
+| The sample package gives no finding and exit `0`; a result is never called clean; rules not built yet are listed as `not checked` | FR-C-04, C2.8 | `test_the_sample_package_has_no_finding_and_is_never_called_clean`, `test_rules_that_are_not_built_are_listed_as_not_checked` |
+| A package that fails B1 reports only the B1 errors, every rule is `not checked`, exit `1` (design item 17) | FR-C-04, B1 | `test_a_package_that_fails_b1_reports_only_the_b1_errors` |
+| CK-03, CK-09 and CK-12 planted errors are reported, exit `1`; `not checked` alone never changes the exit code | FR-C-03, OPS-05 | `test_a_planted_error_is_reported_with_exit_1`, `test_not_checked_alone_does_not_change_the_exit_code` |
+| A name the builder could not resolve is listed as `not checked` | FR-C-03, FR-C-04 | `test_a_name_the_builder_could_not_resolve_is_not_checked` |
+| `--as-of` or today in the site time zone is the run date; a missing or wrong `SITE_TIMEZONE` is exit `2`, never a result | FR-C-04, design 6.2 | `test_as_of_is_the_run_date`, `test_the_default_run_date_is_today_in_the_site_time_zone`, `test_a_missing_or_wrong_time_zone_is_an_error_not_a_result` |
+| Text by default, JSON with `--json` or `json: true`; UTF-8 on any console; nothing is written | FR-C-04, OPS-05 | `test_the_text_report_is_the_default_and_json_is_a_flag`, `test_json_can_come_from_the_config_file`, `test_a_console_that_is_not_utf8_does_not_crash`, `test_nothing_is_written` |
+| A folder called `package` is named by its parent folder in the report | FR-C-04 | `test_a_folder_called_package_is_named_by_its_parent` |
+| An input that is not a package folder is exit `2` | OPS-05 | `test_input_that_is_not_a_package_folder_is_an_error` |
+
+Not claimed: the B1 validator's own `not checked` rules are not listed in the report yet; the new reason codes
+`package_failed_b1`, `rule_not_built` and `unresolved_name` are additions to the design's proposed list.
+
 ## LTI login initiation and launch validation (`libs/lti/launch.py`)
 
 Tests in `libs/lti/tests/test_launch.py`, with real RS256 tokens signed by a test key (no
@@ -1820,6 +1842,41 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
 
+## LTI gateway: checker and Studio routes, CSRF (`libs/lti/gateway`), Release 1
+
+**Not run against a Moodle site.** No tool web API uses the CSRF check yet.
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_csrf_and_tools.py`) |
+|---|---|---|
+| A checker or Studio launch reaches that tool; a tool without an address is not offered | SEC-01, SEC-02 | `test_a_launch_reaches_its_tool_and_has_a_session`, `test_a_tool_without_an_address_is_not_offered` |
+| A learner is allowed on neither | EXT-07 | `test_a_learner_is_not_allowed` |
+| A changing request needs the session's token in a header and our own origin | SEC-09 | `test_the_session_answer_carries_the_csrf_token_of_that_session`, `test_the_right_token_from_our_site_passes`, `test_anything_else_is_refused` |
+
+## LTI gateway: session cookie lifetime (`libs/lti/gateway`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_gateway.py`) |
+|---|---|---|
+| The session cookie has no lifetime of its own, so a mentor active in a tool that checks the session server to server is not signed out after two hours; the server still ends an idle session | SEC-01, B3 §6 | `test_valid_launch_routes_to_its_tool`, `test_session_ends_after_two_hours_idle` |
+
+## `checker check` for a Moodle backup (FR-C-01, FR-C-04), Release 1
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_check_backup.py`) |
+|---|---|---|
+| A `.mbz` file is checked like a package folder; the report says `mbz` and is named by the backup file; rules not built are `not checked` | FR-C-01, FR-C-04 | `test_a_backup_is_checked_and_reported_as_mbz` |
+| A planted error in a backup is found with exit 1 | FR-C-03, FR-C-04 | `test_a_planted_error_in_a_backup_is_found` |
+| A backup that cannot be read, or is over a limit, is exit 2 with the reason, never a finding or a clean result | FR-C-04, SEC-05, design 10 | `test_an_unreadable_backup_is_exit_2_not_a_result`, `test_a_backup_over_the_limit_is_exit_2` |
+| A bad limit setting is exit 2; a file that is not `.mbz`, and a missing path, are usage errors | FR-C-04, OPS-05 | `test_a_bad_limit_setting_is_exit_2`, `test_input_that_is_not_a_package_folder_or_backup_is_an_error` |
+
+## LTI gateway with the launch validator (`libs/lti/gateway`), Release 1
+
+**Not run against a Moodle site.** Pending logins and sessions are held in memory.
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_connected.py`) |
+|---|---|---|
+| A mentor logs in, launches and has a session through the real validator | SEC-01, B3 §4, §6 | `test_mentor_logs_in_launches_and_has_a_session` |
+| A learner is refused and gets no session | EXT-07 | `test_learner_launch_is_refused_and_leaves_no_session` |
+| The service checks logins against the registered Moodle site only | SEC-01, B3 §7.1 | `test_app_from_env_checks_logins_instead_of_answering_503` |
+
 ## Course Checker stored runs (`modules/checker/checker/runs.py`), Release 1
 
 **FR-C-09 is not complete:** this is storage only. **The SQL tests are skipped without PostgreSQL**,
@@ -1850,6 +1907,20 @@ CI PostgreSQL service is added (a separate pull request for the guide).
 | The writer reads no environment and opens no connection | decision 0024 item 4 | `test_the_writer_reads_no_environment_and_makes_no_connection` |
 | On PostgreSQL 16: the row has every column and the database's time; entries stay in order; an entry cannot be changed; an entry written inside the caller's transaction disappears when that transaction is rolled back; a closed connection is an `AuditError` | OPS-06 | `libs/audit_log/tests/test_audit_postgres.py` (**skipped without a database**) |
 | README with install, use, check and undo | OPS-09 | Read by a reviewer; no test |
+
+## Shared gateway session client (`libs/gateway_session`), SEC-02, FR-C-09 and FR-S-10
+
+Moved from `modules/studio/studio/auth.py` so the checker's web view and Studio read the gateway's session
+with one client; Studio's behaviour and imports are unchanged.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Studio's session checks, now through the shared client | SEC-02, FR-S-10 | `modules/studio/tests/test_studio_session.py` |
+| Each tool supplies its own sentences, and a missing one fails at start-up | UI-05, SEC-02 | `libs/gateway_session/tests/test_client.py` |
+
+| Behaviour | Requirement | Tests (`modules/checker/tests/test_check_backup.py`) |
+|---|---|---|
+| CK-03 on a backup needs `--target-points`; without it the rule is `not checked` | FR-C-03, FR-C-04 | `test_ck03_on_a_backup_is_judged_only_against_a_given_target`, `test_a_target_that_is_not_a_positive_number_is_a_usage_error`, `test_a_package_takes_no_target` |
 
 ## Video job queue and worker (`modules/video/video/jobs/`), OPS-10 (part), Release 3
 

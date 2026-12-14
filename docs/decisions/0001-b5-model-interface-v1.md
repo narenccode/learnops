@@ -1,7 +1,7 @@
 # 0001. B5 model and speech interface v1: open questions answered
 
 **Date:** 2026-10-29
-**Status:** Decided by the guide (answers to the B5 review questions, 29 Oct to 23 Nov 2026). Merged in PR #25; the guide reviews the whole contract set at the Release 0 gate.
+**Status:** Decided by the guide (answers to the B5 review questions, 29 Oct to 23 Nov 2026). Merged in PR #25. B5 v1 is frozen for Release 0 (decision 0023); changes only through `/contract-change`, with the guide's approval (PRD B.0 rule 3).
 **Contract:** B5 (`contracts/model-interface.v1.schema.json`), owner Student 3
 **Requirements:** FR-M-01, FR-M-02 (Release 0)
 

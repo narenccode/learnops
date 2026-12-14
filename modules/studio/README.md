@@ -153,7 +153,7 @@ docker compose up --build
 From source (run from `modules/studio`, two terminals):
 
 ```bash
-uvicorn studio.web:create_app --factory --no-access-log --port 8000
+PYTHONPATH=../../libs uvicorn studio.web:create_app --factory --no-access-log --port 8000
 python -m studio.worker
 ```
 
