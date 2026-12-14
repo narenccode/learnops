@@ -60,6 +60,10 @@ uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --p
 Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
 the `LTI_*` settings. Pending logins are held in memory too.
 
+If Moodle's HTTPS certificate comes from a private authority, as the lab's does, start the gateway
+with `SSL_CERT_FILE` set to that authority's certificate file. Without it the gateway cannot fetch
+Moodle's keys, and every launch answers `401` "could not be verified".
+
 Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
 the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
 
