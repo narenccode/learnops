@@ -23,7 +23,9 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 |---|---|---|
 | `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
+| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
+| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
@@ -160,21 +162,28 @@ cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) 
 
 ## Summary step (FR-V-06)
 
-`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
-of a lesson. It is a **temporary development command**: design section 6 does not list it.
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` makes, previews or checks the
+summary of a lesson. It is a **temporary development command**: design section 6 does not list it.
 
-- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
-  before the store or the model is touched, because no audit entry can be recorded: the
-  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
-- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
-  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+- **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
+  before the store or the model is touched without it. The entry is recorded in the same transaction as
+  the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
+  removed). If that also fails, the message says which file to restore or delete by hand. If the database
+  saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
+- Ctrl+C during the commit also puts the file back. A killed process cannot: check the audit log after one.
+- The database account needs `INSERT` on `shared.audit_log`. No migration grants it: database roles and grants,
+  and who creates them on the `tools` host, are still open in decision 0024. **NOT VERIFIED** on the lab database.
+- The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
+  course context id is empty.
+- It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
 - **AI draft:** a mentor must check it (C-09). Approval is not built yet.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
-- **Undo:** the command changes nothing, so there is nothing to undo.
+- **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
+  stays.
 
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
@@ -214,6 +223,28 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 **Checked:** the ffmpeg arguments were run by hand with the proposed LGPL build (n8.1.3) on a generated
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
+
+## Job queue (OPS-10)
+
+With `VIDEO_DATABASE_URL` set and `MEDIA_STORAGE=local`, the worker claims queued `process` jobs from
+`video.job` and runs transcode, captions, chapters, summary, slides and the lesson file, each as its own program,
+recording every step in `video.step`.
+
+- A required step that fails queues the job again after 60 s times the attempts made, until `max_attempts`; then
+  the job and lesson are `failed`. Steps that already succeeded are not run again.
+- Summary and slides are optional: a failure is recorded and the job goes on. A switched-off one is `skipped`.
+- A job left `running` by a stopped worker is queued again after the step time limit plus 10 minutes.
+- Each step gets only the settings it needs: no database password or other service's key unless it uses it.
+- A worker whose job was recovered stops, and cannot change the new holder's steps.
+- Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
+- Nothing creates jobs yet; the upload (FR-V-01) will.
+- **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
+- **Image test** (builds the image, so it runs only when asked):
+  `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
+  built image and runs the chapters step to a written file with the fake model provider.
+- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
+  there with their own message.
+- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
 
 ## Chapter title edits (part of FR-V-05)
 
