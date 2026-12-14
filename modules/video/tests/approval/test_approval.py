@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from audit_log import AuditError
 
-from media_storage.base import MediaStore
+from media_storage.base import MediaStore, StorageError
 from media_storage.config import StorageSettings, create_store
 from video.approval import core, messages
 
@@ -28,23 +28,30 @@ class Database:
             state,
             review,
             pending,
-            busy,
         )
+        self.busy = busy
+        self.asked_busy = False
+        self.committed_with: list[str] | None = None
+        self.store: MediaStore | None = None
         self.ran: list[str] = []
         self.fail_audit = False
 
     def execute(self, query: str, params: Any = None) -> "Database":
         if "audit_log" in query and self.fail_audit:
             raise RuntimeError("no grant")
-        self.ran.append(query.split()[0])
+        self.asked_busy = query.startswith("SELECT EXISTS")
+        if not self.asked_busy:
+            self.ran.append(query.split()[0])
         return self
 
     def fetchone(self) -> tuple[Any, ...] | None:
-        return self.row
+        return (self.busy,) if self.asked_busy else self.row
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
         yield
+        if self.store is not None:  # what is still waiting at the moment of the commit
+            self.committed_with = self.store.list_keys(f".pending/{FOLDER}")
 
 
 @pytest.fixture
@@ -122,3 +129,58 @@ def test_discarding_deletes_only_the_waiting_version(store: MediaStore) -> None:
     assert store.read_bytes(f"{FOLDER}/720p.mp4") == b"old"
     with pytest.raises(core.Refused, match="No newer version"):
         core.discard_pending(Database("approved"), store, "id", WHO)
+
+
+def test_the_waiting_files_are_gone_before_the_discard_commits(
+    store: MediaStore,
+) -> None:
+    waiting(store)
+    database = Database("approved", "1.1.0")
+    database.store = store
+    core.discard_pending(database, store, "id", WHO)
+    assert database.committed_with == []
+
+
+def test_a_version_still_being_made_is_not_discarded(store: MediaStore) -> None:
+    waiting(store)
+    with pytest.raises(core.Refused, match=messages.NOT_READY.split(".")[0]):
+        core.discard_pending(Database("approved", "1.1.0", busy=True), store, "id", WHO)
+    assert store.read_bytes(f".pending/{FOLDER}/720p.mp4") == b"new"
+
+
+def test_a_discard_that_stops_half_way_can_never_be_approved(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting(store)
+    delete = store.delete
+
+    def only_the_first(key: str) -> None:
+        delete(key)
+        monkeypatch.setattr(store, "delete", stop)
+
+    def stop(key: str) -> None:
+        raise StorageError("stopped")
+
+    monkeypatch.setattr(store, "delete", only_the_first)
+    with pytest.raises(StorageError):
+        core.discard_pending(Database("approved", "1.1.0"), store, "id", WHO)
+    with pytest.raises(core.Refused, match=messages.FILES_MISSING.split(".")[0]):
+        core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_the_older_backup_is_dropped_only_when_the_swap_is_committed(
+    store: MediaStore, fail: bool
+) -> None:
+    waiting(store)
+    store.put_bytes(f".trash/replaced/{FOLDER}/720p.mp4", b"older")
+    database = Database("approved", "1.1.0")
+    database.fail_audit = fail
+    if fail:
+        with pytest.raises(AuditError):
+            core.approve(database, store, "id", WHO)
+    else:
+        core.approve(database, store, "id", WHO)
+    kept = store.read_bytes(f".trash/replaced/{FOLDER}/720p.mp4")
+    assert kept == (b"older" if fail else b"old")
+    assert store.list_keys(".trash/superseded") == []

@@ -62,3 +62,40 @@ def test_approve_records_who_and_takes_the_waiting_version(
     assert db.execute("SELECT action FROM shared.audit_log").fetchall() == [
         ("lesson.approve",)
     ]
+
+
+def test_no_new_run_can_be_queued_while_the_waiting_files_are_deleted(
+    db: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import psycopg
+
+    store = create_store(
+        StorageSettings.from_env(
+            {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "m")}
+        )
+    )
+    store.put_bytes(".pending/courses/intro/01-a/01-b/lesson.json", b"{}")
+    lesson = db.execute(
+        "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, state, "
+        "review_state, pipeline_version, pending_pipeline_version) VALUES ('intro', '01-a/01-b', '7', "
+        "'iss', 'T', 'upload', 'ready', 'approved', '1.0.0', '1.1.0') RETURNING id"
+    ).fetchone()[0]
+    queue = (
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, max_attempts) "
+        "VALUES (%s, 'reprocess', 'queued', '1.2.0', 0, 3)"
+    )
+    delete, blocked = store.delete, []
+
+    def delete_while_another_run_is_queued(key: str) -> None:
+        with psycopg.connect(URL, autocommit=True) as other:
+            other.execute("SET lock_timeout = '500ms'")
+            try:
+                other.execute(queue, (lesson,))
+            except psycopg.errors.LockNotAvailable:
+                blocked.append(key)
+        delete(key)
+
+    monkeypatch.setattr(store, "delete", delete_while_another_run_is_queued)
+    core.discard_pending(db, store, str(lesson), core.Who("mentor", "iss", "7"))
+    assert blocked and db.execute("SELECT count(*) FROM video.job").fetchone() == (0,)
+    db.execute(queue, (lesson,))  # free again once the discard is committed
