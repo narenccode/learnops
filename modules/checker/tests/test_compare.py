@@ -309,3 +309,114 @@ def test_a_file_that_cannot_be_compared_is_exit_2_without_its_content(
     shown = capsys.readouterr()
     assert shown.out == "" and expected in shown.err
     assert "secret-looking-value" not in shown.err
+
+
+def two_badges(model: Doc) -> list[Doc]:
+    """A second badge with the first one's name, for another activity."""
+    first = model["badges"][0]
+    other = activity(model, "wk-01-task")
+    criterion = {"type": "activity", "cmid": other["cmid"], "idnumber": "wk-01-task"}
+    model["badges"] = [first, {**first, "criteria": [criterion]}]
+    badges: list[Doc] = model["badges"]
+    return badges
+
+
+def test_badges_that_share_a_name_are_still_compared(a: Doc, b: Doc) -> None:
+    two_badges(a)
+    two_badges(b).reverse()
+    assert compare(a, b).equal
+    changed = activity(b, "wk-01-guide")
+    b["badges"][0]["criteria"] = [
+        {"type": "activity", "cmid": changed["cmid"], "idnumber": "wk-01-guide"}
+    ]
+    result = compare(a, b)
+    assert not result.equal
+    assert [d.field.endswith(".criteria") for d in result.differences] == [True]
+
+
+def test_a_section_number_used_twice_is_unmatched(a: Doc, b: Doc) -> None:
+    b["sections"][1]["number"] = b["sections"][2]["number"]
+    assert [item.section for item in compare(a, b).unmatched_b] == [2, 2]
+
+
+def test_a_backup_says_nothing_about_a_section_idnumber(a: Doc, b: Doc) -> None:
+    a["sections"][1]["idnumber"], b["sections"][1]["idnumber"] = "wk-01", None
+    result = compare(a, b)
+    assert result.equal and ("idnumber", "not_stated") in skipped(result)
+
+
+def test_the_previous_activity_marker_is_resolved_not_skipped(a: Doc, b: Doc) -> None:
+    previous = {"op": "&", "c": [{"type": "completion", "cm": -1, "e": 1}]}
+    activity(a, "wk-01-practice")["availability"] = previous
+    named = copy.deepcopy(previous)
+    named["c"][0]["cm"] = activity(b, "wk-01-guide")["cmid"]
+    activity(b, "wk-01-practice")["availability"] = named
+    result = compare(a, b)
+    assert result.equal and result.not_compared == []
+
+
+def test_an_unresolved_reference_on_one_side_is_not_a_difference(
+    a: Doc, b: Doc
+) -> None:
+    b["sections"][2]["availability"]["c"][0]["cm"] = 9999
+    result = compare(a, b)
+    assert result.differences == []
+    assert ("availability", "reference_unresolved") in skipped(result)
+
+
+def test_an_idnumber_used_twice_does_not_name_a_reference(a: Doc, b: Doc) -> None:
+    activity(b, "wk-02-task")["idnumber"] = "wk-01-task"
+    assert ("availability", "reference_unresolved") in skipped(compare(a, b))
+
+
+def test_a_completion_condition_left_out_counts_as_off(a: Doc, b: Doc) -> None:
+    activity(a, "wk-01-task")["completion"]["view"] = False
+    activity(b, "wk-01-task")["completion"].pop("view", None)
+    assert compare(a, b).equal
+
+
+def test_the_grade_type_is_compared(a: Doc, b: Doc) -> None:
+    activity(a, "wk-01-task")["grade_item"]["type"] = "point"
+    activity(b, "wk-01-task")["grade_item"]["type"] = "scale"
+    assert found(compare(a, b)) == [("changed", "wk-01-task", "grade_item.type")]
+
+
+def test_the_order_of_criteria_does_not_matter(a: Doc, b: Doc) -> None:
+    assert len(b["course_completion"]["criteria"]) > 1
+    b["course_completion"]["criteria"].reverse()
+    assert compare(a, b).equal
+
+
+def test_a_long_value_is_cut_in_the_text_report(
+    a: Doc, b: Doc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    activity(b, "wk-01-task")["title"] = "x" * 5000
+    paths = write(tmp_path, "a.json", a), write(tmp_path, "b.json", b)
+    assert main(["diff", *paths]) == 1
+    out = capsys.readouterr().out
+    assert "x" * 100 in out and "x" * 200 not in out and "..." in out
+
+
+def test_a_deeply_nested_file_is_said_to_be_not_json(
+    a: Doc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 100_000, encoding="utf-8")
+    assert main(["diff", write(tmp_path, "a.json", a), str(deep)]) == 2
+    assert "not JSON" in capsys.readouterr().err
+
+
+def test_the_json_output_keeps_decimals_exact(
+    a: Doc, b: Doc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exact = "10.000000000000000001"
+    text = json.dumps(a, default=float)
+    activity(b, "wk-01-task")["grade_item"]["max_grade"] = "EXACT"
+    other = tmp_path / "b.json"
+    other.write_text(
+        json.dumps(b, default=float).replace('"EXACT"', exact), encoding="utf-8"
+    )
+    one = tmp_path / "a.json"
+    one.write_text(text, encoding="utf-8")
+    assert main(["diff", str(one), str(other), "--json"]) == 1
+    assert exact in capsys.readouterr().out

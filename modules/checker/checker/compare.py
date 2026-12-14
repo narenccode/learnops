@@ -314,7 +314,7 @@ def _completion_and_badges(a: Model, b: Model, result: Comparison) -> None:
     if old is None or new is None:
         _known(result, None, "course_completion", old, new)
     else:
-        _criteria(result, "course_completion", a, old, b, new)
+        _criteria(result, "course_completion", a, [old], b, [new])
     left, right = a["badges"], b["badges"]
     if left is None or right is None:
         _known(result, None, "badges", left, right)
@@ -324,9 +324,9 @@ def _completion_and_badges(a: Model, b: Model, result: Comparison) -> None:
         ones = [badge for badge in left if badge["name"] == name]
         others = [badge for badge in right if badge["name"] == name]
         label = f"badge '{name}'"
-        if len(ones) == len(others) == 1:
-            _criteria(result, label, a, ones[0], b, others[0])
-        elif len(ones) != len(others):
+        if len(ones) == len(others):
+            _criteria(result, label, a, ones, b, others)
+        else:
             kind = ADDED if len(others) > len(ones) else REMOVED
             result.differences.append(Difference(kind, None, label))
 
@@ -335,15 +335,24 @@ def _criteria(
     result: Comparison,
     label: str,
     a: Model,
-    old: Mapping[str, Any],
+    old: Sequence[Mapping[str, Any]],
     b: Model,
-    new: Mapping[str, Any],
+    new: Sequence[Mapping[str, Any]],
 ) -> None:
-    left, right = _identities(a, old["criteria"]), _identities(b, new["criteria"])
-    if left is None or right is None:
+    """Criteria sets under one name (two badges may share it): equal sets are paired first."""
+    left = [_identities(a, holder["criteria"]) for holder in old]
+    right = [_identities(b, holder["criteria"]) for holder in new]
+    if None in left or None in right:
         result.not_compared.append(Skipped(None, label, REFERENCE_UNRESOLVED))
         return
-    _value(result, None, f"{label}.criteria", left, right)
+    only_a = [found for found in left if found is not None]
+    only_b = [found for found in right if found is not None]
+    for found in list(only_a):
+        if found in only_b:
+            only_a.remove(found)
+            only_b.remove(found)
+    for one, other in zip(sorted(only_a), sorted(only_b), strict=True):
+        _value(result, None, f"{label}.criteria", one, other)
 
 
 def _identities(
