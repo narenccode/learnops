@@ -207,6 +207,30 @@ def test_a_file_that_is_not_a_zip_exits_2(
     assert err.strip() == messages.ZIP_NOT_A_ZIP
 
 
+def test_no_refusal_of_a_zip_tells_a_terminal_user_to_upload(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # The texts come from `package_zip`, which the web upload shares: they must fit a terminal too,
+    # where nothing is uploaded.
+    for name in dir(messages):
+        if name.startswith("ZIP_"):
+            assert "upload" not in getattr(messages, name).lower(), name
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a package", encoding="utf-8")
+    broken = tmp_path / "broken.zip"
+    broken.write_bytes(
+        make_zip(tmp_path, {"course.yaml": b"x" * 2000}).read_bytes()[:-30]
+    )
+    for path in (
+        notes,
+        broken,
+        make_zip(tmp_path, {f"f{i}.txt": b"" for i in range(5001)}, "many.zip"),
+    ):
+        code, out, err = run(capsys, str(path))
+        assert (code, out) == (2, "")
+        assert err.strip() and "upload" not in err.lower(), path.name
+
+
 @pytest.mark.parametrize(
     ("entries", "message"),
     [

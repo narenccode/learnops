@@ -74,14 +74,14 @@ COURSE_NOT_LINKED = (
 )
 OTHER_COURSE = "This package belongs to a different course. Open Course Studio from that course in Moodle."
 
-ZIP_NOT_A_ZIP = "The file is not a zip archive. Export the course package as a zip and upload it again."
-ZIP_DAMAGED = (
-    "The zip is damaged and could not be unpacked. Create the zip again and upload it."
+ZIP_NOT_A_ZIP = (
+    "The file is not a zip archive. Export the course package as a zip and try again."
 )
-ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and upload it again."
+ZIP_DAMAGED = "The zip is damaged and could not be unpacked. Create the zip again."
+ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and create the zip again."
 ZIP_TOO_MANY_FILES = (
-    "The package has more than {limit} files. Remove files the course does not need and upload "
-    "it again."
+    "The package has more than {limit} files. Remove files the course does not need and create "
+    "the zip again."
 )
 ZIP_UNSAFE = (
     "The package holds a link, or a file name that could leave the package folder or cannot be "
