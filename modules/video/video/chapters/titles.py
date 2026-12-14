@@ -8,6 +8,7 @@ changed, for the "manual chapter edits per lesson" measure.
 from __future__ import annotations
 
 import json
+import uuid
 from contextlib import AbstractContextManager
 from typing import Any, Final, Protocol
 
@@ -84,7 +85,11 @@ def edit_titles(
     try:
         with database.transaction():
             record(database, entry)
-            kept = step.write_chapters(store, lesson, new, stamp)
+            # A random part: two edits in the same second would both find the same name free, and
+            # one backup would overwrite the other.
+            kept = step.write_chapters(
+                store, lesson, new, f"{stamp}-{uuid.uuid4().hex}"
+            )
             written = True
     except BaseException as error:  # Ctrl+C too: no changed file without its entry
         if written and kept is not None:  # the commit itself failed

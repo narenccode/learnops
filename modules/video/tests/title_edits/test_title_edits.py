@@ -69,11 +69,26 @@ def test_only_titles_change_and_the_old_file_is_kept(store: LocalStore) -> None:
     database = FakeDatabase()
     assert edit(store, database, ["  Hello   there ", "Commits"]) == 1
     assert stored(store) == [{**OLD[0], "title": "Hello there"}, OLD[1]]
-    backup = f".trash/{LESSON}/chapters.20261213T100000Z.json"
+    [backup] = store.list_keys(".trash")
+    assert backup.startswith(f".trash/{LESSON}/chapters.20261213T100000Z-")
     assert json.loads(store.read_bytes(backup)) == OLD
     [row] = database.committed
     assert row[:5] == ("video", "7", "chapters.edit", "https://moodle.invalid", "42")
     assert json.loads(row[5]) == {"lesson": "lesson-1", "changed": 1}
+
+
+def test_two_edits_in_the_same_second_keep_two_backups(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exists = store.exists
+    # Each edit looks before the other has written: no backup is ever seen as taken.
+    monkeypatch.setattr(
+        store, "exists", lambda key: not key.startswith(".trash/") and exists(key)
+    )
+    edit(store, FakeDatabase(), ["First", "Commits"])
+    edit(store, FakeDatabase(), ["Second", "Commits"])
+    kept = [json.loads(store.read_bytes(key)) for key in store.list_keys(".trash")]
+    assert sorted(chapters[0]["title"] for chapters in kept) == ["First", "Welcome"]
 
 
 def test_the_same_titles_write_nothing(store: LocalStore) -> None:

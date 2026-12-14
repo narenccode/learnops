@@ -279,7 +279,7 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
 The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
 same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
-the sign-in check and the front end. Two edits at the same moment: the later one wins. **Undo:** copy the
+the sign-in check and the front end. Two edits at the same moment: the later one wins, and each keeps its own backup. **Undo:** copy the
 backup from `.trash/<lesson>/` over `chapters.json`.
 
 ## Logs
