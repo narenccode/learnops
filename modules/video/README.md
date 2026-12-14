@@ -262,8 +262,9 @@ With `VIDEO_LTI_GATEWAY_URL` and `VIDEO_DATABASE_URL` set, the web service answe
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the header
   `X-LearnOps-Request: 1`, which a page on another site cannot send.
 
-Mentors and administrators only. These routes return data; the page that shows them is not built. **NOT
-VERIFIED** with the real gateway or in a container. **Undo:** unset either variable to turn the routes off.
+Mentors and administrators only. These routes return data; the page that shows them is not built. The session
+client is tested against the real gateway app (`libs/lti_session`); **NOT VERIFIED** with a Moodle launch or in a
+container. **Undo:** unset either variable to turn the routes off.
 
 ## Logs
 

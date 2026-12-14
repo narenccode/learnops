@@ -1865,11 +1865,11 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 ## Video lesson status (`modules/video/video/status/`, `libs/lti_session`), FR-V-10 (part), Release 3
 
 Data routes only; no page yet. Fake gateway and store in the route tests; `test_status_postgres.py` **skips without
-`TEST_DATABASE_URL`**. **NOT VERIFIED** against the real gateway.
+`TEST_DATABASE_URL`**. `test_gateway_contract.py` runs the client against the real gateway app with a hand-made session; **NOT VERIFIED** with a Moodle launch.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| Only a checked mentor or administrator session reads anything; a learner is refused | SEC-02, EXT-07 | `libs/lti_session/tests/test_lti_session.py`; `test_without_a_cookie_nothing_is_read`, `test_a_refused_session_reads_nothing` |
+| Only a checked mentor or administrator session reads anything; a learner is refused | SEC-02, EXT-07 | `libs/lti_session/tests/test_lti_session.py`; `test_a_real_session_answer_becomes_the_principal`, `test_the_real_refusals_are_understood`; `test_without_a_cookie_nothing_is_read`, `test_a_refused_session_reads_nothing` |
 | A course sees and retries only its own lessons | SEC-02 | `test_the_list_and_detail_show_the_failed_step_to_its_own_course_only`, `test_retry_queues_the_job_again_and_records_who_asked` |
 | The failed step and its reason are shown; only a failed lesson can be retried | FR-V-10 | `test_one_lesson_has_its_steps_and_an_unknown_one_is_404`, `test_a_lesson_that_has_not_failed_is_not_retried` |
 | A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_failed_lesson_can_be_retried_only_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
