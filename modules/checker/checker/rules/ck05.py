@@ -13,6 +13,15 @@ COMPLETE = 1  # Moodle's `e`: waits for "complete"
 Graph = dict[Node, set[Node]]
 
 
+def proven_circles(model: Mapping[str, Any]) -> list[set[Node]]:
+    """The circles CK-05 reports: every condition in them is required and waits for "complete"."""
+    return _circles(_graph(nodes(model), _required(waits(model))))
+
+
+def _required(found: list[Wait]) -> list[Wait]:
+    return [w for w in found if w.required and w.expected == COMPLETE]
+
+
 def ck05(model: Mapping[str, Any]) -> list[Result]:
     """A circle is a finding only when every condition in it is required: "so none of them can
     open" is not proven for a circle that has an "or" or a negated group in it. That one is
@@ -20,7 +29,7 @@ def ck05(model: Mapping[str, Any]) -> list[Result]:
     has not settled how those are evaluated. An activity also waits for its section to open."""
     course = nodes(model)
     found = waits(model)
-    required = [w for w in found if w.required and w.expected == COMPLETE]
+    required = _required(found)
     possible = [w for w in found if w.expected != 0]
     results: list[Result] = []
     proven: set[Node] = set()
