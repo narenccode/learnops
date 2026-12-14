@@ -239,8 +239,12 @@ recording every step in `video.step`.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
 - Nothing creates jobs yet; the upload (FR-V-01) will.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
-- **NOT VERIFIED:** in a container or on the `tools` host, and with a real speech service or model. The Video
-  image does not copy every library the steps import, so jobs do not run in the image yet.
+- **Image test** (builds the image, so it runs only when asked):
+  `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
+  built image and runs the chapters step to a written file with the fake model provider.
+- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
+  there with their own message.
+- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
 
 ## Logs
 
