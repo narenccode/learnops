@@ -10,6 +10,7 @@ import pytest
 
 from builders.test_mbz_builder import course_files, write  # reuse the backup maker
 from checker import check
+from checker.builders import build_mbz_model
 from checker.cli import main
 
 
@@ -33,8 +34,6 @@ def test_a_backup_is_checked_and_reported_as_mbz(
     code, report, _ = run(capsys, str(backup))
     assert report["input"]["kind"] == "mbz"
     assert report["input"]["name"] == "demo-course"
-    not_checked = {entry["rule"] for entry in report["not_checked"]}
-    assert {"CK-07", "CK-08"} <= not_checked
     assert code == (1 if report["summary"]["errors"] else 0)
 
 
@@ -145,11 +144,31 @@ def test_the_run_date_of_a_backup_reaches_the_rules(
     seen: list[Any] = []
     real = check.run_rules
 
-    def spy(model: Any, as_of: Any = None) -> Any:
+    def spy(model: Any, reference: Any = None, *, as_of: Any = None) -> Any:
         seen.append(as_of)
-        return real(model, as_of)
+        return real(model, reference, as_of=as_of)
 
     monkeypatch.setattr(check, "run_rules", spy)
     path = write(tmp_path / "c.mbz", course_files())
     run(capsys, str(path), "--as-of", "2020-05-17")
     assert [str(day) for day in seen] == ["2020-05-17"]
+
+
+def test_a_backup_gets_the_template_model_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    backup = write(tmp_path / "c.mbz", course_files())
+    template = tmp_path / "template.json"
+    model = build_mbz_model(backup).model
+    template.write_text(json.dumps(model, default=float), encoding="utf-8")
+    seen: list[Any] = []
+    real = check.run_rules
+
+    def spy(built: Any, reference: Any = None, **options: Any) -> Any:
+        seen.append(reference)
+        return real(built, reference, **options)
+
+    monkeypatch.setattr(check, "run_rules", spy)
+    run(capsys, str(backup), "--reference-model", str(template))
+    assert seen[0] is not None
+    assert seen[0]["course"]["shortname"] == model["course"]["shortname"]

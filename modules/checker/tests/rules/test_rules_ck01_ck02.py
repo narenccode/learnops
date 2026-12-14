@@ -6,10 +6,12 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from checker.rules import Result, State, parse_model, run_rules
+from checker.rules.ck01 import MAX_ITEMS
 from checker.rules.simulate import simulate
 
 EXAMPLES = (
@@ -50,7 +52,7 @@ def when(d: str, year: int) -> Doc:
 
 def ck01(model: Doc, name: str) -> Result:
     (found,) = [
-        r for r in run_rules(model, RUN)
+        r for r in run_rules(model, as_of=RUN)
         if r.rule == "CK-01" and r.item and r.item.idnumber == name
     ]  # fmt: skip
     return found
@@ -58,7 +60,7 @@ def ck01(model: Doc, name: str) -> Result:
 
 def findings(model: Doc, rule: str) -> list[str | None]:
     return [
-        r.item.idnumber for r in run_rules(model, RUN)
+        r.item.idnumber for r in run_rules(model, as_of=RUN)
         if r.rule == rule and r.state is State.FINDING and r.item
     ]  # fmt: skip
 
@@ -66,7 +68,7 @@ def findings(model: Doc, rule: str) -> list[str | None]:
 def test_every_item_of_the_example_is_reachable_and_the_path_is_in_order(
     mbz: Doc,
 ) -> None:
-    results = [r for r in run_rules(mbz, RUN) if r.rule == "CK-01"]
+    results = [r for r in run_rules(mbz, as_of=RUN) if r.rule == "CK-01"]
     assert {r.state for r in results} == {State.PASS}
     path = simulate(mbz, RUN).opened
     assert path.index((1, 2)) < path.index((2, -1)) < path.index((3, -1))
@@ -143,7 +145,9 @@ def test_ck01_what_cannot_be_known_is_not_checked(
 def test_a_hidden_item_is_not_judged(mbz: Doc) -> None:
     mbz["sections"][3]["visible"] = False
     judged = [
-        r.item.section for r in run_rules(mbz, RUN) if r.rule == "CK-01" and r.item
+        r.item.section
+        for r in run_rules(mbz, as_of=RUN)
+        if r.rule == "CK-01" and r.item
     ]
     assert 3 not in judged
 
@@ -163,7 +167,7 @@ def test_ck02_a_rule_the_activity_cannot_meet(
     target = activity(mbz, 103 if kind == "assignment" else 101)
     target.update(type=kind, completion=completion)
     found = [
-        r for r in run_rules(mbz, RUN)
+        r for r in run_rules(mbz, as_of=RUN)
         if r.rule == "CK-02" and r.item and r.item.idnumber == target["idnumber"]
     ]  # fmt: skip
     assert [r.state for r in found] == [state]
@@ -192,7 +196,9 @@ def test_ck01_two_sections_that_wait_for_each_other_are_explained(mbz: Doc) -> N
         assert ck01(mbz, name).explained_by == ("CK-05",), name
     assert findings(mbz, "CK-01") == []
     (circle,) = [
-        r for r in run_rules(mbz, RUN) if r.rule == "CK-05" and r.state is State.FINDING
+        r
+        for r in run_rules(mbz, as_of=RUN)
+        if r.rule == "CK-05" and r.state is State.FINDING
     ]
     assert circle.item is not None and circle.item.section == 2
 
@@ -200,3 +206,64 @@ def test_ck01_two_sections_that_wait_for_each_other_are_explained(mbz: Doc) -> N
 def test_ck01_not_yet_complete_alone_is_reachable(mbz: Doc) -> None:
     activity(mbz, 102)["availability"] = group(done(101, e=0))
     assert ck01(mbz, "wk-01-practice").state is State.PASS
+
+
+def before(moment: datetime) -> Doc:
+    return {"type": "date", "d": "<", "t": int(moment.timestamp())}
+
+
+def test_ck01_a_window_ending_as_the_run_day_starts_is_closed(mbz: Doc) -> None:
+    # Only a package model names its site timezone (B2).
+    mbz["source"] = {"kind": "package", "mode": "full", "timezone": "Asia/Kolkata"}
+    start = datetime(RUN.year, RUN.month, RUN.day, tzinfo=ZoneInfo("Asia/Kolkata"))
+    activity(mbz, 104)["availability"] = group(before(start))
+    assert ck01(mbz, "wk-02-guide").state is State.FINDING
+
+
+def test_ck01_without_a_timezone_the_same_window_is_not_known(mbz: Doc) -> None:
+    start = datetime(RUN.year, RUN.month, RUN.day, tzinfo=UTC)
+    activity(mbz, 104)["availability"] = group(before(start))
+    assert ck01(mbz, "wk-02-guide").state is State.NOT_CHECKED
+
+
+def test_ck01_manual_completion_opens_the_next_item(mbz: Doc) -> None:
+    activity(mbz, 102)["availability"] = group(done(101))
+    assert ck01(mbz, "wk-01-practice").state is State.PASS
+
+
+def test_ck01_windows_that_touch_at_one_instant_are_not_proven_open(mbz: Doc) -> None:
+    activity(mbz, 101)["availability"] = group(when(">=", 2090))
+    activity(mbz, 102)["availability"] = group(done(101), when("<", 2090))
+    assert ck01(mbz, "wk-01-practice").state is State.NOT_CHECKED
+
+
+def test_ck01_a_circle_through_or_groups_is_reported(mbz: Doc) -> None:
+    activity(mbz, 102)["completion"] = {"tracking": "manual"}
+    activity(mbz, 101)["availability"] = group(done(102), op="|")
+    activity(mbz, 102)["availability"] = group(done(101), op="|")
+    for name in ("wk-01-guide", "wk-01-practice"):
+        assert ck01(mbz, name).state in (State.FINDING, State.EXPLAINED)
+
+
+def add_chain(model: Doc, length: int) -> None:
+    """Pages behind a closed one, each waiting for the one before."""
+    first = activity(model, 101)
+    previous = 0
+    for number in range(length):
+        cmid = 10_000 + number
+        rule = group(done(previous)) if previous else group(when("<", 2020))
+        page = {
+            **first,
+            "cmid": cmid,
+            "idnumber": f"chain-{number}",
+            "availability": rule,
+        }
+        model["sections"][1]["activities"].append(page)
+        previous = cmid
+
+
+@pytest.mark.parametrize("length", [400, MAX_ITEMS])
+def test_ck01_a_course_it_cannot_follow_is_not_checked(mbz: Doc, length: int) -> None:
+    add_chain(mbz, length)
+    (only,) = [r for r in run_rules(mbz, as_of=RUN) if r.rule == "CK-01"]
+    assert (only.state, only.reason_code) == (State.NOT_CHECKED, "course_too_large")

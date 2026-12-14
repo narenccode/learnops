@@ -17,11 +17,30 @@ from .simulate import Simulation, simulate
 from .unlock import PREVIOUS, SECTION, Node, Wait, nodes
 
 RULE = "CK-01"
+# The simulation re-judges every item on every pass: a few thousand items would take minutes.
+MAX_ITEMS = 1000
 
 
 def ck01(model: Mapping[str, Any], as_of: date) -> list[Result]:
     """One result per section and activity that is not hidden on purpose."""
     course = nodes(model)
+    if len(course) > MAX_ITEMS:
+        return [
+            _not_run(messages.CK01_TOO_MANY.format(count=len(course), limit=MAX_ITEMS))
+        ]
+    try:
+        return _judge(model, course, as_of)
+    except RecursionError:  # the causes of a finding are followed one call per link
+        return [_not_run(messages.CK01_TOO_DEEP)]
+
+
+def _not_run(message: str) -> Result:
+    return Result(
+        RULE, State.NOT_CHECKED, None, message, reason_code="course_too_large"
+    )
+
+
+def _judge(model: Mapping[str, Any], course: "Course", as_of: date) -> list[Result]:
     run = simulate(model, as_of)
     circles = proven_circles(model)
     results = []

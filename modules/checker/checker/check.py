@@ -20,9 +20,15 @@ import sys
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from contracts import DirectorySource, ValidationReport, is_known_timezone
+from contracts import (
+    DirectorySource,
+    ValidationReport,
+    is_known_timezone,
+    validate_course_model,
+)
 
 from . import messages
 from .builders import (
@@ -35,7 +41,7 @@ from .builders.mbz import DEFAULT_MAX_ENTRIES, DEFAULT_MAX_UNPACKED_BYTES
 from .config import ConfigValue
 from .errors import UsageError
 from .report import Report, build_report, to_json, to_text
-from .rules import Result, State, run_rules
+from .rules import Result, State, parse_model, run_rules
 
 TIMEZONE_VARIABLE = "SITE_TIMEZONE"
 MAX_UNPACKED_VARIABLE = "CHECKER_MAX_UNPACKED_MB"
@@ -43,7 +49,7 @@ MAX_ENTRIES_VARIABLE = "CHECKER_MAX_ARCHIVE_ENTRIES"
 MEGABYTE = 1024 * 1024
 CK_RULES = tuple(f"CK-{number:02d}" for number in range(1, 14))
 # Rules whose code is not on `main` yet. Remove a rule here in the pull request that builds it.
-NOT_BUILT = ("CK-07", "CK-08")
+NOT_BUILT: tuple[str, ...] = ()
 
 REASON_PACKAGE_FAILED_B1 = "package_failed_b1"
 REASON_RULE_NOT_BUILT = "rule_not_built"
@@ -55,13 +61,14 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
     path = _input(str(settings["input"]))
     timezone = _timezone()
     run_date = _run_date(settings.get("as-of"), timezone)
+    reference = _reference(settings.get("reference-model"))
     target = _target(settings.get("target-points"))
     if path.is_dir():
         if target is not None:
             raise UsageError(messages.ERR_TARGET_PACKAGE)
-        report = _check(path, timezone, run_date)
+        report = _check(path, timezone, run_date, reference)
     else:
-        report = _check_backup(path, run_date, target)
+        report = _check_backup(path, run_date, target, reference)
     _use_utf8_output()
     if settings.get("json"):
         print(_json_text(to_json(report)))
@@ -70,7 +77,12 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
     return report.exit_code
 
 
-def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
+def _check(
+    folder: Path,
+    timezone: str,
+    run_date: datetime.date,
+    reference: Mapping[str, Any] | None,
+) -> Report:
     try:
         built = build_package_model(DirectorySource(folder), timezone)
     except PackageInvalid as invalid:
@@ -80,7 +92,7 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
             for rule in CK_RULES
         ]
     else:
-        results = run_rules(built.model, run_date)
+        results = run_rules(built.model, reference, as_of=run_date)
         results += [
             _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
             for rule in NOT_BUILT
@@ -100,8 +112,25 @@ def _check(folder: Path, timezone: str, run_date: datetime.date) -> Report:
     )
 
 
+def _reference(value: ConfigValue | None) -> Mapping[str, Any] | None:
+    """The template course's B2 model for CK-07, or None when none is given."""
+    if not value:
+        return None
+    path = Path(str(value))
+    try:
+        model = parse_model(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        raise UsageError(messages.ERR_REFERENCE.format(path=path)) from None
+    if not isinstance(model, dict) or not validate_course_model(model).ok:
+        raise UsageError(messages.ERR_REFERENCE.format(path=path))
+    return model
+
+
 def _check_backup(
-    path: Path, run_date: datetime.date, target_points: Decimal | None
+    path: Path,
+    run_date: datetime.date,
+    target_points: Decimal | None,
+    reference: Mapping[str, Any] | None,
 ) -> Report:
     """A backup builds its model or the run stops: there is no partial model to judge."""
     try:
@@ -116,7 +145,7 @@ def _check_backup(
         )
     except BackupInvalid as invalid:
         raise UsageError(str(invalid)) from invalid
-    results = run_rules(built.model, run_date)
+    results = run_rules(built.model, reference, as_of=run_date)
     results += [
         _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
         for rule in NOT_BUILT
