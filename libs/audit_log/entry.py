@@ -48,7 +48,8 @@ class AuditEntry:
 
 
 def _text(value: Any, longest: int) -> str:
-    """A non-empty string without control or invisible characters, at most `longest` long."""
+    """A non-empty string of at most `longest` characters, without control, format, unassigned,
+    private-use or surrogate characters, or line and paragraph separators."""
     if (
         not isinstance(value, str)
         or not 0 < len(value) <= longest

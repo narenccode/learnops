@@ -2141,4 +2141,4 @@ No route or page yet.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| Invisible and direction-changing characters are refused in the actor, issuer and course | OPS-06, SEC-05 | `test_an_invisible_character_is_refused` |
+| Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
