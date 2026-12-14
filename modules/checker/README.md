@@ -2,8 +2,17 @@
 
 **State:** the commands and their options exist, but **no command is built yet**: no input is read and no
 report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
-check. Rules CK-06, CK-10 and CK-11 exist as a library (`checker.rules.run_rules`, which takes a B2 course
-model); no command calls them yet.
+check. Rules CK-03 to CK-13 exist as a library (`checker.rules.run_rules`, which takes a B2 course
+model read with `checker.rules.parse_model`); no command calls them yet.
+
+check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
+takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
+`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
+`build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
+
+`checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
+`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
+and there is no web report yet.
 
 ## Install
 
@@ -19,12 +28,12 @@ There is no installable package yet, so the module folder goes on the Python pat
 
 ```
 PYTHONPATH=modules/checker python -m checker --help
-PYTHONPATH=modules/checker python -m checker check <input> --dry-run
+PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 ```
 
 | Command | What it will do | Requirement |
 |---|---|---|
-| `checker check <input> [--reference-model <path>] [--as-of <date>]` | Check a package or `.mbz` | FR-C-03, FR-C-04 |
+| `checker check <package-folder or .mbz> [--json] [--as-of <date>] [--target-points <number>]` | Check a course package folder or a Moodle backup; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run (including a backup that cannot be read). Needs `SITE_TIMEZONE`; a backup is limited by `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`. A backup holds no target for graded points: give it with `--target-points`, or CK-03 is `not checked` (never a pass). `--reference-model` follows | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
 | `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |
@@ -43,6 +52,44 @@ No environment variable is read yet. Every command takes (PRD OPS-05):
 
 `--dry-run` and `--check` together are refused.
 
+## Role expectations (FR-C-07)
+
+One YAML file per course says what each role must see and must not see:
+[`expectations/b8-2-sample-course.yaml`](expectations/b8-2-sample-course.yaml), checked against
+[`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
+five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
+entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
+than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
+
+## Test accounts (FR-C-06)
+
+The role tests use three fixed accounts (learner, mentor, non-member) with fictional names. A visitor needs no
+account; for the administrator, you sign in yourself. Install once (Ubuntu; the second line asks for your
+password to add system libraries):
+
+```
+pip install -r requirements.txt -r requirements-dev.txt
+playwright install --with-deps chromium
+```
+
+Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository), then from the root:
+
+```
+PYTHONPATH=modules/checker python -m checker.accounts --dry-run
+PYTHONPATH=modules/checker python -m checker.accounts
+PYTHONPATH=modules/checker python -m checker.accounts --check
+PYTHONPATH=modules/checker python -m checker.accounts --remove
+```
+
+The record file holds the test passwords. On Linux and macOS only your user can read it (mode 600); on
+Windows it is not restricted this way, so keep it in a folder only you can open.
+
+Creating and removing open a window where an administrator signs in; `--check` needs no administrator.
+**Undo:** `--remove` deletes only accounts whose recorded password still signs in; `--remove --check` exits `1`
+while any is recorded. Exit codes: `0` OK, `1` something missing or left, `2` error.
+Lab run on Moodle 5.3+ (8 December 2026, run and reported by the module owner): create, a second create,
+`--check`, `--remove`, `--remove --check` and create again behaved as described. CI runs imitation pages only.
+
 ## Check
 
 ```
@@ -50,7 +97,13 @@ python -m pytest modules/checker
 MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
+## Stored runs
+
+`checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
+command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m db_migrate up`
+(`libs/db_migrate`). `python -m db_migrate down checker` removes it **and every stored run**.
+
 ## Undo
 
-Nothing to undo: the skeleton only reads the `--config` file and prints. The undo commands
+Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).

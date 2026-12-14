@@ -23,7 +23,9 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 |---|---|---|
 | `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
+| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
+| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
@@ -61,14 +63,64 @@ steps share: `runner.py` starts a program as an argument list (never a shell str
 limit, and `probe.py` reads a video's size, codecs and length through ffprobe. Errors are
 `TranscodeError`s whose text names no path, command or ffmpeg output.
 
-**FR-V-03 is not done.** The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`), its settings and
-its command line are in draft PR #309. This helper has no command line and writes nothing, so there
-is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Two of its messages
-name `FFMPEG_PATH` and `FFMPEG_TIMEOUT_SECONDS`; those settings are read by the step in #309.
+The transcode step (`720p.mp4`, `360p.mp4`, `poster.jpg`) and its command line are described in
+[`video/transcode/README.md`](video/transcode/README.md). This helper has no command line and writes nothing, so there
+is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request. Its settings, `FFMPEG_PATH`,
+`FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`,
+which the transcode step uses too.
 
 **NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
 program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
 waits for design question Q10.
+
+## Captions step (FR-V-04)
+
+```powershell
+$env:PYTHONPATH = "modules/video;libs"
+python -m video.captions courses/<course>/<nn>-<module>/<nn>-<lesson>   # make the captions
+python -m video.captions <lesson> --dry-run      # say what would happen; runs and changes nothing
+python -m video.captions <lesson> --check        # read only: exit 0 when both files are valid, 1 if not
+python -m video.captions --config captions.yaml  # YAML keys: lesson, dry-run, check
+```
+
+It is a **temporary development command**: design section 6 does not list it, and `video process` will
+call this step once the pipeline exists.
+
+It reads the lesson's `720p.mp4` from the media store, takes out its sound (16 kHz mono) with ffmpeg in a
+temporary folder, sends that audio to the speech provider through `model_interface.transcribe(audio_path,
+language="en")`, and writes `transcript.en.json` and `captions.en.vtt`. The temporary folder is always
+deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command line wins over the
+`--config` file (decision 0020); ffmpeg settings and `SPEECH_PROVIDER` come from the environment.
+
+- **Refused, nothing changed:** a lesson that has `lesson.json` (published; changing it waits for the
+  re-process flow), a lesson without `720p.mp4`, a video without a sound track.
+- **No speech:** an empty transcript and a caption file with only `WEBVTT`, and a warning to check the sound.
+- **Caption limits (PROPOSED, not in the PRD):** 42 characters a line, 2 lines, 7 seconds a caption. A
+  longer word is cut into 42-character pieces.
+- **Never a partial result:** both files are built and checked first. On a re-run the old two files are
+  copied to `.trash/<lesson>/transcript.en.<UTC>.json` and `captions.en.<UTC>.vtt` (with `-2`, `-3` and
+  so on when that name is taken, so no backup is overwritten), then overwritten; if the second write
+  fails, the old content is put back.
+- **Overlapping speech:** captions never overlap. When one starts while an earlier one is still showing,
+  the earlier one is cut there. When they start less than 1 second apart (also at the same moment), their
+  lines are put together in one caption, or in captions that follow one another when there are more than
+  2 lines; no word is dropped. A caption that would show for less than 0.1 s is given 1 s, or until
+  the next one starts (**PROPOSED**). Captions that share a group's time have no minimum show time: when
+  the next speech starts soon, one can be too short to read, so a mentor should check overlapping speech.
+- **What `--check` checks:** that both files are present and readable: the transcript against B5.4, and
+  the caption file's header, time lines, end after start, and text. It does **not** enforce the proposed
+  limits or look for overlaps, so captions a mentor corrects by hand are not reported as broken because of them.
+- **No audit entry yet (OPS-06):** this temporary command writes none. **PROPOSED:** the job runner that
+  will call the step writes it, when it is built.
+- **AI drafts:** a mentor must check the captions before the lesson is approved (C-09).
+
+**Undo.** First run: delete `<lesson>/transcript.en.json` and `<lesson>/captions.en.vtt`. Re-run: move the
+two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
+The `.trash/` copies are not removed automatically yet.
+
+**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
+speech provider. Outside a test run the command stops with the speech interface's clear error, because
+the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
 
 ## Chapters step (part of FR-V-05)
 
@@ -107,6 +159,99 @@ does not list it, and `video process` will call this step once the pipeline exis
 **NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
 cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
 `shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+
+## Summary step (FR-V-06)
+
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` makes, previews or checks the
+summary of a lesson. It is a **temporary development command**: design section 6 does not list it.
+
+- **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
+  before the store or the model is touched without it. The entry is recorded in the same transaction as
+  the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
+  removed). If that also fails, the message says which file to restore or delete by hand. If the database
+  saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
+- Ctrl+C during the commit also puts the file back. A killed process cannot: check the audit log after one.
+- The database account needs `INSERT` on `shared.audit_log`. No migration grants it: database roles and grants,
+  and who creates them on the `tools` host, are still open in decision 0024. **NOT VERIFIED** on the lab database.
+- The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
+  course context id is empty.
+- It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+  **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
+- **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
+- **Published lesson** (`lesson.json` exists): refused; exit 2.
+- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
+- **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
+  stays.
+
+**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
+no `shared.model_calls` logger yet.
+
+## Manifest step (FR-V-08)
+
+`python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
+files and writes `cues.json` (an empty list, if there is none) and then, **last**, `lesson.json`. It is a
+**temporary development command**: design section 6 does not list it.
+
+- **Required:** `720p.mp4` (1280x720, H.264, AAC), `poster.jpg`, `captions.en.vtt`, `transcript.en.json`,
+  `chapters.json`. **Listed when present:** `360p.mp4`, `camera.mp4`, `screen.mp4`, `slides.json`,
+  `summary.en.md`.
+- Nothing is written when a file is missing or invalid, or a chapter, slide or cue time is past the video
+  length. A lesson that already has `lesson.json` is refused.
+- The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
+- `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
+- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
+
+**NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
+
+## Slide index step (FR-V-07)
+
+`python -m video.slides <lesson> [--threshold N] [--dry-run | --check] [--config FILE]` finds slide changes
+in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides/001.jpg`, ... It is a
+**temporary development command**: design section 6 does not list it.
+
+- **On by default** (`FEATURE_SLIDE_INDEX`). When `false`, a run changes nothing and exits 0.
+- The first frame is always a slide. **PROPOSED:** a change needs a scene score above 0.3 (`--threshold`)
+  and at least 2 s since the last slide. No slide text is extracted.
+- **Published lesson** (`lesson.json` exists): refused; exit 2.
+- ffmpeg settings: `FFMPEG_PATH`, `FFPROBE_PATH`, `FFMPEG_TIMEOUT_SECONDS`.
+- **Undo:** first run: delete `slides.json` and `slides/`. Re-run: move the files from the printed
+  `.trash/<lesson>/slides.<UTC>/` folder back.
+
+**Checked:** the ffmpeg arguments were run by hand with the proposed LGPL build (n8.1.3) on a generated
+15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
+real ffmpeg, and real lecture slides (the threshold is untested on them).
+
+## Job queue (OPS-10)
+
+With `VIDEO_DATABASE_URL` set and `MEDIA_STORAGE=local`, the worker claims queued `process` jobs from
+`video.job` and runs transcode, captions, chapters, summary, slides and the lesson file, each as its own program,
+recording every step in `video.step`.
+
+- A required step that fails queues the job again after 60 s times the attempts made, until `max_attempts`; then
+  the job and lesson are `failed`. Steps that already succeeded are not run again.
+- Summary and slides are optional: a failure is recorded and the job goes on. A switched-off one is `skipped`.
+- A job left `running` by a stopped worker is queued again after the step time limit plus 10 minutes.
+- Each step gets only the settings it needs: no database password or other service's key unless it uses it.
+- A worker whose job was recovered stops, and cannot change the new holder's steps.
+- Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
+- Nothing creates jobs yet; the upload (FR-V-01) will.
+- **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
+- **Image test** (builds the image, so it runs only when asked):
+  `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
+  built image and runs the chapters step to a written file with the fake model provider.
+- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
+  there with their own message.
+- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
+
+## Lesson names and record (part of FR-V-02)
+
+`video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
+(`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
+second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
+sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
 
 ## Logs
 
