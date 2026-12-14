@@ -1,8 +1,8 @@
 """Video worker (skeleton).
 
-It starts, answers GET /health, waits, and stops cleanly on SIGTERM or SIGINT. It takes NO jobs: the
-queue, the data model and the processing steps do not exist yet (design section 13, rows 5 and 6).
-Heavy work never runs in the web service (PRD OPS-10); it will run here.
+It starts, answers GET /health, and on each wake-up runs the jobs that are due (`video.jobs`), until
+SIGTERM or SIGINT. Without VIDEO_DATABASE_URL it has no queue and only waits. Heavy work never runs
+in the web service (PRD OPS-10); it runs here.
 
 Run: `python -m video.worker`.
 
@@ -15,12 +15,14 @@ import os
 import signal
 import sys
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from video import messages
 from video.config import Settings, load_or_exit
 from video.health import health_payload
+from video.jobs.poll import make_poll
 from video.logs import configure_logging
 
 SERVICE_NAME = "video-worker"
@@ -58,6 +60,7 @@ def run_worker(
     stop: threading.Event,
     health_host: str = "0.0.0.0",  # noqa: S104 - inside the container only; the port is not published
     health_port: int | None = None,
+    poll: Callable[[], None] | None = None,
 ) -> None:
     port = settings.worker_health_port if health_port is None else health_port
     try:
@@ -71,9 +74,17 @@ def run_worker(
         raise SystemExit(2) from None
     log.info("worker_started", extra={"action": "worker start"})
     try:
-        # Skeleton: wake every poll interval and do nothing. The job-queue claim goes here later.
         while not stop.wait(settings.worker_poll_seconds):
-            pass
+            if poll is None:
+                continue
+            try:
+                poll()
+            except Exception as error:
+                # The class name only: a database error's text can hold the address.
+                log.error(
+                    messages.WORKER_POLL_FAILED,
+                    extra={"action": "job run", "error_type": type(error).__name__},
+                )
     finally:
         server.shutdown()
         server.server_close()
@@ -95,7 +106,7 @@ def main(arguments: list[str] | None = None) -> None:
     stop = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
-    run_worker(settings, stop)
+    run_worker(settings, stop, poll=make_poll(os.environ, settings, stop))
 
 
 if __name__ == "__main__":

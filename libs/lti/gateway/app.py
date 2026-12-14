@@ -40,6 +40,7 @@ from lti.gateway.sessions import (
     authorise,
 )
 from lti.gateway.verifier import LaunchRefused, LaunchResult, LaunchVerifier
+from lti.launch import LaunchValidator, Registration
 
 # __Host- makes the browser insist on Secure, Path=/ and no Domain (B3 §6; ADR 0001 §8.2).
 SESSION_COOKIE = "__Host-learnops-session"
@@ -274,5 +275,22 @@ def _forget_state(response: Response) -> None:
 
 
 def app_from_env(env: Mapping[str, str] | None = None) -> FastAPI:
-    """Entry point for uvicorn. Launches answer 503 until the launch verifier is plugged in."""
-    return create_app(config_from_env(os.environ if env is None else env))
+    """Entry point for uvicorn: the configured Moodle site, checked by `lti.launch` (SEC-01)."""
+    config = config_from_env(os.environ if env is None else env)
+    return create_app(config, verifier=validator_for(config))
+
+
+def validator_for(config: GatewayConfig) -> LaunchValidator:
+    """The validator for the one registered platform (B3 §7.1)."""
+    platform = config.platform
+    return LaunchValidator(
+        [
+            Registration(
+                issuer=platform.issuer,
+                client_id=platform.client_id,
+                deployment_ids=platform.deployment_ids,
+                auth_login_url=platform.auth_login_url,
+                jwks_url=platform.jwks_url,
+            )
+        ]
+    )

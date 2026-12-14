@@ -387,6 +387,7 @@ Records an individual course-checking or comparison run.
 | input | JSON | Input type and safe reference to the source package or backup |
 | version | String | Checker version used |
 | results | JSON | Findings, rule IDs, severity, messages and fix hints |
+| lti_iss | String, nullable | The LTI issuer of the Moodle site. Stored with `lti_context`, because a context id means nothing without its issuer (B3 §7); a web request must match both. Null for a CLI run |
 | lti_context | String, nullable | The LTI context id (B3) of the course the run belongs to (review A7). Set for a web run, null for a CLI run. A web request may read a run only when this equals the context of its LTI session (SEC-02) |
 | started_by_sub | String, nullable | The LTI `sub` of the mentor who started a web run (pseudonymous; no name or email, B3 §10.1); null for a CLI run |
 | run_date | Date | The run date the availability evaluator used (`--as-of`, §3.5) |
