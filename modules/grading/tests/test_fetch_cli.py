@@ -15,6 +15,7 @@ import pytest
 
 from grading.cli import main
 from moodle_ws import FileNotFound, MoodleUnreachable, SiteSettings, TokenInvalid
+from moodle_ws.http_transport import HttpTransport
 
 ENV = {
     "MOODLE53_URL": "https://moodle53.lab.invalid",
@@ -83,7 +84,13 @@ class FakeMoodle:
         self.files: dict[str, bytes] = {}
         self.downloads: list[str] = []
 
-    def download(self, settings: SiteSettings, path: str, max_bytes: int) -> bytes:
+    def download(
+        self,
+        settings: SiteSettings,
+        path: str,
+        max_bytes: int,
+        expected_size: int | None = None,
+    ) -> bytes:
         self.downloads.append(path)
         if path not in self.files:
             raise FileNotFound("not found")
@@ -371,3 +378,56 @@ def test_a_report_file_too_large_is_not_downloaded() -> None:
     code, out, _ = run([*BASE, "--dry-run"], moodle)
     assert code == 0 and "report report_file_too_large" in out
     assert moodle.downloads == []
+
+
+class _Answer:
+    """One HTTP answer body, read the way HttpTransport reads it."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def read1(self, amt: int = -1, /) -> bytes:
+        part, self._body = self._body[:amt], self._body[amt:]
+        return part
+
+    def __enter__(self) -> _Answer:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def test_a_learners_report_that_looks_like_moodles_error_is_their_report() -> None:
+    """Review on #403: with the real HTTP download, learner 21's report.md holding JSON such as
+    {"errorcode": "invalidtoken"} stopped the fetch for the whole course with exit 2."""
+    bodies = {21: b'{"errorcode": "invalidtoken"}', 22: REPORT_TEXT.encode()}
+
+    class Http(FakeMoodle):
+        def download(
+            self,
+            settings: SiteSettings,
+            path: str,
+            max_bytes: int,
+            expected_size: int | None = None,
+        ) -> bytes:
+            user = 21 if "/21/" in path else 22
+            transport = HttpTransport(lambda request, timeout: _Answer(bodies[user]))
+            return transport.download(settings, path, max_bytes, expected_size)
+
+    rows = []
+    for user, body in bodies.items():
+        row = with_report_file(user, size=len(body))
+        entry = row["plugins"][1]["fileareas"][0]["files"][0]
+        entry["fileurl"] = entry["fileurl"].replace("/7/", f"/{user}/")
+        rows.append(row)
+    code, out, err = run([*BASE, "--dry-run"], Http(rows=rows))
+    assert (code, err) == (0, "")
+    assert (
+        "learner 21, attempt 0: to grade; repository found; demo found; report found"
+        in out
+    )
+    assert (
+        "learner 22, attempt 0: to grade; repository found; demo found; report found"
+        in out
+    )
+    assert "errorcode" not in out

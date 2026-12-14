@@ -63,7 +63,8 @@ has no `Report:` section: `report.md`, else `report.txt`, one file per submissio
 refused before downloading when Moodle lists it as external (`report_file_external`) or larger than
 1 MB (`report_file_too_large`; the limit is proposed, the design gives none), and after when it is not
 UTF-8 text or holds a NUL byte (`report_file_not_text`). A length other than the size Moodle listed
-stops the run (an error answer is never read as the file). It is read in memory, its words counted, and
+stops the run (an error answer is never read as the file), and a file of exactly the listed size is
+the learner's file even when it holds JSON that looks like Moodle's error (review on #403). It is read in memory, its words counted, and
 never saved or printed. A file Moodle cannot find is `report_file_not_found`; any other Moodle failure
 stops the run with exit 2, for example when the service lacks "Can download files" (`libs/moodle_ws`).
 `--check` downloads nothing.
