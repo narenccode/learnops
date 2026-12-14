@@ -246,6 +246,13 @@ recording every step in `video.step`.
   there with their own message.
 - **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
 
+## Lesson names and record (part of FR-V-02)
+
+`video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
+(`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
+second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
+sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+
 ## Approve or discard (C-09, part of FR-V-11)
 
 `video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and

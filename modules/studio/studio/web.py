@@ -25,6 +25,8 @@ from studio.auth import (
     SessionSource,
 )
 from studio.config import Settings, load_or_exit
+from studio.course_access import CourseLinks
+from studio.db import PostgresCourseLinks, read_only_connection
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 
@@ -49,14 +51,23 @@ class SessionView(BaseModel):
 
 
 def create_app(
-    settings: Settings | None = None, *, sessions: SessionSource | None = None
+    settings: Settings | None = None,
+    *,
+    sessions: SessionSource | None = None,
+    course_links: CourseLinks | None = None,
 ) -> FastAPI:
-    """`sessions` is for tests; the service asks the gateway named by STUDIO_LTI_GATEWAY_URL."""
+    """`sessions` and `course_links` are for tests; the service asks the gateway named by
+    STUDIO_LTI_GATEWAY_URL and reads `shared.course_link` from STUDIO_DATABASE_URL."""
     settings = settings or load_or_exit(os.environ)
     if sessions is None and settings.lti_gateway_url:
         sessions = GatewaySessions(
             settings.lti_gateway_url,
             timeout_seconds=settings.lti_gateway_timeout_seconds,
+        )
+    if course_links is None and settings.database_url:
+        url, timeout = settings.database_url, settings.database_timeout_seconds
+        course_links = PostgresCourseLinks(
+            lambda: read_only_connection(url, timeout_seconds=timeout)
         )
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -67,6 +78,8 @@ def create_app(
     app = FastAPI(
         title="LearnOps Course Studio", docs_url=None, redoc_url=None, openapi_url=None
     )
+
+    app.state.course_links = course_links
 
     @app.middleware("http")
     async def request_log(
