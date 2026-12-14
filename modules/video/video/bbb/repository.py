@@ -7,6 +7,7 @@ A new lesson is recorded as `uploading` first; only a finished download adds the
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Protocol
 
 from audit_log import AuditEntry, record
@@ -46,6 +47,8 @@ class Repository(Protocol):
         self, record_id: str, course: Course, lesson_id: str, title: str
     ) -> Lesson: ...
     def queue(self, lesson: Lesson, record_id: str, key: str, size: int) -> None: ...
+    def poll_succeeded(self) -> None: ...
+    def last_poll(self) -> datetime | None: ...
 
 
 class PostgresRepository:
@@ -53,6 +56,29 @@ class PostgresRepository:
 
     def __init__(self, db: Any) -> None:
         self._db = db
+
+    def poll_succeeded(self) -> None:
+        """One `bbb_poll` row holds the last successful poll (design section 5), not one row per poll."""
+        with self._db.transaction():
+            row = self._db.execute(
+                "UPDATE video.job SET finished_at = now() WHERE kind = 'bbb_poll' "
+                "AND state = 'succeeded' RETURNING id"
+            ).fetchone()
+            if row is None:
+                self._db.execute(
+                    "INSERT INTO video.job (kind, state, max_attempts, finished_at) "
+                    "VALUES ('bbb_poll', 'succeeded', 1, now())"
+                )
+
+    def last_poll(self) -> datetime | None:
+        row = self._db.execute(
+            "SELECT max(finished_at) FROM video.job WHERE kind = 'bbb_poll' AND state = 'succeeded'"
+        ).fetchone()
+        finished: datetime | None = row[0]
+        return finished
+
+    def close(self) -> None:
+        self._db.close()
 
     def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]:
         rows = self._db.execute(

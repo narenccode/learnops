@@ -258,7 +258,8 @@ sign-in check and the upload, which are not built. **Undo:** delete the lesson r
 ```
 python -m video.bbb            # fetch new recordings and queue them
 python -m video.bbb --dry-run  # say what would happen
-python -m video.bbb --check    # exit 1 when something is new
+python -m video.bbb --check    # exit 1 when something is new; shows the last successful poll
+python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until stopped
 ```
 
 Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
@@ -270,7 +271,9 @@ with an audit entry, and queued for the normal pipeline. A failed download is tr
   lab. Cohort falls back to `all`.
 - A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
   every recording is left until something does.
-- **Not built:** running it on a timer (one run does one poll), and the "last successful poll" on the status page.
+- While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
+  in one `video.job` row of kind `bbb_poll`.
+- **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
 - **Undo:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs

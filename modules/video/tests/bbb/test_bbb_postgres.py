@@ -69,3 +69,16 @@ def test_a_recording_becomes_a_lesson_an_upload_and_one_job(db: Any) -> None:
         "lesson.create",
         "lesson.queue",
     ]
+
+
+def test_one_row_holds_the_last_successful_poll(db: Any) -> None:
+    repo = PostgresRepository(db)
+    assert repo.last_poll() is None
+    repo.poll_succeeded()
+    first = repo.last_poll()
+    repo.poll_succeeded()
+    second = repo.last_poll()
+    assert first and second and second > first
+    assert db.execute(
+        "SELECT kind, count(*) FROM video.job GROUP BY kind"
+    ).fetchall() == [("bbb_poll", 1)]

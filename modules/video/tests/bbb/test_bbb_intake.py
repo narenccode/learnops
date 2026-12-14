@@ -1,3 +1,5 @@
+import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -33,6 +35,13 @@ class Repo:
         self.links = [("https://moodle.invalid", "7", "AI 101")] * links
         self.lessons: dict[str, Lesson] = {}
         self.queued: list[tuple[str, int]] = []
+        self.polls = 0
+
+    def poll_succeeded(self) -> None:
+        self.polls += 1
+
+    def last_poll(self) -> datetime | None:
+        return datetime(2026, 12, 14, tzinfo=UTC) if self.polls else None
 
     def courses(self, moodle_course_id: int) -> list[tuple[str, str, str]]:
         return self.links if moodle_course_id == 7 else []
@@ -138,3 +147,57 @@ def test_an_unreachable_server_is_reported_without_details(
 
     assert main([], env=ON, source=Down(), repo=Repo(), store=object()) == 2  # type: ignore[arg-type]
     assert "BBB_URL" in capsys.readouterr().err
+
+
+def test_the_last_successful_poll_is_recorded_and_shown(
+    store: MediaStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = Repo()
+    run(Source(), repo, store, "--check")
+    assert repo.polls == 0 and "No successful poll yet" in capsys.readouterr().out
+    run(Source(), repo, store)
+    run(Source(), repo, store, "--check")
+    assert repo.polls == 1 and "2026-12-14" in capsys.readouterr().out
+
+
+class Stop(threading.Event):
+    """Records each wait and stops after `rounds` polls."""
+
+    def __init__(self, rounds: int) -> None:
+        super().__init__()
+        self.rounds, self.waits = rounds, []  # type: ignore[var-annotated]
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waits.append(timeout)
+        return len(self.waits) > self.rounds
+
+
+def test_watching_backs_off_while_unreachable_and_recovers(store: MediaStore) -> None:
+    class Flaky(Source):
+        calls = 0
+
+        def recordings(self) -> list[Recording]:
+            self.calls += 1
+            if self.calls <= 5:
+                raise BbbError("down")
+            return []
+
+    repo, stop = Repo(), Stop(7)
+    code = main(["--watch"], env=ON, source=Flaky(), repo=repo, store=store, stop=stop)
+    assert code == 0 and repo.polls == 2
+    assert stop.waits == [0, 600, 1200, 2400, 3600, 3600, 300, 300]
+
+
+@pytest.mark.parametrize(
+    ("argv", "seconds"),
+    [(["--watch", "--dry-run"], "300"), (["--watch"], "5"), (["--watch"], "x")],
+)
+def test_watching_refuses_a_dry_run_or_a_bad_interval(
+    store: MediaStore, argv: list[str], seconds: str
+) -> None:
+    env = {**ON, "VIDEO_BBB_POLL_SECONDS": seconds}
+    stop = Stop(1)
+    assert (
+        main(argv, env=env, source=Source(), repo=Repo(), store=store, stop=stop) == 2
+    )
+    assert stop.waits == []
