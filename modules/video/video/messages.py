@@ -26,6 +26,13 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "Free that port or set VIDEO_WORKER_HEALTH_PORT to another one."
 )
 
+WORKER_POLL_FAILED = (
+    "The worker could not read or run the job queue. It will try again; check VIDEO_DATABASE_URL "
+    "and that the database is running."
+)
+WORKER_NEEDS_LOCAL_STORE = (
+    "The worker runs no jobs: the steps need local files, so set MEDIA_STORAGE=local."
+)
 SESSION_ENDED = "Your session has ended. Open the tool again from your Moodle course."
 NOT_ALLOWED = "Only a mentor or administrator of the course can use this page."
 WRONG_TOOL = "This session is for another tool. Open Video from your Moodle course."

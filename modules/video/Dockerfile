@@ -13,6 +13,12 @@ COPY modules/video/video ./video
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
 COPY libs/audit_log ./audit_log
+# The job steps (OPS-10) also need the model and speech interfaces (AI calls go only through them), the
+# contract checks, and the schemas those two read. The libraries look for the schemas two folders above
+# their own file, which is /contracts here. ffmpeg is not in the image: its build is not approved (Q10).
+COPY libs/model_interface ./model_interface
+COPY libs/contracts ./contracts
+COPY contracts /contracts
 COPY libs/lti_session ./lti_session
 
 # Not root: the services need no privileges.
