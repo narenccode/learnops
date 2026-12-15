@@ -8,6 +8,7 @@ end. The session is a fake; the course link, the queue and the audit log are rea
 from __future__ import annotations
 
 import io
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -156,17 +157,37 @@ def test_many_requests_at_once_queue_one_job(db: Any) -> None:
     assert db.execute("SELECT count(*) FROM grading.job").fetchone()[0] == 1
 
 
+class _Lines(logging.Handler):
+    """Keeps the records of one logger. `caplog` is not used: once an earlier test has set up the
+    service's logging, the `grading` logger no longer passes records up (review on #426)."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
 def test_an_audit_entry_that_cannot_be_written_leaves_no_job_and_logs_why(
-    db: Any, caplog: pytest.LogCaptureFixture
+    db: Any,
 ) -> None:
     # The audit log refuses a line break in the sub.
     broken = Principal(ISS, "bad\nsub", "mentor", "6", None)
-    with caplog.at_level("WARNING", logger="grading.web"), pytest.raises(FetchesDown):
-        fetches().queue(CourseAccess(broken, LINK))
+    logger = logging.getLogger("grading.web")
+    lines, level = _Lines(), logger.level
+    logger.addHandler(lines)
+    logger.setLevel(logging.WARNING)
+    try:
+        with pytest.raises(FetchesDown):
+            fetches().queue(CourseAccess(broken, LINK))
+    finally:
+        logger.removeHandler(lines)
+        logger.setLevel(level)
     assert db.execute("SELECT count(*) FROM grading.job").fetchone()[0] == 0
     assert audits(db) == []
     # Review on #420: the 503 is explained in the log by the error's class, nothing more.
-    (line,) = [r for r in caplog.records if r.getMessage() == "fetch not queued"]
+    (line,) = [r for r in lines.records if r.getMessage() == "fetch not queued"]
     assert line.error_type == "InvalidEntryError"  # type: ignore[attr-defined]
     assert "bad" not in repr(line.__dict__)
 
