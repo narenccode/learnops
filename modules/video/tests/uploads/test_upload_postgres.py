@@ -147,16 +147,20 @@ def test_a_stopped_upload_can_be_started_again(db: Any) -> None:
     ]
 
 
-def test_another_upload_of_the_same_file_is_seen_only_while_it_holds_it(
+def test_a_raw_file_is_owned_only_by_a_completed_upload_that_recorded_it(
     db: Any,
 ) -> None:
     lesson_id = lesson(db)
     other = "b" * 32
+    key = f"raw/{lesson_id}/main.mp4"
     uploads().start(MENTOR, lesson_id, "main", 100, TUS)
-    assert not uploads().file_in_use(lesson_id, "main", TUS)  # only itself
+    assert not uploads().file_owned(key, TUS)  # only itself
     uploads().abort(TUS)
     uploads().start(MENTOR, lesson_id, "main", 100, other)
-    assert uploads().file_in_use(lesson_id, "main", TUS)
-    assert not uploads().file_in_use(lesson_id, "camera", TUS)
-    uploads().abort(other)
-    assert not uploads().file_in_use(lesson_id, "main", TUS)
+    assert not uploads().file_owned(key, TUS)  # in progress: it has recorded no file
+    assert uploads().finish(other, key)
+    assert uploads().file_owned(key, TUS)
+    assert not uploads().file_owned(
+        key, other
+    )  # its own row does not count against itself
+    assert not uploads().file_owned(f"raw/{lesson_id}/camera.mp4", TUS)

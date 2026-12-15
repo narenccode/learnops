@@ -32,8 +32,9 @@ class Uploads(Protocol):
 
     def finish(self, tus_id: str, key: str) -> bool: ...
 
-    def file_in_use(self, lesson_id: str, role: str, except_tus: str) -> bool:
-        """True if another upload of this lesson and role is in progress or complete."""
+    def file_owned(self, key: str, except_tus: str) -> bool:
+        """True if another upload has COMPLETED with this raw key. An upload merely in progress owns nothing
+        yet: it has not recorded a file, and a stopped upload's file must not outlive it because of it."""
         ...
 
     def abort(self, tus_id: str) -> None: ...
@@ -148,12 +149,12 @@ class PostgresUploads:
             _audit(db, "upload.complete", iss, context, sub or "", lesson=str(lesson))
         return True
 
-    def file_in_use(self, lesson_id: str, role: str, except_tus: str) -> bool:
+    def file_owned(self, key: str, except_tus: str) -> bool:
         with self._connect() as db:
             row = db.execute(
-                "SELECT 1 FROM video.upload WHERE lesson_id = %s AND role = %s AND tus_id <> %s "
-                "AND state IN ('in_progress', 'complete')",
-                (lesson_id, role, except_tus),
+                "SELECT 1 FROM video.upload WHERE storage_key = %s AND tus_id <> %s "
+                "AND state = 'complete'",
+                (key, except_tus),
             ).fetchone()
         return row is not None
 

@@ -240,11 +240,11 @@ def _settle(
     """The upload is no longer in progress: another call stopped or finished it while we moved the file."""
     if current is not None and current.state == "complete":
         return  # a second finish for the same upload recorded the same file
-    if not hooks.uploads.file_in_use(lesson_id, role, tus_id):
+    if not hooks.uploads.file_owned(target, tus_id):
         try:
             hooks.store.delete(
                 target
-            )  # stopped meanwhile, and nobody else refers to it
+            )  # stopped meanwhile, and no completed upload refers to it
         except StorageError:
             log.warning("upload.leftover", extra={"action": "upload.cleanup"})
     _remove(hooks.store, tus_id)

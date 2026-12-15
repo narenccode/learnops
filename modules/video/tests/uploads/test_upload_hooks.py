@@ -277,14 +277,29 @@ def test_a_stop_during_finishing_followed_by_a_database_failure_leaves_no_file(
     assert not store.list_keys("raw") and not store.list_keys("tus")
 
 
-def test_that_interleaving_does_not_remove_a_file_a_newer_upload_holds(
+def test_a_newer_upload_that_is_only_in_progress_does_not_keep_the_old_raw_file(
     store: LocalStore,
 ) -> None:
+    """An upload in progress has recorded no file, so it owns nothing: the stopped upload's file goes."""
     uploads = StoppedThenDatabaseFails()
     tus_id = started(uploads, store)
     uploads.rows["b" * 32] = UploadRef(
         "9", LESSON, "main", ISS, "7", "42", "in_progress"
     )
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    with pytest.raises(ConnectionError):
+        hooks.handle(make(uploads, store), finish(tus_id))
+    assert not store.list_keys("raw") and not store.exists(f"tus/{tus_id}")
+
+
+def test_a_file_a_completed_newer_upload_recorded_is_not_removed_by_a_stopped_one(
+    store: LocalStore,
+) -> None:
+    uploads = StoppedThenDatabaseFails()
+    tus_id = started(uploads, store)
+    newer = "b" * 32
+    uploads.rows[newer] = UploadRef("9", LESSON, "main", ISS, "7", "42", "complete")
+    uploads.finished[newer] = f"raw/{LESSON}/main.mp4"
     store.put_bytes(f"tus/{tus_id}", MP4)
     with pytest.raises(ConnectionError):
         hooks.handle(make(uploads, store), finish(tus_id))
@@ -301,16 +316,27 @@ def test_an_upload_finished_by_a_concurrent_call_keeps_its_file(
     assert store.read_bytes(f"raw/{LESSON}/main.mp4") == MP4
 
 
-def test_a_file_that_a_newer_upload_holds_is_not_removed_by_a_stopped_one(
+def test_a_stopped_upload_removes_its_raw_file_when_a_newer_one_is_only_in_progress(
     store: LocalStore,
 ) -> None:
     uploads = StateChangedMeanwhile("aborted")
     tus_id = started(uploads, store)
-    uploads.rows["b" * 32] = (
-        UploadRef(  # a new upload for the same file, after the stop
-            "9", LESSON, "main", ISS, "7", "42", "in_progress"
-        )
+    uploads.rows["b" * 32] = UploadRef(
+        "9", LESSON, "main", ISS, "7", "42", "in_progress"
     )
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert not store.list_keys("raw")
+
+
+def test_a_stopped_upload_keeps_a_raw_file_a_completed_newer_upload_recorded(
+    store: LocalStore,
+) -> None:
+    uploads = StateChangedMeanwhile("aborted")
+    tus_id = started(uploads, store)
+    newer = "b" * 32
+    uploads.rows[newer] = UploadRef("9", LESSON, "main", ISS, "7", "42", "complete")
+    uploads.finished[newer] = f"raw/{LESSON}/main.mp4"
     store.put_bytes(f"tus/{tus_id}", MP4)
     hooks.handle(make(uploads, store), finish(tus_id))
     assert store.exists(f"raw/{LESSON}/main.mp4")
