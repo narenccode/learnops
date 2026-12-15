@@ -280,7 +280,8 @@ def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) 
         assert seen["timeout"] == 5 and seen["env"]["PYTHONWARNINGS"] == "ignore"
         given[name] = set(env) & set(seen["env"])
     common = {"PATH", "MEDIA_ROOT", "FFMPEG_PATH", "FEATURE_SUMMARIES"}
-    assert given["transcode"] == given["slides"] == given["manifest"] == common
+    audited = common | {"VIDEO_DATABASE_URL"}  # they write their own audit entry
+    assert given["transcode"] == given["slides"] == given["manifest"] == audited
     assert given["transcribe"] == common | {"SPEECH_HOSTED_API_KEY"}
     assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
     assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}

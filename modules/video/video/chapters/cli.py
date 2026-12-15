@@ -249,8 +249,9 @@ def main(
         return _run(store, lesson, duration, now())
     except (_Refused, step.StepError, StorageConfigError) as error:
         print(str(error), file=sys.stderr)
-    except StorageError as error:
-        print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
+    except StorageError:
+        # The error's text can hold paths or bucket details, so it is not shown.
+        print(messages.STORE_FAILED, file=sys.stderr)
     except (ModelError, ModelConfigError) as error:
         print(
             messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),

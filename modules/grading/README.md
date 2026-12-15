@@ -2,8 +2,10 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: part of FR-G-01.** The submission-content reader and the `grading fetch` command (read-only:
-`--dry-run` and `--check`) exist. There is no web page, worker or database yet, so nothing is stored.
+**Status: parts of FR-G-01 and FR-G-02.** The submission-content reader, the `grading fetch` command
+(read-only: `--dry-run` and `--check`), the `http_ok` check and the first database migrations (the
+`grading` schema and its job queue tables) exist. There is no web page or worker yet, and nothing writes
+to the database, so nothing is stored.
 
 ## Submission content (PRD B1.5)
 
@@ -41,7 +43,8 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
 (decision 0020).
 
 - `--dry-run` reads Moodle (the course, its assignments, the submissions of the assignments to grade) and
-  lists, per assignment, whether it would be graded and why not; per submission, whether it was submitted
+  lists, per assignment, whether it would be graded and why not, and its marking table's criteria and
+  points (or why the table could not be used); per submission, whether it was submitted
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
 - **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
@@ -57,11 +60,102 @@ draft can be written over (the guarded write's own states): a submission already
 released is listed with its state, not graded, and not counted "to grade" (B4 R3). A mentor's own
 unreleased grade (B4 R16) is not in Moodle's submissions answer, so only the write can refuse that.
 
-**Not done yet:** the marking table (Moodle sends it as HTML; the shared parser reads the Markdown form
-only, and the HTML form is to be agreed with Course Studio), the report file download, suspended
+**Marking table (B1.3):** read from the assignment description with the shared reader in
+`libs/contracts` (`read_marking_table_html`, the one Course Studio's HTML is read back with; PRD EXT-09).
+An assignment is skipped, with the reason, when its description is not HTML, has no marking table, has
+one outside the exact form (the reader's reason code and criterion row are printed, never the table's
+text), or when the table's total is not the assignment's maximum grade in Moodle: the write would refuse
+that one (`grade_scale_mismatch`, design "grade composition"). Fix it in Course Studio or Moodle, then
+fetch again.
+
+**Report file (B1.5 rule 4, design SEC-05):** only `--dry-run` downloads, and only when the online text
+has no `Report:` section: `report.md`, else `report.txt`, one file per submission and no other. It is
+refused before downloading when Moodle lists it as external (`report_file_external`) or larger than
+1 MB (`report_file_too_large`; the limit is proposed, the design gives none), and after when it is not
+UTF-8 text or holds a NUL byte (`report_file_not_text`). A length other than the size Moodle listed
+stops the run (an error answer is never read as the file), and a file of exactly the listed size is
+the learner's file even when it holds JSON that looks like Moodle's error (review on #403). It is read
+in memory, its words counted, and never saved or printed. A file Moodle cannot find is
+`report_file_not_found`; any other Moodle failure stops the run with exit 2, for example when the
+service lacks "Can download files" (`libs/moodle_ws`). `--check` downloads nothing.
+
+**Not done yet:** suspended
 learners (Moodle leaves their rows out; lab check 11), and storing. **Not run against a Moodle site.**
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.
+
+## The `http_ok` check (PRD C3.5, design §9.3)
+
+```python
+from grading.http_ok import check_http_ok
+
+result = check_http_ok(content.demo.value)   # result.result: "pass", "fail" or "error"
+```
+
+The demo URL must return HTTP 2xx within 10 s. It runs no learner code, uses the standard library
+only and keeps only the result, a reason code, the status and the time.
+
+- Only `http` and `https`, with no user or password in the address.
+- **Public addresses only.** The name is resolved once and every address must be public: loopback,
+  private, link-local, cloud metadata, shared address space, multicast and reserved ranges are refused,
+  also in their IPv4-mapped and NAT64 IPv6 forms and numeric forms such as `0x7f.1`. Any other IPv6
+  address must be global unicast (`2000::/3`). One non-public answer refuses the name. `blocked=` adds
+  the lab's own ranges.
+- The connection goes to the checked address, with the real host name for `Host` and the certificate.
+- At most 3 redirects, each checked again; no proxy; no body read. **One 10 s deadline for the whole
+  check:** a watchdog shuts the connection down when it runs out (for HTTPS, the TLS connection, from
+  before the handshake), so a server that answers one byte at a time cannot hold it longer, and an
+  answer after the deadline is a timeout, not a pass.
+- Every input gives a result, never an exception: a host that is not a valid DNS name, a redirect that
+  cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/café`)
+  is percent-encoded, as a browser would send it.
+- `fail`: a status other than 2xx, a timeout, a refused connection, a name that does not resolve.
+  `error`: not http(s), a credential in the address, a host that is not a DNS name, a non-public
+  address, too many redirects. An `error` never counts as a pass.
+
+**Not yet:** the http_check worker and job queue (they need the shared migration tool, #303), and the
+settings `GRADING_HTTP_OK_*` (the defaults are in the code until then). **Known limitation:** the
+operating system's name lookup has no timeout of its own, so the watchdog covers the connection but
+not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
+local server with a certificate authority made for the test.
+
+## Database (design §5)
+
+`migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
+tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
+`submission_excerpt`; nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+[migrations/README.md](migrations/README.md).
+
+**Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
+job), `claim` (the oldest due job of the types asked for, with `FOR UPDATE SKIP LOCKED` and a lease; an expired
+lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`),
+`extend_lease`, `finish` and `fail` (each takes the `Job` that `claim` returned and acts only while that claim
+holds the lease: same worker, same attempt, lease not expired, so a stale process with the same name changes
+nothing; `fail` queues the job again after a delay while it
+has attempts left), and `heartbeat`. **A `write` job runs once:** it is never claimed again after its lease
+expires and never queued again after a failure; it waits for the mentor (design §10.1; B4 R8, R11). Settings:
+`GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20). No worker
+uses the queue yet.
+
+## Web service, part 1 (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04)
+
+```text
+cd modules/grading
+PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_PORT (default 8030)
+```
+
+- `GET /health`: status, version, whether the database answers, and how many workers sent a heartbeat in
+  the last 120 s (proposed: the default job lease). No session needed, no other data. `status` is
+  `degraded` when the database is not set or does not answer; the answer is still HTTP 200.
+- `GET /api/session`: your role and course from the LTI gateway's session (tool `grading`), never your
+  name, email or `sub`. A learner or any other role is refused (EXT-07).
+- Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
+  (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
+  and course id of a checked session; never the path, query, cookie or a name.
+- **Not yet:** course access through `shared.course_link` and CSRF for POST routes (SEC-09) come with the
+  first routes that need them; no pages, no Compose service.
+
+**Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
 
 ## Tests
 
@@ -71,4 +165,6 @@ pytest -q modules/grading/tests
 
 ## Configuration and undo
 
-The reader has no settings. Nothing in this module stores or sends anything yet.
+The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
+`DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
+the jobs; take a backup first).

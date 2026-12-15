@@ -1,0 +1,365 @@
+"""Static checks of the grading migrations (design §5.2, §5.3; PRD OPS-07), with no database.
+
+The columns, states and job types are written out from docs/design/grading.md §5.2 and §5.3, so
+a migration that drifts from the design fails here. The layout rules are decision 0024's
+(libs/db_migrate, #303): numbered from 0001, the first creates the schema, each touches only it.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
+FILE_NAME = re.compile(r"(?P<version>\d{4})_[a-z0-9_]+\.(?P<direction>up|down)\.sql")
+
+# Design §5.2, column for column: the queue tables and the fetch storage tables so far.
+COLUMNS: dict[str, set[str]] = {
+    "job": {
+        "id",
+        "run_id",
+        "type",
+        "site_id",
+        "moodle_course_id",
+        "version_id",
+        "payload",
+        "status",
+        "attempts",
+        "max_attempts",
+        "run_after",
+        "lease_owner",
+        "lease_expires_at",
+        "idempotency_key",
+        "error_code",
+        "requested_by",
+        "created_at",
+        "started_at",
+        "finished_at",
+    },
+    "worker_heartbeat": {"worker", "host", "last_seen"},
+    "assignment_key": {
+        "id",
+        "site_id",
+        "moodle_course_id",
+        "cmid",
+        "b1_idnumber",
+        "confirmed_by",
+        "confirmed_at",
+    },
+    "marking_table_snapshot": {
+        "id",
+        "site_id",
+        "moodle_course_id",
+        "assignment_idnumber",
+        "table_hash",
+        "parsed",
+        "fetched_at",
+    },
+    "submission_version": {
+        "id",
+        "site_id",
+        "moodle_course_id",
+        "assignment_idnumber",
+        "learner_ref",
+        "version_key",
+        "moodle_snapshot",
+        "marking_table_snapshot_id",
+        "state",
+        "created_at",
+    },
+    "submission_excerpt": {
+        "id",
+        "version_id",
+        "source",
+        "text",
+        "truncated",
+        "created_at",
+        "expires_at",
+    },
+}
+STATE_LISTS: dict[tuple[str, str], set[str]] = {
+    ("job", "status"): {"queued", "running", "done", "failed", "cancelled"},
+    # Design §5.3, "Job types and idempotency keys".
+    ("job", "type"): {"fetch", "check", "http_check", "draft", "similarity", "write"},
+    # Design §5.4: the main states and the side states.
+    ("submission_version", "state"): {
+        "fetched",
+        "checked",
+        "drafted",
+        "in_review",
+        "approved",
+        "write_queued",
+        "written",
+        "write_unknown",
+        "conflict",
+        "refused",
+        "stale",
+    },
+    ("submission_excerpt", "source"): {"readme", "report"},
+}
+TIME_COLUMNS = {
+    (table, column)
+    for table, columns in COLUMNS.items()
+    for column in columns
+    if column.endswith("_at") or column in ("run_after", "last_seen")
+}
+
+
+def _files() -> list[Path]:
+    return sorted(MIGRATIONS.glob("*.sql"))
+
+
+def _strip_comments(sql: str) -> str:
+    return re.sub(r"--[^\n]*", "", sql)
+
+
+def _all_up_sql() -> str:
+    return "\n".join(
+        _strip_comments(p.read_text(encoding="utf-8"))
+        for p in _files()
+        if ".up." in p.name
+    )
+
+
+def _table_bodies() -> dict[str, str]:
+    return {
+        match[1]: match[2]
+        for match in re.finditer(
+            r"CREATE TABLE grading\.(\w+)\s*\((.*?)\n\);", _all_up_sql(), re.DOTALL
+        )
+    }
+
+
+def _column_types(body: str) -> dict[str, str]:
+    """One column per line: `name type ...`; constraint lines start with an upper-case word."""
+    columns: dict[str, str] = {}
+    for line in body.splitlines():
+        words = line.strip().rstrip(",").split()
+        if len(words) < 2 or not re.fullmatch(r"[a-z_][a-z0-9_]*", words[0]):
+            continue
+        columns[words[0]] = " ".join(words[1:])
+    return columns
+
+
+def _created(sql: str) -> set[str]:
+    sql = _strip_comments(sql)
+    found = {f"schema:{s}" for s in re.findall(r"CREATE SCHEMA (\w+)", sql)}
+    found |= {f"table:{t}" for t in re.findall(r"CREATE TABLE ([\w.]+)", sql)}
+    # An index lives in its table's schema and cannot be qualified in CREATE INDEX.
+    found |= {
+        f"index:grading.{i}" for i in re.findall(r"CREATE (?:UNIQUE )?INDEX (\w+)", sql)
+    }
+    found |= {
+        f"constraint:{table}.{c}"
+        for table, c in re.findall(r"ALTER TABLE ([\w.]+) ADD CONSTRAINT (\w+)", sql)
+    }
+    return found
+
+
+def _dropped(sql: str) -> set[str]:
+    sql = _strip_comments(sql)
+    found = {f"schema:{s}" for s in re.findall(r"DROP SCHEMA (\w+)", sql)}
+    found |= {f"table:{t}" for t in re.findall(r"DROP TABLE ([\w.]+)", sql)}
+    found |= {f"index:{i}" for i in re.findall(r"DROP INDEX ([\w.]+)", sql)}
+    found |= {
+        f"constraint:{table}.{c}"
+        for table, c in re.findall(r"ALTER TABLE ([\w.]+) DROP CONSTRAINT (\w+)", sql)
+    }
+    return found
+
+
+def _pairs() -> dict[str, dict[str, Path]]:
+    pairs: dict[str, dict[str, Path]] = {}
+    for path in _files():
+        match = FILE_NAME.fullmatch(path.name)
+        assert (
+            match is not None
+        ), f"{path.name} does not follow NNNN_words.(up|down).sql"
+        pairs.setdefault(path.name.rsplit(".", 2)[0], {})[match["direction"]] = path
+    return pairs
+
+
+def _body(table: str) -> str:
+    return re.sub(r"\s+", " ", _table_bodies()[table])
+
+
+def test_every_file_name_follows_decision_0024() -> None:
+    assert _files(), f"no migrations in {MIGRATIONS}"
+    for path in MIGRATIONS.iterdir():
+        assert FILE_NAME.fullmatch(path.name) or path.name == "README.md", path.name
+
+
+def test_every_up_has_a_down_and_the_numbers_have_no_gaps() -> None:
+    for stem, directions in _pairs().items():
+        assert set(directions) == {
+            "up",
+            "down",
+        }, f"{stem} has only {sorted(directions)}"
+    versions = [int(stem[:4]) for stem in sorted(_pairs())]
+    assert versions == list(range(1, len(versions) + 1))
+
+
+def test_the_first_migration_creates_the_grading_schema() -> None:
+    first = _pairs()[sorted(_pairs())[0]]["up"].read_text(encoding="utf-8")
+    assert re.search(r"CREATE SCHEMA grading\b", _strip_comments(first))
+
+
+@pytest.mark.parametrize("stem", sorted(_pairs()) or ["none"])
+def test_each_down_drops_exactly_what_its_up_creates(stem: str) -> None:
+    pair = _pairs()[stem]
+    created = _created(pair["up"].read_text(encoding="utf-8"))
+    assert created, f"{stem} creates nothing"
+    assert _dropped(pair["down"].read_text(encoding="utf-8")) == created
+
+
+def test_down_scripts_never_cascade() -> None:
+    for path in _files():
+        if ".down." in path.name:
+            sql = _strip_comments(path.read_text(encoding="utf-8")).upper()
+            assert "CASCADE" not in sql, path.name
+
+
+def test_the_built_tables_and_no_other_exist() -> None:
+    assert set(_table_bodies()) == set(COLUMNS)
+
+
+@pytest.mark.parametrize("table", sorted(COLUMNS))
+def test_every_column_of_the_design_is_present_and_no_other(table: str) -> None:
+    assert set(_column_types(_table_bodies()[table])) == COLUMNS[table]
+
+
+def test_the_job_key_is_a_generated_uuid_and_run_id_is_required() -> None:
+    columns = _column_types(_table_bodies()["job"])
+    assert columns["id"] == "uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+    assert columns["run_id"].startswith("uuid NOT NULL")
+
+
+@pytest.mark.parametrize(("table", "column"), sorted(TIME_COLUMNS))
+def test_every_time_is_timestamptz(table: str, column: str) -> None:
+    assert _column_types(_table_bodies()[table])[column].startswith("timestamptz")
+
+
+@pytest.mark.parametrize(("table", "column"), sorted(STATE_LISTS))
+def test_every_state_list_is_a_check_with_exactly_the_design_values(
+    table: str, column: str
+) -> None:
+    lists = re.findall(rf"CHECK \({column} IN \(([^)]*)\)\)", _table_bodies()[table])
+    assert len(lists) == 1, f"{table}.{column}: expected one CHECK ... IN (...)"
+    assert {v.strip().strip("'") for v in lists[0].split(",")} == STATE_LISTS[
+        (table, column)
+    ]
+
+
+def test_the_job_rules_of_design_5_3() -> None:
+    body = _body("job")
+    # Queuing the same key returns the existing job: one row per key, and the key names its type.
+    assert "UNIQUE" in _column_types(_table_bodies()["job"])["idempotency_key"]
+    assert "CHECK (starts_with(idempotency_key, type || ':'))" in body
+    # A write job is never retried by a lease expiry or a backoff: max_attempts is 1.
+    assert "CHECK (type <> 'write' OR max_attempts = 1)" in body
+    # max_attempts alone does not stop a second claim (review on #404).
+    assert "CHECK (type <> 'write' OR attempts <= 1)" in body
+    assert "CHECK (attempts >= 0 AND max_attempts >= 1)" in body
+    # A lease has an owner and an expiry together; a running job holds one.
+    assert "CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL))" in body
+    assert "CHECK (status <> 'running' OR lease_owner IS NOT NULL)" in body
+    # Only fetch and similarity are not about one submission version (design §5.3 table).
+    assert "CHECK ((type IN ('fetch', 'similarity')) = (version_id IS NULL))" in body
+    assert "CHECK (jsonb_typeof(payload) = 'object')" in body
+
+
+def test_the_claim_index_of_design_5_3() -> None:
+    """Claiming: queued and due, or running with an expired lease."""
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert re.search(r"CREATE INDEX \w+ ON grading\.job \(status, run_after\)", sql)
+    assert re.search(
+        r"CREATE INDEX \w+ ON grading\.job \(status, lease_expires_at\)", sql
+    )
+    assert re.search(r"CREATE INDEX \w+ ON grading\.job \(run_id\)", sql)
+
+
+def test_the_heartbeat_key_is_worker_and_host() -> None:
+    assert "PRIMARY KEY (worker, host)" in _body("worker_heartbeat")
+
+
+def test_no_url_columns_no_grants_and_only_the_grading_schema() -> None:
+    sql = _all_up_sql()
+    for table, body in _table_bodies().items():
+        for column in _column_types(body):
+            assert "url" not in column.lower(), f"{table}.{column}"
+    assert "GRANT" not in sql.upper() and "REVOKE" not in sql.upper()
+    for name in re.findall(r"(?:TABLE|INDEX \w+ ON|REFERENCES) (\w+)\.", sql):
+        assert name == "grading"
+
+
+# --- the fetch storage tables (design §5.1, §5.2, §5.4, §9.5) -----------------------------------
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "assignment_key",
+        "marking_table_snapshot",
+        "submission_version",
+        "submission_excerpt",
+    ],
+)
+def test_each_storage_table_has_a_generated_uuid_key(table: str) -> None:
+    columns = _column_types(_table_bodies()[table])
+    assert columns["id"] == "uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+
+
+def test_the_assignment_key_is_one_pair_per_cmid_and_per_idnumber() -> None:
+    body = _body("assignment_key")
+    assert "UNIQUE (site_id, moodle_course_id, cmid)" in body
+    assert "UNIQUE (site_id, moodle_course_id, b1_idnumber)" in body
+    assert (
+        "NOT NULL" in _column_types(_table_bodies()["assignment_key"])["confirmed_by"]
+    )
+
+
+def test_a_snapshot_is_one_row_per_table_hash() -> None:
+    body = _body("marking_table_snapshot")
+    assert "UNIQUE (site_id, moodle_course_id, assignment_idnumber, table_hash)" in body
+    assert "CHECK (table_hash ~ '^[0-9a-f]{64}$')" in body
+
+
+def test_a_version_is_unique_and_its_snapshot_is_of_the_same_assignment() -> None:
+    body = _body("submission_version")
+    assert (
+        "UNIQUE (site_id, moodle_course_id, assignment_idnumber, learner_ref, version_key)"
+        in body
+    )
+    assert (
+        "FOREIGN KEY (marking_table_snapshot_id, site_id, moodle_course_id, "
+        "assignment_idnumber) REFERENCES grading.marking_table_snapshot (id, site_id, "
+        "moodle_course_id, assignment_idnumber)" in body
+    )
+    # The learner is a Moodle user id, never a name or an email (design §5.1).
+    assert _column_types(_table_bodies()["submission_version"])[
+        "learner_ref"
+    ].startswith("bigint")
+
+
+def test_a_job_about_a_version_names_one_that_exists() -> None:
+    """The foreign key #404 left for this table (design §5.2)."""
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "ALTER TABLE grading.job ADD CONSTRAINT job_version_fk FOREIGN KEY (version_id) "
+        "REFERENCES grading.submission_version (id)" in sql
+    )
+
+
+def test_an_excerpt_is_one_per_source_and_expires() -> None:
+    body = _body("submission_excerpt")
+    assert "UNIQUE (version_id, source)" in body
+    assert "CHECK (expires_at > created_at)" in body
+    columns = _column_types(_table_bodies()["submission_excerpt"])
+    assert columns["expires_at"].startswith("timestamptz NOT NULL")
+    assert "REFERENCES grading.submission_version (id)" in columns["version_id"]
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert re.search(
+        r"CREATE INDEX \w+ ON grading\.submission_excerpt \(expires_at\)", sql
+    )
