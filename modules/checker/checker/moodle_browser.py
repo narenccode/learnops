@@ -5,6 +5,7 @@ signs in by hand in a visible window; the script never sees or stores that passw
 accounts are signed in headless, each in a fresh context.
 """
 
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -21,6 +22,15 @@ FIND_USER_ID = """() => {
   const link = document.querySelector("a[href*='/user/profile.php?id=']");
   return link ? Number(new URL(link.href).searchParams.get("id")) : null;
 }"""
+
+NET_CODE = re.compile(r"net::(ERR_[A-Z0-9_]+)")
+
+
+def error_kind(error: Exception) -> str:
+    """The error class, and Chromium's own error code if it gave one. Never the address."""
+    found = NET_CODE.search(str(error))
+    name = type(error).__name__
+    return f"{name}, {found.group(1)}" if found else name
 
 
 class BrowserSite:
@@ -56,7 +66,7 @@ class BrowserSite:
         except Exception as error:
             raise UsageError(
                 messages.ACCOUNTS_STEP_FAILED.format(
-                    step=self._step, kind=type(error).__name__
+                    step=self._step, kind=error_kind(error)
                 )
             ) from None
 
@@ -69,7 +79,7 @@ class BrowserSite:
     def _launch(self, *, headless: bool) -> Any:
         try:
             return self._playwright.chromium.launch(
-                headless=headless, args=lab_tls.chromium_args()
+                headless=headless, args=lab_tls.chromium_args(self._base)
             )
         except Exception as error:
             raise UsageError(

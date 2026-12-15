@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from . import messages
 from .errors import UsageError
-from .moodle_browser import STEP_WAIT_MS, BrowserSite
+from .moodle_browser import STEP_WAIT_MS, BrowserSite, error_kind
 from .roles import PageView, Profile, ViewFailed
 
 # What a person sees: collapsed menus and hidden elements are left out.
@@ -73,7 +73,7 @@ class RoleSite(BrowserSite):
         except Exception as error:
             # A Playwright error quotes the lab address: only the step and the class go on.
             reason = messages.ROLES_STEP_FAILED.format(
-                step=self._step, kind=type(error).__name__
+                step=self._step, kind=error_kind(error)
             )
             raise ViewFailed(reason, _screenshot(page)) from None
         finally:

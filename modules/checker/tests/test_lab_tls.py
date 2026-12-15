@@ -70,7 +70,7 @@ def pki(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         "other": folder / "other.pem",
     }
     files["ca"].write_bytes(ca.public_bytes(pem))
-    files["chain"].write_bytes(leaf.public_bytes(pem) + ca.public_bytes(pem))
+    files["chain"].write_bytes(leaf.public_bytes(pem))
     files["key"].write_bytes(
         leaf_key.private_bytes(
             pem,
@@ -150,13 +150,33 @@ def test_a_missing_or_empty_file_is_refused_without_its_path(
         assert str(tmp_path) not in str(bad.value)
 
 
-def test_chromium_is_told_the_key_hash_of_the_ca(
-    pki: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+def test_chromium_is_told_the_key_hash_of_the_ca_and_of_the_checked_server(
+    lab: str, pki: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(lab_tls.CA_VARIABLE, str(pki["ca"]))
     (flag,) = lab_tls.chromium_args()
     assert flag.startswith("--ignore-certificate-errors-spki-list=")
-    assert len(flag.split("=", 1)[1]) == 44  # one SHA-256 hash in base64
+    assert len(flag.split("=", 1)[1]) == 44  # the CA's hash: one SHA-256 in base64
+    (flag,) = lab_tls.chromium_args(lab)
+    assert len(flag.split("=", 1)[1].split(",")) == 2  # and the server's
+
+
+def test_a_server_the_ca_does_not_vouch_for_gets_no_pin(
+    lab: str, pki: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(lab_tls.CA_VARIABLE, str(pki["other"]))
+    (flag,) = lab_tls.chromium_args(lab)
+    assert len(flag.split("=", 1)[1].split(",")) == 1
+
+
+def test_a_browser_error_shows_chromiums_code_and_not_the_address() -> None:
+    from checker.moodle_browser import error_kind
+
+    error = RuntimeError(
+        "Page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://lab.invalid/x"
+    )
+    assert error_kind(error) == "RuntimeError, ERR_CERT_AUTHORITY_INVALID"
+    assert error_kind(ValueError("no code in https://lab.invalid")) == "ValueError"
 
 
 def _browse(address: str) -> str:
