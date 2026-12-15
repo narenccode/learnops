@@ -123,7 +123,13 @@ def main(
         env = os.environ if environ is None else environ
         if not (settings.get("dry-run") or settings.get("check")):
             return _queue(
-                settings, env, transport, connect or _connect, now, stdout, stderr
+                settings,
+                env,
+                transport,
+                connect or _connect_database,
+                now,
+                stdout,
+                stderr,
             )
         return _run(settings, env, transport, stdout, stderr)
     except (UsageError, SettingsError) as error:
@@ -171,10 +177,12 @@ def _run(
     return EXIT_OK
 
 
-def _connect(url: str) -> Any:
-    import psycopg  # only queuing needs the driver
+def _connect_database(url: str) -> Any:
+    from .worker import (
+        connect_database,
+    )  # the worker's settings: statement timeout, keepalives
 
-    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+    return connect_database(url)
 
 
 def _queue(

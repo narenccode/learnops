@@ -329,3 +329,53 @@ def test_check_is_ok_when_moodle_shows_the_queued_course_and_1_when_not(
 def test_a_normal_run_starts_and_stops_cleanly(db: Any) -> None:
     code, _, _ = run_worker_cli()
     assert code == 0
+
+
+# --- the worker's connections time out (review on #413) -----------------------------------------
+
+
+def test_the_workers_connections_cancel_a_query_that_runs_too_long(db: Any) -> None:
+    from grading.worker import STATEMENT_TIMEOUT_MS, connect_database
+
+    with connect_database(URL) as conn:
+        shown = conn.execute("SHOW statement_timeout").fetchone()[0]
+    assert shown == f"{STATEMENT_TIMEOUT_MS // 1000}s"
+
+
+def test_a_fetch_whose_query_hangs_is_tried_again_instead_of_holding_the_worker(
+    db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from grading import worker
+    from grading.jobs.runner import JobContext, Retry
+
+    monkeypatch.setattr(worker, "STATEMENT_TIMEOUT_MS", 300)
+    confirm(db)
+    job = JobQueue(db, QueueSettings()).enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:hang")
+    )
+    handler = fetch_handler(
+        lambda: worker.connect_database(URL), lambda: FakeMoodle(), ENV
+    )
+    raised: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            handler(JobContext(job, threading.Event()))
+        except BaseException as error:  # noqa: BLE001 - kept for the assertion below
+            raised.append(error)
+
+    with connect() as blocker:
+        # Another session holds the table, so the fetch's first query waits on it.
+        blocker.execute("BEGIN")
+        blocker.execute("LOCK TABLE grading.assignment_key IN ACCESS EXCLUSIVE MODE")
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(5)
+        finished = not thread.is_alive()
+        blocker.execute(
+            "ROLLBACK"
+        )  # lets a hung query go, so the test never leaves one behind
+    thread.join(5)
+    assert finished, "the query hung: no statement timeout"
+    assert len(raised) == 1 and isinstance(raised[0], Retry)
+    assert raised[0].code == "database_unavailable"

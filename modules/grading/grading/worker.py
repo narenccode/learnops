@@ -46,6 +46,16 @@ CLAIMABLE = (
 )
 
 Connect = Callable[[str], Any]
+# A query that runs longer is cancelled (a fetch's statements each take milliseconds): without it a
+# query that hangs would hold the worker, which no time limit can stop (review on #413). Proposed.
+STATEMENT_TIMEOUT_MS = 30_000
+# TCP keepalives notice a database host that went away without closing the connection.
+_KEEPALIVES = {
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+}
 
 
 class _Parser(argparse.ArgumentParser):
@@ -54,17 +64,26 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(messages.WORKER_BAD_USAGE)
 
 
-def _connect(url: str) -> Any:
+def connect_database(url: str) -> Any:
+    """An autocommit connection whose queries time out and whose dead peer is noticed. A query
+    cancelled by the timeout raises `psycopg.OperationalError`, which the jobs treat as a database
+    that dropped: the job is tried again."""
     import psycopg  # only a worker with a database needs the driver
 
-    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+    return psycopg.connect(
+        url,
+        autocommit=True,
+        connect_timeout=10,
+        options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
+        **_KEEPALIVES,
+    )
 
 
 def main(
     argv: Sequence[str] | None = None,
     *,
     environ: Mapping[str, str] | None = None,
-    connect: Connect = _connect,
+    connect: Connect = connect_database,
     transport: Callable[[], MoodleTransport] = HttpTransport,
     out: TextIO | None = None,
     err: TextIO | None = None,

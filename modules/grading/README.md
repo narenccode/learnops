@@ -173,6 +173,9 @@ PYTHONPATH=../../libs python -m grading.worker fetch --check     # exit 0 OK, 1 
 Settings: `GRADING_DATABASE_URL`, `GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_LOG_LEVEL` and the
 Moodle site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`. `--config <file.yaml>` takes `dry-run` and `check`.
 `--check` tests the settings and the database, and asks Moodle for each course with a queued fetch job.
+The worker's database connections (and `grading fetch`'s) cancel a query after 30 s (proposed) and use TCP
+keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
+tried again (review on #413).
 
 A fetch job reads its course with the rules of `grading fetch` and stores, per assignment, in one transaction:
 - **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
