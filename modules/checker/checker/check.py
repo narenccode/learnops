@@ -221,6 +221,11 @@ def _input(text: str) -> Path:
     )
 
 
+def today() -> datetime.date:
+    """The date a check counts from: today in SITE_TIMEZONE."""
+    return _run_date(None, _timezone())
+
+
 def _timezone() -> str:
     value = os.environ.get(TIMEZONE_VARIABLE, "")
     if not value:

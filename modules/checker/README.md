@@ -105,6 +105,23 @@ python -m pytest modules/checker
 MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
+## Mentor web API (FR-C-09)
+
+```powershell
+$env:PYTHONPATH = "modules/checker;libs"; uvicorn checker.web:create_app --factory --no-access-log --port 8020
+```
+
+Settings: `CHECKER_DATABASE_URL`, `CHECKER_UPLOAD_DIR`, `CHECKER_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL`,
+`SITE_TIMEZONE`, and optionally `CHECKER_MAX_UPLOAD_MB`, `CHECKER_LTI_GATEWAY_TIMEOUT_SECONDS`. The
+database account needs the checker's own tables and `INSERT` on `shared.audit_log`.
+
+Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, `GET /api/session`,
+`GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs` (multipart field `backup`, a `.mbz`, with the
+`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
+an hour old and no waiting run names it. Nothing limits how many uploads a course may have
+waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
+the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
+
 ## Stored runs
 
 `checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No

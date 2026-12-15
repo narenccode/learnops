@@ -2105,6 +2105,21 @@ No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
 | Nothing for a draft, an unfinished lesson or another course | C-09, SEC-02 | `test_no_snippet_before_approval_or_for_another_course`, `test_the_lesson_is_looked_up_within_the_course` |
 | Only an https base is used and the HTML cannot be broken out of | SEC-05 | `test_only_a_plain_https_base_is_used`, `test_a_base_address_cannot_break_out_of_the_attribute` |
 
+## Course Checker mentor web API (`modules/checker/checker/web.py`), Release 1
+
+Part of FR-C-09: **not complete** (no page, no package zip, no role-test results). Tests:
+`modules/checker/tests/test_web.py`. The database is faked except in
+`test_on_postgresql_the_run_and_its_audit_entry_are_saved_together` (needs `TEST_DATABASE_URL`).
+
+| What holds | Requirement | Tests |
+|---|---|---|
+| Every route but `/health` needs a gateway session; a mentor reads only their own course's runs, and another course's run looks unknown | FR-C-09, SEC-02 | `test_every_other_route_needs_a_session`, `test_a_mentor_reads_only_their_own_course` |
+| An upload needs the session's CSRF token and our own origin, and is read only after both | SEC-09 | `test_an_upload_without_the_right_token_and_origin_is_refused`, `test_another_session_s_token_does_not_pass` |
+| A wrong or too large upload says why and leaves no file and no run | FR-C-09, SEC-05, UI-05 | `test_a_wrong_upload_says_why_and_leaves_nothing` |
+| A file a failed commit left behind is removed later; a file a waiting run names is kept | SEC-05 | `test_a_failed_commit_leaves_a_file_that_a_later_upload_removes`, `test_only_old_files_of_our_own_that_no_run_names_are_removed` |
+| A chunked or unreadable upload is refused with a message of the tool | SEC-05, UI-05 | `test_a_chunked_upload_is_refused_before_its_body_is_stored`, `test_a_form_that_cannot_be_read_gets_our_answer` |
+| A queued check is audited; when the audit entry cannot be written nothing stays | OPS-06 | `test_an_upload_is_queued_for_the_course_and_audited`, `test_an_audit_failure_keeps_no_upload` |
+
 ## Video re-processing (`modules/video/video/reprocess/`, `jobs/`), FR-V-11 (part), Release 3
 
 Command line only; the administrator route is not built. `test_reprocess_postgres.py` **skips without
