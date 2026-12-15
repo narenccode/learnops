@@ -312,6 +312,25 @@ copies of them), the proxy example, the shared folder's permissions, a 4 GB uplo
 the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
 with `python -m video.retention --apply` after the retention period.
 
+## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
+
+The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
+command line tools, so the rules are the same:
+
+| Route | Who | What |
+|---|---|---|
+| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
+| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
+| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+
+The course always comes from the session; a lesson of another course is "not found". Every change needs the
+CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
+ones) and `MEDIA_BASE_URL` for the snippet. **NOT VERIFIED:** the media folder mounted into `video-web` in
+Compose (the Compose change comes with the upload service), the routes against a running gateway, and the pasted
+snippet in Moodle 5.3.
+
 ## Lesson status (FR-V-10)
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web

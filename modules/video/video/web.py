@@ -2,8 +2,8 @@
 
 Run: `uvicorn video.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
 With VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL set it also serves the lesson status routes
-(`video.status`), `POST /lessons` (`video.lessons.routes`) and `GET /uploads-auth`, the check the proxy makes before every `/uploads/` request
-(`video.uploads.routes`). The upload itself is `tusd`, and its hooks run in `video.uploads.hooks_web`. No media route yet (nothing under `.pending/` or `.trash/` may ever
+(`video.status`), `POST /lessons` (`video.lessons.routes`), the review routes (`video.review`) and `GET /uploads-auth`, the check the proxy makes before every
+`/uploads/` request (`video.uploads.routes`). The upload itself is `tusd`, and its hooks run in `video.uploads.hooks_web`. No media route yet (nothing under `.pending/` or `.trash/` may ever
 be served as media, design section 9).
 """
 
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from gateway_session import SessionSource
 
     from video.lessons.routes import LessonForm
+    from video.review.routes import Review
     from video.status.repository import Lessons
     from video.uploads.repository import Uploads
 
@@ -74,6 +75,20 @@ def _postgres_uploads(env: Mapping[str, str]) -> "Uploads":
     )
 
 
+def _postgres_review(env: Mapping[str, str]) -> "Review":
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+    from video.review.service import PostgresReview
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresReview(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
+        lambda: create_store(StorageSettings.from_env(env)),
+        env.get("MEDIA_BASE_URL", ""),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -91,8 +106,9 @@ def create_app(
     status: "tuple[SessionSource, Lessons, str] | None" = None,
     uploads: "Uploads | None" = None,
     form: "LessonForm | None" = None,
+    review: "Review | None" = None,
 ) -> FastAPI:
-    """`status`, `uploads` and `form` are for tests; the service builds them from the environment."""
+    """`status`, `uploads`, `form` and `review` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -152,6 +168,7 @@ def create_app(
         log.warning(messages.STATUS_OFF, extra={"action": "start"})
     else:
         from video.lessons.routes import add_lesson_route
+        from video.review.routes import add_review_routes
         from video.status.routes import add_status_routes
         from video.uploads.routes import add_upload_auth
 
@@ -159,6 +176,9 @@ def create_app(
         add_lesson_route(app, parts[0], form or _postgres_form(os.environ), parts[2])
         add_upload_auth(
             app, parts[0], uploads or _postgres_uploads(os.environ), parts[2]
+        )
+        add_review_routes(
+            app, parts[0], review or _postgres_review(os.environ), parts[2]
         )
 
     return app
