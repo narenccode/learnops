@@ -280,7 +280,7 @@ Resumable chunked uploads use the tus protocol. Three pieces work together; **no
   SEC-09), the name and size (`video.uploads.checks`) and that the lesson waits for that file, then writes the
   `video.upload` row and an audit entry. When the file is finished it checks the **first bytes** against the
   extension (SEC-05), moves it to `raw/<lesson id>/<role>.<ext>` and, for the main file, queues the lesson for
-  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. **It has no
+  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. If the database fails after the file was moved, the file is put back in `tus/` and the upload stays `in_progress`; the same finish call again completes it (it also finds a file already in `raw/`). If the upload was stopped meanwhile, the moved file is removed unless another upload of that file holds it. **It has no
   ports and must never be published:** the finish and stop calls carry no session.
 - **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
   `/uploads/` (SEC-02). Another person's upload answers 404, so no one learns it exists.

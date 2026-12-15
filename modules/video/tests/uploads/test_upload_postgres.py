@@ -145,3 +145,18 @@ def test_a_stopped_upload_can_be_started_again(db: Any) -> None:
         "upload.abort",
         "upload.start",
     ]
+
+
+def test_another_upload_of_the_same_file_is_seen_only_while_it_holds_it(
+    db: Any,
+) -> None:
+    lesson_id = lesson(db)
+    other = "b" * 32
+    uploads().start(MENTOR, lesson_id, "main", 100, TUS)
+    assert not uploads().file_in_use(lesson_id, "main", TUS)  # only itself
+    uploads().abort(TUS)
+    uploads().start(MENTOR, lesson_id, "main", 100, other)
+    assert uploads().file_in_use(lesson_id, "main", TUS)
+    assert not uploads().file_in_use(lesson_id, "camera", TUS)
+    uploads().abort(other)
+    assert not uploads().file_in_use(lesson_id, "main", TUS)

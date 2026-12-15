@@ -76,6 +76,15 @@ class FakeUploads:
         self.finished[tus_id] = key
         return True
 
+    def file_in_use(self, lesson_id: str, role: str, except_tus: str) -> bool:
+        return any(
+            r.lesson_id == lesson_id
+            and r.role == role
+            and tus != except_tus
+            and r.state in ("in_progress", "complete")
+            for tus, r in self.rows.items()
+        )
+
     def abort(self, tus_id: str) -> None:
         row = self.rows.get(tus_id)
         if row and row.state == "in_progress":

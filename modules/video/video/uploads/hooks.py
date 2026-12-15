@@ -167,27 +167,75 @@ def _remove(store: MediaStore, tus_id: str) -> None:
 
 
 def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
+    """Check the file, move it into place and record it, so that a failure at any point can be retried.
+
+    The move and the database cannot be one step. So: (1) the same call again finds the file already
+    moved and carries on; (2) if the database fails the file is put back, so nothing is lost; (3) if the
+    upload was stopped or finished by another call meanwhile, a file nobody refers to is removed.
+    """
     row = hooks.uploads.by_tus(tus_id)
     if row is None or row.state != "in_progress":
         return
+    temp = f"{TEMP_PREFIX}{tus_id}"
     key = f"{RAW_PREFIX}{row.lesson_id}/{row.role}."
     try:
         extension = checks.check_declared(
             str(meta.get("filename", "")), 1, hooks.limits
         )
-        temp = f"{TEMP_PREFIX}{tus_id}"
-        checks.check_content(extension, hooks.store.read_head(temp, checks.HEAD_BYTES))
-        hooks.store.move(temp, key + extension)
+        target = key + extension
+        if hooks.store.exists(temp):
+            checks.check_content(
+                extension, hooks.store.read_head(temp, checks.HEAD_BYTES)
+            )
+            hooks.store.move(temp, target)
+        elif not hooks.store.exists(target):  # in neither place: the file is lost
+            raise StorageError("upload file missing")
+        # else: an earlier call moved it and then failed to record it; it was checked then
     except (UploadRefused, StorageError):
         hooks.uploads.abort(tus_id)  # the file is not a video, or could not be moved
         _remove(hooks.store, tus_id)
         log.warning("upload.refused_after_upload", extra={"action": "upload.finish"})
         return
-    hooks.uploads.finish(tus_id, key + extension)
     try:
-        hooks.store.delete(f"{TEMP_PREFIX}{tus_id}.info")
+        recorded = hooks.uploads.finish(tus_id, target)
+    except Exception:
+        _put_back(
+            hooks.store, target, temp
+        )  # the upload stays in_progress; a retry can finish it
+        raise
+    if recorded:
+        try:
+            hooks.store.delete(f"{temp}.info")
+        except StorageError:
+            log.warning("upload.leftover", extra={"action": "upload.cleanup"})
+        return
+    _after_lost_race(hooks, tus_id, row.lesson_id, row.role, target)
+
+
+def _put_back(store: MediaStore, target: str, temp: str) -> None:
+    try:
+        store.move(target, temp)
     except StorageError:
-        log.warning("upload.leftover", extra={"action": "upload.cleanup"})
+        # Left in raw/: the same call again sees it there and finishes (see `_finish`).
+        log.warning("upload.leftover", extra={"action": "upload.finish"})
+
+
+def _after_lost_race(
+    hooks: Hooks, tus_id: str, lesson_id: str, role: str, target: str
+) -> None:
+    """`finish` said no: another call changed this upload while we were moving the file."""
+    current = hooks.uploads.by_tus(tus_id)
+    if current is not None and current.state == "complete":
+        return  # a second finish for the same upload recorded the same file
+    if not hooks.uploads.file_in_use(lesson_id, role, tus_id):
+        try:
+            hooks.store.delete(
+                target
+            )  # stopped meanwhile, and nobody else refers to it
+        except StorageError:
+            log.warning("upload.leftover", extra={"action": "upload.cleanup"})
+    _remove(hooks.store, tus_id)
+    log.warning("upload.stopped_while_finishing", extra={"action": "upload.finish"})
 
 
 def _discard(hooks: Hooks, tus_id: str) -> None:

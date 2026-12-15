@@ -10,6 +10,7 @@ import pytest
 from gateway_session import SESSION_COOKIE
 from media_storage.local import LocalStore
 from video.uploads import hooks
+from video.uploads.access import UploadRef
 from video.uploads.checks import UploadLimits
 
 from upload_fakes import (
@@ -17,6 +18,7 @@ from upload_fakes import (
     BASE,
     COOKIE,
     CSRF,
+    ISS,
     LESSON,
     MENTOR,
     OTHER_MENTOR,
@@ -168,6 +170,116 @@ def test_finishing_twice_or_an_unknown_upload_changes_nothing(
     hooks.handle(made, finish(tus_id))
     hooks.handle(made, finish("0" * 32))
     assert list(uploads.finished) == [tus_id]
+
+
+class DatabaseDown(FakeUploads):
+    """`finish` fails the first `failures` times, as when the database is briefly unreachable."""
+
+    def __init__(self, failures: int = 1) -> None:
+        super().__init__()
+        self.failures = failures
+
+    def finish(self, tus_id: str, key: str) -> bool:
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("database unreachable")
+        return super().finish(tus_id, key)
+
+
+class StateChangedMeanwhile(FakeUploads):
+    """Another call changes the upload between the file move and `finish`, so `finish` says False."""
+
+    def __init__(self, becomes: str) -> None:
+        super().__init__()
+        self.becomes = becomes
+
+    def finish(self, tus_id: str, key: str) -> bool:
+        row = self.rows[tus_id]
+        self.rows[tus_id] = UploadRef(
+            row.id,
+            row.lesson_id,
+            row.role,
+            row.iss,
+            row.sub,
+            row.context_id,
+            self.becomes,
+        )
+        if self.becomes == "complete":
+            self.finished[tus_id] = key
+        return False
+
+
+def test_a_database_failure_after_the_move_puts_the_file_back_and_a_retry_succeeds(
+    store: LocalStore,
+) -> None:
+    uploads = DatabaseDown()
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    made = make(uploads, store)
+    with pytest.raises(ConnectionError):
+        hooks.handle(made, finish(tus_id))
+    assert uploads.rows[tus_id].state == "in_progress"
+    assert store.read_bytes(f"tus/{tus_id}") == MP4 and not store.list_keys("raw")
+    hooks.handle(
+        made, finish(tus_id)
+    )  # the same call again, now that the database is back
+    assert uploads.finished[tus_id] == f"raw/{LESSON}/main.mp4"
+    assert store.read_bytes(f"raw/{LESSON}/main.mp4") == MP4
+    assert not store.exists(f"tus/{tus_id}")
+
+
+def test_a_retry_finds_the_file_already_moved_when_it_could_not_be_put_back(
+    uploads: FakeUploads, store: LocalStore
+) -> None:
+    tus_id = started(uploads, store)
+    store.put_bytes(f"raw/{LESSON}/main.mp4", MP4)  # moved by a call that then failed
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert uploads.finished[tus_id] == f"raw/{LESSON}/main.mp4"
+    assert uploads.rows[tus_id].state == "complete"
+
+
+def test_a_file_that_is_in_neither_place_stops_the_upload(
+    uploads: FakeUploads, store: LocalStore
+) -> None:
+    tus_id = started(uploads, store)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert uploads.rows[tus_id].state == "aborted" and not uploads.finished
+
+
+def test_an_upload_stopped_during_finishing_leaves_no_unreferenced_file(
+    store: LocalStore,
+) -> None:
+    uploads = StateChangedMeanwhile("aborted")
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    store.put_bytes(f"tus/{tus_id}.info", b"{}")
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert not store.list_keys("raw") and not store.list_keys("tus")
+
+
+def test_an_upload_finished_by_a_concurrent_call_keeps_its_file(
+    store: LocalStore,
+) -> None:
+    uploads = StateChangedMeanwhile("complete")
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert store.read_bytes(f"raw/{LESSON}/main.mp4") == MP4
+
+
+def test_a_file_that_a_newer_upload_holds_is_not_removed_by_a_stopped_one(
+    store: LocalStore,
+) -> None:
+    uploads = StateChangedMeanwhile("aborted")
+    tus_id = started(uploads, store)
+    uploads.rows["b" * 32] = (
+        UploadRef(  # a new upload for the same file, after the stop
+            "9", LESSON, "main", ISS, "7", "42", "in_progress"
+        )
+    )
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert store.exists(f"raw/{LESSON}/main.mp4")
 
 
 def test_the_resume_point_is_kept_as_chunks_arrive(
