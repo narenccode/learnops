@@ -1983,7 +1983,7 @@ a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips wi
 
 ## Video lesson names and record (`modules/video/video/lessons/`), FR-V-02 (part), Release 3
 
-No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DATABASE_URL`**.
+`POST /lessons` exists; no page calls it. `test_lesson_create_postgres.py` and `test_lesson_form_postgres.py` **skip without `TEST_DATABASE_URL`**.
 
 | Rule | PRD | Test(s) in `modules/video/tests/lessons/` |
 |---|---|---|
@@ -1991,6 +1991,7 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+| `POST /lessons` takes the course from the session and names the folder from the course's short name; a bad form, an existing lesson, an unnamed course, no session and a foreign page are each refused | FR-V-02, SEC-02, SEC-09, UI-05 | `test_a_lesson_is_created_in_the_sessions_course_with_folder_names`, `test_a_course_in_the_form_is_ignored`, `test_a_bad_form_creates_nothing_and_says_what_to_fix`, `test_a_second_lesson_with_the_same_place_is_a_409`, `test_a_course_with_no_name_on_file_says_what_to_do`, `test_no_session_is_401_and_a_foreign_page_is_403`, `test_the_course_name_comes_from_the_link_of_this_platform_and_course` |
 
 ## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
 
@@ -2206,7 +2207,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
 | FR-V-01 resumable upload | `uploads/test_upload_checks.py` (checks only); **no upload service** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/test_lesson_names.py`, `lessons/test_lesson_create_postgres.py`; **no upload form** | E5 step 3 | Develop (L3) |
+| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form page** | E5 step 3 | Develop (L3) |
 | FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
 | FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
 | FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
