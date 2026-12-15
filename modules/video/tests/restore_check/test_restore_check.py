@@ -92,3 +92,14 @@ def test_a_driver_error_does_not_show_the_address(
     env = {"VIDEO_DATABASE_URL": "postgresql://u:secret@h/db"}
     assert main([], env=env, connect=connect) == 2
     assert "secret" not in capsys.readouterr().err
+
+
+def test_the_connection_is_opened_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    import psycopg
+
+    from video.restore_check.cli import _Postgres
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(psycopg, "connect", lambda url, **options: seen.update(options))
+    _Postgres("postgresql://unused")
+    assert "default_transaction_read_only=on" in str(seen["options"])

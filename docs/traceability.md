@@ -2143,6 +2143,16 @@ No route or page yet.
 |---|---|---|
 | Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
 
+## Video restore check (`modules/video/video/restore_check/`), OPS-08, Release 3
+
+Read only. The queries are tested with a fake repository; a reviewer ran them on PostgreSQL 16 (review on #395).
+**NOT VERIFIED:** on the lab host, with S3, or with the module's restricted account.
+
+| Rule | PRD | Test(s) in `modules/video/tests/restore_check/test_restore_check.py` |
+|---|---|---|
+| A complete restore passes; each missing raw file, `lesson.json`, listed file, poster or slide thumbnail is reported | OPS-08 | `test_a_complete_restore_passes`, `test_each_missing_file_is_found` |
+| A database error does not show the database address; the connection is read only | OPS-08, C-06 | `test_a_driver_error_does_not_show_the_address`, `test_the_connection_is_opened_read_only` |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.

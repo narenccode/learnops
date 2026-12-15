@@ -39,7 +39,12 @@ class _Postgres:
     def __init__(self, url: str) -> None:
         import psycopg  # only a real run needs the driver
 
-        self._db = psycopg.connect(url, autocommit=True, connect_timeout=10)
+        self._db = psycopg.connect(
+            url,
+            autocommit=True,
+            connect_timeout=10,
+            options="-c default_transaction_read_only=on",  # "it only reads" holds if the code changes
+        )
 
     def raw_keys(self) -> list[str]:
         return [str(row[0]) for row in self._db.execute(RAW_UPLOADS).fetchall()]
