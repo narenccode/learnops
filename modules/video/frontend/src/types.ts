@@ -17,8 +17,27 @@ export interface Step {
   error: string | null;
 }
 
+export interface Chapter {
+  start: number;
+  end: number;
+  title: string;
+}
+
+export interface Slide {
+  t: number;
+  thumb: string;
+}
+
 export interface LessonDetail extends Lesson {
   steps: Step[];
+  review_state: "draft" | "approved";
+  has_pending: boolean;
+  chapters: Chapter[];
+  slides: Slide[];
+  captions_preview: string[];
+  // From the media-address change (#429); absent until it is merged, which the page treats as "not set".
+  folder?: string;
+  media_base_url?: string;
 }
 
 export interface NewLesson {

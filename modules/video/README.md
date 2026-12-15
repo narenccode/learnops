@@ -316,7 +316,11 @@ with `python -m video.retention --apply` after the retention period.
 
 The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
 Three pages (`#/upload`, `#/lessons`, `#/lessons/<id>`): the upload form (FR-V-02 with the camera and screen
-files), the status list with retry (FR-V-10) and the lesson page with its steps. They call the service's own
+files), the status list with retry (FR-V-10) and the lesson page with its steps, chapters with editable titles
+(FR-V-05), slide thumbnails, a captions preview, approve / discard a waiting version / process again
+(administrator only, FR-V-11, C-09) and a copy-snippet button for an approved lesson (FR-V-13). Media addresses are
+put together from `media_base_url` and `folder` of the lesson detail (C-08); without them the page says to ask the
+administrator to set `MEDIA_BASE_URL`. There is no summary page: the design has no summary route (see the pull request). They call the service's own
 routes with relative links, send the CSRF token from `/lti/session` on every change, and send files in
 90 MB parts with a small tus client (`src/tus.ts`) that carries on after a reload. The usual npm tus client is
 not used: one of its packages has no licence on the registry, which the C-11 check refuses.
