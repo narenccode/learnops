@@ -22,7 +22,7 @@ MISSING = (
 INVALID = "{name} is not valid, so lesson.json was not written. Run the step that makes it again."
 WRONG_MAIN_TRACK = (
     "720p.mp4 is not 1280x720 with H.264 video and AAC audio. "
-    "Run the transcode step again."
+    "Run the transcode step again; a recording with no sound cannot be used."
 )
 PAST_THE_END = (
     "A chapter, slide or cue time is past the video length ({duration} s). Make that file again "
