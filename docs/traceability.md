@@ -2160,6 +2160,21 @@ Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker u
 |---|---|---|
 | Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
 
+## Video uploads (`modules/video/video/uploads/`, `libs/media_storage`), FR-V-01 and FR-V-02 (part), Release 3
+
+No page uses them yet. `test_upload_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** with a real
+`tusd`, a proxy or a 4 GB file.
+
+| Rule | PRD | Test(s) in `modules/video/tests/uploads/` and `libs/media_storage/tests/` |
+|---|---|---|
+| Only a mentor of the course (or an administrator of the platform) starts, resumes, looks at or stops an upload; another person's upload is a 404 | SEC-02, FR-V-01 | `test_a_mentor_of_the_course_starts_an_upload`, `test_another_course_or_another_platform_sees_no_such_lesson`, `test_someone_elses_upload_looks_like_no_upload`, `test_an_administrator_may_resume_any_upload_of_the_platform` |
+| Name, size, role and lesson are checked before an upload starts; the page header is required | SEC-05, SEC-09, FR-V-02 | `test_a_bad_request_starts_nothing`, `test_no_session_is_401_and_a_foreign_page_is_403` |
+| A lesson gets one file per role, only while it waits for files | FR-V-02 | `test_a_lesson_gets_one_file_per_role`, `test_one_file_per_role_and_only_while_the_lesson_waits_for_one` |
+| A finished file is checked by content, moved into place and recorded; a main file queues processing once; a repeated hook changes nothing | SEC-05, FR-V-01, OPS-10 | `test_a_finished_video_is_checked_moved_and_recorded`, `test_a_file_that_is_not_a_video_is_removed_and_the_upload_stopped`, `test_finishing_twice_or_an_unknown_upload_changes_nothing`, `test_a_finished_main_file_queues_the_lesson_once_and_is_audited` |
+| The resume point is kept; a stopped upload can be started again | FR-V-01 | `test_the_resume_point_is_kept_as_chunks_arrive`, `test_a_stopped_upload_can_be_started_again` |
+| The first bytes of a file are read without reading the file, on both backends | FR-V-12, SEC-05 | `test_the_head_of_a_big_file_is_read_without_reading_the_file`, `test_the_head_of_a_short_or_empty_file_is_what_there_is`, `test_the_head_of_a_missing_key_says_so_without_the_key` |
+| The upload server is pinned, the hook service has no ports | OPS-01, SEC-02 | `test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it`, `test_the_hook_service_has_no_ports_and_tusd_waits_for_it` |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.
@@ -2187,7 +2202,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
-| FR-V-01 resumable upload | `uploads/test_upload_checks.py` (checks only); **no upload service** | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
 | FR-V-02 course, module, lesson | `lessons/test_lesson_names.py`, `lessons/test_lesson_create_postgres.py`; **no upload form** | E5 step 3 | Develop (L3) |
 | FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
 | FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |

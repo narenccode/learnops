@@ -1,0 +1,115 @@
+"""SEC-02, SEC-09: the check the proxy makes before every request under /uploads/."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gateway_session import SESSION_COOKIE, Principal
+from video.config import Settings
+from video.web import create_app
+
+from upload_fakes import (
+    ADMIN,
+    BASE,
+    COOKIE,
+    CSRF,
+    FOREIGN_ADMIN,
+    LESSON,
+    MENTOR,
+    OTHER_MENTOR,
+    FakeUploads,
+    Sessions,
+    metadata,
+)
+
+TUS = "a" * 32
+
+
+class Lessons:
+    def list(self, who: Principal) -> list[dict[str, object]]:
+        return []
+
+    def get(self, who: Principal, lesson_id: str) -> None:
+        return None
+
+    def retry(self, who: Principal, lesson_id: str) -> bool:
+        return False
+
+
+def ask(
+    who: Principal = MENTOR,
+    method: str = "POST",
+    uri: str = "/uploads/",
+    cookie: bool = True,
+    csrf: bool = True,
+    uploads: FakeUploads | None = None,
+    lesson: str = LESSON,
+) -> int:
+    uploads = uploads or FakeUploads()
+    app = create_app(
+        Settings.from_env({}), status=(Sessions(who), Lessons(), BASE), uploads=uploads
+    )
+    client = TestClient(app, base_url="https://testserver")
+    if cookie:
+        client.cookies.set(SESSION_COOKIE, COOKIE)
+    headers = {"X-Original-Method": method, "X-Original-URI": uri}
+    headers["Upload-Metadata"] = metadata(lesson=lesson, filename="a.mp4")
+    if csrf:
+        headers |= CSRF
+    return client.get("/uploads-auth", headers=headers).status_code
+
+
+def with_upload() -> FakeUploads:
+    uploads = FakeUploads()
+    uploads.start(MENTOR, LESSON, "main", 10, TUS)
+    return uploads
+
+
+def test_a_mentor_may_start_an_upload_in_their_course() -> None:
+    assert ask() == 204
+
+
+@pytest.mark.parametrize("who", [OTHER_MENTOR, FOREIGN_ADMIN])
+def test_another_course_or_platform_may_not(who: Principal) -> None:
+    assert ask(who) == 404
+
+
+def test_an_administrator_of_the_platform_may() -> None:
+    assert ask(ADMIN) == 204
+
+
+def test_no_session_is_401_and_a_foreign_page_is_403() -> None:
+    assert ask(cookie=False) == 401
+    assert ask(csrf=False) == 403
+    assert (
+        ask(method="PATCH", csrf=False, uploads=with_upload(), uri=f"/uploads/{TUS}")
+        == 403
+    )
+
+
+@pytest.mark.parametrize("method", ["HEAD", "PATCH", "DELETE"])
+def test_the_owner_may_resume_look_at_or_stop_their_upload(method: str) -> None:
+    assert ask(method=method, uri=f"/uploads/{TUS}", uploads=with_upload()) == 204
+
+
+@pytest.mark.parametrize("who", [OTHER_MENTOR, FOREIGN_ADMIN])
+def test_someone_elses_upload_looks_like_no_upload(who: Principal) -> None:
+    assert ask(who, "HEAD", f"/uploads/{TUS}", uploads=with_upload()) == 404
+    assert ask(who, "HEAD", "/uploads/" + "b" * 32, uploads=with_upload()) == 404
+
+
+def test_an_administrator_may_resume_any_upload_of_the_platform() -> None:
+    assert ask(ADMIN, "PATCH", f"/uploads/{TUS}", uploads=with_upload()) == 204
+
+
+@pytest.mark.parametrize(
+    "uri", ["/uploads/", "/uploads/..%2F", "/uploads/x?y=1", "/other"]
+)
+def test_an_odd_path_is_not_an_upload(uri: str) -> None:
+    assert ask(method="HEAD", uri=uri, uploads=with_upload()) == 404
+
+
+@pytest.mark.parametrize("method", ["GET", "OPTIONS", "PUT", ""])
+def test_other_methods_are_refused(method: str) -> None:
+    assert ask(method=method, uploads=with_upload()) == 403

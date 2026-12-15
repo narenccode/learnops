@@ -259,12 +259,48 @@ recording every step in `video.step`.
 second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
 sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
 
-## Upload file checks (part of FR-V-01)
+## Uploads (FR-V-01, part of FR-V-02)
 
-`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
-and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
-purpose: both are the same kind of container. **Nothing calls it yet:** the
-upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+Resumable chunked uploads use the tus protocol. Three pieces work together; **no browser page uses them yet**.
+
+- **`video-tusd`** (`tusproject/tusd`, pinned, MIT) receives the chunks and keeps the unfinished file under
+  `tus/` in the media folder. Published on `127.0.0.1` only (`VIDEO_TUSD_PORT`).
+- **`video-upload-hooks`** (`video.uploads.hooks_web`) answers tusd. Before an upload starts it checks the session
+  (mentor of the lesson's course, or an administrator of the platform), the page (`X-LearnOps-CSRF` and `Origin`,
+  SEC-09), the name and size (`video.uploads.checks`) and that the lesson waits for that file, then writes the
+  `video.upload` row and an audit entry. When the file is finished it checks the **first bytes** against the
+  extension (SEC-05), moves it to `raw/<lesson id>/<role>.<ext>` and, for the main file, queues the lesson for
+  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. **It has no
+  ports and must never be published:** the finish and stop calls carry no session.
+- **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
+  `/uploads/` (SEC-02). Another person's upload answers 404, so no one learns it exists.
+
+The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
+
+```
+location = /uploads-auth {
+    internal;
+    proxy_pass http://127.0.0.1:8010/uploads-auth;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;
+}
+location /uploads/ {
+    auth_request /uploads-auth;
+    client_max_body_size 100m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:8020;
+}
+```
+
+`UPLOAD_CHUNK_MB` (default 90, at most 95) is for the browser's tus client, to stay under that 100 MB limit.
+Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
+set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
+**NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
+copies of them), the proxy example, the shared folder's permissions, a 4 GB upload, a resume after a restart, and
+the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
+with `python -m video.retention --apply` after the retention period.
 
 ## Lesson status (FR-V-10)
 
