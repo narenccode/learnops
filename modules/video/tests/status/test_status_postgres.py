@@ -164,3 +164,43 @@ def test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters
     # Without a store the detail still opens, with empty lists.
     plain = lessons().get(MENTOR, lesson_id)
     assert plain is not None and plain["chapters"] == []
+
+
+@pytest.mark.parametrize("error", ["config", "storage", "os"])
+def test_a_media_store_that_cannot_be_opened_still_gives_the_database_detail(
+    db: Any, error: str
+) -> None:
+    import psycopg
+
+    from media_storage.base import StorageError
+    from media_storage.config import StorageConfigError
+
+    raised = {
+        "config": StorageConfigError("MEDIA_STORAGE is wrong"),
+        "storage": StorageError("down"),
+        "os": PermissionError("/srv/learnops-media"),
+    }[error]
+
+    def broken() -> Any:
+        raise raised
+
+    lesson_id = failed_lesson(db)
+    found = PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), broken).get(
+        MENTOR, lesson_id
+    )
+    assert found is not None and found["title"] == "Welcome"
+    assert found["chapters"] == [] and found["slides"] == []
+    assert found["captions_preview"] == [] and found["review_state"] == "draft"
+
+
+def test_a_programming_error_in_the_store_factory_is_not_swallowed(db: Any) -> None:
+    import psycopg
+
+    def buggy() -> Any:
+        raise KeyError("bug")
+
+    lesson_id = failed_lesson(db)
+    with pytest.raises(KeyError):
+        PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), buggy).get(
+            MENTOR, lesson_id
+        )

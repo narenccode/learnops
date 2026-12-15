@@ -12,8 +12,13 @@ from typing import Any, Protocol
 from audit_log import AuditEntry, record
 from gateway_session import Principal
 
-from media_storage.base import MediaStore
+import logging
+
+from media_storage.base import MediaStore, StorageError
+from media_storage.config import StorageConfigError
 from video.status.extras import read_extras
+
+log = logging.getLogger("video.status")
 
 _LESSONS = (
     "SELECT l.id, l.lesson_id, l.title, l.state, j.id, j.error_message, "
@@ -93,7 +98,13 @@ class PostgresLessons:
         keys = ("name", "state", "attempts", "error")
         course, review_state, waiting = review
         extras: dict[str, Any] = {"chapters": [], "slides": [], "captions_preview": []}
-        store = self._media()
+        try:
+            store = self._media()
+        except (StorageConfigError, StorageError, OSError):
+            # The media store is optional here: the database's details still answer and the lists stay
+            # empty. Only a fixed event name is logged; the error's text can hold a path or an address.
+            log.warning("status.media_unavailable", extra={"action": "lesson.detail"})
+            store = None
         if (
             store is not None
         ):  # the served (approved or first-run) folder, never `.pending/`
