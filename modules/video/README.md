@@ -269,12 +269,67 @@ It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF head
 answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
 calls it yet.** **Undo:** delete the lesson row; no file is written.
 
-## Upload file checks (part of FR-V-01)
+## Uploads (FR-V-01, part of FR-V-02)
 
-`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
-and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
-purpose: both are the same kind of container. **Nothing calls it yet:** the
-upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+Resumable chunked uploads use the tus protocol. Three pieces work together; **no browser page uses them yet**.
+
+- **`video-tusd`** (`tusproject/tusd`, pinned, MIT) receives the chunks and keeps the unfinished file under
+  `tus/` in the media folder. Published on `127.0.0.1` only (`VIDEO_TUSD_PORT`).
+- **`video-upload-hooks`** (`video.uploads.hooks_web`) answers tusd. Before an upload starts it checks the session
+  (mentor of the lesson's course, or an administrator of the platform), the page (`X-LearnOps-CSRF` and `Origin`,
+  SEC-09), the name and size (`video.uploads.checks`) and that the lesson waits for that file, then writes the
+  `video.upload` row and an audit entry. When the file is finished it checks the **first bytes** against the
+  extension (SEC-05), moves it to `raw/<lesson id>/<role>.<ext>` and, for the main file, queues the lesson for
+  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. If the database fails after the file was moved, the file is put back in `tus/` and the upload stays `in_progress`; the same finish call again completes it (it also finds a file already in `raw/`). If the upload was stopped meanwhile, the moved file is removed unless a completed upload recorded that same raw file. Two finish calls that overlap are safe: the one that finds the file already moved carries on. **It has no
+  ports and must never be published:** the finish and stop calls carry no session.
+- **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
+  `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
+
+The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
+
+```
+location = /uploads-auth {
+    internal;
+    proxy_pass http://127.0.0.1:8010/uploads-auth;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;
+}
+location /uploads/ {
+    auth_request /uploads-auth;
+    client_max_body_size 100m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:8020;
+}
+```
+
+`UPLOAD_CHUNK_MB` (default 90, at most 95) is for the browser's tus client, to stay under that 100 MB limit.
+Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
+set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
+**NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
+copies of them), the proxy example, the shared folder's permissions, a 4 GB upload, a resume after a restart, and
+the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
+with `python -m video.retention --apply` after the retention period.
+
+## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
+
+The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
+command line tools, so the rules are the same:
+
+| Route | Who | What |
+|---|---|---|
+| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
+| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
+| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+
+The course always comes from the session; a lesson of another course is "not found". Every change needs the
+CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
+ones) and `MEDIA_BASE_URL` for the snippet. **NOT VERIFIED:** the media folder mounted into `video-web` in
+Compose (the Compose change comes with the upload service), the routes against a running gateway, and the pasted
+snippet in Moodle 5.3.
 
 ## Lesson status (FR-V-10)
 
@@ -406,6 +461,42 @@ deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does 
 The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
 folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
 **restoring from S3**.
+
+## BigBlueButton intake (FR-V-09, part)
+
+```
+python -m video.bbb            # fetch new recordings and queue them
+python -m video.bbb --dry-run  # say what would happen
+python -m video.bbb --check    # exit 1 when something is new; shows the last successful poll
+python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until stopped
+```
+
+Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
+storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
+server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
+with an audit entry, and queued for the normal pipeline. A download that the server cuts short (fewer bytes than its
+Content-Length) or that takes over 4 hours counts as a failed try. A failed download is tried again on the next run, but only
+**3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
+after the third the recording is **given up on** and left alone, and its part-written file is deleted.
+
+- **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
+  lab. Cohort falls back to `all`.
+- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
+  every recording is left until something does.
+- While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
+  in one `video.job` row of kind `bbb_poll`.
+- **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
+- `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
+  interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
+  until someone acts.
+- **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
+  `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
+- **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
+  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+- **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
+  `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
+  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+- **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
 

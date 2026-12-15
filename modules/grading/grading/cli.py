@@ -19,7 +19,9 @@ import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import NoReturn, TextIO
+import uuid
+from datetime import UTC, datetime
+from typing import Any, NoReturn, TextIO
 
 from moodle_ws import (
     HttpTransport,
@@ -36,11 +38,15 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
+from .jobs.fetch_job import fetch_key
+from .jobs.queue import JobQueue, JobRequest, SettingsError, load_queue_settings
 from .fetch import AssignmentPlan, FetchPlan, file_reader, plan_fetch
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
 EXIT_ERROR = 2
+# Who asked for a queued fetch, in `grading.job.requested_by`: the command, not a person.
+REQUESTED_BY = "cli:grading-fetch"
 OPTIONS: Mapping[str, type] = {
     "site": str,
     "course-shortname": str,
@@ -108,21 +114,26 @@ def main(
     transport: Callable[[], MoodleTransport] = HttpTransport,
     out: TextIO | None = None,
     err: TextIO | None = None,
+    connect: Callable[[str], Any] | None = None,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
     stdout = sys.stdout if out is None else out
     stderr = sys.stderr if err is None else err
     try:
         settings = settings_for(build_parser().parse_args(argv))
+        env = os.environ if environ is None else environ
         if not (settings.get("dry-run") or settings.get("check")):
-            raise UsageError(messages.ERR_NOT_BUILT)
-        return _run(
-            settings,
-            os.environ if environ is None else environ,
-            transport,
-            stdout,
-            stderr,
-        )
-    except UsageError as error:
+            return _queue(
+                settings,
+                env,
+                transport,
+                connect or _connect_database,
+                now,
+                stdout,
+                stderr,
+            )
+        return _run(settings, env, transport, stdout, stderr)
+    except (UsageError, SettingsError) as error:
         print(error, file=stderr)
         return EXIT_ERROR
     except MoodleError as error:
@@ -164,6 +175,73 @@ def _run(
         )
         return EXIT_OK
     _print_plan(plan, out)
+    return EXIT_OK
+
+
+def _connect_database(url: str) -> Any:
+    from .worker import (
+        connect_database,
+    )  # the worker's settings: statement timeout, keepalives
+
+    return connect_database(url)
+
+
+def _queue(
+    settings: Mapping[str, ConfigValue],
+    environ: Mapping[str, str],
+    transport: Callable[[], MoodleTransport],
+    connect: Callable[[str], Any],
+    now: Callable[[], datetime],
+    out: TextIO,
+    err: TextIO,
+) -> int:
+    """Queue a fetch job for the worker. The key holds the hour, so the same command repeated
+    within the hour returns the job already queued instead of a second one."""
+    url = environ.get("GRADING_DATABASE_URL", "").strip()
+    if not url.startswith(("postgresql://", "postgres://")):
+        raise UsageError(messages.FETCH_NO_DATABASE)
+    site = str(settings["site"])
+    client = MoodleClient(load_site(site, environ), transport())
+    course = find_course(client, shortname=str(settings["course-shortname"]))
+    if course is None:
+        print(messages.ERR_COURSE_NOT_FOUND, file=err)
+        return EXIT_ERROR
+    try:
+        database = connect(url)
+    except Exception as error:  # noqa: BLE001 - the driver's text can hold the address
+        print(messages.FETCH_DATABASE_DOWN.format(kind=type(error).__name__), file=err)
+        return EXIT_ERROR
+    key = fetch_key(site, course.id, now())
+    run_id = uuid.uuid4()
+    with database:
+        job = JobQueue(database, load_queue_settings(environ)).enqueue(
+            JobRequest(
+                run_id=run_id,
+                type="fetch",
+                site_id=site,
+                moodle_course_id=course.id,
+                idempotency_key=key,
+                requested_by=REQUESTED_BY,
+            )
+        )
+        fresh = job.run_id == run_id  # an existing job keeps its own run id
+    if fresh:
+        print(
+            messages.FETCH_QUEUED.format(
+                id=job.id,
+                course_id=course.id,
+                shortname=_clean(course.shortname, out),
+                site=site,
+            ),
+            file=out,
+        )
+    else:
+        print(
+            messages.FETCH_ALREADY_QUEUED.format(
+                id=job.id, course_id=course.id, site=site, status=job.status
+            ),
+            file=out,
+        )
     return EXIT_OK
 
 
