@@ -1,5 +1,6 @@
 """OPS-01: one `docker compose up` starts the Video services, with their health checks."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -38,15 +39,35 @@ def test_the_host_port_default_does_not_collide_with_studio() -> None:
     assert ports == ["127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"]
 
 
+def secret_line_is_clean(line: str) -> bool:
+    """A line that names a secret may only pass a variable through: `${NAME}` or `${NAME:-}`.
+
+    A default after `:-` (`${NAME:-hunter2}`) is a written value, so it is refused.
+    """
+    upper = line.upper().replace("VIDEO_", "")
+    if not any(word in upper for word in ("SECRET", "PASSWORD", "TOKEN")):
+        return True
+    value = line.split(":", 1)[1].strip() if ":" in line else ""
+    return (
+        value in ("", "|", ">")
+        or re.fullmatch(r"\$\{[A-Z0-9_]+(:-)?\}", value) is not None
+    )
+
+
 def test_no_secret_value_is_written_into_the_compose_file() -> None:
-    # A variable reference such as ${BBB_SECRET:-} is fine; a value written after the name is not.
     text = (REPO / "compose.yaml").read_text(encoding="utf-8")
     for line in text.splitlines():
-        upper = line.upper().replace("VIDEO_", "")
-        if not any(word in upper for word in ("SECRET", "PASSWORD", "TOKEN")):
-            continue
-        value = line.split(":", 1)[1].strip() if ":" in line else ""
-        assert value in ("", "|", ">") or value.startswith("${"), line
+        assert secret_line_is_clean(line), line
+
+
+def test_the_secret_check_refuses_a_written_default_or_value() -> None:
+    assert secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET:-}")
+    assert secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET}")
+    assert not secret_line_is_clean(
+        "      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-hunter2}"
+    )
+    assert not secret_line_is_clean("      BBB_SECRET: hunter2")
+    assert not secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET:-}hunter2")
 
 
 def test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it() -> None:

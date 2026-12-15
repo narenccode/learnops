@@ -507,7 +507,10 @@ docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check
 docker compose --profile bbb stop video-bbb-poll    # stop it (undo: lessons it created stay; see below)
 ```
 
-With the feature off the service prints that and exits; Compose does not restart it (`restart: on-failure`).
+With the feature off the service prints that and exits; Compose does not restart it (`restart: on-failure:5`). A wrong
+setting (the message names it) exits 2: Compose tries five times and then leaves it stopped, so `docker compose ps` shows
+`Exited (2)`; fix `.env` and start it again. **After a reboot of the host it does not start by itself** (unlike the
+services that use `unless-stopped`): run `docker compose --profile bbb up -d video-bbb-poll` again.
 It has no port and no health check, because it is a loop and not a server; `--check` and the logs are how you look
 at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
 running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not

@@ -153,7 +153,9 @@ services:
       MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-}
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
-    # With the feature off the command prints that and exits 0; "on-failure" does not restart that.
-    restart: on-failure
+    # With the feature off the command prints that and exits 0, which "on-failure" does not restart. A wrong
+    # setting exits 2: it is tried five times and then stays stopped ("Exited (2)"). After a reboot of the host
+    # it is not brought back by itself: run the `up -d` command above again.
+    restart: on-failure:5
     # A download can be long; the watcher stops between two polls, so give it a little time first.
     stop_grace_period: 30s

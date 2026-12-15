@@ -29,7 +29,8 @@ def test_it_is_off_unless_the_bbb_profile_is_asked_for() -> None:
 
 def test_it_is_not_restarted_when_the_feature_is_off_and_it_exits() -> None:
     # With FEATURE_BBB_INTAKE=false the command says so and exits 0; "unless-stopped" would loop on it.
-    assert poller()["restart"] == "on-failure"
+    # A wrong setting exits 2: five tries, then it stays stopped and shows "Exited (2)", not a loop.
+    assert poller()["restart"] == "on-failure:5"
 
 
 def test_it_publishes_no_port() -> None:
