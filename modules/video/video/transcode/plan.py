@@ -23,7 +23,11 @@ def make_plan(info: MediaInfo, lowres: bool) -> Plan:
     compliant = (
         (info.width, info.height) == (MAIN_WIDTH, MAIN_HEIGHT)
         and info.video_codec == "h264"
-        and info.audio_codec in (None, "aac")
+        and info.audio_codec
+        in (
+            None,
+            "aac",
+        )  # None stays: this reads a probe only; run_transcode refuses it
         and info.pix_fmt == "yuv420p"
         and info.sample_aspect_ratio in SQUARE_PIXELS
         and info.rotation % 360 == 0
