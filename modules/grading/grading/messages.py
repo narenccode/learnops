@@ -63,8 +63,8 @@ FETCH_QUEUED: Final = (
     "'cancelled' (see the module README)."
 )
 FETCH_ALREADY_QUEUED: Final = (
-    "A fetch of course {course_id} on {site} was already asked for this hour (job {id}, "
-    "{status}); nothing new was queued."
+    "A fetch of course {course_id} on {site} is already {status} (job {id}); "
+    "nothing new was queued."
 )
 ERR_COURSE_NOT_FOUND: Final = (
     "The course was not found, or the service account cannot see it. Check the short name and "

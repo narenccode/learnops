@@ -48,9 +48,10 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
 - **A normal run queues a fetch job** for the fetch worker (below) and stores nothing itself. It needs
-  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's key is
-  `fetch:<site>:<course id>:<UTC date and hour>`, so the same command repeated within the hour returns the
-  job already queued instead of a second one. **Undo** before it runs:
+  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's idempotency key is
+  `fetch:<site>:<course id>:all:<run>`, and a fetch of the course that is still `queued` or `running` is
+  returned instead of a second one; once it has finished, the next run queues a new job. **Undo** before
+  it runs:
   `UPDATE grading.job SET status = 'cancelled', finished_at = now() WHERE id = '<job id>' AND status = 'queued';`
 - The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
   the token. Control characters in Moodle's names are replaced, and so is any character the output
@@ -228,10 +229,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   and so does a mounted app or any route type the check does not know.
 - **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
   for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
-  `shared.course_link` (never from the request), one per course and hour: the same key as `grading fetch`, so
-  a double click, or a mentor and the command in the same hour, get the job already queued. Answer:
+  `shared.course_link` (never from the request), using `queue_course_fetch` (shared with `grading fetch`):
+  while a fetch of the course is still `queued` or `running`, a double click or concurrent request returns
+  that job (`new: false`); once it has finished, the next request queues a new run
+  (`fetch:<site>:<course>:all:<run>`). Answer:
   `202 {"job", "status", "new"}`. Each request is audited as `fetch` (who, issuer, course; the job, site,
-  course and whether it was new) in the same transaction as the queuing. Without a database: 503. The fetch
+  course and whether it was new) in the same transaction as the queuing. Failures are logged by exception
+  class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
 - **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's
