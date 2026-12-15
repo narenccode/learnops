@@ -2208,7 +2208,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
 | FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
 | FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`, `approval/` (#386); **no route** | none | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/`; **no route** | none | Develop (L3) |
 | FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
 | FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
