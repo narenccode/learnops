@@ -32,12 +32,24 @@ class Snippet:
     html: str
 
 
-def build(folder: str, base_url: str) -> Snippet:
-    base = base_url.strip().rstrip("/")
+def usable_base(raw: str) -> str:
+    """`MEDIA_BASE_URL` as the address to put in front of a relative path, or "" if it cannot be used.
+
+    Only a plain https address: no user name or password, no query and no fragment. It is read from the
+    environment each time and never stored (C-08).
+    """
+    base = raw.strip().rstrip("/")
     parts = urllib.parse.urlsplit(base)
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
-        raise SnippetRefused(messages.NO_BASE)
-    if "@" in parts.netloc:  # a user name or password would be pasted into the Page
+        return ""
+    if "@" in parts.netloc:  # a user name or password would end up in a page
+        return ""
+    return base
+
+
+def build(folder: str, base_url: str) -> Snippet:
+    base = usable_base(base_url)
+    if not base:
         raise SnippetRefused(messages.NO_BASE)
     at = html.escape(f"{base}/{folder}", quote=True)
     return Snippet(

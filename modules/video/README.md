@@ -340,6 +340,15 @@ folder, never from `.pending/`. A missing or invalid file, or a media store that
 setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
 A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
 
+**Where the media is.** The detail also gives `folder` (the lesson's relative folder, for example
+`courses/intro/01-basics/01-welcome`) and `media_base_url` (`MEDIA_BASE_URL` with no trailing slash). The page puts
+a file's address together as `media_base_url` + `/` + `folder` + `/` + a relative path (`720p.mp4`, `poster.jpg`,
+a slide's `thumb`), so the media is played from the media server and the tool stores no URL (C-08). `media_base_url`
+is an empty text when `MEDIA_BASE_URL` is not set or is not a plain https address (no user name, query or fragment);
+the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
+these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
+Signing is `none`, so anyone who knows a path can open the file (design section 9).
+
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:

@@ -17,6 +17,7 @@ import logging
 from media_storage.base import MediaStore, StorageError
 from media_storage.config import StorageConfigError
 from video.status.extras import read_extras
+from video.snippet.core import usable_base
 
 log = logging.getLogger("video.status")
 
@@ -59,9 +60,13 @@ class PostgresLessons:
         self,
         connect: Callable[[], AbstractContextManager[Any]],
         store: MediaStore | Callable[[], MediaStore] | None = None,
+        media_base: str = "",
     ) -> None:
         self._connect = connect
         self._open_store = store
+        self.media_base = usable_base(
+            media_base
+        )  # "" when unset or not a plain https address
         self._opened: MediaStore | None = None
 
     def _media(self) -> MediaStore | None:
@@ -111,6 +116,9 @@ class PostgresLessons:
             extras = read_extras(store, f"courses/{course}/{row[1]}")
         return {
             **_view(row),
+            # The page builds each address as media_base_url + "/" + folder + "/" + a relative path.
+            "folder": f"courses/{course}/{row[1]}",
+            "media_base_url": self.media_base,
             "steps": [dict(zip(keys, step, strict=True)) for step in steps],
             "review_state": review_state,
             "has_pending": waiting,
