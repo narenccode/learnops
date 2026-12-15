@@ -46,7 +46,22 @@ def database() -> Iterator[Any]:
         for migration in _migrations():
             with conn.transaction():
                 conn.execute(migration.up_sql)
+        # The version a write job names (a job's version must exist since migration 0006).
+        conn.execute(
+            "INSERT INTO grading.marking_table_snapshot (id, site_id, moodle_course_id, "
+            "assignment_idnumber, table_hash, parsed) VALUES (%s, 'moodle53', 6, "
+            "'week-2-project', %s, '{}'::jsonb)",
+            [uuid.UUID(int=8), "b" * 64],
+        )
+        conn.execute(
+            "INSERT INTO grading.submission_version (id, site_id, moodle_course_id, "
+            "assignment_idnumber, learner_ref, version_key, moodle_snapshot, "
+            "marking_table_snapshot_id) VALUES (%s, 'moodle53', 6, 'week-2-project', 21, "
+            "'0:1', '{}'::jsonb, %s)",
+            [uuid.UUID(int=7), uuid.UUID(int=8)],
+        )
         yield conn
+        conn.execute("DELETE FROM grading.job")
         for migration in reversed(_migrations()):
             with conn.transaction():
                 conn.execute(migration.down_sql)

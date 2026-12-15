@@ -2202,3 +2202,21 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
 | FR-V-15 retention | `retention/` | none | Develop (L3) |
+
+## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
+
+Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`
+(`up` and `down`); tests in `test_grading_migrations_static.py` and `test_grading_migrations_postgres.py`
+(PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database; CI has none). Foundation for FR-G-01
+and FR-G-08: nothing fills these tables yet. Run on 15 Dec 2026 on a local, throwaway PostgreSQL 16; three
+deliberate breaks (a snapshot of another assignment, no job version key, two excerpts per source) each failed a
+test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| Design §5.1, guide (#186, 25 Nov 2026): an assignment is graded only once a mentor confirms its `cmid` as a B1 `idnumber`; one pair per `cmid` and per `idnumber` in a course | `test_the_assignment_key_is_one_pair_per_cmid_and_per_idnumber`; live: `test_an_assignment_is_confirmed_once_per_cmid_and_per_idnumber` | — | Apply |
+| FR-G-01 (foundation), design §5.2, §4.3b: a parsed marking table is kept once per SHA-256 hash | `test_a_snapshot_is_one_row_per_table_hash`; live: `test_a_snapshot_needs_a_sha256_hash_and_is_kept_once_per_hash` | — | Apply |
+| FR-G-08 (foundation), design §5.4: a submission version is stored once per version key; a resubmission is a new row; its snapshot must be of the same assignment; states are the design's eleven; the learner is a Moodle user id | `test_a_version_is_unique_and_its_snapshot_is_of_the_same_assignment`, `test_every_state_list_is_a_check_with_exactly_the_design_values`; live: `test_a_version_needs_a_snapshot_of_the_same_assignment`, `test_a_bad_version_is_refused_by_its_rule`, `test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row` | — | Analyse |
+| Design §5.2: a job about a version names one that exists (the key #404 left out) | `test_a_job_about_a_version_names_one_that_exists`; live: `test_a_job_must_name_a_version_that_exists` | — | Apply |
+| Design §9.5, §5.3: one capped excerpt per source (README or report) per version, which expires after it was stored; indexed for the retention job | `test_an_excerpt_is_one_per_source_and_expires`; live: `test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report` | — | Apply |
+| OPS-07, decision 0024: each `down` drops exactly what its `up` created, the foreign key on `grading.job` included | `test_each_down_drops_exactly_what_its_up_creates`; live: `test_down_removes_the_schema_and_up_applies_again` | — | Apply |
