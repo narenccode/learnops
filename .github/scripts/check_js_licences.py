@@ -8,8 +8,13 @@ passed silently, because a lock file often has no clear licence value (guide, is
 GPL and AGPL are never allowed. LGPL and MPL-2.0 are allowed only as an unmodified dependency, which
 a lock file always is; they are listed so a person sees them.
 
-Exit code: 0 all licences allowed (or no lock file), 1 at least one package fails, 2 a lock file
-cannot be read.
+CC-BY-4.0 and CC0-1.0 are not OSI-approved: they are allowed only for the data-only packages named
+in DATA_ONLY_PACKAGES, each checked by a person (guide, issue #112, comment on #366, 15 Dec 2026).
+The step also fails when it cannot be sure it looked at everything: a `package.json` with no
+`package-lock.json` beside it or in a parent folder of the repository, and a yarn or pnpm lock file.
+
+Exit code: 0 all licences allowed (or nothing to check), 1 at least one package or folder fails,
+2 a lock file cannot be read.
 """
 
 from __future__ import annotations
@@ -23,10 +28,14 @@ from typing import Any
 PERMISSIVE = frozenset(
     {
         "MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "Apache-2.0", "ISC",
-        "BlueOak-1.0.0", "CC0-1.0", "Unlicense", "Python-2.0", "PSF-2.0", "Zlib",
-        "CC-BY-4.0",
+        "BlueOak-1.0.0", "Unlicense", "Python-2.0", "PSF-2.0", "Zlib",
     }
 )  # fmt: skip
+# Not OSI-approved: allowed only for a package that holds data, not code, and is named below.
+DATA_LICENCES = frozenset({"CC-BY-4.0", "CC0-1.0"})
+# Data-only packages, each checked by a person. Add one only after that check.
+DATA_ONLY_PACKAGES = frozenset({"caniuse-lite"})
+FOREIGN_LOCK_FILES = ("yarn.lock", "pnpm-lock.yaml")
 WEAK_COPYLEFT = frozenset(
     {
         "MPL-2.0", "LGPL-2.1-only", "LGPL-2.1-or-later", "LGPL-3.0-only", "LGPL-3.0-or-later",
@@ -44,8 +53,11 @@ def licence_of(entry: dict[str, Any]) -> str | None:
     return None
 
 
-def verdict(expression: str) -> str:
-    """'ok', 'weak' (allowed, to be seen) or 'bad' for an SPDX expression."""
+def verdict(expression: str, data_only: bool = False) -> str:
+    """'ok', 'weak' (allowed, to be seen) or 'bad' for an SPDX expression.
+
+    `data_only` is True for a package named in DATA_ONLY_PACKAGES: only then do the data licences pass.
+    """
     tokens = _TOKEN.findall(expression)
     position = 0
     broken = False  # a part is missing or misplaced: the whole expression is refused
@@ -90,7 +102,7 @@ def verdict(expression: str) -> str:
             return "bad"
         if position < len(tokens) and tokens[position].upper() == "WITH":
             return "bad"  # an exception clause changes the terms: a person decides
-        if token in PERMISSIVE:
+        if token in PERMISSIVE or (data_only and token in DATA_LICENCES):
             return "ok"
         if token in WEAK_COPYLEFT:
             return "weak"
@@ -111,6 +123,40 @@ def lock_files(root: Path) -> list[Path]:
     return found
 
 
+def _walk(root: Path, name: str) -> list[Path]:
+    found = []
+    for path in sorted(root.rglob(name)):
+        if not SKIP_DIRECTORIES.intersection(path.relative_to(root).parts):
+            found.append(path)
+    return found
+
+
+def uncovered(root: Path) -> list[str]:
+    """Reasons the check cannot be sure it saw every JavaScript dependency (no silent pass)."""
+    root = root.resolve()
+    reasons = []
+    for manifest in _walk(root, "package.json"):
+        folder = manifest.parent.resolve()
+        covered = False
+        while True:
+            if (folder / "package-lock.json").is_file():
+                covered = True
+                break
+            if folder == root or root not in folder.parents:
+                break
+            folder = folder.parent
+        if not covered:
+            reasons.append(
+                f"{manifest.relative_to(root)}: no package-lock.json beside it or in a parent folder"
+            )
+    for name in FOREIGN_LOCK_FILES:
+        for path in _walk(root, name):
+            reasons.append(
+                f"{path.relative_to(root)}: only package-lock.json is checked; use npm"
+            )
+    return reasons
+
+
 def check_lock(path: Path) -> tuple[int, list[str], list[str]]:
     """(packages checked, failures, weak-copyleft notices) for one lock file."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -124,12 +170,13 @@ def check_lock(path: Path) -> tuple[int, list[str], list[str]]:
         if key == "" or not isinstance(entry, dict) or entry.get("link"):
             continue  # the project itself, or a link to a folder of this repository
         checked += 1
-        name = f"{key.removeprefix('node_modules/')}@{entry.get('version', '?')}"
+        package = key.rsplit("node_modules/", 1)[-1]
+        name = f"{package}@{entry.get('version', '?')}"
         licence = licence_of(entry)
         if licence is None:
             failures.append(f"{name}: no licence in the lock file")
             continue
-        result = verdict(licence)
+        result = verdict(licence, data_only=package in DATA_ONLY_PACKAGES)
         if result == "bad":
             failures.append(f"{name}: licence '{licence}' is not allowed or not clear")
         elif result == "weak":
@@ -139,10 +186,14 @@ def check_lock(path: Path) -> tuple[int, list[str], list[str]]:
 
 def main(root: Path = Path(".")) -> int:
     paths = lock_files(root)
-    if not paths:
-        print("No package-lock.json: no JavaScript dependencies to check.")
-        return 0
     code = 0
+    for reason in uncovered(root):
+        print(f"::error::{reason}. Add a package-lock.json, or ask the guide.")
+        code = 1
+    if not paths:
+        if code == 0:
+            print("No package-lock.json: no JavaScript dependencies to check.")
+        return code
     for path in paths:
         try:
             checked, failures, notices = check_lock(path)

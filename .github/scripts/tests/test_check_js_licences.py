@@ -38,6 +38,8 @@ def lock(
         ("(MIT", "bad"),
         ("", "bad"),
         ("mit", "bad"),  # SPDX names are exact; a person decides
+        ("CC-BY-4.0", "bad"),  # data licences pass only for a named data-only package
+        ("CC0-1.0", "bad"),
     ],
 )
 def test_the_verdict_of_a_licence_expression(expression: str, expected: str) -> None:
@@ -88,6 +90,62 @@ def test_every_lock_file_is_checked_and_node_modules_is_not(tmp_path: Path) -> N
     assert c.main(tmp_path) == 1
     lock(tmp_path, {"x": {"version": "1"}}, "two/node_modules/inner")  # not ours
     assert [p.parent.name for p in c.lock_files(tmp_path)] == ["one", "two"]
+
+
+def test_a_data_licence_passes_only_for_a_data_only_package(tmp_path: Path) -> None:
+    lock(
+        tmp_path,
+        {"node_modules/caniuse-lite": {"version": "1.0.1", "license": "CC-BY-4.0"}},
+    )
+    assert c.main(tmp_path) == 0
+    lock(
+        tmp_path,
+        {"node_modules/some-code": {"version": "1.0.0", "license": "CC0-1.0"}},
+        "two",
+    )
+    assert c.main(tmp_path) == 1
+
+
+def test_a_data_licence_is_not_allowed_by_name_in_a_nested_package(
+    tmp_path: Path,
+) -> None:
+    lock(
+        tmp_path,
+        {"node_modules/x/node_modules/other": {"version": "1", "license": "CC-BY-4.0"}},
+    )
+    assert c.main(tmp_path) == 1
+
+
+def test_a_package_json_without_a_lock_file_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "package.json").write_text("{}", encoding="utf-8")
+    assert c.main(tmp_path) == 1
+    assert "web/package.json: no package-lock.json" in capsys.readouterr().out.replace(
+        "\\", "/"
+    )
+
+
+def test_a_lock_file_in_a_parent_folder_covers_a_package_json(tmp_path: Path) -> None:
+    lock(tmp_path, {"node_modules/a": {"version": "1", "license": "MIT"}}, "web")
+    inner = tmp_path / "web" / "inner"
+    inner.mkdir()
+    (inner / "package.json").write_text("{}", encoding="utf-8")
+    assert c.main(tmp_path) == 0
+
+
+def test_a_package_json_inside_node_modules_is_not_ours(tmp_path: Path) -> None:
+    folder = tmp_path / "node_modules" / "dep"
+    folder.mkdir(parents=True)
+    (folder / "package.json").write_text("{}", encoding="utf-8")
+    assert c.main(tmp_path) == 0
+
+
+@pytest.mark.parametrize("name", ["yarn.lock", "pnpm-lock.yaml"])
+def test_a_yarn_or_pnpm_lock_file_fails(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_text("", encoding="utf-8")
+    assert c.main(tmp_path) == 1
 
 
 def test_a_link_to_this_repository_is_not_a_package(tmp_path: Path) -> None:
