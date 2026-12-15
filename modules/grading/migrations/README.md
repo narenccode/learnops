@@ -38,7 +38,7 @@ PYTHONPATH=libs python -m db_migrate down grading
 
 ## Not here yet
 
-The queue code (queue a job, claim it with a lease, heartbeat; design §13 row 13, next); the other tables of §5.2
+The workers that use the queue (`grading/jobs/queue.py`); the other tables of §5.2
 (`submission_version` and the foreign key from `grading.job.version_id` come with it); database roles and `GRANT`
 (open in decision 0024).
 

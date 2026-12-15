@@ -2130,6 +2130,23 @@ No route or page yet.
 | A wrong count, a bad title or a broken file changes nothing | FR-V-05, SEC-05 | `test_a_bad_edit_changes_nothing`, `test_a_missing_or_broken_file_is_refused` |
 | Every edit is audited with the course; no entry, no change | OPS-06 | `test_no_entry_means_no_change`, `test_a_failed_commit_puts_the_old_titles_back`, `test_a_storage_failure_changes_nothing_and_hides_its_text`, `test_indic_titles_keep_their_joiners`, `test_joiners_alone_and_other_invisible_characters_are_refused`, `test_a_failed_edit_cannot_undo_a_later_one`, `test_the_database_lock_is_held_during_the_edit_and_then_released` (needs `TEST_DATABASE_URL`), `test_an_interrupted_commit_puts_the_old_titles_back`, `test_a_failed_restore_says_how_to_do_it_by_hand` |
 
+## Grading: the job queue (`modules/grading/grading/jobs/queue.py`), Release 4
+
+Tests in `modules/grading/tests/test_job_queue_postgres.py` (PostgreSQL 16; skipped unless
+`TEST_DATABASE_URL` names an empty database; CI has none, so CI skips them) and `test_job_queue_settings.py`.
+Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker uses it yet. Run on
+14 Dec 2026 on a local, throwaway PostgreSQL 16; three deliberate breaks (an expired write reclaimed, no
+`SKIP LOCKED`, finishing without the lease) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| Design §5.3: queuing the same idempotency key returns the existing job; a job can be queued to run later | `test_a_job_is_queued_with_the_settings_attempts`, `test_queuing_the_same_key_returns_the_existing_job`, `test_a_job_can_be_queued_to_run_later` | — | Apply |
+| Design §5.3: a claim takes the oldest due job of the types asked for and leases it; a job another worker has locked is skipped, not waited for; an expired lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`; only the lease holder extends, finishes or fails it | `test_a_claim_takes_the_due_job_and_holds_a_lease`, `test_a_claim_takes_only_the_types_asked_for`, `test_the_oldest_due_job_is_claimed_first`, `test_a_job_locked_by_another_worker_is_skipped_not_waited_for`, `test_an_expired_lease_returns_the_job_to_the_pool`, `test_an_expired_job_with_no_attempts_left_fails`, `test_the_lease_holder_extends_its_lease`, `test_finish_marks_the_job_done_and_drops_the_lease`, `test_only_the_lease_holder_can_fail_a_job` | — | Analyse |
+| Review on #406: fencing: `extend_lease`, `finish` and `fail` act only for the claim that holds the lease (same worker, same attempt, lease not expired); a stale claim, even with the same worker name, cannot finish, fail or extend the newer attempt; an expired lease changes nothing before the job is claimed again | `test_a_stale_claim_cannot_finish_the_newer_attempt`, `test_a_stale_claim_cannot_fail_or_extend_the_newer_attempt`, `test_an_expired_lease_changes_nothing_before_the_job_is_claimed_again` | — | Analyse |
+| Design §5.3, §10.1, B4 R8, R11: a write job runs once: never claimed again after its lease expires, never queued again after a failure | `test_a_write_job_is_queued_to_run_once`, `test_an_expired_write_is_never_claimed_again`, `test_a_write_is_never_queued_again_after_a_failure` | — | Analyse |
+| Design §5.3: a failure queues the job again after a delay while it has attempts left, otherwise it is final | `test_a_failure_with_a_retry_queues_the_job_again_later`, `test_a_failure_without_a_retry_or_attempts_left_is_final` | — | Apply |
+| OPS-03, design §5.2: one heartbeat row per worker and host, refreshed | `test_a_heartbeat_is_one_row_per_worker_and_host` | — | Apply |
+| Design §6.3, UI-05: `GRADING_JOB_LEASE_S` (120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (5, 1 to 20); ASCII whole numbers only; a bad value names the setting, never echoes it | `test_the_defaults_are_the_designs`, `test_the_environment_sets_both`, `test_a_value_outside_its_range_is_refused_with_the_name_only` | — | Apply |
 ## Video command audit entries (`modules/video/video/step_audit.py`), OPS-06, Release 3
 
 | Rule | PRD | Test(s) |

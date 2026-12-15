@@ -121,6 +121,14 @@ STATUS_TEXT: Final = {
     "released": "not graded, already released in Moodle (not written)",
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
+
+# --- the job queue (design §6.3) ---------------------------------------------------------------
+
+QUEUE_SETTING_RANGE: Final = (
+    "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
+    "to use the default ({default})."
+)
+
 # --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
 # Every refusal is {code, message, hint}: what happened, then what to do next.
 
