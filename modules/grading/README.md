@@ -226,8 +226,17 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - A test walks the route table, into included routers with their prefix and router-level checks: any route
   other than `/health` and `/api/session` without course access, or a change without the CSRF check, fails it,
   and so does a mounted app or any route type the check does not know.
-- **Not yet:** no course routes (the first come with the assignment confirmation page), no pages, no Compose
-  service.
+- **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
+  for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
+  `shared.course_link` (never from the request), one per course and hour: the same key as `grading fetch`, so
+  a double click, or a mentor and the command in the same hour, get the job already queued. Answer:
+  `202 {"job", "status", "new"}`. Each request is audited as `fetch` (who, issuer, course; the job, site,
+  course and whether it was new) in the same transaction as the queuing. Without a database: 503. The fetch
+  worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
+  under `grading fetch`).
+- **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's
+  `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
+  its name.
 
 **Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
 

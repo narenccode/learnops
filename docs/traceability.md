@@ -2326,6 +2326,21 @@ checked) each failed a test.
 | Design §6.1: every route other than `/health` and `/api/session` is a course route with course access, and every change has the CSRF check; routes in included routers are checked with their prefix and router-level checks, and a mounted app is reported (review on #411) | `test_the_service_has_no_route_without_its_checks`, `test_a_route_without_its_checks_is_found`, `test_a_router_without_the_csrf_check_is_found`, `test_checks_on_an_included_router_count_and_prefixes_add_up`, `test_a_mounted_app_is_reported` | — | Analyse |
 | UI-05: every new refusal is `{code, message, hint}`, not cached | `test_every_new_code_has_a_message_and_a_hint`, `test_a_refusal_is_never_cached` | — | Apply |
 
+## Grading: the fetch route (`modules/grading/grading/web/fetch_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_fetch_route.py` (no database: fake session, course link and queue; the course
+checks are the real ones) and `test_web_fetch_route_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL`
+names an empty database; CI has none). Design §6.1 (the `/courses/{c}/fetch` row), §6.4. Run on 15 Dec 2026 with a
+local, throwaway PostgreSQL 16; three deliberate breaks (the CSRF check removed, the site not taken from the course
+link, the audit entry outside the transaction) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01, design §6.1: a mentor or administrator of the launched course queues a fetch for the site and course of `shared.course_link`; one job per course and hour, shared with `grading fetch` | `test_a_fetch_is_queued_for_the_course_of_the_link`, `test_a_second_click_in_the_same_hour_gets_the_same_job`; live: `test_a_mentor_queues_a_fetch_through_the_service`, `test_a_mentor_and_the_command_in_the_same_hour_share_one_job` | — | Apply |
+| SEC-02, SEC-09: another course is 404 and a request not from the tool's page is 403, and nothing is queued; the route has both checks | `test_another_course_is_not_found_and_nothing_is_queued`, `test_a_fetch_not_from_the_tools_page_is_refused`, `test_reading_is_not_a_fetch`, `test_the_route_has_both_checks` | — | Apply |
+| OPS-06, design §6.4: each request is audited as `fetch` with who, where and ids only, in the same transaction as the job: neither is saved without the other | `test_the_audit_entry_holds_who_where_and_ids_only`; live: `test_the_job_and_its_audit_entry_are_written_together`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job` | — | Apply |
+| UI-05, OPS-02: no database or one that does not answer is 503 in the error shape; a bad queue setting stops the service with its name | `test_without_a_database_a_fetch_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_bad_queue_setting_stops_the_service_with_its_name` | — | Apply |
+
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 
 Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`

@@ -25,6 +25,7 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Final
 
 from contracts import MarkingTable
@@ -87,6 +88,12 @@ def table_hash(parsed: Mapping[str, Any]) -> str:
         parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def fetch_key(site_id: str, course_id: int, when: datetime) -> str:
+    """The idempotency key of a fetch asked for at `when` (UTC): one fetch per course and hour,
+    whether a mentor asks in the tool or an administrator runs `grading fetch`."""
+    return f"fetch:{site_id}:{course_id}:{when.astimezone(UTC):%Y%m%d%H}"
 
 
 def version_key(submission: Submission) -> str:
