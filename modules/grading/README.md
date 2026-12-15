@@ -137,7 +137,7 @@ expires and never queued again after a failure; it waits for the mentor (design 
 `GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20). No worker
 uses the queue yet.
 
-## Web service, part 1 (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04)
+## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
 cd modules/grading
@@ -152,8 +152,19 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
   (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
   and course id of a checked session; never the path, query, cookie or a name.
-- **Not yet:** course access through `shared.course_link` and CSRF for POST routes (SEC-09) come with the
-  first routes that need them; no pages, no Compose service.
+- **Course access (part 2, SEC-02):** every other route is under `/api/courses/{course}`, where `{course}`
+  is the Moodle course id (B3 makes it the launch's context id). A mentor and an administrator alike reach
+  only the course they launched from (design Q35); another course is 404. The course's site is read from
+  `shared.course_link` by issuer plus context id, never the id alone, on a read-only connection; a course
+  with no link is 403 `course_not_linked`. Nothing writes that table yet, so every course route refuses
+  until it does. Without `GRADING_DATABASE_URL` course routes answer 503.
+- **CSRF (part 2, SEC-09):** a route that changes something needs the session's token (the `csrf_token` of
+  the gateway's `GET /lti/session`) in `X-LearnOps-CSRF` and an `Origin` equal to `GATEWAY_BASE_URL`, the
+  address users open (the shared variable the gateway and Video read). Without it such routes answer 503.
+- A test walks the route table: any route other than `/health` and `/api/session` without course access, or
+  a change without the CSRF check, fails it.
+- **Not yet:** no course routes (the first come with the assignment confirmation page), no pages, no Compose
+  service.
 
 **Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
 
