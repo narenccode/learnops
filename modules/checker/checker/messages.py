@@ -486,3 +486,27 @@ ERR_TARGET = (
     "--target-points must be a number above zero, such as 100. Fix it and run again."
 )
 ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."
+
+# --- The check worker (checker/worker.py). Never format the database address in.
+WORKER_HELP = "Run the queued course checks."
+WORKER_HELP_ONCE = "check what is queued now, then stop"
+WORKER_ARGUMENTS = (
+    "Some arguments were not understood, so nothing was run. They are not repeated here. "
+    "Use --help to see the options."
+)
+WORKER_DRY_RUN = (
+    "Dry run: would check each queued run, store its report and delete its upload. "
+    "Nothing was read or changed."
+)
+WORKER_CHECK_OK = "The settings are complete and the checker's run table can be read."
+WORKER_NO_VARIABLE = "Set the environment variable {name} and run the command again."
+WORKER_NO_FOLDER = (
+    "{name} is not a folder. Create it, or correct the setting, and run again."
+)
+WORKER_DATABASE = "The database could not be used ({error}). Check {name} and that the migrations have run."
+WORKER_NO_UPLOAD = "The uploaded file is no longer there. Upload it again."
+WORKER_NO_PACKAGES = "A course package cannot be checked here yet. Upload a Moodle backup (.mbz) instead."
+WORKER_UNEXPECTED = (
+    "The check stopped with an unexpected error, so nothing was checked. Try again, and report "
+    "it if it happens again."
+)

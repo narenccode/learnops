@@ -115,3 +115,15 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+
+## The check worker (FR-C-09, part)
+
+`PYTHONPATH=modules/checker:libs python -m checker.worker` takes the queued runs of `checker.run`
+one at a time, checks the uploaded backup, stores the report and deletes the upload. It needs
+`CHECKER_DATABASE_URL` and `CHECKER_UPLOAD_DIR`. `--once` stops when the queue is empty, `--check`
+tests the settings and the table, `--dry-run` does nothing. It has no undo of its own. Each finished
+run is written to the audit log, so the database account also needs `INSERT` on `shared.audit_log`.
+
+Limits today: only `.mbz` uploads (a package zip needs the shared zip reader), and a run whose
+worker was killed stays `running`. So does one whose result the database could not take (the worker
+exits with 2), and its upload is deleted by then.
