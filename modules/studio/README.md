@@ -28,10 +28,10 @@ yet; `studio.package_store` (below) uses it to keep versions.
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
 
-## Stored packages and versions (FR-S-02, library only)
+## Stored packages and versions (FR-S-02, library)
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
-zip per version in the storage folder. No route calls it yet. The Studio image now copies `libs/media_storage`
+zip per version in the storage folder. Only the three read routes below call it; nothing writes through a route yet. The Studio image now copies `libs/media_storage`
 and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
 
 - `create_package(connection, store, course_link_id, slug, folder, author)` stores `folder` as version 1.
@@ -87,6 +87,32 @@ is changed.
 **Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
 Studio image was not built; two Studio services sharing one folder over a network share was not tried.
 
+## Package routes that read (FR-S-02, FR-S-10)
+
+Three routes, for a mentor of the course or an administrator. A learner is refused (403, EXT-07) before
+anything is read. They need a gateway session, `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without the
+last two they answer 503 and say which to set. Nothing is written: the database connection is read-only.
+
+| Route | Answer |
+|---|---|
+| `GET /api/packages` | The packages of the **launch course**, by name, each with its current version (`number`, `content_hash`, `created_at`) or `null` if it has none. An administrator gets the launch course too. A course that is not in `shared.course_link` is 403 `course_not_linked`. |
+| `GET /api/packages/{id}` | The same fields for one package. |
+| `GET /api/packages/{id}/export` | The current version as the zip that was stored, `attachment; filename="<name>-v<number>.zip"`. The zip is checked against its saved SHA-256 first; a copy that no longer matches is never sent. |
+
+- **Another course's package:** 403 `other_course` for a mentor; an administrator reaches any package. An id
+  that does not exist, or is not a lower-case hyphenated UUID, is 404 `not_found`.
+- **The answers hold no author, no storage key and no course link.** An author's `sub` means nothing to a mentor.
+- **A package with no version** opens with `current: null` and has nothing to export (404).
+- **Database or storage down:** 503 "try again in a minute"; a stored zip that no longer matches its hash is 500
+  and tells the mentor to ask the LearnOps administrator, who can restore the packages from the backup.
+- **The download** is copied to a folder of its own under the tool host's temporary folder and removed when the
+  answer has been sent, or at once if the copy fails.
+- **Not done:** the routes that write (create, import a zip, save a version), the upload limits that go with
+  them, validation on save, and the preview and the editor. No route is run against a live Moodle launch.
+
+**Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
+`STUDIO_DATABASE_URL` and they answer 503.
+
 ## Page HTML (FR-S-05, library only)
 
 `studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
@@ -99,7 +125,7 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
-## Session and course access (FR-S-10, library and one route)
+## Session and course access (FR-S-10)
 
 Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
 `__Host-learnops-session` cookie; Studio asks the gateway about that cookie (`GET /lti/session?tool=studio`)
@@ -113,7 +139,7 @@ and nothing else (no name, email or cookie).
   message. Studio never lets a request through when it cannot check it.
 - **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
   they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
-  No package route calls it yet.
+  The package routes below call it.
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.

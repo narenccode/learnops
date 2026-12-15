@@ -1,8 +1,8 @@
 """Studio web service: GET /health, a request id on every request, the access log, and the session.
 
 Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
-Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). No database
-and no package routes yet; they come in later pull requests.
+Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). The package routes
+that read (`studio.packages_web`) come with this service; the ones that write come in a later pull request.
 """
 
 import logging
@@ -26,9 +26,10 @@ from studio.auth import (
 )
 from studio.config import Settings, load_or_exit
 from studio.course_access import CourseLinks
-from studio.db import PostgresCourseLinks, read_only_connection
+from studio.db import PostgresCourseLinks, PostgresPackages, read_only_connection
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
+from studio.packages_web import PackageSource, add_package_routes
 
 SERVICE_NAME = "studio-web"
 REQUEST_ID_HEADER = "X-Request-Id"
@@ -55,9 +56,11 @@ def create_app(
     *,
     sessions: SessionSource | None = None,
     course_links: CourseLinks | None = None,
+    packages: PackageSource | None = None,
 ) -> FastAPI:
-    """`sessions` and `course_links` are for tests; the service asks the gateway named by
-    STUDIO_LTI_GATEWAY_URL and reads `shared.course_link` from STUDIO_DATABASE_URL."""
+    """`sessions`, `course_links` and `packages` are for tests; the service asks the gateway named by
+    STUDIO_LTI_GATEWAY_URL, reads `shared.course_link` from STUDIO_DATABASE_URL and reads packages from
+    that database and the folder STUDIO_STORAGE_ROOT."""
     settings = settings or load_or_exit(os.environ)
     if sessions is None and settings.lti_gateway_url:
         sessions = GatewaySessions(
@@ -68,6 +71,14 @@ def create_app(
         url, timeout = settings.database_url, settings.database_timeout_seconds
         course_links = PostgresCourseLinks(
             lambda: read_only_connection(url, timeout_seconds=timeout)
+        )
+    if packages is None and settings.database_url and settings.storage:
+        from media_storage.config import create_store
+
+        url, timeout = settings.database_url, settings.database_timeout_seconds
+        packages = PostgresPackages(
+            lambda: read_only_connection(url, timeout_seconds=timeout),
+            create_store(settings.storage),
         )
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -80,6 +91,7 @@ def create_app(
     )
 
     app.state.course_links = course_links
+    app.state.packages = packages
 
     @app.middleware("http")
     async def request_log(
@@ -158,4 +170,5 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    add_package_routes(app, require_principal)
     return app
