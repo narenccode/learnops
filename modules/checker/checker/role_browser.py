@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from . import messages
 from .errors import UsageError
-from .moodle_browser import STEP_WAIT_MS, BrowserSite, error_kind
+from .moodle_browser import STEP_WAIT_MS, BrowserSite, error_kind, open_page
 from .roles import PageView, Profile, ViewFailed
 
 # What a person sees: collapsed menus and hidden elements are left out.
@@ -64,7 +64,9 @@ class RoleSite(BrowserSite):
             self._step = "open the course page"
             page = context.new_page()
             page.set_default_timeout(STEP_WAIT_MS)
-            page.goto(f"{self._base}/course/view.php?name={quote(course, safe='')}")
+            open_page(
+                page, f"{self._base}/course/view.php?name={quote(course, safe='')}"
+            )
             self._step = "read the page"
             visible = page.evaluate(VISIBLE_TEXT)
             full = page.evaluate(FULL_TEXT)
