@@ -103,6 +103,26 @@ def test_a_whole_video_or_one_with_no_usable_length_is_accepted(
     assert (tmp_path / "v.mp4").read_bytes() == b"0123456789"
 
 
+class Chunked(Opener):
+    """A chunked answer the server closes early: read(n) raises IncompleteRead, which is no OSError."""
+
+    def open(self, url: str, timeout: float) -> Any:
+        import http.client
+
+        class Cut(io.BytesIO):
+            headers: dict[str, str] = {}
+
+            def read(self, size: int | None = -1) -> bytes:
+                raise http.client.IncompleteRead(b"0123456789")
+
+        return Cut()
+
+
+def test_a_chunked_answer_cut_short_is_a_failed_try_not_a_crash(tmp_path: Path) -> None:
+    with pytest.raises(BbbError, match="download failed"):
+        Client(URL, "s", Chunked(b"")).download(URL + "v.mp4", tmp_path / "v.mp4")
+
+
 def test_a_download_that_takes_too_long_is_stopped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

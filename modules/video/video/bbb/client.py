@@ -6,6 +6,7 @@ The shared secret is only used to sign the request; it is never logged or put in
 from __future__ import annotations
 
 import hashlib
+import http.client
 import time
 import urllib.parse
 import urllib.request
@@ -19,9 +20,8 @@ TIMEOUT_SECONDS = 30.0
 MAX_ANSWER_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 4 * 1024**3
 CHUNK = 1024 * 1024
-MAX_DOWNLOAD_SECONDS = (
-    4 * 3600
-)  # PROPOSED: one slow server must not hold the poll for ever
+# The owner's choice (4 hours): one slow server must not hold the poll for ever.
+MAX_DOWNLOAD_SECONDS = 4 * 3600
 
 
 class BbbError(Exception):
@@ -96,7 +96,8 @@ class Client:
                     if time.monotonic() - started > MAX_DOWNLOAD_SECONDS:
                         raise BbbError("download too slow")
                     out.write(chunk)
-        except OSError:
+        except (OSError, http.client.HTTPException):
+            # IncompleteRead (a chunked answer cut short) is an HTTPException, not an OSError.
             raise BbbError("download failed") from None
         if size == 0:
             raise BbbError("empty video")
