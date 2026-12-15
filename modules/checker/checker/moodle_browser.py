@@ -105,10 +105,14 @@ class BrowserSite:
             page = context.new_page()
             page.set_default_timeout(STEP_WAIT_MS)
             page.goto(f"{self._base}/login/index.php")
-            self._step = "fill the login form"
+            self._step = "fill the username"
             page.fill("#username", username)
+            self._step = "fill the password"
             page.fill("#password", password)
-            with page.expect_navigation():
+            self._step = "press Log in and wait for the next page"
+            # The page after the login may never finish loading everything (a slow or blocked
+            # resource), so the page content is enough.
+            with page.expect_navigation(wait_until="domcontentloaded"):
                 page.click("#loginbtn")
             if "/login/index.php" in page.url:
                 return None
