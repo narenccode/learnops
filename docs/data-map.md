@@ -31,7 +31,7 @@
 
 ### Backups (OPS-08)
 
-**Chosen by the Video owner; the guide left the period and who deletes to the owner and the peer reviewer** ([guide's answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7729057475)). The peer reviewer's agreement is recorded on [#395](https://github.com/narenccode/learnops/pull/395); until then this is the owner's choice.
+**Decided by owner and peer** ([peer reviewer's agreement](https://github.com/narenccode/learnops/pull/395#issuecomment-7729389528)); the guide left the period and who deletes to them ([guide's answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7729057475)). **Condition:** the backup is the whole tool database, so it also holds Grading's data. Grading's own retention (`GRADING_RETENTION_DAYS`, design Q34) is not set yet; if it is set shorter than 30 days, the backup period is looked at again.
 
 - **What a backup holds:** the whole tool database and the media store, so personal data from every module and
   lecture recordings.
