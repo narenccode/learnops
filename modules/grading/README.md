@@ -161,7 +161,28 @@ claims one due job of its handlers' types at a time and calls its handler.
   built). Two workers of one kind on one host share one heartbeat row (in Compose each container has its
   own host name). A job that `claim` marks `attempts_exhausted` is not audited yet.
 
-## The fetch worker (FR-G-01; design §5.1, §5.2, §5.4, §6.2; §13 row 15)
+**The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design §5.1, §5.2, §5.4; §13 row 15):
+`fetch_handler(connect, transport, environ)` is the runner's handler for `fetch` jobs. It reads the job's course
+with the rules of `grading fetch` and stores, per assignment, in one transaction:
+- **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
+  #186). Moodle does not give the service account the assignment's idnumber, so an unconfirmed assignment
+  is counted and nothing more of it is read. Nothing fills `assignment_key` yet: the confirmation page comes
+  later, so today a fetch stores nothing unless a row is added by hand on a test database.
+- its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
+- one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
+  the same version is stored once (a job may run more than once); a resubmission is a new row.
+  `moodle_snapshot` holds the attempt, time modified, status, marking state, which parts were found and the
+  `cmid`: never submission text.
+
+Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
+an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
+`GRADING_RETENTION_DAYS`, design Q34); marking an older version stale (FR-G-08); queuing the check and draft
+jobs that follow. **Undo** of what a fetch stored, for one course (a test or lab database only):
+`DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
+`DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
+(a version that a later job names must have that job removed first).
+
+**The fetch worker command** (`grading/worker.py`; design §6.2, §6.4):
 
 ```text
 cd modules/grading
@@ -175,28 +196,8 @@ Moodle site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`. `--config <file.yaml>` tak
 `--check` tests the settings and the database, and asks Moodle for each course with a queued fetch job.
 The worker's database connections (and `grading fetch`'s) cancel a query after 30 s (proposed) and use TCP
 keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
-tried again (review on #413).
-
-A fetch job reads its course with the rules of `grading fetch` and stores, per assignment, in one transaction:
-- **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
-  #186). Moodle does not give the service account the assignment's idnumber, so an unconfirmed assignment
-  is counted and nothing more of it is read. Nothing fills `assignment_key` yet: the confirmation page is
-  the next step, so today a fetch stores nothing unless a row is added by hand on a test database.
-- its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
-- one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
-  the same version is stored once (a job may run more than once); a resubmission is a new row.
-  `moodle_snapshot` holds the attempt, time modified, status, marking state, which parts were found and the
-  `cmid`: never submission text.
-
-Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
-an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
-`GRADING_RETENTION_DAYS`, design Q34), marking an older version stale (FR-G-08), and queuing the check and
-draft jobs that follow.
-
-**Undo:** stop the worker. What a fetch stored, for one course (a test or lab database only):
-`DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
-`DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
-(a version that a later job names must have that job removed first).
+tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
+the SQL above.
 
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
