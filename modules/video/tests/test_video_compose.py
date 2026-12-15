@@ -39,6 +39,11 @@ def test_the_host_port_default_does_not_collide_with_studio() -> None:
 
 
 def test_no_secret_value_is_written_into_the_compose_file() -> None:
+    # A variable reference such as ${BBB_SECRET:-} is fine; a value written after the name is not.
     text = (REPO / "compose.yaml").read_text(encoding="utf-8")
-    for word in ("SECRET", "PASSWORD", "TOKEN"):
-        assert word not in text.upper().replace("VIDEO_", ""), word
+    for line in text.splitlines():
+        upper = line.upper().replace("VIDEO_", "")
+        if not any(word in upper for word in ("SECRET", "PASSWORD", "TOKEN")):
+            continue
+        value = line.split(":", 1)[1].strip() if ":" in line else ""
+        assert value in ("", "|", ">") or value.startswith("${"), line
