@@ -2197,7 +2197,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
 | FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
 | FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`; **approve not on `main`** (#386) | none | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/` (#386); **no route** | none | Develop (L3) |
 | FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
 | FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
@@ -2235,6 +2235,19 @@ test.
 | Design §5.2: a job about a version names one that exists (the key #404 left out) | `test_a_job_about_a_version_names_one_that_exists`; live: `test_a_job_must_name_a_version_that_exists` | — | Apply |
 | Design §9.5, §5.3: one capped excerpt per source (README or report) per version, which expires after it was stored; indexed for the retention job | `test_an_excerpt_is_one_per_source_and_expires`; live: `test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report` | — | Apply |
 | OPS-07, decision 0024: each `down` drops exactly what its `up` created, the foreign key on `grading.job` included | `test_each_down_drops_exactly_what_its_up_creates`; live: `test_down_removes_the_schema_and_up_applies_again` | — | Apply |
+
+## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
+
+No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/approval/` |
+|---|---|---|
+| A mentor approves a ready lesson of their course; who and when are recorded and audited | C-09, OPS-06 | `test_a_first_run_is_approved_and_audited`, `test_approve_records_who_and_takes_the_waiting_version`, `test_another_courses_lesson_is_not_found` |
+| A waiting version is served only after approval; the old one is kept; a failure puts all back | FR-V-11, C-09 | `test_approving_swaps_the_waiting_version_in_and_keeps_the_old_one`, `test_if_the_entry_cannot_be_written_every_file_goes_back`, `test_what_cannot_be_approved_is_refused_and_unchanged` |
+| Discarding cannot delete a newer run's files; a failed swap keeps the earlier backup | FR-V-11, C-09 | `test_no_new_run_can_be_queued_while_the_waiting_files_are_deleted`, `test_the_waiting_files_are_gone_before_the_discard_commits`, `test_a_version_still_being_made_is_not_discarded`, `test_a_discard_that_stops_half_way_can_never_be_approved`, `test_the_older_backup_is_dropped_only_when_the_swap_is_committed` |
+| `lesson.json` is never missing during a swap; a failed undo carries on and names the files | FR-V-11, UI-05 | `test_the_lesson_file_is_never_missing_while_swapping`, `test_the_lesson_file_is_moved_in_after_every_other_new_file`, `test_a_move_that_fails_puts_everything_back`, `test_an_undo_that_also_fails_carries_on_and_names_the_files` |
+| A busy or removed lesson is left alone, a discard is audited, an interrupt puts the files back | FR-V-11, OPS-06 | `test_a_job_in_either_busy_state_stops_approve_and_discard`, `test_a_removed_lesson_cannot_be_approved_or_discarded`, `test_a_discard_is_audited`, `test_an_interrupt_in_the_middle_of_a_swap_puts_everything_back` |
+| Discarding deletes only the waiting version | FR-V-11 | `test_discarding_deletes_only_the_waiting_version` |
 
 ## Video: recordings without sound (`modules/video/video/transcode/`), FR-V-03, Release 3
 
