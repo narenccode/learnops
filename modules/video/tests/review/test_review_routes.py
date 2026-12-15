@@ -169,3 +169,16 @@ def test_reprocess_is_for_an_administrator_only() -> None:
     answer = client(review, ADMIN).post(f"/lessons/{ID}/reprocess", headers=HEADER)
     assert answer.status_code == 202 and answer.json()["state"] == "queued"
     assert review.calls == [("reprocess", ID)]
+
+
+def test_a_service_started_without_a_media_folder_still_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The store is opened on first use: an unwritable default folder must not stop `create_app`."""
+    monkeypatch.setenv("VIDEO_LTI_GATEWAY_URL", "https://gw.invalid")
+    monkeypatch.setenv("VIDEO_DATABASE_URL", "postgresql://x@127.0.0.1:1/x")
+    monkeypatch.setenv("GATEWAY_BASE_URL", BASE)
+    monkeypatch.setenv("MEDIA_ROOT", "/proc/definitely/not/writable")
+    assert (
+        TestClient(create_app(Settings.from_env({}))).get("/health").status_code == 200
+    )

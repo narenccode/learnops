@@ -71,7 +71,7 @@ def _postgres_review(env: Mapping[str, str]) -> "Review":
     database = env.get("VIDEO_DATABASE_URL", "").strip()
     return PostgresReview(
         lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
-        create_store(StorageSettings.from_env(env)),
+        lambda: create_store(StorageSettings.from_env(env)),
         env.get("MEDIA_BASE_URL", ""),
     )
 

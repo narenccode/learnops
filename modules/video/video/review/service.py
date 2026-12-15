@@ -38,12 +38,21 @@ class PostgresReview:
     def __init__(
         self,
         connect: Callable[[], AbstractContextManager[Any]],
-        store: MediaStore,
+        store: MediaStore | Callable[[], MediaStore],
         media_base_url: str,
     ) -> None:
         self._connect = connect
-        self._store = store
+        self._open_store = store
+        self._opened: MediaStore | None = None
         self._base = media_base_url
+
+    @property
+    def _store(self) -> MediaStore:
+        """Opened on first use, so a service that never touches media does not need the media folder."""
+        if self._opened is None:
+            opened = self._open_store
+            self._opened = opened() if callable(opened) else opened
+        return self._opened
 
     def _lesson(self, db: Any, who: Principal, lesson_id: str) -> tuple[str, str]:
         row = db.execute(_FIND, (lesson_id, who.iss, who.context_id)).fetchone()
