@@ -2147,6 +2147,24 @@ Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker u
 | Design §5.3: a failure queues the job again after a delay while it has attempts left, otherwise it is final | `test_a_failure_with_a_retry_queues_the_job_again_later`, `test_a_failure_without_a_retry_or_attempts_left_is_final` | — | Apply |
 | OPS-03, design §5.2: one heartbeat row per worker and host, refreshed | `test_a_heartbeat_is_one_row_per_worker_and_host` | — | Apply |
 | Design §6.3, UI-05: `GRADING_JOB_LEASE_S` (120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (5, 1 to 20); ASCII whole numbers only; a bad value names the setting, never echoes it | `test_the_defaults_are_the_designs`, `test_the_environment_sets_both`, `test_a_value_outside_its_range_is_refused_with_the_name_only` | — | Apply |
+## Grading: the worker loop (`modules/grading/grading/jobs/runner.py`), Release 4
+
+Tests in `modules/grading/tests/test_job_runner.py` (no database: a fake queue and connection, short waits) and
+`test_job_runner_postgres.py` (PostgreSQL 16, two workers on one database; skipped unless `TEST_DATABASE_URL` names an
+empty database; CI has none). Design §13 row 13 (the runner and heartbeat), tests T13 and T14. Foundation for FR-G-01 to
+FR-G-08: no handler exists yet. Run on 15 Dec 2026 with a local, throwaway PostgreSQL 16; three deliberate breaks (the
+lease keeper not started, the stop ignored, the lost-lease guard removed) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| Design §5.3, T13: a returned handler finishes the job; `Retry` queues it again after a doubling backoff while attempts are left; `Failed` or an unexpected error fails it; two workers never run the same job | `test_a_job_that_returns_is_finished`, `test_a_retry_is_queued_again_after_a_doubling_backoff`, `test_backoff_doubles_and_stops_at_fifteen_minutes`, `test_a_failed_job_is_failed_and_audited_without_its_payload`, `test_an_unexpected_error_fails_the_job_and_logs_its_class_only`; live: `test_two_workers_never_run_the_same_job` | — | Apply |
+| Design §5.3, T14: a long job keeps its lease; a worker that lost its lease neither finishes nor fails the job; a killed worker's job is taken again after its lease | `test_a_long_job_keeps_its_lease_and_heartbeat`, `test_a_lost_lease_stops_the_job_from_being_finished`, `test_a_finish_refused_by_the_fence_is_a_lost_lease`, `test_each_run_of_a_worker_has_its_own_owner_name`; live: `test_a_long_job_keeps_its_lease_past_the_lease_time`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job`, `test_a_job_of_a_killed_worker_is_taken_again_after_its_lease` | — | Analyse |
+| Design §5.3, B4 R8, R11: a `write` job that asks for a retry is not queued again and is recorded as failed | `test_a_write_job_that_asks_for_a_retry_is_audited_as_failed`, `test_a_retry_on_the_last_attempt_is_audited_as_failed` | — | Apply |
+| OPS-03, design §6.4: the heartbeat is written at start, between jobs and during long jobs, and is what `/health` counts | `test_the_heartbeat_is_written_at_start_and_not_on_every_empty_claim`, `test_a_long_job_keeps_its_lease_and_heartbeat`; live: `test_the_heartbeat_is_what_health_counts` | — | Apply |
+| Design §6.4: on SIGTERM or SIGINT a worker stops claiming and finishes the job in hand | `test_sigterm_and_sigint_set_the_stop`, `test_a_stop_during_a_job_finishes_it_and_claims_nothing_more` | — | Apply |
+| OPS-03: a database that does not answer is waited for and connected to again; a finish that cannot reach it leaves the job to its lease; no database text is logged | `test_a_database_that_does_not_answer_is_waited_for_and_reconnected`, `test_a_finish_that_cannot_reach_the_database_leaves_the_job_to_its_lease` | — | Apply |
+| OPS-06, design §6.4: a failed job and a lost lease are audited as `system:grading-<kind>` with ids only, never the payload | `test_a_failed_job_is_failed_and_audited_without_its_payload`; live: `test_a_failed_job_is_audited_with_ids_only`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job` | — | Apply |
+
 ## Video command audit entries (`modules/video/video/step_audit.py`), OPS-06, Release 3
 
 | Rule | PRD | Test(s) |

@@ -134,8 +134,26 @@ holds the lease: same worker, same attempt, lease not expired, so a stale proces
 nothing; `fail` queues the job again after a delay while it
 has attempts left), and `heartbeat`. **A `write` job runs once:** it is never claimed again after its lease
 expires and never queued again after a failure; it waits for the mentor (design §10.1; B4 R8, R11). Settings:
-`GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20). No worker
-uses the queue yet.
+`GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20).
+
+**Worker loop** (`grading/jobs/runner.py`, design §5.3, §6.4): `Runner(kind, handlers, connect, settings).run()`
+claims one due job of its handlers' types at a time and calls its handler.
+- A handler that returns finishes the job; `Retry(code)` queues it again after 30 s, doubling to at most 15 min,
+  while attempts are left (never a `write` job); `Failed(code)` or any other error fails it. An unexpected
+  error is logged by its class name only and stored as `unexpected_error`.
+- While a handler runs, a thread on its own connection extends the lease every third of `GRADING_JOB_LEASE_S`
+  and writes the heartbeat. A lost lease sets `JobContext.lease_lost`; the job is then left alone (another
+  worker may hold it) and `job.lease_lost` is audited.
+- The heartbeat (`grading.worker_heartbeat`: the worker's kind and its host name) is written at start, between
+  jobs and during long jobs, every 30 s; `/health` counts the workers seen in the last 120 s.
+- SIGTERM or SIGINT (`stop_on_signals`): no new claim; the job in hand is finished first. A worker killed
+  outright leaves its job to the lease, which runs out and returns it to the queue.
+- A database that does not answer is waited for (doubling, at most 60 s) and connected to again.
+- A job that ends failed, and a lost lease, are written to `shared.audit_log` as `system:grading-<kind>`, with
+  the job, site, course, attempt and error code only, never the payload (OPS-06).
+- **Not yet:** no handler and no command to start a worker: both come with the fetch worker (design §13 row
+  15). One job per process; more workers are more containers (`GRADING_WORKER_CONCURRENCY` is not built). A
+  job that `claim` marks `attempts_exhausted` is not audited yet.
 
 ## Web service, part 1 (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04)
 
