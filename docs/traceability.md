@@ -2294,7 +2294,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 
 ## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
 
-Tests in `modules/grading/tests/test_web.py` (no database; a fake session source and a local fake gateway)
+Tests in `modules/grading/tests/test_grading_web.py` (no database; a fake session source and a local fake gateway)
 and `test_web_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database; CI
 has none). Design §13 row 14, first part: no course routes, no POST routes, no pages yet. Run on 15 Dec 2026
 with a local, throwaway PostgreSQL 16.
