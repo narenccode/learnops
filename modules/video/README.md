@@ -333,6 +333,16 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 - **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
 - **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
 
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
+the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
