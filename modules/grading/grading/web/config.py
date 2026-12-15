@@ -32,6 +32,9 @@ class WebSettings:
     lti_gateway_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     database_url: str | None = field(default=None, repr=False)
     database_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    # The address users open (shared with the gateway and Video): the `Origin` a change must come
+    # from (SEC-09). Without it every route that changes something answers 503.
+    gateway_base_url: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> WebSettings:
@@ -49,6 +52,7 @@ class WebSettings:
             ),
             database_url=_database_url(env, "GRADING_DATABASE_URL"),
             database_timeout_seconds=_seconds(env, "GRADING_DATABASE_TIMEOUT_SECONDS"),
+            gateway_base_url=_http_url(env, "GATEWAY_BASE_URL"),
         )
 
 

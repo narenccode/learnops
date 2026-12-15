@@ -177,6 +177,31 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant is not connected to the LTI gateway.",
         "The tool administrator sets GRADING_LTI_GATEWAY_URL.",
     ),
+    # Course access (design §6.1, SEC-02) and the CSRF check (SEC-09).
+    "course_not_found": (
+        "This course was not found.",
+        "Open the grading assistant from the Moodle course you want to work on.",
+    ),
+    "course_not_linked": (
+        "This Moodle course is not linked to LearnOps yet.",
+        "Ask the tool administrator to link the course, then open the grading assistant again.",
+    ),
+    "database_not_configured": (
+        "The grading assistant is not connected to its database.",
+        "The tool administrator sets GRADING_DATABASE_URL.",
+    ),
+    "database_unavailable": (
+        "The grading database did not answer, so your course could not be checked.",
+        "Try again in a minute. If it keeps failing, tell the tool administrator.",
+    ),
+    "not_from_the_page": (
+        "This change did not come from the grading assistant's own page, so it was refused.",
+        "Reload the grading assistant from your Moodle course and try again.",
+    ),
+    "csrf_not_configured": (
+        "The grading assistant does not know its public address, so it cannot accept changes.",
+        "The tool administrator sets GATEWAY_BASE_URL.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
