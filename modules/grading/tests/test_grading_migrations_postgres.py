@@ -238,6 +238,8 @@ def test_a_heartbeat_is_one_row_per_worker_and_host(conn: Any) -> None:
 
 
 def test_down_removes_the_schema_and_up_applies_again(conn: Any) -> None:
+    conn.execute("DELETE FROM grading.submission_check")
+    conn.execute("DELETE FROM grading.check_run")
     conn.execute("DELETE FROM grading.job")
     conn.execute("DELETE FROM grading.submission_excerpt")
     conn.execute("DELETE FROM grading.submission_version")
@@ -368,4 +370,119 @@ def test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report(
     assert (
         _rule_refusing(conn, insert, [version, "notes", "30 days"])
         == "submission_excerpt_source_check"
+    )
+
+
+# --- the check result tables (design §5.2; PRD C3.5) ---------------------------------------------
+
+CHECK_INSERT = (
+    "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, "
+    "result, reason_code, evidence, learner_originated, duration_ms) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+
+
+def _check_run(conn: Any) -> uuid.UUID:
+    row = conn.execute(
+        "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
+        [_version(conn), _job(conn)],
+    ).fetchone()
+    return row[0]
+
+
+def _check(run: uuid.UUID, **change: Any) -> list[Any]:
+    values: dict[str, Any] = {
+        "check_run_id": run,
+        "check_key": "2.1",
+        "check_name": "http_ok",
+        "check_arg": "demo_url",
+        "result": "pass",
+        "reason_code": None,
+        "evidence": "HTTP 200 in 412 ms",
+        "learner_originated": False,
+        "duration_ms": 412,
+    } | change
+    return list(values.values())
+
+
+def test_a_check_run_needs_a_version_and_its_checks_a_run(conn: Any) -> None:
+    missing = uuid.uuid4()
+    assert (
+        _rule_refusing(
+            conn,
+            "INSERT INTO grading.check_run (version_id) VALUES (%s)",
+            [missing],
+        )
+        == "check_run_version_id_fkey"
+    )
+    assert _rule_refusing(conn, CHECK_INSERT, _check(missing)) == (
+        "submission_check_check_run_id_fkey"
+    )
+    # A run started by hand names no job.
+    conn.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s)", [_version(conn)]
+    )
+
+
+def test_a_check_is_stored_once_per_key_with_its_result(conn: Any) -> None:
+    run = _check_run(conn)
+    conn.execute(CHECK_INSERT, _check(run))
+    conn.execute(
+        CHECK_INSERT,
+        _check(
+            run,
+            check_key="2.2",
+            result="fail",
+            reason_code="http_status",
+            evidence="HTTP 404",
+        ),
+    )
+    assert (
+        _rule_refusing(conn, CHECK_INSERT, _check(run))
+        == "submission_check_one_per_key"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "constraint"),
+    [
+        ({"check_name": "port_scan"}, "submission_check_name_check"),
+        (
+            {"result": "skipped", "reason_code": "not_run"},
+            "submission_check_result_check",
+        ),
+        ({"reason_code": "http_status"}, "submission_check_reason_unless_pass"),
+        (
+            {"result": "error", "reason_code": None},
+            "submission_check_reason_unless_pass",
+        ),
+        ({"check_key": "0.1"}, "submission_check_check_key_check"),
+        ({"check_key": "2"}, "submission_check_check_key_check"),
+        ({"evidence": "x" * 501}, "submission_check_evidence_check"),
+        ({"duration_ms": -1}, "submission_check_duration_ms_check"),
+        ({"check_arg": ""}, "submission_check_check_arg_check"),
+        (
+            {"result": "fail", "reason_code": "Not A Code"},
+            "submission_check_reason_code_check",
+        ),
+    ],
+    ids=[
+        "an unknown check",
+        "an unknown result",
+        "a pass with a reason",
+        "an error without a reason",
+        "criterion 0",
+        "no check number",
+        "evidence too long",
+        "negative time",
+        "an empty argument",
+        "a reason that is not a code",
+    ],
+)
+def test_a_bad_check_is_refused_by_its_rule(
+    conn: Any, change: dict[str, Any], constraint: str
+) -> None:
+    assert (
+        _rule_refusing(conn, CHECK_INSERT, _check(_check_run(conn), **change))
+        == constraint
     )

@@ -126,7 +126,7 @@ local server with a certificate authority made for the test.
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
 tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
-`submission_excerpt`; nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+`submission_excerpt`) and for check results (`check_run`, `submission_check`; nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
