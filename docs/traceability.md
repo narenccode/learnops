@@ -2208,6 +2208,19 @@ Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`
 | A database error does not show the database address; the connection is read only | OPS-08, C-06 | `test_a_driver_error_does_not_show_the_address`, `test_the_connection_is_opened_read_only` |
 | The two queries skip a lesson whose raw file was deleted (raw only) and a removed lesson (both) | OPS-08, FR-V-15 | `test_only_what_a_restore_must_bring_back_is_asked_for` (`test_restore_check_postgres.py`, skips without `TEST_DATABASE_URL`) |
 
+## Video review routes (`modules/video/video/review/`), FR-V-05, FR-V-11, FR-V-13, C-09, Release 3
+
+Routes tested with a fake gateway and fake review, and the service on PostgreSQL 16 with a local store
+(`test_review_postgres.py`, skipped in CI, which has no database). **NOT VERIFIED:** with a gateway, S3, or Moodle 5.3.
+
+| Rule | PRD | Test(s) in `modules/video/tests/review/` |
+|---|---|---|
+| A change without the page's CSRF header runs nothing; no session is a 401; a bad id is a 404 | SEC-09, SEC-01 | `test_review_routes.py` (the three parametrised tests) |
+| Titles in the wrong shape are a 422; times never change; each edit is audited | FR-V-05 | `test_titles_in_the_wrong_shape_are_a_422`, `test_titles_change_only_titles_and_are_audited` |
+| No snippet for a draft; the snippet and path after approval | FR-V-13, C-09 | `test_the_snippet_is_refused_for_a_draft_and_given_after_approval` |
+| Only an administrator may re-process; a second request while one waits is refused | FR-V-11 | `test_reprocess_is_for_an_administrator_only`, `test_reprocess_queues_one_job_and_a_second_is_refused` |
+| Another course's lesson is "not found" for every action | SEC-01 | `test_another_courses_lesson_is_not_found_for_every_action` |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.
