@@ -32,12 +32,32 @@ class Snippet:
     html: str
 
 
+def usable_base(raw: str) -> str:
+    """`MEDIA_BASE_URL` as the address to put in front of a relative path, or "" if it cannot be used.
+
+    Only a plain https address: no user name or password, no query and no fragment, no space or control
+    character, and a host and port that parse. A value that cannot be read gives "" and never raises, so a
+    wrong setting cannot stop the service from starting. It is read from the environment each time and
+    never stored (C-08).
+    """
+    base = raw.strip().rstrip("/")
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in base):
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(base)
+        parts.port  # noqa: B018 - raises ValueError for a port that is not a number or out of range
+    except ValueError:  # for example "https://[": an unclosed bracket
+        return ""
+    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
+        return ""  # no host name (for example "https://:443") is not an address
+    if "@" in parts.netloc:  # a user name or password would end up in a page
+        return ""
+    return base
+
+
 def build(folder: str, base_url: str) -> Snippet:
-    base = base_url.strip().rstrip("/")
-    parts = urllib.parse.urlsplit(base)
-    if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
-        raise SnippetRefused(messages.NO_BASE)
-    if "@" in parts.netloc:  # a user name or password would be pasted into the Page
+    base = usable_base(base_url)
+    if not base:
         raise SnippetRefused(messages.NO_BASE)
     at = html.escape(f"{base}/{folder}", quote=True)
     return Snippet(

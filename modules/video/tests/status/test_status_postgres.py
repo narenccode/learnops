@@ -166,6 +166,29 @@ def test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters
     assert plain is not None and plain["chapters"] == []
 
 
+def test_the_detail_gives_the_lesson_folder_and_the_media_address(db: Any) -> None:
+    import psycopg
+
+    lesson_id = failed_lesson(db)
+
+    def connect() -> Any:
+        return psycopg.connect(URL, autocommit=True)
+
+    found = PostgresLessons(connect, None, "https://media.lab.invalid").get(
+        MENTOR, lesson_id
+    )
+    assert found is not None
+    assert found["folder"] == "courses/intro/01-basics/01-welcome"  # relative (C-08)
+    assert found["media_base_url"] == "https://media.lab.invalid"
+    # No address set: the page is told so by an empty text, and the folder is still given.
+    unset = PostgresLessons(connect).get(MENTOR, lesson_id)
+    assert unset is not None and unset["media_base_url"] == ""
+    assert unset["folder"] == "courses/intro/01-basics/01-welcome"
+    # The list does not carry them: only the detail page needs them.
+    listed = PostgresLessons(connect, None, "https://media.lab.invalid").list(MENTOR)
+    assert all("folder" not in item and "media_base_url" not in item for item in listed)
+
+
 @pytest.mark.parametrize("error", ["config", "storage", "os"])
 def test_a_media_store_that_cannot_be_opened_still_gives_the_database_detail(
     db: Any, error: str
