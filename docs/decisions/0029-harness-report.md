@@ -1,7 +1,7 @@
 # The harness writes one report with a status for every stage
 
 **Date:** 2026-12-14
-**Status:** proposed by the module owner; checker design section 7 asks for this record.
+**Status:** decided by owner and peer (agreed in review on https://github.com/narenccode/learnops/pull/424); checker design section 7 asks for this record.
 **Requirement:** PRD FR-C-08, C2.7
 **Numbering:** 0029; taken again at merge if another record has merged first.
 
