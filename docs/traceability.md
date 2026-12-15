@@ -2108,7 +2108,7 @@ No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
 ## Course Checker mentor web API (`modules/checker/checker/web.py`), Release 1
 
 Part of FR-C-09: **not complete** (no page, no package zip, no role-test results). Tests:
-`modules/checker/tests/test_web.py`. The database is faked except in
+`modules/checker/tests/test_checker_web.py`. The database is faked except in
 `test_on_postgresql_the_run_and_its_audit_entry_are_saved_together` (needs `TEST_DATABASE_URL`).
 
 | What holds | Requirement | Tests |
