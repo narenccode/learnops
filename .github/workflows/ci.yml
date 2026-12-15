@@ -58,6 +58,24 @@ jobs:
             pytest -v -rs | tee "$RUNNER_TEMP/unit.log"
           fi
 
+      - uses: actions/setup-node@v4
+        if: hashFiles('modules/video/frontend/package-lock.json') != ''
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: modules/video/frontend/package-lock.json
+
+      - name: Video pages (install from the lock file, format, lint, types, tests, build)
+        if: hashFiles('modules/video/frontend/package-lock.json') != ''
+        working-directory: modules/video/frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
       - name: Symlink tests must pass, not skip
         run: |
           # Skips elsewhere are allowed. These three exist to prove that links cannot leave a

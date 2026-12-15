@@ -2,7 +2,7 @@
 
 Run: `uvicorn video.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
 With VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL set it also serves the lesson status routes
-(`video.status`). No upload and no media routes yet (nothing under `.pending/` or `.trash/` may ever
+(`video.status`). With `VIDEO_STATIC_DIR` it also serves the built pages at `/app/`. No upload and no media routes yet (nothing under `.pending/` or `.trash/` may ever
 be served as media, design section 9).
 """
 
@@ -12,6 +12,7 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request, Response
@@ -58,6 +59,16 @@ def _status_parts(
         gateway, tool="video", messages=SESSION_MESSAGES, timeout_seconds=5
     )
     return sessions, PostgresLessons(connect), public
+
+
+def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
+    """Serve the built pages at /app/ when `VIDEO_STATIC_DIR` names a folder that holds them (the Docker
+    image does). The pages use relative links, so any path prefix in front of the service works."""
+    raw = env.get("VIDEO_STATIC_DIR", "").strip()
+    if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/app", StaticFiles(directory=raw, html=True), name="pages")
 
 
 def create_app(
@@ -128,4 +139,5 @@ def create_app(
 
         add_status_routes(app, *parts)
 
+    _serve_pages(app, os.environ)
     return app

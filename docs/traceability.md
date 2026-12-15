@@ -2178,6 +2178,18 @@ lease keeper not started, the stop ignored, the lost-lease guard removed) each f
 |---|---|---|
 | Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
 
+## Video pages: the front-end setup (`modules/video/frontend/`, `video/web.py`), UI-01 to UI-07 (part), Release 3
+
+Setup and an empty page only; no upload, status or lesson page yet. **NOT VERIFIED:** the Docker build, a browser
+at the UI-02 sizes, a screen reader and the load time.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The page has a title, a main area and a link to skip to it; its text comes from one strings file | UI-03, UI-07 | `frontend/src/App.test.tsx` (`npm test`) |
+| Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
+| The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
+| Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.

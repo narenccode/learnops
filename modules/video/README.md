@@ -266,6 +266,29 @@ and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An
 purpose: both are the same kind of container. **Nothing calls it yet:** the
 upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
 
+## Pages (front end, PRD C4.4)
+
+The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
+**This is the setup and an empty page** (a title, a skip link and a sentence): the upload, status and lesson
+pages come in later pull requests.
+
+```powershell
+cd modules/video/frontend
+npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
+npm run dev                  # local page with reload
+npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
+```
+
+- **Packages** are pinned exactly in `package.json` and `package-lock.json`. The licence rule and the check of
+  every package's licence are in #366 (PRD C-11); this pull request cannot merge before it. `lightningcss`
+  (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Add a package only after reading #366.
+- **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Strings** are all in `src/strings.ts` (UI-07). **NOT VERIFIED:** the Docker build (not run here), a browser
+  at 375x812 and at 125 % and 150 % zoom (UI-02), a screen reader (UI-03), and the 2 s load time (UI-06).
+- **Undo:** delete `modules/video/frontend/`; the service then serves no pages.
+
 ## Lesson status (FR-V-10)
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web

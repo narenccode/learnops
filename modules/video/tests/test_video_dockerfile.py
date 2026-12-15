@@ -33,3 +33,17 @@ def test_every_shared_library_the_module_imports_is_in_the_image() -> None:
     assert imported & libraries
     for name in sorted(imported & libraries):
         assert f"COPY libs/{name} ./{name}" in DOCKERFILE, name
+
+
+def test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts() -> (
+    None
+):
+    assert "FROM node:22-slim AS pages" in DOCKERFILE
+    assert "npm ci --ignore-scripts" in DOCKERFILE
+    assert "COPY --from=pages /pages/dist /srv/video-pages" in DOCKERFILE
+    assert "VIDEO_STATIC_DIR=/srv/video-pages" in DOCKERFILE
+
+
+def test_node_is_not_in_the_final_image() -> None:
+    final = DOCKERFILE.split("FROM python:3.12-slim")[1]
+    assert "node" not in final.lower().replace("node_modules", "")
