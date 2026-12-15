@@ -68,3 +68,6 @@ def test_tusd_sends_the_session_and_page_headers_to_the_hooks_and_nothing_else()
     command = [str(part) for part in services()["video-tusd"]["command"]]  # type: ignore[attr-defined]
     assert "-hooks-http-forward-headers=Cookie,Origin,X-LearnOps-CSRF" in command
     assert "-behind-proxy" in command
+    assert (
+        "-disable-download" in command
+    )  # tusd serves no file back; a second layer behind the proxy check

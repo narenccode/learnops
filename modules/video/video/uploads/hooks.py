@@ -179,6 +179,7 @@ def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
         return
     temp = f"{TEMP_PREFIX}{tus_id}"
     key = f"{RAW_PREFIX}{row.lesson_id}/{row.role}."
+    target = ""
     try:
         extension = checks.check_declared(
             str(meta.get("filename", "")), 1, hooks.limits
@@ -192,11 +193,23 @@ def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
         elif not hooks.store.exists(target):  # in neither place: the file is lost
             raise StorageError("upload file missing")
         # else: an earlier call moved it and then failed to record it; it was checked then
-    except (UploadRefused, StorageError):
-        hooks.uploads.abort(tus_id)  # the file is not a video, or could not be moved
-        _remove(hooks.store, tus_id)
-        log.warning("upload.refused_after_upload", extra={"action": "upload.finish"})
-        return
+    except (UploadRefused, StorageError) as error:
+        # Two overlapping calls: the other one moved the file after this one saw it in `tus/`, so
+        # reading or moving it failed here. That is not a bad file: carry on as for a retry, and
+        # `finish` below records it (or loses the race, which `_settle` handles).
+        moved_by_other = (
+            isinstance(error, StorageError)
+            and target != ""
+            and not hooks.store.exists(temp)
+            and hooks.store.exists(target)
+        )
+        if not moved_by_other:
+            hooks.uploads.abort(tus_id)  # not a video, or could not be moved
+            _remove(hooks.store, tus_id)
+            log.warning(
+                "upload.refused_after_upload", extra={"action": "upload.finish"}
+            )
+            return
     try:
         recorded = hooks.uploads.finish(tus_id, target)
     except Exception:

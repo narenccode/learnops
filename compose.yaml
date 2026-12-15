@@ -90,6 +90,7 @@ services:
       - "-port=8080"
       - "-base-path=/uploads/"
       - "-behind-proxy"
+      - "-disable-download"
       - "-upload-dir=/srv/learnops-media/tus"
       - "-max-size=${VIDEO_MAX_UPLOAD_BYTES:-4294967296}"
       - "-hooks-http=http://video-upload-hooks:8000/hooks"

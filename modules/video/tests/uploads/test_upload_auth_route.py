@@ -72,7 +72,7 @@ def test_a_mentor_may_start_an_upload_in_their_course() -> None:
 
 @pytest.mark.parametrize("who", [OTHER_MENTOR, FOREIGN_ADMIN])
 def test_another_course_or_platform_may_not(who: Principal) -> None:
-    assert ask(who) == 404
+    assert ask(who) == 403
 
 
 def test_an_administrator_of_the_platform_may() -> None:
@@ -95,8 +95,8 @@ def test_the_owner_may_resume_look_at_or_stop_their_upload(method: str) -> None:
 
 @pytest.mark.parametrize("who", [OTHER_MENTOR, FOREIGN_ADMIN])
 def test_someone_elses_upload_looks_like_no_upload(who: Principal) -> None:
-    assert ask(who, "HEAD", f"/uploads/{TUS}", uploads=with_upload()) == 404
-    assert ask(who, "HEAD", "/uploads/" + "b" * 32, uploads=with_upload()) == 404
+    assert ask(who, "HEAD", f"/uploads/{TUS}", uploads=with_upload()) == 403
+    assert ask(who, "HEAD", "/uploads/" + "b" * 32, uploads=with_upload()) == 403
 
 
 def test_an_administrator_may_resume_any_upload_of_the_platform() -> None:
@@ -107,9 +107,16 @@ def test_an_administrator_may_resume_any_upload_of_the_platform() -> None:
     "uri", ["/uploads/", "/uploads/..%2F", "/uploads/x?y=1", "/other"]
 )
 def test_an_odd_path_is_not_an_upload(uri: str) -> None:
-    assert ask(method="HEAD", uri=uri, uploads=with_upload()) == 404
+    assert ask(method="HEAD", uri=uri, uploads=with_upload()) == 403
 
 
 @pytest.mark.parametrize("method", ["GET", "OPTIONS", "PUT", ""])
 def test_other_methods_are_refused(method: str) -> None:
     assert ask(method=method, uploads=with_upload()) == 403
+
+
+@pytest.mark.parametrize("odd", ["a" * 31, "a" * 33, "A" * 32, "g" * 32])
+def test_only_a_32_character_lowercase_hex_id_is_looked_up(odd: str) -> None:
+    uploads = FakeUploads()
+    uploads.start(MENTOR, LESSON, "main", 10, odd)  # exists, but is not a possible id
+    assert ask(method="HEAD", uri=f"/uploads/{odd}", uploads=uploads) == 403

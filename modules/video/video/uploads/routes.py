@@ -3,7 +3,9 @@
 The proxy sends the original method in `X-Original-Method` and the original path in `X-Original-URI`
 (README has an nginx example); the browser's cookie, `Origin`, CSRF header and `Upload-Metadata` come
 along unchanged. 204 lets the request through to `tusd`. Resuming, looking at or stopping an upload
-that is not the caller's is a 404, so no one learns it exists (SEC-02, design section 5).
+that is not the caller's is a 403, the same as for one that does not exist, so no one learns it exists
+(SEC-02, design section 5). It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403
+from the check: any other status is a 500 for the client.
 """
 
 from __future__ import annotations
@@ -49,12 +51,12 @@ def add_upload_auth(
         if method == "POST":
             meta = hooks.parse_metadata(request.headers.get("Upload-Metadata"))
             allowed = access.may_create(who, uploads.lesson(meta.get("lesson", "")))
-            refusal = _answer(404, "lesson_not_found", upload_messages.NO_LESSON)
+            refusal = _answer(403, "lesson_not_found", upload_messages.NO_LESSON)
         else:
             path = urlsplit(request.headers.get("X-Original-URI", "")).path
             tus_id = path.removeprefix(PREFIX).strip("/")
             allowed = bool(TUS_ID.match(tus_id)) and access.may_use(
                 who, uploads.by_tus(tus_id)
             )
-            refusal = _answer(404, "upload_not_found", upload_messages.NOT_FOUND)
+            refusal = _answer(403, "upload_not_found", upload_messages.NOT_FOUND)
         return Response(status_code=204, headers=NO_STORE) if allowed else refusal

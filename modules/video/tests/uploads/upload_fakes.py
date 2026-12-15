@@ -64,6 +64,10 @@ class FakeUploads:
 
     def finish(self, tus_id: str, key: str) -> bool:
         row = self.rows[tus_id]
+        if (
+            row.state != "in_progress"
+        ):  # like the real update: only an upload still in progress
+            return False
         self.rows[tus_id] = UploadRef(
             row.id,
             row.lesson_id,

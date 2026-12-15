@@ -280,10 +280,10 @@ Resumable chunked uploads use the tus protocol. Three pieces work together; **no
   SEC-09), the name and size (`video.uploads.checks`) and that the lesson waits for that file, then writes the
   `video.upload` row and an audit entry. When the file is finished it checks the **first bytes** against the
   extension (SEC-05), moves it to `raw/<lesson id>/<role>.<ext>` and, for the main file, queues the lesson for
-  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. If the database fails after the file was moved, the file is put back in `tus/` and the upload stays `in_progress`; the same finish call again completes it (it also finds a file already in `raw/`). If the upload was stopped meanwhile, the moved file is removed unless another upload of that file holds it. **It has no
+  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. If the database fails after the file was moved, the file is put back in `tus/` and the upload stays `in_progress`; the same finish call again completes it (it also finds a file already in `raw/`). If the upload was stopped meanwhile, the moved file is removed unless a completed upload recorded that same raw file. Two finish calls that overlap are safe: the one that finds the file already moved carries on. **It has no
   ports and must never be published:** the finish and stop calls carry no session.
 - **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
-  `/uploads/` (SEC-02). Another person's upload answers 404, so no one learns it exists.
+  `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
 
 The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
 

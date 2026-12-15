@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from gateway_session import SESSION_COOKIE
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
 from video.uploads import hooks
 from video.uploads.access import UploadRef
@@ -377,3 +378,59 @@ def test_the_session_cookie_is_found_among_others() -> None:
     )
     assert hooks.session_cookie({"Header": {"Cookie": [SESSION_COOKIE]}}) is None
     assert hooks.session_cookie({}) is None
+
+
+class OverlappingFinish(LocalStore):
+    """The other finish call moves the file after this call saw it in `tus/`, before it could read it."""
+
+    def read_head(self, key: str, length: int) -> bytes:
+        tus_id = key.removeprefix("tus/")
+        self.move(key, f"raw/{LESSON}/main.mp4")
+        raise StorageError(f"{tus_id} was moved by another call")
+
+
+def test_two_overlapping_finish_calls_keep_the_file_and_record_it(
+    uploads: FakeUploads, tmp_path: Path
+) -> None:
+    store = OverlappingFinish(tmp_path / "media")
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert uploads.rows[tus_id].state == "complete"
+    assert uploads.finished[tus_id] == f"raw/{LESSON}/main.mp4"
+    assert store.read_bytes(f"raw/{LESSON}/main.mp4") == MP4
+
+
+def test_a_file_that_cannot_be_read_and_is_not_moved_still_stops_the_upload(
+    uploads: FakeUploads, tmp_path: Path
+) -> None:
+    class Unreadable(LocalStore):
+        def read_head(self, key: str, length: int) -> bytes:
+            raise StorageError("disk error")
+
+    store = Unreadable(tmp_path / "media")
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert uploads.rows[tus_id].state == "aborted" and not uploads.finished
+    assert not store.list_keys("raw") and not store.exists(f"tus/{tus_id}")
+
+
+def test_an_upload_that_is_not_in_progress_is_not_touched_by_a_finish_call(
+    uploads: FakeUploads, store: LocalStore
+) -> None:
+    tus_id = started(uploads, store)
+    uploads.abort(tus_id)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(make(uploads, store), finish(tus_id))
+    assert store.exists(f"tus/{tus_id}") and not store.list_keys("raw")
+    assert not uploads.finished
+
+
+def test_an_upload_of_deferred_size_is_refused(
+    uploads: FakeUploads, store: LocalStore
+) -> None:
+    event = create()
+    event["Event"]["Upload"]["SizeIsDeferred"] = True
+    assert refused(hooks.handle(make(uploads, store), event)) == 400
+    assert not uploads.rows
