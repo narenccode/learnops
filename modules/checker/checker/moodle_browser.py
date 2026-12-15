@@ -15,7 +15,7 @@ from .accounts import Account
 from .errors import UsageError
 
 SIGN_IN_WAIT_MS = 600_000
-STEP_WAIT_MS = 30_000
+STEP_WAIT_MS = 60_000
 NEW_USER = "/user/editadvanced.php?id=-1"
 FIND_USER_ID = """() => {
   if (window.M && M.cfg && M.cfg.userId > 1) return M.cfg.userId;
