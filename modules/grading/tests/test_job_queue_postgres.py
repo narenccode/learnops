@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from dataclasses import replace
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -193,8 +194,8 @@ def test_an_expired_lease_returns_the_job_to_the_pool(
     assert again is not None and again.id == held.id
     assert (again.attempts, again.lease_owner) == (2, "fetch-2")
     # The first worker lost its lease: it can neither extend nor finish the job.
-    assert not queue.extend_lease(held.id, "fetch-1")
-    assert not queue.finish(held.id, "fetch-1")
+    assert not queue.extend_lease(held)
+    assert not queue.finish(held)
 
 
 def test_an_expired_job_with_no_attempts_left_fails(
@@ -233,8 +234,8 @@ def test_the_lease_holder_extends_its_lease(queue: JobQueue, database: Any) -> N
         "WHERE id = %s",
         [job.id],
     )
-    assert queue.extend_lease(job.id, "fetch-1")
-    assert not queue.extend_lease(job.id, "fetch-2")
+    assert queue.extend_lease(job)
+    assert not queue.extend_lease(replace(job, lease_owner="fetch-2"))
     left = database.execute(
         "SELECT lease_expires_at - now() FROM grading.job WHERE id = %s", [job.id]
     ).fetchone()[0]
@@ -247,10 +248,10 @@ def test_finish_marks_the_job_done_and_drops_the_lease(
     queue.enqueue(fetch())
     job = queue.claim("fetch-1", ["fetch"])
     assert job is not None
-    assert not queue.finish(job.id, "fetch-2")
-    assert queue.finish(job.id, "fetch-1")
+    assert not queue.finish(replace(job, lease_owner="fetch-2"))
+    assert queue.finish(job)
     assert _row(database, job) == ("done", 1, None, None, True)
-    assert not queue.finish(job.id, "fetch-1")  # once
+    assert not queue.finish(job)  # once
 
 
 def test_a_failure_with_a_retry_queues_the_job_again_later(
@@ -259,7 +260,7 @@ def test_a_failure_with_a_retry_queues_the_job_again_later(
     queue.enqueue(fetch())
     job = queue.claim("fetch-1", ["fetch"])
     assert job is not None
-    assert queue.fail(job.id, "fetch-1", "moodle_unreachable", retry_after_s=30)
+    assert queue.fail(job, "moodle_unreachable", retry_after_s=30)
     assert _row(database, job) == ("queued", 1, None, "moodle_unreachable", False)
     assert queue.claim("fetch-1", ["fetch"]) is None  # not due for 30 s
 
@@ -270,7 +271,7 @@ def test_a_failure_without_a_retry_or_attempts_left_is_final(
     queue.enqueue(fetch())
     job = queue.claim("fetch-1", ["fetch"])
     assert job is not None
-    assert queue.fail(job.id, "fetch-1", "course_not_found")
+    assert queue.fail(job, "course_not_found")
     assert _row(database, job) == ("failed", 1, None, "course_not_found", True)
 
     queue.enqueue(fetch("fetch:b"))
@@ -280,7 +281,7 @@ def test_a_failure_without_a_retry_or_attempts_left_is_final(
         database.execute(
             "UPDATE grading.job SET run_after = now() WHERE id = %s", [job.id]
         )
-        assert queue.fail(job.id, "fetch-1", "moodle_unreachable", retry_after_s=0)
+        assert queue.fail(job, "moodle_unreachable", retry_after_s=0)
     assert _row(database, job)[0] == "failed"
 
 
@@ -290,7 +291,7 @@ def test_a_write_is_never_queued_again_after_a_failure(
     queue.enqueue(write())
     job = queue.claim("write-1", ["write"])
     assert job is not None
-    assert queue.fail(job.id, "write-1", "moodle_unreachable", retry_after_s=30)
+    assert queue.fail(job, "moodle_unreachable", retry_after_s=30)
     assert _row(database, job) == ("failed", 1, None, "moodle_unreachable", True)
 
 
@@ -298,7 +299,62 @@ def test_only_the_lease_holder_can_fail_a_job(queue: JobQueue) -> None:
     queue.enqueue(fetch())
     job = queue.claim("fetch-1", ["fetch"])
     assert job is not None
-    assert not queue.fail(job.id, "fetch-2", "x")
+    assert not queue.fail(replace(job, lease_owner="fetch-2"), "x")
+
+
+# --- fencing: a claim acts only on its own attempt, before its lease expires (review on #406) ---
+
+
+def _reclaimed_by_the_same_name(queue: JobQueue, database: Any) -> tuple[Job, Job]:
+    """Two processes both called "fetch": the first's lease expires, the second claims again."""
+    queue.enqueue(fetch())
+    stale = queue.claim("fetch", ["fetch"])
+    assert stale is not None
+    _expire(database, stale)
+    current = queue.claim("fetch", ["fetch"])
+    assert current is not None and current.id == stale.id
+    assert (stale.attempts, current.attempts) == (1, 2)
+    return stale, current
+
+
+def test_a_stale_claim_cannot_finish_the_newer_attempt(
+    queue: JobQueue, database: Any
+) -> None:
+    stale, current = _reclaimed_by_the_same_name(queue, database)
+    assert not queue.finish(stale)
+    assert _row(database, current) == ("running", 2, "fetch", None, False)
+    assert queue.finish(current)
+
+
+def test_a_stale_claim_cannot_fail_or_extend_the_newer_attempt(
+    queue: JobQueue, database: Any
+) -> None:
+    stale, current = _reclaimed_by_the_same_name(queue, database)
+    before = database.execute(
+        "SELECT lease_expires_at FROM grading.job WHERE id = %s", [current.id]
+    ).fetchone()
+    assert not queue.fail(stale, "moodle_unreachable", retry_after_s=0)
+    assert not queue.extend_lease(stale)
+    after = database.execute(
+        "SELECT lease_expires_at FROM grading.job WHERE id = %s", [current.id]
+    ).fetchone()
+    assert before == after
+    assert _row(database, current) == ("running", 2, "fetch", None, False)
+
+
+def test_an_expired_lease_changes_nothing_before_the_job_is_claimed_again(
+    queue: JobQueue, database: Any
+) -> None:
+    queue.enqueue(fetch())
+    job = queue.claim("fetch-1", ["fetch"])
+    assert job is not None
+    _expire(database, job)
+    assert not queue.extend_lease(job)
+    assert not queue.finish(job)
+    assert not queue.fail(job, "moodle_unreachable", retry_after_s=0)
+    assert _row(database, job) == ("running", 1, "fetch-1", None, False)
+    again = queue.claim("fetch-2", ["fetch"])
+    assert again is not None and again.attempts == 2
 
 
 # --- heartbeat -----------------------------------------------------------------------------------

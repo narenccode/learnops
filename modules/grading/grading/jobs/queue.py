@@ -10,7 +10,10 @@
   and never queued again after a failure (design §5.3, §10.1; B4 R8, R11). If its worker dies,
   it stays as it is for the mentor to decide; the write attempt record that marks it "unknown"
   comes with the write worker.
-* Only the worker holding the lease can extend it, finish the job or fail it.
+* Only the claim that holds the lease can extend it, finish the job or fail it: each of these
+  takes the `Job` that `claim` returned and requires the same worker, the same attempt and a lease
+  that has not expired (fencing; review on #406). A worker that lost its lease, even to a process
+  with the same name, changes nothing; after an expiry the job waits to be claimed again.
 
 The connection must be in autocommit mode: each method opens its own transaction. Times come from
 the database clock (`now()`), never from the worker's.
@@ -173,33 +176,31 @@ class JobQueue:
                 ).fetchone()
             return _job(claimed)
 
-    def extend_lease(self, job_id: UUID, worker: str) -> bool:
-        """Extend the lease by the configured time; False if `worker` no longer holds it."""
+    def extend_lease(self, claim: Job) -> bool:
+        """Extend the lease by the configured time; False if this claim no longer holds it."""
         return self._changed(
             "UPDATE grading.job "
             "SET lease_expires_at = now() + make_interval(secs => %s) "
-            "WHERE id = %s AND status = 'running' AND lease_owner = %s",
-            (self._settings.lease_s, job_id, worker),
+            f"WHERE {_HELD}",
+            (self._settings.lease_s, *_fence(claim)),
         )
 
-    def finish(self, job_id: UUID, worker: str) -> bool:
-        """Mark the job done; False if `worker` does not hold it."""
+    def finish(self, claim: Job) -> bool:
+        """Mark the job done; False if this claim does not hold it."""
         return self._changed(
             "UPDATE grading.job SET status = 'done', lease_owner = NULL, "
-            "lease_expires_at = NULL, finished_at = now() "
-            "WHERE id = %s AND status = 'running' AND lease_owner = %s",
-            (job_id, worker),
+            f"lease_expires_at = NULL, finished_at = now() WHERE {_HELD}",
+            _fence(claim),
         )
 
     def fail(
         self,
-        job_id: UUID,
-        worker: str,
+        claim: Job,
         error_code: str,
         retry_after_s: int | None = None,
     ) -> bool:
         """Queue the job again after `retry_after_s` while it has attempts left, or mark it
-        failed. A write job is never queued again. False if `worker` does not hold it."""
+        failed. A write job is never queued again. False if this claim does not hold it."""
         retry = retry_after_s is not None
         return self._changed(
             "UPDATE grading.job SET "
@@ -210,16 +211,8 @@ class JobQueue:
             "finished_at = CASE WHEN %s AND type <> 'write' AND attempts < max_attempts "
             "THEN NULL ELSE now() END, "
             "error_code = %s, lease_owner = NULL, lease_expires_at = NULL "
-            "WHERE id = %s AND status = 'running' AND lease_owner = %s",
-            (
-                retry,
-                retry,
-                retry_after_s or 0,
-                retry,
-                error_code,
-                job_id,
-                worker,
-            ),
+            f"WHERE {_HELD}",
+            (retry, retry, retry_after_s or 0, retry, error_code, *_fence(claim)),
         )
 
     def heartbeat(self, worker: str, host: str) -> None:
@@ -242,6 +235,17 @@ class JobQueue:
         with self._db.transaction():
             cursor = self._db.execute(query, params)
             return bool(cursor.rowcount == 1)
+
+
+# The claim still holds the job: same worker, same attempt, lease not expired (review on #406).
+_HELD: Final = (
+    "id = %s AND status = 'running' AND lease_owner = %s AND attempts = %s "
+    "AND lease_expires_at > now()"
+)
+
+
+def _fence(claim: Job) -> tuple[UUID, str | None, int]:
+    return (claim.id, claim.lease_owner, claim.attempts)
 
 
 def _job(row: Any) -> Job:
