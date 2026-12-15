@@ -30,7 +30,10 @@ psycopg = pytest.importorskip("psycopg") if URL else None
 def _migrations() -> list[Any]:
     from db_migrate.discovery import discover
 
-    return [m for m in discover(ROOT) if m.area == "grading"]
+    found = discover(ROOT)
+    return [m for m in found if m.area == "shared"] + [
+        m for m in found if m.area == "grading"
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -43,6 +46,7 @@ def database() -> Iterator[Any]:
         ).fetchone()
         if tables[0]:
             pytest.fail("TEST_DATABASE_URL must name an EMPTY throwaway database")
+        conn.execute("CREATE SCHEMA shared")
         for migration in _migrations():
             with conn.transaction():
                 conn.execute(migration.up_sql)
@@ -65,12 +69,14 @@ def database() -> Iterator[Any]:
         for migration in reversed(_migrations()):
             with conn.transaction():
                 conn.execute(migration.down_sql)
+        conn.execute("DROP SCHEMA shared")
 
 
 @pytest.fixture
 def queue(database: Any) -> JobQueue:
     database.execute("DELETE FROM grading.job")
     database.execute("DELETE FROM grading.worker_heartbeat")
+    database.execute("DELETE FROM shared.audit_log")
     return JobQueue(database, SETTINGS)
 
 
@@ -217,12 +223,30 @@ def test_an_expired_job_with_no_attempts_left_fails(
     queue: JobQueue, database: Any
 ) -> None:
     queue.enqueue(fetch())
-    for worker in ("fetch-1", "fetch-2", "fetch-3"):
+    for worker in (
+        "fetch@tools-1#attempt-1",
+        "fetch@tools-1#attempt-2",
+        "fetch@tools-1#attempt-3",
+    ):
         job = queue.claim(worker, ["fetch"])
         assert job is not None
         _expire(database, job)
-    assert queue.claim("fetch-4", ["fetch"]) is None
+    assert queue.claim("fetch@tools-1#attempt-4", ["fetch"]) is None
     assert _row(database, job) == ("failed", 3, None, "attempts_exhausted", True)
+    assert database.execute(
+        "SELECT module, actor, action, object_ids FROM shared.audit_log"
+    ).fetchone() == (
+        "grading",
+        "system:grading-fetch",
+        "job.failed",
+        {
+            "job": str(job.id),
+            "site": "moodle53",
+            "course": 6,
+            "attempt": 3,
+            "error": "attempts_exhausted",
+        },
+    )
 
 
 def test_an_expired_write_is_never_claimed_again(
