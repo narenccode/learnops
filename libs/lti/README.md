@@ -16,6 +16,9 @@ validation (signature, claims, state, nonce; PRD SEC-01) is plugged in through
 | `POST /lti/launch/video`, `POST /lti/launch/grading` | Verified launch → session cookie → `303` to `VIDEO_APP_URL` or `GRADING_APP_URL` |
 | `GET /lti/session[?tool=video\|grading][&context_id=42]` | For the tools: the current session's tool and B3 launch result, or `401`/`403`. Counts as activity |
 
+A tool behind this gateway reads `/lti/session` with `libs/gateway_session`, whose contract test
+(`libs/gateway_session/tests/test_gateway_contract.py`) runs against this app.
+
 ## Moodle tool registration
 
 Register one tool in Moodle (Site administration → Plugins → Manage tools) with:

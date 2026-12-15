@@ -46,6 +46,27 @@ NOT_BUILT = (
     "or changed. Use --dry-run to see what it will do."
 )
 ERROR = "Error: {message}"
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
+HELP_JSON = "print the result as JSON"
+
+DIFF_SUMMARY = (
+    "Differences: {differences}. Unmatched: {unmatched}. Not compared: {not_compared}."
+)
+DIFF_COURSE = "course"
+DIFF_ITEM = "section {section}, {name}"
+DIFF_CHANGED = "{kind}: {where}: {field} was {a}, now {b}"
+DIFF_PRESENCE = "{kind}: {where}: {field}"
+DIFF_UNMATCHED = "unmatched in model {side}: {where} (give it its own idnumber)"
+DIFF_SKIPPED = "not compared: {where}: {field} ({reason})"
+DIFF_UNREADABLE = (
+    "{path} could not be read ({reason}). Give the path of a course model file."
+)
+DIFF_NOT_JSON = "{path} is not JSON. Give a course model file (B2)."
+DIFF_INVALID = (
+    "{path} is not a valid course model ({count} problems, the first at {place}). Build the "
+    "model again with the model builder."
+)
+DIFF_WHOLE_FILE = "the whole file"
 
 ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
 ERR_BOTH_MODES = (
@@ -183,6 +204,45 @@ CK12_ABSENT = (
     "checked. Build the model from the package or backup with the model builder."
 )
 
+CK01_FINDING = (
+    "{name} can never be reached by a learner: its access condition can never be met."
+)
+CK01_FIX = (
+    "Change the access condition of {name}, or of the item it waits for, so a learner who works "
+    "through the course in order can reach it."
+)
+CK01_EXPLAINED = "{name} cannot be reached: explained by {rules}."
+CK01_UNKNOWN = (
+    "It was not possible to tell whether a learner can reach {name}. Check its access conditions "
+    "in Moodle."
+)
+
+CK01_TOO_MANY = (
+    "CK-01 was not run: the course has {count} sections and activities, more than the {limit} "
+    "it can follow. Check the access conditions in Moodle."
+)
+CK01_TOO_DEEP = (
+    "CK-01 was not run: a chain of access conditions is too long to follow. Check the access "
+    "conditions in Moodle."
+)
+
+CK02_FINDING = (
+    "{name} can never be marked complete: its completion rule asks for {condition}, which this "
+    "activity does not have."
+)
+CK02_FIX = (
+    "Change the completion rule of {name} to one the activity supports, for example 'view' for "
+    "a page, or add the missing grade item."
+)
+CK02_SUBMIT = "a submission"
+CK02_USE_GRADE = "a grade"
+CK02_PASS_GRADE = "a passing grade"
+CK02_AND = " and "
+CK02_UNSURE = (
+    "{name} completes on submission, and it is not known whether the type '{type}' takes one. "
+    "Check the completion rule in Moodle."
+)
+
 COURSE_COMPLETION = "course completion"
 BADGE = "badge '{name}'"
 BADGES = "badges"
@@ -280,6 +340,9 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
+REPORT_EXPLAINED = (
+    "Unreachable because of another finding ({count}), not counted as errors:"
+)
 ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder or a .mbz backup file."
 ERR_INPUT_KIND = (
     "{path} is neither a course package folder nor a .mbz backup file. "
@@ -359,6 +422,46 @@ BUILD_BAD_MODEL = (
 
 ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."
 
+WEB_SESSION_ENDED = (
+    "Your session has ended. Open the course checker again from your course."
+)
+WEB_SESSION_WRONG_TOOL = (
+    "This session belongs to another tool. Open the course checker from your course."
+)
+WEB_NOT_ALLOWED = (
+    "Only a mentor or an administrator of the course can use the course checker."
+)
+WEB_GATEWAY_NOT_SET_UP = "The sign-in gateway does not know the course checker. Ask your administrator to set it up."
+WEB_GATEWAY_UNAVAILABLE = (
+    "Your session cannot be checked now. Try again in a few minutes."
+)
+WEB_GATEWAY_BAD_ANSWER = (
+    "The sign-in gateway gave an answer that cannot be used. Tell your administrator."
+)
+WEB_CSRF_REFUSED = (
+    "This upload was not accepted because it could not be confirmed as yours. "
+    "Reload the page and upload again."
+)
+WEB_LENGTH_REQUIRED = (
+    "The upload did not say how large it is. Upload the file from the page."
+)
+WEB_UPLOAD_UNREADABLE = (
+    "The upload could not be read. Choose one .mbz backup and upload it again."
+)
+WEB_UPLOAD_MISSING = "No file was received. Choose a .mbz backup and upload again."
+WEB_RUN_NOT_FOUND = (
+    "This check does not exist in your course. Open the list of checks and choose one."
+)
+WEB_STORAGE_UNAVAILABLE = "Nothing was saved. Try again in a few minutes."
+WEB_INTERNAL_ERROR = (
+    "Something went wrong. Try again, and tell your administrator if it repeats."
+)
+WEB_SETTING_MISSING = "{name} is not set. Set it in the environment and start again."
+WEB_SETTING_ADDRESS = (
+    "{name} must start with http:// or https://. Fix it and start again."
+)
+WEB_SETTING_NUMBER = "{name} must be a whole number above zero. Fix it and start again."
+WEB_SETTING_FOLDER = "{name} is not a folder. Create it, then start again."
 # Stored runs (checker/runs.py)
 RUN_KIND = (
     "Only a course package or a .mbz backup can be checked. Choose one of the two."
@@ -407,8 +510,43 @@ BACKUP_BAD_MODEL = (
     "version that made the backup."
 )
 
+# --- Upload intake (checker/uploads.py). The file name is never formatted into a message.
+UPLOAD_NOT_MBZ = (
+    "This is not a Moodle course backup. Choose a .mbz file and upload it again."
+)
+UPLOAD_BAD_NAME = "The file name cannot be used. Rename the file and upload it again."
+UPLOAD_EMPTY = "The file is empty. Choose the backup file and upload it again."
+UPLOAD_TOO_LARGE = (
+    "The file is larger than {limit} MB. Make a backup without user data, or ask the site "
+    "administrator to raise CHECKER_MAX_UPLOAD_MB."
+)
+
 HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"
 ERR_TARGET = (
     "--target-points must be a number above zero, such as 100. Fix it and run again."
 )
 ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."
+
+# --- The check worker (checker/worker.py). Never format the database address in.
+WORKER_HELP = "Run the queued course checks."
+WORKER_HELP_ONCE = "check what is queued now, then stop"
+WORKER_ARGUMENTS = (
+    "Some arguments were not understood, so nothing was run. They are not repeated here. "
+    "Use --help to see the options."
+)
+WORKER_DRY_RUN = (
+    "Dry run: would check each queued run, store its report and delete its upload. "
+    "Nothing was read or changed."
+)
+WORKER_CHECK_OK = "The settings are complete and the checker's run table can be read."
+WORKER_NO_VARIABLE = "Set the environment variable {name} and run the command again."
+WORKER_NO_FOLDER = (
+    "{name} is not a folder. Create it, or correct the setting, and run again."
+)
+WORKER_DATABASE = "The database could not be used ({error}). Check {name} and that the migrations have run."
+WORKER_NO_UPLOAD = "The uploaded file is no longer there. Upload it again."
+WORKER_NO_PACKAGES = "A course package cannot be checked here yet. Upload a Moodle backup (.mbz) instead."
+WORKER_UNEXPECTED = (
+    "The check stopped with an unexpected error, so nothing was checked. Try again, and report "
+    "it if it happens again."
+)

@@ -88,6 +88,15 @@ class LocalStore:
         except OSError as error:
             raise self._fail(error) from None
 
+    def read_head(self, key: str, length: int) -> bytes:
+        try:
+            with self._path(check_key(key)).open("rb") as reader:
+                return reader.read(max(length, 0))
+        except FileNotFoundError:
+            raise NotFoundError(messages.NOT_FOUND) from None
+        except OSError as error:
+            raise self._fail(error) from None
+
     def get_file(self, key: str, destination: Path) -> None:
         source = self._path(check_key(key))
         destination = Path(destination)

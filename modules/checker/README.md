@@ -1,18 +1,26 @@
 # Course Checker (PRD C2, Release 1)
 
-**State:** the commands and their options exist, but **no command is built yet**: no input is read and no
-report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
-check. Rules CK-03 to CK-13 exist as a library (`checker.rules.run_rules`, which takes a B2 course
-model read with `checker.rules.parse_model`); no command calls them yet.
-
-check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
-takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
+**State:** `checker check` (a Course Studio package folder or a `.mbz` backup) and `checker diff` are
+built. The other commands exit with `2`, so one that did nothing is never mistaken for a passed check.
+The rules are also a library (`checker.rules.run_rules`, which takes a B2 course model read with
+`checker.rules.parse_model`).
 `checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
 `build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
+## Compare two course models
+
+```bash
+PYTHONPATH=modules/checker:libs python -m checker diff before.json after.json [--json]
+```
+
+Exit `0` = no difference, `1` = a difference or an item that could not be matched, `2` = a file could not be
+read or is not a valid course model. The report also lists what was not compared and why. It changes nothing,
+so there is nothing to undo. B2 holds no body text, marking-table rows or submission types, so a change there
+is not seen.
+
 `checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
-`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
-and there is no web report yet.
+`not checked` are both counted, and only an error finding gives exit code `1`. `checker check` prints it;
+there is no web report yet.
 
 ## Install
 
@@ -97,6 +105,23 @@ python -m pytest modules/checker
 MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
+## Mentor web API (FR-C-09)
+
+```powershell
+$env:PYTHONPATH = "modules/checker;libs"; uvicorn checker.web:create_app --factory --no-access-log --port 8020
+```
+
+Settings: `CHECKER_DATABASE_URL`, `CHECKER_UPLOAD_DIR`, `CHECKER_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL`,
+`SITE_TIMEZONE`, and optionally `CHECKER_MAX_UPLOAD_MB`, `CHECKER_LTI_GATEWAY_TIMEOUT_SECONDS`. The
+database account needs the checker's own tables and `INSERT` on `shared.audit_log`.
+
+Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, `GET /api/session`,
+`GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs` (multipart field `backup`, a `.mbz`, with the
+`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
+an hour old and no waiting run names it. Nothing limits how many uploads a course may have
+waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
+the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
+
 ## Stored runs
 
 `checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
@@ -107,3 +132,15 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+
+## The check worker (FR-C-09, part)
+
+`PYTHONPATH=modules/checker:libs python -m checker.worker` takes the queued runs of `checker.run`
+one at a time, checks the uploaded backup, stores the report and deletes the upload. It needs
+`CHECKER_DATABASE_URL` and `CHECKER_UPLOAD_DIR`. `--once` stops when the queue is empty, `--check`
+tests the settings and the table, `--dry-run` does nothing. It has no undo of its own. Each finished
+run is written to the audit log, so the database account also needs `INSERT` on `shared.audit_log`.
+
+Limits today: only `.mbz` uploads (a package zip needs the shared zip reader), and a run whose
+worker was killed stays `running`. So does one whose result the database could not take (the worker
+exits with 2), and its upload is deleted by then.

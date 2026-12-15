@@ -225,8 +225,10 @@ def test_a_learner_is_refused_even_if_the_gateway_let_one_through(
         b"not json",
         b"[" * 30_000 + b"]" * 30_000,
         b" " * (64 * 1024) + json.dumps(answer()).encode(),
+        # What is read still parses, so only the size check can refuse this one.
+        json.dumps(answer()).encode() + b" " * (64 * 1024),
     ],
-    ids=["not json", "deeply nested", "too long"],
+    ids=["not json", "deeply nested", "too long", "padded after"],
 )
 def test_an_answer_that_cannot_be_read_safely_is_refused(
     gateway: Gateway, raw: bytes

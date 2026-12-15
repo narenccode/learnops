@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
+import sys
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -22,6 +25,7 @@ from db_migrate.runner import down, up
 from db_migrate.tests.test_postgres import require_empty
 
 REPO = Path(__file__).resolve().parents[3]
+MIGRATIONS = REPO / "modules" / "checker" / "migrations"
 URL = os.environ.get("TEST_DATABASE_URL", "")
 TODAY = datetime.date(2026, 12, 11)
 ISS = "https://moodle.invalid"
@@ -210,6 +214,10 @@ def test_a_queued_run_cannot_be_ended(db: Any) -> None:
         'input = \'{"kind": "mbz", "name": "b", "url": "x"}\'',
         'input = \'{"kind": "mbz", "name": "a\\nb"}\'',
         'input = \'{"kind": "mbz", "name": "a\\u202eb"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\u2028b"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\u2029b"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\u200bb"}\'',
+        'input = \'{"kind": "mbz", "name": "a\\ufeffb"}\'',
         "input = '\"text\"'",
     ],
 )
@@ -229,3 +237,35 @@ def test_down_removes_the_checker_schema_and_up_makes_it_again(db: Any) -> None:
     with open_store(URL, write=True) as store:
         up(store, migrations())
     assert db.execute(count).fetchone() == (1,)
+
+
+# Every character Python calls a format character or a line or paragraph separator.
+HIDDEN = [
+    chr(n)
+    for n in range(sys.maxunicode + 1)
+    if unicodedata.category(chr(n)) in ("Cf", "Zl", "Zp")
+]
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\u200b", "\ufeff"])
+def test_a_separator_or_invisible_character_in_a_name_is_refused(
+    character: str,
+) -> None:
+    with pytest.raises(ValueError):
+        runs.Source("mbz", f"week{character}1.mbz")
+
+
+def test_the_table_refuses_every_hidden_character_the_code_refuses() -> None:
+    sql = (MIGRATIONS / "0002_run_name.up.sql").read_text(encoding="utf-8")
+    [pattern] = re.findall(r"!~ '(.*)'", sql)
+    # PostgreSQL's [:cntrl:] has no Python spelling; the listed characters are what is compared.
+    listed = re.compile(pattern.replace("[:cntrl:]", ""))
+    assert [f"U+{ord(c):04X}" for c in HIDDEN if not listed.fullmatch(c)] == []
+
+
+def test_results_nested_too_deeply_are_refused_before_the_database() -> None:
+    deep: dict[str, Any] = {}
+    for _ in range(100_000):
+        deep = {"a": deep}
+    with pytest.raises(ValueError, match="JSON"):
+        runs.end(object(), uuid4(), "succeeded", deep)  # type: ignore[arg-type]

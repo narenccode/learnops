@@ -68,7 +68,7 @@ def test_rules_that_are_not_built_are_listed_as_not_checked(
         if entry["reason_code"] == check.REASON_RULE_NOT_BUILT
     }
     # Written out on purpose: a rule must be removed here in the pull request that builds it.
-    assert set(listed) == {"CK-01", "CK-02"}
+    assert not listed
 
 
 @pytest.mark.parametrize("case", B1_CASES, ids=[c["id"] for c in B1_CASES])
@@ -131,14 +131,8 @@ def test_a_name_the_builder_could_not_resolve_is_not_checked(
     ]
     assert len(entries) == 2
     assert "template-activity" in entries[0]["reason"] + entries[1]["reason"]
-    # The report's shape for CK-01: once as "not built", plus once for each name it could not judge.
-    assert sorted(
-        e["reason_code"] for e in report["not_checked"] if e["rule"] == "CK-01"
-    ) == [
-        check.REASON_RULE_NOT_BUILT,
-        check.REASON_UNRESOLVED_NAME,
-        check.REASON_UNRESOLVED_NAME,
-    ]
+    # Listed under CK-01, beside whatever CK-01 itself could not judge.
+    assert [e["rule"] for e in entries] == ["CK-01", "CK-01"]
 
 
 def test_a_folder_called_package_is_named_by_its_parent(
@@ -263,9 +257,9 @@ def test_a_template_model_is_read_and_given_to_the_rules(
     seen: list[Any] = []
     real = check.run_rules
 
-    def spy(built: Any, reference: Any = None) -> Any:
+    def spy(built: Any, reference: Any = None, **options: Any) -> Any:
         seen.append(reference)
-        return real(built, reference)
+        return real(built, reference, **options)
 
     monkeypatch.setattr(check, "run_rules", spy)
     run(capsys, str(SAMPLE), "--reference-model", str(path))
