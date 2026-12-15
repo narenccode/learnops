@@ -127,7 +127,7 @@ local server with a certificate authority made for the test.
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
 tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
-`submission_excerpt`) and for check results (`check_run`, `submission_check`; nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+`submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
@@ -199,6 +199,33 @@ The worker's database connections (and `grading fetch`'s) cancel a query after 3
 keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
 tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
 the SQL above.
+
+**The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
+
+```text
+PYTHONPATH=../../libs python -m grading.worker http_check             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker http_check --dry-run   # the jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings and database only
+```
+
+- **When a fetch stores a new version** whose marking table has an `http_ok` check, it creates one
+  `grading.check_run` for it, in the same transaction. With a demo link it queues an `http_check` job
+  (`http_check:<version>:<check_run>`, design §5.3); the link is only in that job's payload, never in a table.
+  Without one, the check is stored at once: `fail` when the learner gave none or two (`field_missing`,
+  `field_repeated`), `error` when the text could not be read. Neither counts as a pass.
+- **The worker** runs the merged `check_http_ok` (one 10 s budget, at most 3 redirects, public addresses only,
+  no body read) and stores one `grading.submission_check` row per `http_ok` check of the table: the key
+  `<criterion>.<check>`, pass, fail or error, the reason code, and evidence the tool writes ("HTTP 200 in 412
+  ms"), so `learner_originated` is false. A demo that does not work is a `fail`, not retried; only a database
+  that drops is. A job that runs twice keeps the first stored result. Time limit: 60 s (proposed).
+- It never reaches Moodle, and runs no learner code. It runs on the tools host; the lab's own addresses are
+  private, so `http_ok` already refuses them (design §9.3).
+- **Undo:** stop the worker. Stored checks, for one course (a test or lab database only):
+  `DELETE FROM grading.submission_check WHERE check_run_id IN (SELECT r.id FROM grading.check_run r JOIN
+  grading.submission_version v ON v.id = r.version_id WHERE v.site_id = 'moodle53' AND v.moodle_course_id =
+  <id>);` then the same for `grading.check_run`, before the fetch's own undo above.
+- **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
+  a page that shows them.
 
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
