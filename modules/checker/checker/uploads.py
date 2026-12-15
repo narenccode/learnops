@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
 import secrets
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
 from uuid import UUID
@@ -21,6 +24,8 @@ from . import messages, runs
 DEFAULT_MAX_UPLOAD_MB = 50  # checker design §7, CHECKER_MAX_UPLOAD_MB
 GZIP_MAGIC = b"\x1f\x8b"  # a Moodle backup is a gzip tar
 _CHUNK = 1024 * 1024
+LEFTOVER_AFTER_SECONDS = 3600  # far longer than one upload request takes
+_OWN_NAME = re.compile(r"[0-9a-f]{32}\.mbz")  # what queue_backup names a file
 
 
 class UploadRefused(Exception):
@@ -41,6 +46,7 @@ def queue_backup(
     run_date: datetime.date,
     upload_dir: Path,
     max_bytes: int,
+    on_queued: Callable[[UUID], None] | None = None,
 ) -> UUID:
     """Store the upload and queue one run for it. Nothing stays behind when either step fails."""
     upload = f"{secrets.token_hex(16)}.mbz"
@@ -53,10 +59,40 @@ def queue_backup(
     path = upload_dir / upload
     try:
         _store(stream, path, max_bytes)
-        return runs.create(connection, source, run_date, owner)
+        run_id = runs.create(connection, source, run_date, owner)
+        if on_queued is not None:  # the audit entry: a failure here keeps no upload
+            on_queued(run_id)
+        return run_id
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+
+
+def remove_leftovers(
+    connection: psycopg.Connection[Any],
+    upload_dir: Path,
+    *,
+    older_than_seconds: int = LEFTOVER_AFTER_SECONDS,
+) -> int:
+    """Delete old uploads that no queued or running run names. Returns how many.
+
+    A commit can fail after the file was stored. Whether it failed or only the answer was lost is
+    not known then, so the file is not deleted at once: the table decides, later."""
+    before = time.time() - older_than_seconds
+    old = [
+        path
+        for path in upload_dir.iterdir()
+        if _OWN_NAME.fullmatch(path.name)
+        and not path.is_symlink()
+        and path.stat().st_mtime < before
+    ]
+    if not old:
+        return 0
+    needed = runs.waiting_uploads(connection)
+    leftovers = [path for path in old if path.name not in needed]
+    for path in leftovers:
+        path.unlink(missing_ok=True)
+    return len(leftovers)
 
 
 def _store(stream: BinaryIO, path: Path, max_bytes: int) -> None:

@@ -1,5 +1,5 @@
-"""The fetch job on PostgreSQL 16 (FR-G-01, FR-G-08 foundation; design §5.1, §5.2, §5.4; §13 row 15;
-T02, T20).
+"""The fetch job, `grading fetch` queuing and the worker command on PostgreSQL 16 (FR-G-01, FR-G-08
+foundation; design §5.1, §5.2, §5.4, §6.2; §13 row 15; T02, T20).
 
 Skipped unless TEST_DATABASE_URL names an EMPTY throwaway database and psycopg is installed. The
 shared and grading migrations are applied with the shared runner's discovery and reverted at the
@@ -8,24 +8,29 @@ end. Moodle is the scripted fake of test_fetch_cli.py. Test data only.
 
 from __future__ import annotations
 
+import io
 import os
 import threading
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_fetch_cli import ENV, FakeMoodle, submission
+from test_fetch_cli import BASE, ENV, FakeMoodle, submission
 
+from grading.cli import main as grading_main
 from grading.jobs.fetch_job import fetch_course, fetch_handler
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
 from grading.jobs.runner import Runner
+from grading.worker import main as worker_main
 from moodle_ws import MoodleClient, MoodleUnreachable, load_site
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 ROOT = Path(__file__).resolve().parents[3]
+DB_ENV = {**ENV, "GRADING_DATABASE_URL": URL}
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 psycopg = pytest.importorskip("psycopg") if URL else None
@@ -238,3 +243,139 @@ def test_moodle_unreachable_queues_the_fetch_again_with_its_code(db: Any) -> Non
     row = db.execute("SELECT error_code, attempts FROM grading.job").fetchone()
     assert row == ("moodle_unreachable", 1)
     assert versions(db) == []
+
+
+# --- `grading fetch` queues a job (design §6.2) -------------------------------------------------
+
+
+def run_cli(moodle: FakeMoodle, hour: int = 9) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = grading_main(
+        BASE,
+        environ=DB_ENV,
+        transport=lambda: moodle,
+        out=out,
+        err=err,
+        now=lambda: datetime(2026, 12, 15, hour, 30, tzinfo=UTC),
+    )
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_grading_fetch_queues_one_job_per_course_and_hour(db: Any) -> None:
+    code, out, err = run_cli(FakeMoodle())
+    assert (code, err) == (0, "") and "Queued fetch job" in out
+    code, out, _ = run_cli(FakeMoodle())
+    assert code == 0 and "already asked for this hour" in out
+    run_cli(FakeMoodle(), hour=10)
+    rows = db.execute(
+        "SELECT idempotency_key, requested_by, status FROM grading.job ORDER BY created_at"
+    ).fetchall()
+    assert rows == [
+        ("fetch:moodle53:6:2026121509", "cli:grading-fetch", "queued"),
+        ("fetch:moodle53:6:2026121510", "cli:grading-fetch", "queued"),
+    ]
+
+
+def test_grading_fetch_of_an_unknown_course_queues_nothing(db: Any) -> None:
+    code, _, err = run_cli(FakeMoodle(course_found=False))
+    assert code == 2 and "not found" in err
+    assert db.execute("SELECT count(*) FROM grading.job").fetchone()[0] == 0
+
+
+# --- `python -m grading.worker fetch` (design §6.2) ---------------------------------------------
+
+
+def run_worker_cli(
+    *args: str, moodle: FakeMoodle | None = None, env: Any = None
+) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    stop = threading.Event()
+    stop.set()  # a normal run ends at once
+    code = worker_main(
+        ["fetch", *args],
+        environ=DB_ENV if env is None else env,
+        transport=lambda: moodle or FakeMoodle(),
+        out=out,
+        err=err,
+        stop=stop,
+    )
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_dry_run_lists_the_jobs_it_would_claim_and_claims_nothing(db: Any) -> None:
+    job_id = queue_fetch(db)
+    code, out, _ = run_worker_cli("--dry-run")
+    assert code == 0 and "1 fetch job(s) would be claimed" in out and str(job_id) in out
+    assert db.execute("SELECT status, attempts FROM grading.job").fetchone() == (
+        "queued",
+        0,
+    )
+
+
+def test_check_is_ok_when_moodle_shows_the_queued_course_and_1_when_not(
+    db: Any,
+) -> None:
+    queue_fetch(db)
+    code, out, _ = run_worker_cli("--check")
+    assert code == 0 and "OK" in out
+    code, _, err = run_worker_cli("--check", moodle=FakeMoodle(course_found=False))
+    assert code == 1 and "was not found" in err
+    code, _, err = run_worker_cli(
+        "--check", moodle=FakeMoodle(failure=MoodleUnreachable("x"))
+    )
+    assert code == 1 and "faketoken" not in err
+
+
+def test_a_normal_run_starts_and_stops_cleanly(db: Any) -> None:
+    code, _, _ = run_worker_cli()
+    assert code == 0
+
+
+# --- the worker's connections time out (review on #413) -----------------------------------------
+
+
+def test_the_workers_connections_cancel_a_query_that_runs_too_long(db: Any) -> None:
+    from grading.worker import STATEMENT_TIMEOUT_MS, connect_database
+
+    with connect_database(URL) as conn:
+        shown = conn.execute("SHOW statement_timeout").fetchone()[0]
+    assert shown == f"{STATEMENT_TIMEOUT_MS // 1000}s"
+
+
+def test_a_fetch_whose_query_hangs_is_tried_again_instead_of_holding_the_worker(
+    db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from grading import worker
+    from grading.jobs.runner import JobContext, Retry
+
+    monkeypatch.setattr(worker, "STATEMENT_TIMEOUT_MS", 300)
+    confirm(db)
+    job = JobQueue(db, QueueSettings()).enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:hang")
+    )
+    handler = fetch_handler(
+        lambda: worker.connect_database(URL), lambda: FakeMoodle(), ENV
+    )
+    raised: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            handler(JobContext(job, threading.Event()))
+        except BaseException as error:  # noqa: BLE001 - kept for the assertion below
+            raised.append(error)
+
+    with connect() as blocker:
+        # Another session holds the table, so the fetch's first query waits on it.
+        blocker.execute("BEGIN")
+        blocker.execute("LOCK TABLE grading.assignment_key IN ACCESS EXCLUSIVE MODE")
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(5)
+        finished = not thread.is_alive()
+        blocker.execute(
+            "ROLLBACK"
+        )  # lets a hung query go, so the test never leaves one behind
+    thread.join(5)
+    assert finished, "the query hung: no statement timeout"
+    assert len(raised) == 1 and isinstance(raised[0], Retry)
+    assert raised[0].code == "database_unavailable"

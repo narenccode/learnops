@@ -68,7 +68,7 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
             raise UsageError(messages.ERR_TARGET_PACKAGE)
         report = _check(path, timezone, run_date, reference)
     else:
-        report = _check_backup(path, run_date, target, reference)
+        report = check_backup(path, run_date, target, reference=reference)
     _use_utf8_output()
     if settings.get("json"):
         print(_json_text(to_json(report)))
@@ -126,13 +126,16 @@ def _reference(value: ConfigValue | None) -> Mapping[str, Any] | None:
     return model
 
 
-def _check_backup(
+def check_backup(
     path: Path,
     run_date: datetime.date,
-    target_points: Decimal | None,
-    reference: Mapping[str, Any] | None,
+    target_points: Decimal | None = None,
+    name: str | None = None,
+    reference: Mapping[str, Any] | None = None,
 ) -> Report:
-    """A backup builds its model or the run stops: there is no partial model to judge."""
+    """A backup builds its model or the run stops: there is no partial model to judge.
+
+    `name` is what the report calls it, for an upload that is stored under another name."""
     try:
         built = build_mbz_model(
             path,
@@ -150,7 +153,7 @@ def _check_backup(
         _not_checked(rule, REASON_RULE_NOT_BUILT, messages.CK_NOT_BUILT)
         for rule in NOT_BUILT
     ]
-    return build_report(results, kind="mbz", name=path.stem, run_date=run_date)
+    return build_report(results, kind="mbz", name=name or path.stem, run_date=run_date)
 
 
 def _limit(variable: str, default: int, example: str) -> int:
@@ -216,6 +219,11 @@ def _input(text: str) -> Path:
             messages.ERR_INPUT_KIND if path.exists() else messages.ERR_INPUT_MISSING
         ).format(path=text)
     )
+
+
+def today() -> datetime.date:
+    """The date a check counts from: today in SITE_TIMEZONE."""
+    return _run_date(None, _timezone())
 
 
 def _timezone() -> str:
