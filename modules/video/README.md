@@ -299,6 +299,25 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   at 375x812 and at 125 % and 150 % zoom (UI-02), a screen reader (UI-03), and the 2 s load time (UI-06).
 - **Undo:** delete `modules/video/frontend/`; the service then serves no pages.
 
+## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
+
+The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
+command line tools, so the rules are the same:
+
+| Route | Who | What |
+|---|---|---|
+| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
+| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
+| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+
+The course always comes from the session; a lesson of another course is "not found". Every change needs the
+CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
+ones) and `MEDIA_BASE_URL` for the snippet. **NOT VERIFIED:** the media folder mounted into `video-web` in
+Compose (the Compose change comes with the upload service), the routes against a running gateway, and the pasted
+snippet in Moodle 5.3.
+
 ## Lesson status (FR-V-10)
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
@@ -429,6 +448,42 @@ deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does 
 The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
 folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
 **restoring from S3**.
+
+## BigBlueButton intake (FR-V-09, part)
+
+```
+python -m video.bbb            # fetch new recordings and queue them
+python -m video.bbb --dry-run  # say what would happen
+python -m video.bbb --check    # exit 1 when something is new; shows the last successful poll
+python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until stopped
+```
+
+Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
+storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
+server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
+with an audit entry, and queued for the normal pipeline. A download that the server cuts short (fewer bytes than its
+Content-Length) or that takes over 4 hours counts as a failed try. A failed download is tried again on the next run, but only
+**3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
+after the third the recording is **given up on** and left alone, and its part-written file is deleted.
+
+- **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
+  lab. Cohort falls back to `all`.
+- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
+  every recording is left until something does.
+- While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
+  in one `video.job` row of kind `bbb_poll`.
+- **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
+- `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
+  interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
+  until someone acts.
+- **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
+  `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
+- **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
+  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+- **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
+  `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
+  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+- **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
 
