@@ -42,6 +42,10 @@ services:
       dockerfile: modules/video/Dockerfile
     environment:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      # With these three the lesson status routes and the upload check (GET /uploads-auth) are on.
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      VIDEO_LTI_GATEWAY_URL: ${VIDEO_LTI_GATEWAY_URL:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
     ports:
       # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
       - "127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"
@@ -50,6 +54,57 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    restart: unless-stopped
+
+  # Resumable uploads (FR-V-01): `tusd` serves the tus protocol and asks `video-upload-hooks` before it
+  # creates an upload and after each chunk or finished file. The reverse proxy must send every request
+  # under /uploads/ to `GET /uploads-auth` of video-web first, then on to video-tusd (README, "Uploads").
+  # Both services write the media folder, so they run as the same user (set VIDEO_UID and VIDEO_GID to
+  # the owner of VIDEO_MEDIA_DIR). The hook service has no ports: its calls carry no session.
+  video-upload-hooks:
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["uvicorn", "video.uploads.hooks_web:create_app", "--factory", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      VIDEO_LTI_GATEWAY_URL: ${VIDEO_LTI_GATEWAY_URL:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      MEDIA_STORAGE: local
+      MEDIA_ROOT: /srv/learnops-media
+      VIDEO_MAX_UPLOAD_BYTES: ${VIDEO_MAX_UPLOAD_BYTES:-4294967296}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  video-tusd:
+    image: tusproject/tusd:v2.10.1
+    command:
+      - "-port=8080"
+      - "-base-path=/uploads/"
+      - "-behind-proxy"
+      - "-disable-download"
+      - "-upload-dir=/srv/learnops-media/tus"
+      - "-max-size=${VIDEO_MAX_UPLOAD_BYTES:-4294967296}"
+      - "-hooks-http=http://video-upload-hooks:8000/hooks"
+      - "-hooks-enabled-events=pre-create,post-receive,post-finish,post-terminate"
+      - "-hooks-http-forward-headers=Cookie,Origin,X-LearnOps-CSRF"
+      - "-progress-hooks-interval=5000"
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    ports:
+      # Localhost only: the reverse proxy is the only way in, and it checks every request first.
+      - "127.0.0.1:${VIDEO_TUSD_PORT:-8020}:8080"
+    depends_on:
+      - video-upload-hooks
     restart: unless-stopped
 
   video-worker:
