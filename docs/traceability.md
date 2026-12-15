@@ -2149,8 +2149,8 @@ Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker u
 | Design §6.3, UI-05: `GRADING_JOB_LEASE_S` (120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (5, 1 to 20); ASCII whole numbers only; a bad value names the setting, never echoes it | `test_the_defaults_are_the_designs`, `test_the_environment_sets_both`, `test_a_value_outside_its_range_is_refused_with_the_name_only` | — | Apply |
 ## Grading: the worker loop (`modules/grading/grading/jobs/runner.py`), Release 4
 
-Tests in `modules/grading/tests/test_job_runner.py` (no database: a fake queue and connection, short waits) and
-`test_job_runner_postgres.py` (PostgreSQL 16, two workers on one database; skipped unless `TEST_DATABASE_URL` names an
+Tests in `modules/grading/tests/test_grading_job_runner.py` (no database: a fake queue and connection, short waits) and
+`test_grading_job_runner_postgres.py` (PostgreSQL 16, two workers on one database; skipped unless `TEST_DATABASE_URL` names an
 empty database; CI has none). Design §13 row 13 (the runner and heartbeat), tests T13 and T14. Foundation for FR-G-01 to
 FR-G-08: no handler exists yet. Run on 15 Dec 2026 with a local, throwaway PostgreSQL 16; three deliberate breaks (the
 lease keeper not started, the stop ignored, the lost-lease guard removed) each failed a test.
