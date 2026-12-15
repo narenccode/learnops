@@ -2,8 +2,8 @@
 
     python -m grading fetch --site moodle53 --course-shortname <name> --dry-run | --check
 
---dry-run reads Moodle and lists what a fetch would take; --check tests that Moodle answers (exit 0
-OK, 1 course not found). A normal run is refused with exit 2 before Moodle is contacted, because
+--dry-run reads Moodle, report files included (in memory, never saved), and lists what a fetch
+would take; --check tests that Moodle answers and downloads nothing (exit 0 OK, 1 course not found). A normal run is refused with exit 2 before Moodle is contacted, because
 fetched submissions cannot be stored until the grading database exists: an unbuilt step never looks
 like a finished one. Nothing is stored or sent, so there is nothing to undo.
 
@@ -36,7 +36,7 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
-from .fetch import FetchPlan, plan_fetch
+from .fetch import AssignmentPlan, FetchPlan, file_reader, plan_fetch
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -150,7 +150,9 @@ def _run(
     assignments = get_assignments(client, course.id)
     ids = plan_fetch(course, assignments, {}).assignment_ids_to_read()
     rows = get_submissions(client, ids) if ids else {}
-    plan = plan_fetch(course, assignments, rows)
+    # Only --dry-run downloads report files; --check tests that Moodle answers.
+    read_file = None if settings.get("check") else file_reader(client)
+    plan = plan_fetch(course, assignments, rows, read_file)
     if settings.get("check"):
         print(
             messages.CHECK_OK.format(
@@ -185,8 +187,9 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
             ),
             file=out,
         )
-        if assignment.marking_table == "not_read_html":
-            print(messages.DRY_RUN_TABLE, file=out)
+        table_line = _table_line(assignment)
+        if table_line is not None:
+            print(table_line, file=out)
         for row in assignment.submissions:
             parts = "".join(f"; {name} {code}" for name, code in row.parts.items())
             print(
@@ -199,6 +202,25 @@ def _print_plan(plan: FetchPlan, out: TextIO) -> None:
                 file=out,
             )
     print(messages.DRY_RUN_FOOTER, file=out)
+
+
+def _table_line(assignment: AssignmentPlan) -> str | None:
+    """What was read of the marking table: counts, a reason code and a row number only, never the
+    table's text (it comes from Moodle)."""
+    table, problem = assignment.marking_table, assignment.table_problem
+    if problem is not None:
+        where = (
+            messages.DRY_RUN_TABLE_ROW.format(row=problem.row) if problem.row else ""
+        )
+        return messages.DRY_RUN_TABLE_PROBLEM.format(code=problem.code, where=where)
+    if table is None:
+        return None
+    values = {"criteria": len(table.criteria), "points": table.points_total}
+    if assignment.status == "grade_scale_mismatch":
+        return messages.DRY_RUN_TABLE_TOTAL.format(
+            max_grade=assignment.max_grade, **values
+        )
+    return messages.DRY_RUN_TABLE.format(**values)
 
 
 def _clean(text: str, out: TextIO) -> str:

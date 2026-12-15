@@ -1,9 +1,14 @@
-# Video service (`modules/video`), Release 3 skeleton
+# Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4). This skeleton gives the Video module the pieces every LearnOps service
-has (PRD OPS-01 to OPS-04): configuration from the environment, JSON logs, `GET /health`, and a
-Compose entry. It has **no** upload, processing, database or LTI yet; those arrive in later pull
-requests, one requirement each (design `docs/design/video.md`, section 13).
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+
+- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
+  routes, and the commands for re-processing, retention and removal.
+- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
+  snippet are code with no route or page that calls them.
+- **Missing:** the upload server and form, every web page, and approving a new version.
+
+The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
 The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
@@ -237,7 +242,13 @@ recording every step in `video.step`.
 - Each step gets only the settings it needs: no database password or other service's key unless it uses it.
 - A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
-- Nothing creates jobs yet; the upload (FR-V-01) will.
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. The new files are written under `.pending/<folder>/`: an approved lesson's wait there for
+  approval; a draft lesson's replace its folder only when the run has finished, and the old folder is kept at
+  `.trash/<folder>/reprocess-<job id>/`. **Undo:** set the job's state to `failed` before it runs; for a draft
+  lesson that has run, move that old folder back.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
@@ -250,8 +261,13 @@ recording every step in `video.step`.
 
 `video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
 (`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
-second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
-sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+second lesson with the same folder is refused. **`POST /lessons`** (JSON: `module_number`, `module_title`,
+`lesson_number`, `lesson_title`) is the route behind the upload form. It takes the platform and course from the
+checked session, never from the form, and names the course folder from the course's short name in
+`shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
+It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
+calls it yet.** **Undo:** delete the lesson row; no file is written.
 
 ## Upload file checks (part of FR-V-01)
 
@@ -273,6 +289,123 @@ service answers:
 Mentors and administrators only. These routes return data; the page that shows them is not built. The session
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
+
+## Embed snippet (FR-V-13, part)
+
+`video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
+into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
+`MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
+site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
+- **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
+  change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
+  there by hand.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
+the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
+## Backup and restore (OPS-08)
+
+This is a **whole-tool** operation, not a Video-only one: back up the **whole** tool database (every module's
+schema) **and** the media store, at the same time. A dump of only `shared` and `video` would restore a
+`shared.schema_migration` table that says other modules' migrations are applied while their tables are missing.
+Restoring **replaces every module's data** with what it was at the backup, so agree it with every module owner.
+
+**Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
+gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
+`video.retention`, `video.remove` and `video.reprocess`).
+
+### Back up
+
+```powershell
+pg_dump -Fc -f learnops-tool.dump "<database address>"
+```
+
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included. Note the number of files.
+- `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
+  provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
+  metadata (such as content type). Note the number of objects.
+
+Start the services again when both copies have finished without an error.
+
+### Restore
+
+1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
+
+   ```powershell
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" learnops-tool.dump
+   ```
+
+2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
+3. Check that the two match, with the Video settings (`VIDEO_DATABASE_URL`, `MEDIA_*`) pointing at the
+   restored copies:
+
+   ```powershell
+   python -m video.restore_check --check
+   ```
+
+   Run it from `modules/video`, with `libs` on `PYTHONPATH`. It only reads. For every completed upload it wants
+   the raw file; for every ready lesson it wants `lesson.json`, each file the manifest lists, `poster.jpg` and
+   each slide thumbnail. Exit code 0 means nothing is missing, 1 lists what is, 2 means it could not run. It
+   checks that files are **there**, not that their bytes are unchanged.
+
+4. Start the services only when the restore exited without an error and the check passed.
+
+A backup holds lecture recordings and personal data. Who may read it, how long it is kept and how it is
+deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does not remove backup copies.**
+The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
+folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
+**restoring from S3**.
 
 ## Logs
 
