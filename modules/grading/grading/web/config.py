@@ -1,0 +1,109 @@
+"""The web service's settings, from environment variables only (PRD OPS-02, C-06).
+
+None is a secret except the database address, which can hold a password: it is never shown by
+`repr`, a log line or an error message. Each variable is in `.env.example`.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Final
+from urllib.parse import urlsplit
+
+from .. import messages
+
+LOG_LEVELS: Final = ("DEBUG", "INFO", "WARNING", "ERROR")
+DEFAULT_PORT: Final = 8030  # Studio 8000, Video 8010; 8020 left for the Checker
+DEFAULT_TIMEOUT_SECONDS: Final = 5.0
+
+
+class ConfigError(ValueError):
+    """A setting is wrong. The message names it and says what to set; it never repeats a value
+    that can hold a password."""
+
+
+@dataclass(frozen=True)
+class WebSettings:
+    port: int = DEFAULT_PORT
+    log_level: str = "INFO"
+    lti_gateway_url: str | None = None
+    lti_gateway_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    database_url: str | None = field(default=None, repr=False)
+    database_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> WebSettings:
+        level = env.get("GRADING_LOG_LEVEL", "").strip().upper() or "INFO"
+        if level not in LOG_LEVELS:
+            raise ConfigError(
+                messages.CONFIG_BAD_LOG_LEVEL.format(name="GRADING_LOG_LEVEL")
+            )
+        return cls(
+            port=_port(env, "GRADING_WEB_PORT"),
+            log_level=level,
+            lti_gateway_url=_http_url(env, "GRADING_LTI_GATEWAY_URL"),
+            lti_gateway_timeout_seconds=_seconds(
+                env, "GRADING_LTI_GATEWAY_TIMEOUT_SECONDS"
+            ),
+            database_url=_database_url(env, "GRADING_DATABASE_URL"),
+            database_timeout_seconds=_seconds(env, "GRADING_DATABASE_TIMEOUT_SECONDS"),
+        )
+
+
+def _port(env: Mapping[str, str], name: str) -> int:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return DEFAULT_PORT
+    if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535:
+        return int(raw)
+    raise ConfigError(messages.CONFIG_BAD_PORT.format(name=name, default=DEFAULT_PORT))
+
+
+def _seconds(env: Mapping[str, str], name: str) -> float:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return DEFAULT_TIMEOUT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if not math.isfinite(value) or value <= 0:  # nan and inf too
+        raise ConfigError(
+            messages.CONFIG_BAD_SECONDS.format(
+                name=name, default=DEFAULT_TIMEOUT_SECONDS
+            )
+        )
+    return value
+
+
+def _http_url(env: Mapping[str, str], name: str) -> str | None:
+    """http or https, a host, and nothing that could change where a request goes."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    parts = urlsplit(raw)
+    try:
+        valid = (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and parts.username is None
+            and not parts.query
+            and not parts.fragment
+            and parts.port != 0
+        )
+    except ValueError:  # a port that is not a number
+        valid = False
+    if not valid:
+        raise ConfigError(messages.CONFIG_BAD_URL.format(name=name))
+    return raw.rstrip("/")
+
+
+def _database_url(env: Mapping[str, str], name: str) -> str | None:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    if not raw.startswith(("postgresql://", "postgres://")) or raw.endswith("//"):
+        raise ConfigError(messages.CONFIG_BAD_DATABASE_URL.format(name=name))
+    return raw

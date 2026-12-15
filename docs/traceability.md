@@ -2203,6 +2203,21 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
 | FR-V-15 retention | `retention/` | none | Develop (L3) |
 
+## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
+
+Tests in `modules/grading/tests/test_web.py` (no database; a fake session source and a local fake gateway)
+and `test_web_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database; CI
+has none). Design §13 row 14, first part: no course routes, no POST routes, no pages yet. Run on 15 Dec 2026
+with a local, throwaway PostgreSQL 16.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| OPS-02, C-06: settings from the environment only; defaults need none; a bad value names its variable and never repeats a database address | `test_the_defaults_need_no_environment`, `test_the_environment_sets_every_value`, `test_a_bad_setting_is_refused_with_its_name` | — | Apply |
+| OPS-03, design §6.1: `/health` gives status, version, database state and the workers seen in the last 120 s; degraded, not an error, without a database or when it does not answer; no session needed | `test_health_counts_the_workers_seen_recently`, `test_health_without_a_database_is_degraded_not_an_error`, `test_health_with_a_database_that_does_not_answer_is_degraded`, `test_a_database_address_that_does_not_answer_is_unreachable`, `test_health_needs_no_session`; live: `test_only_workers_seen_within_the_window_are_counted` | — | Apply |
+| SEC-01, SEC-02, EXT-07: the session comes from the LTI gateway for the tool `grading`; a mentor sees only role and course; no cookie, an ended session, another tool, a learner or a gateway failure is refused; without a gateway every session route is 503 | `test_a_mentor_sees_their_role_and_course_and_nothing_else`, `test_no_cookie_is_a_401_in_the_error_shape`, `test_a_refusal_of_the_gateway_is_answered_in_the_error_shape`, `test_without_a_gateway_every_session_route_is_a_503`, `test_grading_asks_the_gateway_for_its_own_tool` | — | Apply |
+| UI-05, design §6.1: one error shape `{code, message, hint}`; every code of the session client has a message and a hint | `test_no_cookie_is_a_401_in_the_error_shape`, `test_a_refusal_of_the_gateway_is_answered_in_the_error_shape`, `test_every_code_of_the_session_client_has_a_message_and_a_hint` | — | Apply |
+| OPS-04: one JSON log line per request with request id, route template, status, and the checked session's `sub` and course; never the path, query or cookie; a foreign request id is replaced; no interactive documents | `test_a_request_is_logged_with_its_route_user_and_course_only`, `test_an_unmatched_path_is_logged_without_the_path`, `test_a_request_id_that_is_not_ours_is_replaced`, `test_no_interactive_documents_are_served` | — | Apply |
+
 ## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
 
 No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
