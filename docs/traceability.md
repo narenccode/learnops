@@ -2006,6 +2006,27 @@ tests except `test_a_queued_run_goes_through_the_real_table`, which needs `TEST_
 | A wrong argument is refused and not repeated | OPS-05, C-06 | `test_a_wrong_argument_is_refused_without_its_value` |
 | The end of a run is audited as the worker, in the same transaction as its result | OPS-06 | `test_the_end_of_a_run_is_audited_as_the_worker`, `test_a_queued_run_goes_through_the_real_table` |
 
+## FR-S-02 (part): stored packages and versions (`modules/studio/studio/package_store.py`), Release 2
+
+Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests/test_package_store.py` with `TEST_DATABASE_URL` set to an empty PostgreSQL 16 database. Bloom level: Apply. **FR-S-02 is not complete:** no `/api/packages` route, no editor, and no cleanup of files that no version names. **NOT VERIFIED:** the SQL tests ran only on one machine against PostgreSQL 16 in a throwaway container (not in CI); the Studio image was not built; two services sharing one folder was not tried. Files: `modules/studio/studio/package_store.py`, `config.py`, `messages.py`, `modules/studio/Dockerfile`, `.env.example`.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| A package is stored as one zip per version under a relative key with the version number and the start of the hash; `content_hash` is the SHA-256 of the zip; the version row records the author's `iss` and `sub` | FR-S-02, C-08, SEC-06 | `test_a_new_package_stores_its_first_version_as_one_zip`, `test_the_key_of_a_version_is_a_relative_storage_key` |
+| Saving the same content makes no new version; a changed package is version 2 and version 1 stays readable | FR-S-02, FR-S-09 | `test_saving_the_same_content_makes_no_new_version`, `test_a_changed_package_is_version_two_and_version_one_stays` |
+| A save that started from an old version is refused and stores nothing; saves at the same moment give one winner | FR-S-02 | `test_a_save_that_started_from_an_old_version_is_refused`, `test_saves_at_the_same_time_give_one_winner_and_clear_conflicts` |
+| Another course cannot see, list, save, export or unpack a package, current or numbered; an unknown package gives the same answer | SEC-02 | `test_another_course_cannot_see_save_or_read_a_package`, `test_an_unknown_version_number_is_not_found` |
+| A slug is unique within a course and not across courses; a bad slug touches neither the database nor the storage; a refused name leaves no file | FR-S-02, B1 | `test_a_slug_is_unique_in_a_course_but_not_across_courses`, `test_a_name_that_is_not_a_slug_touches_neither_database_nor_store` |
+| A failing store leaves no row and the old version current; a closed database is a clear error; a folder that cannot be zipped touches neither | NFR failure rows (design section 10), UI-05 | `test_a_store_that_fails_leaves_no_row_and_the_old_version_intact`, `test_a_closed_database_is_a_clear_error_and_leaves_no_row`, `test_a_folder_that_cannot_be_zipped_touches_neither_database_nor_store` |
+| A stored version unpacks and validates | FR-S-02, B1 | `test_a_stored_version_unpacks_and_validates` |
+| Studio has no default storage folder, reads only `STUDIO_STORAGE_` variables, and refuses `s3` in Release 2 | OPS-02, EXT-04, design section 12 item 29 | `tests/test_storage_config.py` |
+| The Studio image copies the shared storage adapter and key rules | OPS-01 | `tests/test_studio_dockerfile.py` |
+| The image holds every shared library the module imports and the schemas `contracts` reads; the store imports and validates from only the files the `COPY` lines give | OPS-01 | `test_every_shared_library_the_module_imports_is_in_the_image`, `test_the_store_imports_and_finds_its_schemas_from_only_the_files_the_image_copies` |
+| A stored zip is checked against its saved SHA-256 when it is read: a changed or damaged file is removed and refused as `storage_failed`, never exported or unpacked | FR-S-02, SEC-02 | `test_a_stored_zip_that_no_longer_matches_its_hash_is_not_handed_out` |
+| A failure reading back a package that was saved is `read_failed` and does not say nothing was saved | FR-S-02, UI-05 | `test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved` |
+| The README backup dumps the whole database (or `shared` and `studio` with the other modules' migration rows removed on restore), and says the dump is kept like the database (checked on PostgreSQL 16: a `shared`-only restore leaves Checker and Video without tables while `up --check` says nothing to apply) | OPS-08 | `tests/test_studio_readme_backup.py` |
+| An empty `STUDIO_STORAGE_ROOT=` stops Studio at start-up; only no `STUDIO_STORAGE_` variable at all turns package storage off, and `.env.example` says so | OPS-02 | `test_an_empty_storage_root_stops_studio_and_only_no_storage_variable_turns_storage_off`, `test_env_example_does_not_say_an_empty_storage_root_is_allowed` |
+
 ## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
 
 **FR-C-09 is not complete:** no web route calls this yet. The database step is faked in these tests.
@@ -2108,7 +2129,7 @@ No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
 ## Course Checker mentor web API (`modules/checker/checker/web.py`), Release 1
 
 Part of FR-C-09: **not complete** (no page, no package zip, no role-test results). Tests:
-`modules/checker/tests/test_web.py`. The database is faked except in
+`modules/checker/tests/test_checker_web.py`. The database is faked except in
 `test_on_postgresql_the_run_and_its_audit_entry_are_saved_together` (needs `TEST_DATABASE_URL`).
 
 | What holds | Requirement | Tests |
@@ -2257,6 +2278,19 @@ Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`
 |---|---|---|
 | The detail has the review state, a waiting-version flag and chapters, slides and the first cues, read from the served folder only (never `.pending/`) | FR-V-10, C-09 | `tests/status/test_status_postgres.py::test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters` (needs a database), `tests/status/test_status_extras.py` |
 | An invalid or missing file is left out, not an error; a thumbnail outside `slides/` is never offered | FR-V-10, SEC-05 | `test_an_invalid_chapters_file_is_left_out_not_an_error`, `test_a_thumbnail_outside_slides_is_not_offered` |
+
+## Video review routes (`modules/video/video/review/`), FR-V-05, FR-V-11, FR-V-13, C-09, Release 3
+
+Routes tested with a fake gateway and fake review, and the service on PostgreSQL 16 with a local store
+(`test_review_postgres.py`, skipped in CI, which has no database). **NOT VERIFIED:** with a gateway, S3, or Moodle 5.3.
+
+| Rule | PRD | Test(s) in `modules/video/tests/review/` |
+|---|---|---|
+| A change without the page's CSRF header runs nothing; no session is a 401; a bad id is a 404 | SEC-09, SEC-01 | `test_review_routes.py` (the three parametrised tests) |
+| Titles in the wrong shape are a 422; times never change; each edit is audited | FR-V-05 | `test_titles_in_the_wrong_shape_are_a_422`, `test_titles_change_only_titles_and_are_audited` |
+| No snippet for a draft; the snippet and path after approval | FR-V-13, C-09 | `test_the_snippet_is_refused_for_a_draft_and_given_after_approval` |
+| Only an administrator may re-process; a second request while one waits is refused | FR-V-11 | `test_reprocess_is_for_an_administrator_only`, `test_reprocess_queues_one_job_and_a_second_is_refused` |
+| Another course's lesson is "not found" for every action | SEC-01 | `test_another_courses_lesson_is_not_found_for_every_action` |
 
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
