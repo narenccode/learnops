@@ -31,13 +31,13 @@
 
 ### Backups (OPS-08)
 
-**PROPOSED; the guide confirms the period and who is responsible.**
+**Chosen by the Video owner; the guide left the period and who deletes to the owner and the peer reviewer** ([guide's answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7729057475)). The peer reviewer's agreement is recorded on [#395](https://github.com/narenccode/learnops/pull/395); until then this is the owner's choice.
 
 - **What a backup holds:** the whole tool database and the media store, so personal data from every module and
   lecture recordings.
 - **Access:** only the administrator who runs the tool. Kept outside the repository, on storage no one else can
   read; encrypted if it leaves the server.
-- **Retention:** 30 days from the day it was made (PROPOSED), then deleted.
+- **Retention:** 30 days from the day it was made, then deleted (the same as raw-file retention, FR-V-15).
 - **Deletion:** the same administrator deletes both the database dump and the media copy, including older
   versions and recycle bins the storage keeps, and records the date and what was deleted.
 - **Retention of source media does not reach backups.** A raw file or lesson removed by `video.retention` or
