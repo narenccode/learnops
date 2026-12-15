@@ -19,28 +19,39 @@ export class ApiError extends Error {
   }
 }
 
-let token: Promise<string> | null = null;
+export interface Session {
+  csrf: string;
+  role: string;
+}
 
-/** The CSRF token of this session, read once. A failed read is tried again next time. */
-export function csrfToken(): Promise<string> {
-  token ??= fetch(SESSION_URL, { credentials: "same-origin" })
+let session: Promise<Session> | null = null;
+
+/** The session's CSRF token and role, read once. A failed read is tried again next time. */
+export function readSession(): Promise<Session> {
+  session ??= fetch(SESSION_URL, { credentials: "same-origin" })
     .then(async (answer) => {
       if (!answer.ok) throw new ApiError(answer.status, "session", strings.sessionEnded);
-      const body = (await answer.json()) as { csrf_token?: unknown };
+      const body = (await answer.json()) as { csrf_token?: unknown; launch?: { role?: unknown } };
       if (typeof body.csrf_token !== "string") {
         throw new ApiError(answer.status, "session", strings.sessionEnded);
       }
-      return body.csrf_token;
+      const role = typeof body.launch?.role === "string" ? body.launch.role : "";
+      return { csrf: body.csrf_token, role };
     })
     .catch((error: unknown) => {
-      token = null;
+      session = null;
       throw error;
     });
-  return token;
+  return session;
+}
+
+/** The CSRF token of this session. */
+export async function csrfToken(): Promise<string> {
+  return (await readSession()).csrf;
 }
 
 export function forgetToken(): void {
-  token = null;
+  session = null;
 }
 
 async function refusal(answer: Response): Promise<ApiError> {
@@ -64,8 +75,16 @@ export async function getJson<T>(path: string): Promise<T> {
 }
 
 export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  return send<T>("POST", path, body);
+}
+
+export async function patchJson<T>(path: string, body: unknown): Promise<T> {
+  return send<T>("PATCH", path, body);
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const answer = await fetch(API + path, {
-    method: "POST",
+    method,
     credentials: "same-origin",
     headers: {
       [CSRF_HEADER]: await csrfToken(),
