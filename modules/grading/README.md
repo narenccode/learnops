@@ -30,7 +30,7 @@ Labels are matched in ASCII only, ignoring case: a look-alike letter (such as th
 `Repoſitory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
 editor would show it inside one; B1.5 leaves line endings open.
 
-## `grading fetch` (FR-G-01, read-only)
+## `grading fetch` (FR-G-01)
 
 ```text
 cd modules/grading
@@ -47,8 +47,11 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
   points (or why the table could not be used); per submission, whether it was submitted
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
-- **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
-  until the grading database exists (design §13 row 13).
+- **A normal run queues a fetch job** for the fetch worker (below) and stores nothing itself. It needs
+  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's key is
+  `fetch:<site>:<course id>:<UTC date and hour>`, so the same command repeated within the hour returns the
+  job already queued instead of a second one. **Undo** before it runs:
+  `UPDATE grading.job SET status = 'cancelled', finished_at = now() WHERE id = '<job id>' AND status = 'queued';`
 - The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
   the token. Control characters in Moodle's names are replaced, and so is any character the output
   cannot encode (for example an arrow on Windows when the output is redirected to a file).
@@ -154,10 +157,9 @@ claims one due job of its handlers' types at a time and calls its handler.
 - **Time limit:** a handler may hold a job for `max_run_s` (fetch: 600 s, proposed). Past it the lease is no
   longer extended, the job returns to the queue for its next attempt and `job.timed_out` is audited. A
   thread cannot be killed: the handler checks `lease_lost`, and its Moodle calls time out on their own.
-- **Not yet:** no command to start a worker (next pull request). One job per process; more workers are more
-  containers (`GRADING_WORKER_CONCURRENCY` is not built). Two workers of one kind on one host share one
-  heartbeat row (in Compose each container has its own host name). A job that `claim` marks
-  `attempts_exhausted` is not audited yet.
+- **Not yet:** one job per process; more workers are more containers (`GRADING_WORKER_CONCURRENCY` is not
+  built). Two workers of one kind on one host share one heartbeat row (in Compose each container has its
+  own host name). A job that `claim` marks `attempts_exhausted` is not audited yet.
 
 **The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design §5.1, §5.2, §5.4; §13 row 15):
 `fetch_handler(connect, transport, environ)` is the runner's handler for `fetch` jobs. It reads the job's course
@@ -173,13 +175,29 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
   `cmid`: never submission text.
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
-an unknown course or site) fails it with a stable code. **Not yet:** the command that starts the worker and
-queuing a fetch from `grading fetch` (next pull request); excerpts (their expiry needs
+an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
 `GRADING_RETENTION_DAYS`, design Q34); marking an older version stale (FR-G-08); queuing the check and draft
 jobs that follow. **Undo** of what a fetch stored, for one course (a test or lab database only):
 `DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
 `DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
 (a version that a later job names must have that job removed first).
+
+**The fetch worker command** (`grading/worker.py`; design §6.2, §6.4):
+
+```text
+cd modules/grading
+PYTHONPATH=../../libs python -m grading.worker fetch             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker fetch --dry-run   # the jobs it would claim; claims nothing
+PYTHONPATH=../../libs python -m grading.worker fetch --check     # exit 0 OK, 1 problems, 2 error
+```
+
+Settings: `GRADING_DATABASE_URL`, `GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_LOG_LEVEL` and the
+Moodle site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`. `--config <file.yaml>` takes `dry-run` and `check`.
+`--check` tests the settings and the database, and asks Moodle for each course with a queued fetch job.
+The worker's database connections (and `grading fetch`'s) cancel a query after 30 s (proposed) and use TCP
+keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
+tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
+the SQL above.
 
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
