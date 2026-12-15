@@ -133,3 +133,24 @@ def test_every_method_refuses_a_bad_key(store: MediaStore, tmp_path: Path) -> No
     ):
         with pytest.raises(InvalidKeyError):
             call()
+
+
+def test_the_head_of_a_big_file_is_read_without_reading_the_file(
+    store: MediaStore,
+) -> None:
+    store.put_bytes(KEY, b"0123456789" * 100_000)
+    assert store.read_head(KEY, 4) == b"0123"
+    assert store.read_head(KEY, 0) == b""
+
+
+def test_the_head_of_a_short_or_empty_file_is_what_there_is(store: MediaStore) -> None:
+    store.put_bytes(KEY, b"abc")
+    assert store.read_head(KEY, 4096) == b"abc"
+    store.put_bytes(KEY, b"")
+    assert store.read_head(KEY, 4096) == b""
+
+
+def test_the_head_of_a_missing_key_says_so_without_the_key(store: MediaStore) -> None:
+    with pytest.raises(NotFoundError) as error:
+        store.read_head("courses/intro/secret-name.mp4", 10)
+    assert "secret-name" not in str(error.value)
