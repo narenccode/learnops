@@ -26,7 +26,6 @@ import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, Final
 
 from contracts import MarkingTable
@@ -100,10 +99,41 @@ def table_hash(parsed: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def fetch_key(site_id: str, course_id: int, when: datetime) -> str:
-    """The idempotency key of a fetch asked for at `when` (UTC): one fetch per course and hour,
-    whether a mentor asks in the tool or an administrator runs `grading fetch`."""
-    return f"fetch:{site_id}:{course_id}:{when.astimezone(UTC):%Y%m%d%H}"
+def queue_course_fetch(
+    database: Database,
+    settings: QueueSettings,
+    site_id: str,
+    course_id: int,
+    requested_by: str,
+) -> tuple[Job, bool]:
+    """(the job, whether it is new). A fetch of the course that is still queued or running is
+    returned instead of a second one, so a double click or a mentor and `grading fetch` at once
+    share it; once it has finished, the next request queues a new run (review on #420). The key is
+    design §5.3's `fetch:<site>:<course>:<assignment>:<run>`, with `all` for a whole course.
+
+    A transaction-scoped advisory lock per course makes the look-then-queue safe when requests
+    arrive at once; it opens its own transaction, or joins the caller's."""
+    with database.transaction():
+        database.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"grading.fetch:{site_id}:{course_id}",),
+        )
+        queue = JobQueue(database, settings)
+        running = queue.active("fetch", site_id, course_id)
+        if running is not None:
+            return running, False
+        run_id = uuid.uuid4()
+        job = queue.enqueue(
+            JobRequest(
+                run_id=run_id,
+                type="fetch",
+                site_id=site_id,
+                moodle_course_id=course_id,
+                idempotency_key=f"fetch:{site_id}:{course_id}:all:{run_id}",
+                requested_by=requested_by,
+            )
+        )
+        return job, True
 
 
 def version_key(submission: Submission) -> str:
