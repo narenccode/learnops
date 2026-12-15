@@ -1465,10 +1465,10 @@ build) is answered. It is not connected to a job queue or a web page yet.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
-| `720p.mp4` is 1280x720 H.264 with AAC (or no audio); `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
-| "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or none is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
+| `720p.mp4` is 1280x720 H.264 with AAC; `360p.mp4` is 640x360 and is made only when `FEATURE_LOWRES_360P=true`; `poster.jpg` is one frame 10 % in | FR-V-03, B6.2 | `test_720p_command_is_exact_size_with_chosen_encoder_and_aac`, `test_360p_command_is_640_by_360`, `test_writes_360p_only_when_flag_on`, `test_poster_is_one_frame_ten_percent_in`, `test_audioless_source_maps_no_audio` |
+| "When needed": a source already 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC is not re-encoded; its streams are rewritten as a faststart MP4 | FR-V-03 | `test_a_source_already_720p_h264_aac_is_remuxed_not_re_encoded`, `test_a_compliant_source_is_remuxed_not_re_encoded`, `test_720p_with_another_audio_codec_is_transcoded`, `test_720p_with_another_video_codec_is_transcoded`, `test_a_compliant_matroska_source_is_rewritten_as_mp4`, `test_a_720p_h264_picture_a_browser_cannot_show_as_is_is_transcoded` |
 | Outputs are made in a temporary folder, checked, then moved in; a failure exposes nothing, keeps earlier files and leaves no temporary folder; a re-run overwrites only its own three files; if one move fails, the earlier files are put back (and kept in the temporary folder if they cannot be) | C4.5, C4.8 | `test_leaves_no_temporary_folder_behind`, `test_ffmpeg_failure_exposes_nothing_and_hides_paths`, `test_failure_keeps_earlier_good_outputs`, `test_an_empty_output_is_a_failure`, `test_output_that_is_not_720p_is_rejected`, `test_rerun_overwrites_only_its_own_outputs`, `test_a_failed_save_restores_every_earlier_output`, `test_a_failed_first_save_leaves_no_partial_result`, `test_earlier_files_are_kept_when_they_cannot_be_put_back` |
-| An output must be H.264 at its size, with AAC audio when the source has audio and no audio stream when it has none (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected`, `test_a_source_without_audio_gives_outputs_without_audio` |
+| An output must be H.264 at its size, with AAC audio (720p and 360p) | FR-V-03 | `test_an_output_with_the_wrong_audio_is_rejected` |
 | Commands are argument lists with a time limit, never shell strings; error messages show no path or ffmpeg text | OPS-04, UI-05, SEC-05 | `test_the_command_is_a_list_never_a_shell_string`, `test_subprocess_runner_runs_a_program_and_reports_a_missing_one`, `test_subprocess_runner_stops_a_program_that_runs_too_long`, `test_failure_exits_2_with_a_message_and_no_traceback` |
 | The command line has `--dry-run`, `--check` (0 present, 1 missing) and `--config`; errors exit 2 | OPS-05, C-05 | `test_dry_run_says_what_it_would_do_and_writes_nothing`, `test_check_exits_1_when_outputs_are_missing_and_0_when_present`, `test_check_changes_nothing`, `test_dry_run_and_check_together_exit_2`, `test_config_file_names_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it`, `test_a_wrong_option_is_not_repeated` |
 | A set video bitrate (PROPOSED: 1500k and 600k) | FR-V-03 | `test_each_size_has_a_set_video_bitrate` |
@@ -1983,7 +1983,7 @@ a second host; nothing creates jobs yet. `test_job_store_postgres.py` **skips wi
 
 ## Video lesson names and record (`modules/video/video/lessons/`), FR-V-02 (part), Release 3
 
-No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DATABASE_URL`**.
+`POST /lessons` exists; no page calls it. `test_lesson_create_postgres.py` and `test_lesson_form_postgres.py` **skip without `TEST_DATABASE_URL`**.
 
 | Rule | PRD | Test(s) in `modules/video/tests/lessons/` |
 |---|---|---|
@@ -1991,6 +1991,7 @@ No route or form yet. `test_lesson_create_postgres.py` **skips without `TEST_DAT
 | A title that cannot name a folder, or holds invisible characters, is refused | SEC-05, UI-05 | `test_a_title_that_cannot_name_a_folder_is_refused` |
 | A new lesson is recorded and audited together; a duplicate is refused | FR-V-02, OPS-06 | `test_a_new_lesson_is_uploading_and_audited`, `test_an_existing_lesson_is_refused_and_nothing_is_recorded`, `test_one_lesson_and_one_entry_and_a_duplicate_is_refused` |
 | The recorded course is the course of the folder | B6.1, SEC-02 | `test_the_recorded_course_is_always_the_course_of_the_folder`, `test_another_course_cannot_be_given_so_nothing_is_recorded` |
+| `POST /lessons` takes the course from the session and names the folder from the course's short name; a bad form, an existing lesson, an unnamed course, no session and a foreign page are each refused | FR-V-02, SEC-02, SEC-09, UI-05 | `test_a_lesson_is_created_in_the_sessions_course_with_folder_names`, `test_a_course_in_the_form_is_ignored`, `test_a_bad_form_creates_nothing_and_says_what_to_fix`, `test_a_second_lesson_with_the_same_place_is_a_409`, `test_a_course_with_no_name_on_file_says_what_to_do`, `test_no_session_is_401_and_a_foreign_page_is_403`, `test_the_course_name_comes_from_the_link_of_this_platform_and_course` |
 
 ## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
 
@@ -2147,6 +2148,42 @@ Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker u
 | Design §5.3: a failure queues the job again after a delay while it has attempts left, otherwise it is final | `test_a_failure_with_a_retry_queues_the_job_again_later`, `test_a_failure_without_a_retry_or_attempts_left_is_final` | — | Apply |
 | OPS-03, design §5.2: one heartbeat row per worker and host, refreshed | `test_a_heartbeat_is_one_row_per_worker_and_host` | — | Apply |
 | Design §6.3, UI-05: `GRADING_JOB_LEASE_S` (120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (5, 1 to 20); ASCII whole numbers only; a bad value names the setting, never echoes it | `test_the_defaults_are_the_designs`, `test_the_environment_sets_both`, `test_a_value_outside_its_range_is_refused_with_the_name_only` | — | Apply |
+## Grading: the worker loop (`modules/grading/grading/jobs/runner.py`), Release 4
+
+Tests in `modules/grading/tests/test_grading_job_runner.py` (no database: a fake queue and connection, short waits) and
+`test_grading_job_runner_postgres.py` (PostgreSQL 16, two workers on one database; skipped unless `TEST_DATABASE_URL` names an
+empty database; CI has none). Design §13 row 13 (the runner and heartbeat), tests T13 and T14. Foundation for FR-G-01 to
+FR-G-08: no handler exists yet. Run on 15 Dec 2026 with a local, throwaway PostgreSQL 16; three deliberate breaks (the
+lease keeper not started, the stop ignored, the lost-lease guard removed) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| Design §5.3, T13: a returned handler finishes the job; `Retry` queues it again after a doubling backoff while attempts are left; `Failed` or an unexpected error fails it; two workers never run the same job | `test_a_job_that_returns_is_finished`, `test_a_retry_is_queued_again_after_a_doubling_backoff`, `test_backoff_doubles_and_stops_at_fifteen_minutes`, `test_a_failed_job_is_failed_and_audited_without_its_payload`, `test_an_unexpected_error_fails_the_job_and_logs_its_class_only`; live: `test_two_workers_never_run_the_same_job` | — | Apply |
+| Design §5.3, T14: a long job keeps its lease; a worker that lost its lease neither finishes nor fails the job; a killed worker's job is taken again after its lease | `test_a_long_job_keeps_its_lease_and_heartbeat`, `test_a_lost_lease_stops_the_job_from_being_finished`, `test_a_finish_refused_by_the_fence_is_a_lost_lease`, `test_each_run_of_a_worker_has_its_own_owner_name`; live: `test_a_long_job_keeps_its_lease_past_the_lease_time`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job`, `test_a_job_of_a_killed_worker_is_taken_again_after_its_lease` | — | Analyse |
+| Design §5.3, B4 R8, R11: a `write` job that asks for a retry is not queued again and is recorded as failed | `test_a_write_job_that_asks_for_a_retry_is_audited_as_failed`, `test_a_retry_on_the_last_attempt_is_audited_as_failed` | — | Apply |
+| OPS-03, design §6.4: the heartbeat is written at start, between jobs and during long jobs, and is what `/health` counts | `test_the_heartbeat_is_written_at_start_and_not_on_every_empty_claim`, `test_a_long_job_keeps_its_lease_and_heartbeat`; live: `test_the_heartbeat_is_what_health_counts` | — | Apply |
+| Design §6.4: on SIGTERM or SIGINT a worker stops claiming and finishes the job in hand | `test_sigterm_and_sigint_set_the_stop`, `test_a_stop_during_a_job_finishes_it_and_claims_nothing_more` | — | Apply |
+| OPS-03: a database that does not answer is waited for and connected to again; a finish that cannot reach it leaves the job to its lease; no database text is logged | `test_a_database_that_does_not_answer_is_waited_for_and_reconnected`, `test_a_finish_that_cannot_reach_the_database_leaves_the_job_to_its_lease` | — | Apply |
+| OPS-06, design §6.4: a failed job and a lost lease are audited as `system:grading-<kind>` with ids only, never the payload | `test_a_failed_job_is_failed_and_audited_without_its_payload`; live: `test_a_failed_job_is_audited_with_ids_only`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job` | — | Apply |
+
+## Grading: the fetch job (`modules/grading/grading/jobs/fetch_job.py`), Release 4
+
+Tests in `modules/grading/tests/test_fetch_job.py` (no database: the scripted fake Moodle of `test_fetch_cli.py`) and
+`test_fetch_job_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database; CI has none),
+with the time limit in `test_grading_job_runner.py`. Design §13 row 15, first part (the commands come next); tests T02,
+T20. Run on 15 Dec 2026 with a local, throwaway PostgreSQL 16 and a fake Moodle only, not the lab; four deliberate
+breaks (an unconfirmed assignment read, a Moodle outage failing the job, a stored version written again, no time
+limit) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01, design §5.1, guide (#186): only an assignment a mentor confirmed is stored, under its B1 idnumber; an unconfirmed one is counted and its submissions are not read | `test_with_no_confirmed_assignment_no_submission_is_read`; live: `test_a_confirmed_assignment_stores_its_table_and_submitted_versions`, `test_an_unconfirmed_assignment_is_counted_and_nothing_of_it_is_read` | — | Apply |
+| FR-G-01, design §5.2, §4.3b: the marking table is stored once per SHA-256 of its parsed form (criteria, points, full-marks text, checks) | `test_the_stored_table_holds_criteria_points_text_and_checks`, `test_the_hash_is_the_same_for_the_same_table_and_differs_for_another`; live: `test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row` | — | Apply |
+| FR-G-08 (foundation), design §5.4: one version per `<attempt>:<time modified>`; the same version is stored once, also by two fetches at once; a resubmission is a new row; no submission text is stored | `test_a_version_key_is_the_attempt_and_the_time_modified`; live: `test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row`, `test_two_fetches_at_once_store_each_version_once`, `test_a_confirmed_assignment_stores_its_table_and_submitted_versions` | — | Analyse |
+| T20, design §5.3: Moodle unreachable or the database dropping queues the fetch again; a refusal by Moodle, an unknown course or a site not set up fails it with a stable code | `test_moodle_unreachable_asks_for_a_retry_and_closes_the_connection`, `test_a_refusal_by_moodle_fails_the_job_with_a_stable_code`, `test_a_course_moodle_does_not_show_fails_the_job`, `test_a_site_not_set_up_in_the_environment_fails_before_anything_is_read`, `test_a_database_that_cannot_be_reached_asks_for_a_retry`; live: `test_moodle_unreachable_queues_the_fetch_again_with_its_code` | — | Apply |
+| T02: a worker with the fetch handler claims a queued fetch, stores it and finishes the job | live: `test_the_worker_runs_a_queued_fetch_and_stores_it` | — | Apply |
+| Design §5.3 (review on #412): a handler past its time limit loses the job, which returns to the queue, and `job.timed_out` is audited | `test_a_handler_past_its_time_limit_loses_the_job_and_is_audited` | — | Apply |
+
 ## Video command audit entries (`modules/video/video/step_audit.py`), OPS-06, Release 3
 
 | Rule | PRD | Test(s) |
@@ -2203,7 +2240,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
 | FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/test_lesson_names.py`, `lessons/test_lesson_create_postgres.py`; **no upload form** | E5 step 3 | Develop (L3) |
+| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form** | E5 step 3 | Develop (L3) |
 | FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
 | FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
 | FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
@@ -2212,7 +2249,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
 | FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
 | FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`; **approve not on `main`** (#386) | none | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/` (#386); **no route** | none | Develop (L3) |
 | FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
 | FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
@@ -2233,6 +2270,25 @@ with a local, throwaway PostgreSQL 16.
 | UI-05, design §6.1: one error shape `{code, message, hint}`; every code of the session client has a message and a hint | `test_no_cookie_is_a_401_in_the_error_shape`, `test_a_refusal_of_the_gateway_is_answered_in_the_error_shape`, `test_every_code_of_the_session_client_has_a_message_and_a_hint` | — | Apply |
 | OPS-04: one JSON log line per request with request id, route template, status, and the checked session's `sub` and course; never the path, query or cookie; a foreign request id is replaced; no interactive documents | `test_a_request_is_logged_with_its_route_user_and_course_only`, `test_an_unmatched_path_is_logged_without_the_path`, `test_a_request_id_that_is_not_ours_is_replaced`, `test_no_interactive_documents_are_served` | — | Apply |
 
+## Grading: the web service, part 2: course access and CSRF (`modules/grading/grading/web/`), Release 4
+
+Tests in `modules/grading/tests/test_web_course_access.py` (no database: a fake session source, a fake
+`shared.course_link`, and test-only course routes, because no real course route exists yet) and
+`test_web_course_access_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database; CI
+has none). Design §13 row 14, second part. Run on 15 Dec 2026 with a local, throwaway PostgreSQL 16; three deliberate
+breaks (the issuer left out of the lookup, an administrator let through to another course, the `Origin` not
+checked) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| SEC-02, design §6.1, Q35: a mentor and an administrator reach only the launched course; another course id is 404 before the table is read | `test_the_launched_course_is_reached_with_its_site`, `test_any_other_course_is_not_found_before_the_table_is_read` | — | Apply |
+| SEC-02, B3 §7, §8: the course's site comes from `shared.course_link` by issuer plus context id; the same course number on another site is not this course; an unlinked course is 403 with what to do | `test_an_unlinked_course_is_refused_with_what_to_do`, `test_the_same_course_number_on_another_site_is_not_this_course`, `test_a_link_for_another_course_number_is_never_used`; live: `test_a_linked_course_is_found_by_issuer_and_context_id`, `test_an_unlinked_course_or_issuer_is_not_found` | — | Apply |
+| EXT-07: a learner never reaches a course (second check) | `test_a_learner_never_reaches_a_course` | — | Apply |
+| OPS-03, UI-05: no database is 503, a database that does not answer is 503; the lookup is read-only | `test_without_a_database_a_course_route_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`; live: `test_the_lookup_cannot_write`, `test_a_database_that_does_not_answer_is_links_down` | — | Apply |
+| SEC-09: a change needs the session's CSRF token and an `Origin` of `GATEWAY_BASE_URL`; another token, the cookie itself, no or another origin, scheme or port is 403; without the address 503; reading needs no token | `test_a_change_from_our_own_page_is_accepted`, `test_a_change_without_the_token_or_from_another_site_is_refused`, `test_without_the_public_address_no_change_is_accepted`, `test_reading_needs_no_csrf_token`, `test_the_public_address_comes_from_the_shared_variable` | — | Apply |
+| Design §6.1: every route other than `/health` and `/api/session` is a course route with course access, and every change has the CSRF check; routes in included routers are checked with their prefix and router-level checks, and a mounted app is reported (review on #411) | `test_the_service_has_no_route_without_its_checks`, `test_a_route_without_its_checks_is_found`, `test_a_router_without_the_csrf_check_is_found`, `test_checks_on_an_included_router_count_and_prefixes_add_up`, `test_a_mounted_app_is_reported` | — | Analyse |
+| UI-05: every new refusal is `{code, message, hint}`, not cached | `test_every_new_code_has_a_message_and_a_hint`, `test_a_refusal_is_never_cached` | — | Apply |
+
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 
 Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`
@@ -2250,3 +2306,23 @@ test.
 | Design §5.2: a job about a version names one that exists (the key #404 left out) | `test_a_job_about_a_version_names_one_that_exists`; live: `test_a_job_must_name_a_version_that_exists` | — | Apply |
 | Design §9.5, §5.3: one capped excerpt per source (README or report) per version, which expires after it was stored; indexed for the retention job | `test_an_excerpt_is_one_per_source_and_expires`; live: `test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report` | — | Apply |
 | OPS-07, decision 0024: each `down` drops exactly what its `up` created, the foreign key on `grading.job` included | `test_each_down_drops_exactly_what_its_up_creates`; live: `test_down_removes_the_schema_and_up_applies_again` | — | Apply |
+
+## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
+
+No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
+
+| Rule | PRD | Test(s) in `modules/video/tests/approval/` |
+|---|---|---|
+| A mentor approves a ready lesson of their course; who and when are recorded and audited | C-09, OPS-06 | `test_a_first_run_is_approved_and_audited`, `test_approve_records_who_and_takes_the_waiting_version`, `test_another_courses_lesson_is_not_found` |
+| A waiting version is served only after approval; the old one is kept; a failure puts all back | FR-V-11, C-09 | `test_approving_swaps_the_waiting_version_in_and_keeps_the_old_one`, `test_if_the_entry_cannot_be_written_every_file_goes_back`, `test_what_cannot_be_approved_is_refused_and_unchanged` |
+| Discarding cannot delete a newer run's files; a failed swap keeps the earlier backup | FR-V-11, C-09 | `test_no_new_run_can_be_queued_while_the_waiting_files_are_deleted`, `test_the_waiting_files_are_gone_before_the_discard_commits`, `test_a_version_still_being_made_is_not_discarded`, `test_a_discard_that_stops_half_way_can_never_be_approved`, `test_the_older_backup_is_dropped_only_when_the_swap_is_committed` |
+| `lesson.json` is never missing during a swap; a failed undo carries on and names the files | FR-V-11, UI-05 | `test_the_lesson_file_is_never_missing_while_swapping`, `test_the_lesson_file_is_moved_in_after_every_other_new_file`, `test_a_move_that_fails_puts_everything_back`, `test_an_undo_that_also_fails_carries_on_and_names_the_files` |
+| A busy or removed lesson is left alone, a discard is audited, an interrupt puts the files back | FR-V-11, OPS-06 | `test_a_job_in_either_busy_state_stops_approve_and_discard`, `test_a_removed_lesson_cannot_be_approved_or_discarded`, `test_a_discard_is_audited`, `test_an_interrupt_in_the_middle_of_a_swap_puts_everything_back` |
+| Discarding deletes only the waiting version | FR-V-11 | `test_discarding_deletes_only_the_waiting_version` |
+
+## Video: recordings without sound (`modules/video/video/transcode/`), FR-V-03, Release 3
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| A transcript with no speech (a silent audio track) stops chapters and summary with the same "no sound" message | FR-V-05, FR-V-06, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call` |
+| A source with no sound is refused at once with a message that says why | FR-V-03, UI-05 | `test_a_video_without_sound_is_refused_before_anything_is_made` |

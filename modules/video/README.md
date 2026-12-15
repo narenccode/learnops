@@ -256,8 +256,13 @@ recording every step in `video.step`.
 
 `video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
 (`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
-second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
-sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+second lesson with the same folder is refused. **`POST /lessons`** (JSON: `module_number`, `module_title`,
+`lesson_number`, `lesson_title`) is the route behind the upload form. It takes the platform and course from the
+checked session, never from the form, and names the course folder from the course's short name in
+`shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
+It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
+calls it yet.** **Undo:** delete the lesson row; no file is written.
 
 ## Uploads (FR-V-01, part of FR-V-02)
 
@@ -368,6 +373,16 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
   after that `--apply` deletes them for good.
 - **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
 - **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
+the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
 
 ## Logs
 

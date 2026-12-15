@@ -2,7 +2,7 @@
 
 Run: `uvicorn video.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
 With VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL set it also serves the lesson status routes
-(`video.status`) and `GET /uploads-auth`, the check the proxy makes before every `/uploads/` request
+(`video.status`), `POST /lessons` (`video.lessons.routes`) and `GET /uploads-auth`, the check the proxy makes before every `/uploads/` request
 (`video.uploads.routes`). The upload itself is `tusd`, and its hooks run in `video.uploads.hooks_web`. No media route yet (nothing under `.pending/` or `.trash/` may ever
 be served as media, design section 9).
 """
@@ -26,6 +26,7 @@ from video.logs import LOGGER_NAME, configure_logging
 if TYPE_CHECKING:
     from gateway_session import SessionSource
 
+    from video.lessons.routes import LessonForm
     from video.status.repository import Lessons
     from video.uploads.repository import Uploads
 
@@ -73,13 +74,25 @@ def _postgres_uploads(env: Mapping[str, str]) -> "Uploads":
     )
 
 
+def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
+    import psycopg
+
+    from video.lessons.repository import PostgresLessonForm
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresLessonForm(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+    )
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     status: "tuple[SessionSource, Lessons, str] | None" = None,
     uploads: "Uploads | None" = None,
+    form: "LessonForm | None" = None,
 ) -> FastAPI:
-    """`status` and `uploads` are for tests; the service builds them from the environment."""
+    """`status`, `uploads` and `form` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -138,10 +151,12 @@ def create_app(
     if parts is None:
         log.warning(messages.STATUS_OFF, extra={"action": "start"})
     else:
+        from video.lessons.routes import add_lesson_route
         from video.status.routes import add_status_routes
         from video.uploads.routes import add_upload_auth
 
         add_status_routes(app, *parts)
+        add_lesson_route(app, parts[0], form or _postgres_form(os.environ), parts[2])
         add_upload_auth(
             app, parts[0], uploads or _postgres_uploads(os.environ), parts[2]
         )
