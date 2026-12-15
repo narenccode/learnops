@@ -2212,6 +2212,17 @@ No page uses them yet. `test_upload_postgres.py` **skips without `TEST_DATABASE_
 | The first bytes of a file are read without reading the file, on both backends | FR-V-12, SEC-05 | `test_the_head_of_a_big_file_is_read_without_reading_the_file`, `test_the_head_of_a_short_or_empty_file_is_what_there_is`, `test_the_head_of_a_missing_key_says_so_without_the_key` |
 | The upload server is pinned, the hook service has no ports | OPS-01, SEC-02 | `test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it`, `test_the_hook_service_has_no_ports_and_tusd_waits_for_it` |
 
+## Video restore check (`modules/video/video/restore_check/`), OPS-08, Release 3
+
+Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`test_restore_check_postgres.py`, skipped in CI, which has no database).
+**NOT VERIFIED:** on the lab host, with S3, or with the module's restricted account.
+
+| Rule | PRD | Test(s) in `modules/video/tests/restore_check/test_restore_check.py` |
+|---|---|---|
+| A complete restore passes; each missing raw file, `lesson.json`, listed file, poster or slide thumbnail is reported | OPS-08 | `test_a_complete_restore_passes`, `test_each_missing_file_is_found` |
+| A database error does not show the database address; the connection is read only | OPS-08, C-06 | `test_a_driver_error_does_not_show_the_address`, `test_the_connection_is_opened_read_only` |
+| The two queries skip a lesson whose raw file was deleted (raw only) and a removed lesson (both) | OPS-08, FR-V-15 | `test_only_what_a_restore_must_bring_back_is_asked_for` (`test_restore_check_postgres.py`, skips without `TEST_DATABASE_URL`) |
+
 ## Video retention (`modules/video/video/retention/`), FR-V-15, Release 3
 
 `test_retention_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** on the lab host.
@@ -2249,7 +2260,7 @@ real ffmpeg, model, BigBlueButton or Moodle.
 | FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
 | FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
 | FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`, `approval/` (#386); **no route** | none | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/`; **no route** | none | Develop (L3) |
 | FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
 | FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |

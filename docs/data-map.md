@@ -29,6 +29,21 @@
 | Grading assistant (M3, `grading.submission_version`, `grading.submission_excerpt`, design §5.2, §9.5) | The learner's Moodle user id (`learner_ref`) with the site, course and assignment; the Moodle fields that identify the attempt and its marking state (`moodle_snapshot`, no submission text); capped excerpts of the learner's README and report (learner-originated text, which can hold names or other personal details; best-effort scrubbed of email addresses, phone numbers and credential URLs before storing). The fetch worker fills `submission_version` for assignments a mentor confirmed (no excerpts yet: their expiry waits for `GRADING_RETENTION_DAYS`) | The tool database, schema `grading` | Excerpts go to the model provider when a draft is made (design §9.4); nothing else leaves | Excerpts until `expires_at` (`GRADING_RETENTION_DAYS`, set by the guide, Q34); the deletion job is not built yet. Versions: not set | Evidence for the draft and the mentor's review (FR-G-03, FR-G-05) |
 | Grading assistant (M3, `grading.assignment_key`, design §5.1) | The LTI `sub` of the mentor who confirmed an assignment (`confirmed_by`, pseudonymous; no name or email); course structure only. Nothing fills it yet | The tool database, schema `grading` | No third party | Not set | Map a Moodle assignment to its B1 assignment (guide, #186) |
 
+### Backups (OPS-08)
+
+**Decided by owner and peer** ([peer reviewer's agreement](https://github.com/narenccode/learnops/pull/395#issuecomment-7729389528)); the guide left the period and who deletes to them ([guide's answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7729057475)). **Condition:** the backup is the whole tool database, so it also holds Grading's data. Grading's own retention (`GRADING_RETENTION_DAYS`, design Q34) is not set yet; if it is set shorter than 30 days, the backup period is looked at again.
+
+- **What a backup holds:** the whole tool database and the media store, so personal data from every module and
+  lecture recordings.
+- **Access:** only the administrator who runs the tool. Kept outside the repository, on storage no one else can
+  read; encrypted if it leaves the server.
+- **Retention:** 30 days from the day it was made, then deleted (the same as raw-file retention, FR-V-15).
+- **Deletion:** the same administrator deletes both the database dump and the media copy, including older
+  versions and recycle bins the storage keeps, and records the date and what was deleted.
+- **Retention of source media does not reach backups.** A raw file or lesson removed by `video.retention` or
+  `video.remove` stays in earlier backups until they are deleted. After restoring one, run retention again and
+  repeat any removals made since the backup.
+
 ### B8.5: the four questions, answered by decision 0011
 
 The guide answered these on 2026-11-19 and confirmed them, with two amendments, on 2026-11-20; the answers are recorded in

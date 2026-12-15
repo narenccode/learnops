@@ -1,9 +1,14 @@
-# Video service (`modules/video`), Release 3 skeleton
+# Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4). This skeleton gives the Video module the pieces every LearnOps service
-has (PRD OPS-01 to OPS-04): configuration from the environment, JSON logs, `GET /health`, and a
-Compose entry. It has **no** upload, processing, database or LTI yet; those arrive in later pull
-requests, one requirement each (design `docs/design/video.md`, section 13).
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+
+- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
+  routes, and the commands for re-processing, retention and removal.
+- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
+  snippet are code with no route or page that calls them.
+- **Missing:** the upload server and form, every web page, and approving a new version.
+
+The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
 The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
@@ -383,6 +388,60 @@ the old files go to `.trash/replaced/<folder>/`; if anything fails they are move
 the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
 time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
 failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
+## Backup and restore (OPS-08)
+
+This is a **whole-tool** operation, not a Video-only one: back up the **whole** tool database (every module's
+schema) **and** the media store, at the same time. A dump of only `shared` and `video` would restore a
+`shared.schema_migration` table that says other modules' migrations are applied while their tables are missing.
+Restoring **replaces every module's data** with what it was at the backup, so agree it with every module owner.
+
+**Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
+gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
+`video.retention`, `video.remove` and `video.reprocess`).
+
+### Back up
+
+```powershell
+pg_dump -Fc -f learnops-tool.dump "<database address>"
+```
+
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included. Note the number of files.
+- `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
+  provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
+  metadata (such as content type). Note the number of objects.
+
+Start the services again when both copies have finished without an error.
+
+### Restore
+
+1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
+
+   ```powershell
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" learnops-tool.dump
+   ```
+
+2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
+3. Check that the two match, with the Video settings (`VIDEO_DATABASE_URL`, `MEDIA_*`) pointing at the
+   restored copies:
+
+   ```powershell
+   python -m video.restore_check --check
+   ```
+
+   Run it from `modules/video`, with `libs` on `PYTHONPATH`. It only reads. For every completed upload it wants
+   the raw file; for every ready lesson it wants `lesson.json`, each file the manifest lists, `poster.jpg` and
+   each slide thumbnail. Exit code 0 means nothing is missing, 1 lists what is, 2 means it could not run. It
+   checks that files are **there**, not that their bytes are unchanged.
+
+4. Start the services only when the restore exited without an error and the check passed.
+
+A backup holds lecture recordings and personal data. Who may read it, how long it is kept and how it is
+deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does not remove backup copies.**
+The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
+folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
+**restoring from S3**.
 
 ## Logs
 
