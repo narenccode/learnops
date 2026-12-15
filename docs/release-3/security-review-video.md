@@ -37,7 +37,7 @@ counted as done. Release 3 is not complete, so this review must be repeated on t
 3. **The future media route** must call `media_storage.base.servable` so nothing under `.pending/` or `.trash/`
    is served, and must check the session's course. No media route exists yet.
 4. **Audit entries** (OPS-06) cover job changes, lesson creation, the step commands' outputs, title edits,
-   re-processing and retention. Approving a version is not on `main` (#386).
+   re-processing, approving or discarding a version (#386) and retention.
 5. **Not checked at all:** a running container, the reverse proxy and HTTPS, database roles and permissions,
    rate limits, and a penetration test.
 
