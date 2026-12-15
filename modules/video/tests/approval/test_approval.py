@@ -264,3 +264,33 @@ def test_an_interrupt_in_the_middle_of_a_swap_puts_everything_back(
     with pytest.raises(KeyboardInterrupt):
         core.approve(Database("approved", "1.1.0"), store, "id", WHO)
     assert files(store) == before
+
+
+@pytest.mark.parametrize("served_manifest", [True, False])
+def test_the_lesson_file_is_moved_in_after_every_other_new_file(
+    store: MediaStore, monkeypatch: pytest.MonkeyPatch, served_manifest: bool
+) -> None:
+    """The guide accepted the swap on this order (issue 112, 15 December): the new version takes effect
+    when `lesson.json` changes, and what it no longer has goes to the trash only after that."""
+    if served_manifest:
+        store.put_bytes(f"{FOLDER}/lesson.json", b"old lesson")
+    waiting(store)
+    store.put_bytes(f".pending/{FOLDER}/captions.en.vtt", b"new captions")
+    store.put_bytes(f".pending/{FOLDER}/chapters.json", b"[]")
+    moves: list[tuple[str, str]] = []
+    move = store.move
+
+    def recorded(source: str, destination: str) -> None:
+        moves.append((source, destination))
+        move(source, destination)
+
+    monkeypatch.setattr(store, "move", recorded)
+    core.approve(Database("approved", "1.1.0"), store, "id", WHO)
+
+    manifest = f"{FOLDER}/lesson.json"
+    last = [i for i, (_, to) in enumerate(moves) if to == manifest]
+    assert len(last) == 1  # lesson.json is put in place once
+    new_files = [i for i, (src, to) in enumerate(moves) if src.startswith(".pending/")]
+    assert len(new_files) == 4 and all(i < last[0] for i in new_files if i != last[0])
+    gone = [i for i, (src, _) in enumerate(moves) if src == f"{FOLDER}/summary.en.md"]
+    assert gone and all(i > last[0] for i in gone)
