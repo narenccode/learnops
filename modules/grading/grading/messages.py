@@ -121,3 +121,48 @@ STATUS_TEXT: Final = {
     "released": "not graded, already released in Moodle (not written)",
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
+# --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
+# Every refusal is {code, message, hint}: what happened, then what to do next.
+
+HEALTH_OK: Final = "ok"
+HEALTH_DEGRADED: Final = "degraded"
+ERRORS: Final[dict[str, tuple[str, str]]] = {
+    "session_ended": (
+        "Your session has ended or was not found.",
+        "Open the grading assistant again from your Moodle course.",
+    ),
+    "session_wrong_tool": (
+        "This session was started for another LearnOps tool.",
+        "Open the grading assistant from its own link in your Moodle course.",
+    ),
+    "not_allowed": (
+        "The grading assistant is for mentors and administrators only.",
+        "If you mark this course, ask your Moodle administrator to check your role.",
+    ),
+    "gateway_not_set_up": (
+        "The LTI gateway does not know the grading assistant yet.",
+        "Ask the tool administrator to register the grading tool in the gateway.",
+    ),
+    "gateway_unavailable": (
+        "The LTI gateway did not answer, so your session could not be checked.",
+        "Try again in a minute. If it keeps failing, tell the tool administrator.",
+    ),
+    "gateway_bad_answer": (
+        "The LTI gateway gave an answer the grading assistant cannot use.",
+        "Tell the tool administrator; nothing was changed.",
+    ),
+    "gateway_not_configured": (
+        "The grading assistant is not connected to the LTI gateway.",
+        "The tool administrator sets GRADING_LTI_GATEWAY_URL.",
+    ),
+}
+CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
+CONFIG_BAD_SECONDS: Final = (
+    "{name} must be a number of seconds above 0. Set it, or remove it to use {default}."
+)
+CONFIG_BAD_LOG_LEVEL: Final = "{name} must be DEBUG, INFO, WARNING or ERROR."
+CONFIG_BAD_URL: Final = "{name} must be an http or https address with a host and no user name, query or fragment."
+CONFIG_BAD_DATABASE_URL: Final = (
+    "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
+    "password."
+)

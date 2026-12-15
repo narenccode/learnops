@@ -125,6 +125,26 @@ local server with a certificate authority made for the test.
 applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md). No code uses them yet.
 
+## Web service, part 1 (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04)
+
+```text
+cd modules/grading
+PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_PORT (default 8030)
+```
+
+- `GET /health`: status, version, whether the database answers, and how many workers sent a heartbeat in
+  the last 120 s (proposed: the default job lease). No session needed, no other data. `status` is
+  `degraded` when the database is not set or does not answer; the answer is still HTTP 200.
+- `GET /api/session`: your role and course from the LTI gateway's session (tool `grading`), never your
+  name, email or `sub`. A learner or any other role is refused (EXT-07).
+- Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
+  (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
+  and course id of a checked session; never the path, query, cookie or a name.
+- **Not yet:** course access through `shared.course_link` and CSRF for POST routes (SEC-09) come with the
+  first routes that need them; no pages, no Compose service.
+
+**Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
+
 ## Tests
 
 ```text
