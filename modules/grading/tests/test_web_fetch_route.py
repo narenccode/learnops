@@ -8,7 +8,6 @@ Test data only.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -32,24 +31,23 @@ from grading.web.config import ConfigError, WebSettings
 from grading.web.course_access import CourseAccess
 from grading.web.fetch_route import FetchesDown, Queued, audit_entry
 
-NOON = datetime(2026, 12, 15, 12, 5, tzinfo=UTC)
-
 
 class Fetches:
-    """A fake queue keyed like the real one: the same key returns the same job."""
+    """A fake queue: while the course's fetch is still queued, it is returned again."""
 
     def __init__(self) -> None:
-        self.jobs: dict[str, uuid.UUID] = {}
-        self.asked: list[tuple[CourseAccess, str]] = []
+        self.active: uuid.UUID | None = None
+        self.asked: list[CourseAccess] = []
         self.down = False
 
-    def queue(self, access: CourseAccess, key: str) -> Queued:
-        self.asked.append((access, key))
+    def queue(self, access: CourseAccess) -> Queued:
+        self.asked.append(access)
         if self.down:
             raise FetchesDown()
-        new = key not in self.jobs
-        job = self.jobs.setdefault(key, uuid.uuid4())
-        return Queued(job, "queued", new)
+        new = self.active is None
+        if self.active is None:
+            self.active = uuid.uuid4()
+        return Queued(self.active, "queued", new)
 
 
 def client(
@@ -63,7 +61,6 @@ def client(
         sessions=Sessions(principal),
         course_links=links or Links(),
         fetches=fetches,
-        now=lambda: NOON,
     )
     web = TestClient(app)
     web.cookies.set(SESSION_COOKIE, COOKIE)
@@ -82,13 +79,12 @@ def test_a_fetch_is_queued_for_the_course_of_the_link(principal: Principal) -> N
     assert response.headers["Cache-Control"] == "no-store"
     body = response.json()
     assert body["status"] == "queued" and body["new"] is True
-    ((access, key),) = fetches.asked
+    (access,) = fetches.asked
     # The site and course come from shared.course_link, never from the request.
     assert access.course == LINK and access.principal == principal
-    assert key == "fetch:moodle53:6:2026121512"
 
 
-def test_a_second_click_in_the_same_hour_gets_the_same_job() -> None:
+def test_a_second_click_while_queued_gets_the_same_job() -> None:
     fetches = Fetches()
     web = client(fetches=fetches)
     first, second = post(web).json(), post(web).json()

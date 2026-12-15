@@ -215,6 +215,16 @@ class JobQueue:
             (retry, retry, retry_after_s or 0, retry, error_code, *_fence(claim)),
         )
 
+    def active(self, type_: JobType, site_id: str, course_id: int) -> Job | None:
+        """The oldest job of this type and course that is still queued or running, if any."""
+        row = self._db.execute(
+            f"SELECT {_COLUMNS} FROM grading.job WHERE type = %s AND site_id = %s AND "
+            "moodle_course_id = %s AND status IN ('queued', 'running') "
+            "ORDER BY created_at LIMIT 1",
+            (type_, site_id, course_id),
+        ).fetchone()
+        return None if row is None else _job(row)
+
     def heartbeat(self, worker: str, host: str) -> None:
         """Record that `worker` on `host` is alive (design §5.2; /health, PRD OPS-03)."""
         with self._db.transaction():
