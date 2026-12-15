@@ -32,6 +32,17 @@ def test_a_plain_https_address_is_used_without_a_trailing_slash(
         "https://user:made-up@h.invalid",
         "https://user@h.invalid",
         "ftp://h.invalid",
+        # Malformed values that make urllib raise, or that it would otherwise let through.
+        "https://[",
+        "https://[::1",
+        "https://::1]",
+        "https://h:notaport",
+        "https://h:99999999",
+        "https://ho st.invalid",
+        "https://h\n.invalid",
+        "https://h\t.invalid",
+        "https://h.invalid/a b",
+        "https://h\x00.invalid",
     ],
 )
 def test_anything_else_gives_an_empty_address(raw: str) -> None:
@@ -51,3 +62,18 @@ def test_the_status_service_gets_the_media_address_from_the_environment() -> Non
     env["MEDIA_BASE_URL"] = "http://not-https.invalid"
     other = _status_parts(env)
     assert other is not None and other[1].media_base == ""  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("bad", ["https://[", "https://[::1", "https://h:notaport"])
+def test_a_malformed_media_address_does_not_stop_the_service_from_starting(
+    bad: str,
+) -> None:
+    env = {
+        "VIDEO_LTI_GATEWAY_URL": "http://gateway.invalid:8000",
+        "GATEWAY_BASE_URL": "https://gateway.invalid",
+        "VIDEO_DATABASE_URL": "postgresql://video:CHANGE_ME@db:5432/learnops",
+        "MEDIA_BASE_URL": bad,
+    }
+    parts = _status_parts(env)
+    assert parts is not None
+    assert parts[1].media_base == ""  # type: ignore[attr-defined]

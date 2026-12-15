@@ -35,11 +35,19 @@ class Snippet:
 def usable_base(raw: str) -> str:
     """`MEDIA_BASE_URL` as the address to put in front of a relative path, or "" if it cannot be used.
 
-    Only a plain https address: no user name or password, no query and no fragment. It is read from the
-    environment each time and never stored (C-08).
+    Only a plain https address: no user name or password, no query and no fragment, no space or control
+    character, and a host and port that parse. A value that cannot be read gives "" and never raises, so a
+    wrong setting cannot stop the service from starting. It is read from the environment each time and
+    never stored (C-08).
     """
     base = raw.strip().rstrip("/")
-    parts = urllib.parse.urlsplit(base)
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in base):
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(base)
+        parts.port  # noqa: B018 - raises ValueError for a port that is not a number or out of range
+    except ValueError:  # for example "https://[": an unclosed bracket
+        return ""
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
         return ""
     if "@" in parts.netloc:  # a user name or password would end up in a page
