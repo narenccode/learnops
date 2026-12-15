@@ -208,6 +208,14 @@ Routes **confirmed as proposed (Q4)**. Every state-changing request needs CSRF p
 | `POST /lessons/{id}/discard-pending` | A mentor discards a re-processed version that is waiting for approval: deletes it from `.pending/` and clears `pending_pipeline_version`; the approved outputs stay served; writes an audit entry [C-09, FR-V-11, OPS-06] (**Proposed**, Q17) | Mentor (own course), Administrator |
 | `POST /lessons/{id}/reprocess` | Re-run processing with a new `pipeline_version` [FR-V-11, §C4.2] | Administrator |
 
+**Known limitation of the approve step (accepted for Release 3 by the guide,
+[15 December](https://github.com/narenccode/learnops/issues/112#issuecomment-7718426687)).** PRD C4.5 ("moved into
+place atomically") is read as: each file is moved into place in one step and `lesson.json` is moved last, so the new
+version takes effect when `lesson.json` changes. There is no whole-version switch, so for a short moment a reader can
+see old and new files together (for example a page that links `720p.mp4` and `captions.en.vtt` directly, FR-V-13).
+A failed approve is undone; a process killed in the middle leaves files to be restored by hand from
+`.trash/replaced/`.
+
 Payloads are Pydantic models. Rules: a launch with any role not listed is refused with a clear message; authorisation on every request from the LTI session: role + course context [SEC-02].
 
 ### UI baseline (PRD A14)
