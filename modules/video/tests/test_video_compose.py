@@ -47,7 +47,10 @@ def secret_line_is_clean(line: str) -> bool:
     upper = line.upper().replace("VIDEO_", "")
     if not any(word in upper for word in ("SECRET", "PASSWORD", "TOKEN")):
         return True
-    value = line.split(":", 1)[1].strip() if ":" in line else ""
+    if line.lstrip().startswith("- ") and "=" in line:  # list form: `- NAME=value`
+        value = line.split("=", 1)[1].strip()
+    else:
+        value = line.split(":", 1)[1].strip() if ":" in line else ""
     return (
         value in ("", "|", ">")
         or re.fullmatch(r"\$\{[A-Z0-9_]+(:-)?\}", value) is not None
@@ -68,6 +71,11 @@ def test_the_secret_check_refuses_a_written_default_or_value() -> None:
     )
     assert not secret_line_is_clean("      BBB_SECRET: hunter2")
     assert not secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET:-}hunter2")
+    assert not secret_line_is_clean("      - MEDIA_S3_SECRET_KEY=hunter2")
+    assert not secret_line_is_clean(
+        "      - MEDIA_S3_SECRET_KEY=${MEDIA_S3_SECRET_KEY:-x}"
+    )
+    assert secret_line_is_clean("      - MEDIA_S3_SECRET_KEY=${MEDIA_S3_SECRET_KEY:-}")
 
 
 def test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it() -> None:
