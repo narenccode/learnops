@@ -26,6 +26,21 @@
 | Course Studio (M1, `studio.package_version` and `studio.build`) | The LTI `iss` and `sub` of the person who saved a package version or asked for a build (pseudonymous). No name or email. Nothing writes to these tables yet. The web service's access log holds the same `sub` and the course id of a checked request, never a name or email. Studio reads `shared.course_link` (issuer, context id, link id) to check a request; it writes nothing there | The tool database | No third party | Not set: retention is open (Studio design §12 item 16) | Authorship and build history (FR-S-09, OPS-06) |
 | Grading assistant (M3, `grading.job`, design §5.2) | The LTI `sub` of the mentor who asked for a job (`requested_by`, pseudonymous; no name or email); the Moodle site and course id; the job payload: for an `http_check` job the learner's demo link, and for a `check` job the learner's repository URL (which often carries their user name) with the resolved commands, image key, limits and the report's word count (design §5.3, §9.2); both learner-originated. Other job types hold ids only. Never a token, a file or submission text. Worker and host names in `grading.worker_heartbeat`, no personal data. Nothing writes to these tables yet | The tool database, schema `grading` (migrations in `modules/grading/migrations/`) | No third party | Not set: retention is `GRADING_RETENTION_DAYS`, which the guide sets (design Q34); no deletion is built yet | The grading job queue (design §5.3) |
 
+### Backups (OPS-08)
+
+**PROPOSED; the guide confirms the period and who is responsible.**
+
+- **What a backup holds:** the whole tool database and the media store, so personal data from every module and
+  lecture recordings.
+- **Access:** only the administrator who runs the tool. Kept outside the repository, on storage no one else can
+  read; encrypted if it leaves the server.
+- **Retention:** 30 days from the day it was made (PROPOSED), then deleted.
+- **Deletion:** the same administrator deletes both the database dump and the media copy, including older
+  versions and recycle bins the storage keeps, and records the date and what was deleted.
+- **Retention of source media does not reach backups.** A raw file or lesson removed by `video.retention` or
+  `video.remove` stays in earlier backups until they are deleted. After restoring one, run retention again and
+  repeat any removals made since the backup.
+
 ### B8.5: the four questions, answered by decision 0011
 
 The guide answered these on 2026-11-19 and confirmed them, with two amendments, on 2026-11-20; the answers are recorded in

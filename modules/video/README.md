@@ -372,21 +372,25 @@ Start the services again when both copies have finished without an error.
 
 2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
    `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
-3. Check that the two match. Every key listed by the first query must exist, and for every row of the
-   second, `courses/<course_slug>/<lesson_id>/lesson.json` must exist:
+3. Check that the two match, with the Video settings (`VIDEO_DATABASE_URL`, `MEDIA_*`) pointing at the
+   restored copies:
 
-   ```sql
-   SELECT u.storage_key FROM video.upload u JOIN video.lesson l ON l.id = u.lesson_id
-    WHERE u.state = 'complete' AND l.raw_deleted_at IS NULL AND l.removed_at IS NULL;
-   SELECT course_slug, lesson_id FROM video.lesson WHERE state = 'ready' AND removed_at IS NULL;
+   ```powershell
+   python -m video.restore_check --check
    ```
+
+   Run it from `modules/video`, with `libs` on `PYTHONPATH`. It only reads. For every completed upload it wants
+   the raw file; for every ready lesson it wants `lesson.json`, each file the manifest lists, `poster.jpg` and
+   each slide thumbnail. Exit code 0 means nothing is missing, 1 lists what is, 2 means it could not run. It
+   checks that files are **there**, not that their bytes are unchanged.
 
 4. Start the services only when the restore exited without an error and the check passed.
 
-A backup holds lecture recordings and personal data: keep it outside the repository and delete it as
-`docs/data-map.md` says. The database dump and restore were **tried** on a throwaway PostgreSQL 16 with one lesson
-row. **NOT VERIFIED:** the media steps and the check, the lab, the module's restricted account, and **restoring
-from S3**.
+A backup holds lecture recordings and personal data. Who may read it, how long it is kept and how it is
+deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does not remove backup copies.**
+The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
+folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
+**restoring from S3**.
 
 ## Logs
 
