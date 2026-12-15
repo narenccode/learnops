@@ -72,3 +72,15 @@ def test_every_variable_it_reads_is_documented_in_env_example() -> None:
 
 def test_it_has_time_to_stop_between_two_downloads() -> None:
     assert poller()["stop_grace_period"] == "30s"
+
+
+def test_the_documented_one_off_check_puts_the_profile_before_run() -> None:
+    # `--profile` is a top-level docker compose option; after `run` it is an unknown flag.
+    for path in ("compose.yaml", "modules/video/README.md"):
+        text = (REPO / path).read_text(encoding="utf-8")
+        assert "run --rm --profile" not in text, path
+    readme = (REPO / "modules/video/README.md").read_text(encoding="utf-8")
+    assert (
+        "docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check"
+        in readme
+    )

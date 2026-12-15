@@ -503,7 +503,7 @@ default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BB
 ```
 docker compose --profile bbb up -d video-bbb-poll   # start it
 docker compose logs video-bbb-poll                  # what it did; says what is missing if a setting is wrong
-docker compose run --rm --profile bbb video-bbb-poll python -m video.bbb --check   # last poll, what was given up on
+docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check   # last poll, what was given up on
 docker compose --profile bbb stop video-bbb-poll    # stop it (undo: lessons it created stay; see below)
 ```
 

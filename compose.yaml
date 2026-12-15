@@ -128,7 +128,7 @@ services:
   # VIDEO_BBB_POLL_SECONDS, downloads each new recording and queues the normal `process` job. It is
   # OFF unless started with the profile: `docker compose --profile bbb up -d video-bbb-poll`, and it also
   # needs FEATURE_BBB_INTAKE=true, BBB_URL and BBB_SECRET in .env (it says what is missing and exits).
-  # It has no web port and no health check: `docker compose run --rm --profile bbb video-bbb-poll
+  # It has no web port and no health check: `docker compose --profile bbb run --rm video-bbb-poll
   # python -m video.bbb --check` shows the last poll and anything given up on (README, "BigBlueButton intake").
   video-bbb-poll:
     profiles: ["bbb"]
