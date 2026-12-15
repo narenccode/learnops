@@ -2424,6 +2424,19 @@ link, the audit entry outside the transaction) each failed a test.
 | OPS-06, design §6.4: each request is audited as `fetch` with who, where and ids only, in the same transaction as the job: neither is saved without the other | `test_the_audit_entry_holds_who_where_and_ids_only`; live: `test_the_job_and_its_audit_entry_are_written_together`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job_and_logs_why` | — | Apply |
 | UI-05, OPS-02: no database or one that does not answer is 503 in the error shape; a bad queue setting stops the service with its name | `test_without_a_database_a_fetch_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_bad_queue_setting_stops_the_service_with_its_name` | — | Apply |
 | Design §5.3 (review on #420): a fetch still queued or running is reused, also by 20 requests at once (one job); a finished fetch does not stop the next one, which is a new run (`fetch:<site>:<course>:all:<run>`); a failure is logged by its class only | live: `test_a_finished_fetch_does_not_stop_the_next_one`, `test_many_requests_at_once_queue_one_job`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job_and_logs_why` | — | Analyse |
+
+## Grading: job progress and cancellation (`modules/grading/grading/web/jobs_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_jobs_route.py` (fake job store) and
+`test_web_jobs_route_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database).
+Design §6.1, §6.4; UI-04, OPS-06.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| UI-04: course-scoped progress returns lifecycle and retry fields plus worker heartbeat; never payload or lease owner; response is not cached | `test_progress_returns_only_course_job_status_and_worker_heartbeat`; live: `test_progress_reads_status_and_matching_worker_heartbeat`, `test_job_not_found_for_another_course_or_site` | — | Apply |
+| SEC-02, SEC-09: another course is refused and cancellation requires CSRF | `test_job_from_another_course_is_not_found`, `test_a_job_cannot_be_cancelled_from_another_course`, `test_cancel_requires_csrf`, `test_every_job_route_has_the_required_course_and_csrf_checks` | — | Apply |
+| Design §6.1: a queued job can be cancelled; a running job is left alone; a missing or non-queued job gets a stable refusal | `test_a_queued_job_can_be_cancelled_and_is_audited_by_the_store`, `test_only_queued_jobs_can_be_cancelled`; live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_running_job_is_not_cancelled` | — | Apply |
+| OPS-06: cancellation and its audit record commit or roll back together | live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_audit_failure_rolls_back_job_cancellation` | — | Analyse |
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 
 Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`

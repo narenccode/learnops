@@ -202,6 +202,14 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant does not know its public address, so it cannot accept changes.",
         "The tool administrator sets GATEWAY_BASE_URL.",
     ),
+    "job_not_found": (
+        "This job was not found for the current course.",
+        "Open the grading assistant from the course that started the job.",
+    ),
+    "job_not_cancellable": (
+        "This job is no longer waiting, so it could not be cancelled.",
+        "Only a queued job can be cancelled here. Refresh its status.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
