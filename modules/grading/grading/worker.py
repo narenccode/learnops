@@ -49,13 +49,6 @@ Connect = Callable[[str], Any]
 # A query that runs longer is cancelled (a fetch's statements each take milliseconds): without it a
 # query that hangs would hold the worker, which no time limit can stop (review on #413). Proposed.
 STATEMENT_TIMEOUT_MS = 30_000
-# TCP keepalives notice a database host that went away without closing the connection.
-_KEEPALIVES = {
-    "keepalives": 1,
-    "keepalives_idle": 30,
-    "keepalives_interval": 10,
-    "keepalives_count": 3,
-}
 
 
 class _Parser(argparse.ArgumentParser):
@@ -75,7 +68,11 @@ def connect_database(url: str) -> Any:
         autocommit=True,
         connect_timeout=10,
         options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
-        **_KEEPALIVES,
+        # TCP keepalives notice a database host that went away without closing the connection.
+        keepalives=1,
+        keepalives_idle=30,
+        keepalives_interval=10,
+        keepalives_count=3,
     )
 
 
