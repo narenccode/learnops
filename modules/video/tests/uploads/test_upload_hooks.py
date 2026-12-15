@@ -257,6 +257,40 @@ def test_an_upload_stopped_during_finishing_leaves_no_unreferenced_file(
     assert not store.list_keys("raw") and not store.list_keys("tus")
 
 
+class StoppedThenDatabaseFails(FakeUploads):
+    """The stop call lands between the file move and `finish`, and then `finish` fails."""
+
+    def finish(self, tus_id: str, key: str) -> bool:
+        self.abort(tus_id)
+        raise ConnectionError("database unreachable")
+
+
+def test_a_stop_during_finishing_followed_by_a_database_failure_leaves_no_file(
+    store: LocalStore,
+) -> None:
+    uploads = StoppedThenDatabaseFails()
+    tus_id = started(uploads, store)
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    store.put_bytes(f"tus/{tus_id}.info", b"{}")
+    with pytest.raises(ConnectionError):
+        hooks.handle(make(uploads, store), finish(tus_id))
+    assert not store.list_keys("raw") and not store.list_keys("tus")
+
+
+def test_that_interleaving_does_not_remove_a_file_a_newer_upload_holds(
+    store: LocalStore,
+) -> None:
+    uploads = StoppedThenDatabaseFails()
+    tus_id = started(uploads, store)
+    uploads.rows["b" * 32] = UploadRef(
+        "9", LESSON, "main", ISS, "7", "42", "in_progress"
+    )
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    with pytest.raises(ConnectionError):
+        hooks.handle(make(uploads, store), finish(tus_id))
+    assert store.exists(f"raw/{LESSON}/main.mp4") and not store.exists(f"tus/{tus_id}")
+
+
 def test_an_upload_finished_by_a_concurrent_call_keeps_its_file(
     store: LocalStore,
 ) -> None:

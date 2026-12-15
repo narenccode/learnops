@@ -23,6 +23,7 @@ from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
 
 from media_storage.base import MediaStore, StorageError
 from video.uploads import access, checks
+from video.uploads.access import UploadRef
 from video.uploads import messages as upload_messages
 from video.uploads.checks import UploadLimits, UploadRefused
 from video.uploads.repository import TEMP_PREFIX, Uploads
@@ -199,9 +200,15 @@ def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
     try:
         recorded = hooks.uploads.finish(tus_id, target)
     except Exception:
-        _put_back(
-            hooks.store, target, temp
-        )  # the upload stays in_progress; a retry can finish it
+        # Look at the upload again before restoring the file: it may have been stopped meanwhile.
+        try:
+            current = hooks.uploads.by_tus(tus_id)
+        except Exception:
+            current = row  # cannot tell; keep the file safe so a retry can finish it
+        if current is not None and current.state == "in_progress":
+            _put_back(hooks.store, target, temp)  # a retry can finish it
+        else:
+            _settle(hooks, tus_id, current, row.lesson_id, row.role, target)
         raise
     if recorded:
         try:
@@ -209,7 +216,9 @@ def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
         except StorageError:
             log.warning("upload.leftover", extra={"action": "upload.cleanup"})
         return
-    _after_lost_race(hooks, tus_id, row.lesson_id, row.role, target)
+    _settle(
+        hooks, tus_id, hooks.uploads.by_tus(tus_id), row.lesson_id, row.role, target
+    )
 
 
 def _put_back(store: MediaStore, target: str, temp: str) -> None:
@@ -220,11 +229,15 @@ def _put_back(store: MediaStore, target: str, temp: str) -> None:
         log.warning("upload.leftover", extra={"action": "upload.finish"})
 
 
-def _after_lost_race(
-    hooks: Hooks, tus_id: str, lesson_id: str, role: str, target: str
+def _settle(
+    hooks: Hooks,
+    tus_id: str,
+    current: UploadRef | None,
+    lesson_id: str,
+    role: str,
+    target: str,
 ) -> None:
-    """`finish` said no: another call changed this upload while we were moving the file."""
-    current = hooks.uploads.by_tus(tus_id)
+    """The upload is no longer in progress: another call stopped or finished it while we moved the file."""
     if current is not None and current.state == "complete":
         return  # a second finish for the same upload recorded the same file
     if not hooks.uploads.file_in_use(lesson_id, role, tus_id):
