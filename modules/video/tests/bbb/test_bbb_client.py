@@ -1,5 +1,6 @@
 import hashlib
 import io
+import time
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,47 @@ def test_nothing_is_fetched_from_another_server(url: str, tmp_path: Path) -> Non
     with pytest.raises(BbbError):
         Client(URL, "s", opener).download(url, tmp_path / "v.mp4")
     assert opener.urls == []
+
+
+class Response(io.BytesIO):
+    def __init__(self, body: bytes, length: str | None) -> None:
+        super().__init__(body)
+        self.headers = {} if length is None else {"Content-Length": length}
+
+
+class Sized(Opener):
+    def __init__(self, body: bytes, length: str | None) -> None:
+        super().__init__(body)
+        self.length = length
+
+    def open(self, url: str, timeout: float) -> Any:
+        return Response(self.body, self.length)
+
+
+def test_a_video_cut_short_is_an_error_not_a_lesson(tmp_path: Path) -> None:
+    with pytest.raises(BbbError, match="cut short"):
+        Client(URL, "s", Sized(b"0123456789", "100000")).download(
+            URL + "v.mp4", tmp_path / "v.mp4"
+        )
+
+
+@pytest.mark.parametrize("length", ["10", None, "not a number"])
+def test_a_whole_video_or_one_with_no_usable_length_is_accepted(
+    tmp_path: Path, length: str | None
+) -> None:
+    Client(URL, "s", Sized(b"0123456789", length)).download(
+        URL + "v.mp4", tmp_path / "v.mp4"
+    )
+    assert (tmp_path / "v.mp4").read_bytes() == b"0123456789"
+
+
+def test_a_download_that_takes_too_long_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = iter([0.0, 5 * 3600.0, 5 * 3600.0])
+    monkeypatch.setattr(time, "monotonic", lambda: next(clock))
+    with pytest.raises(BbbError, match="too slow"):
+        Client(URL, "s", Opener(b"x")).download(URL + "v.mp4", tmp_path / "v.mp4")
 
 
 def test_an_empty_video_is_an_error(tmp_path: Path) -> None:

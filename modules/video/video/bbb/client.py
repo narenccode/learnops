@@ -6,6 +6,7 @@ The shared secret is only used to sign the request; it is never logged or put in
 from __future__ import annotations
 
 import hashlib
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
@@ -18,6 +19,9 @@ TIMEOUT_SECONDS = 30.0
 MAX_ANSWER_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 4 * 1024**3
 CHUNK = 1024 * 1024
+MAX_DOWNLOAD_SECONDS = (
+    4 * 3600
+)  # PROPOSED: one slow server must not hold the poll for ever
 
 
 class BbbError(Exception):
@@ -79,19 +83,36 @@ class Client:
         if not self.on_server(url):
             raise BbbError("address on another server")
         size = 0
+        started = time.monotonic()
         try:
             with self._opener.open(
                 url, timeout=TIMEOUT_SECONDS
             ) as got, destination.open("wb") as out:
+                declared = _declared_length(got)
                 while chunk := got.read(CHUNK):
                     size += len(chunk)
                     if size > MAX_VIDEO_BYTES:
                         raise BbbError("video too large")
+                    if time.monotonic() - started > MAX_DOWNLOAD_SECONDS:
+                        raise BbbError("download too slow")
                     out.write(chunk)
         except OSError:
             raise BbbError("download failed") from None
         if size == 0:
             raise BbbError("empty video")
+        # read(CHUNK) returns b"" without an error when the server closes early.
+        if declared is not None and size != declared:
+            raise BbbError("video cut short")
+
+
+def _declared_length(response: Any) -> int | None:
+    """The Content-Length the server announced, or None when there is none or it is not a number."""
+    value = getattr(response, "headers", {}).get("Content-Length")
+    return (
+        int(value)
+        if value is not None and str(value).isascii() and str(value).isdigit()
+        else None
+    )
 
 
 def parse(body: bytes) -> list[Recording]:
