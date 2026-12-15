@@ -121,3 +121,10 @@ STATUS_TEXT: Final = {
     "released": "not graded, already released in Moodle (not written)",
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
+
+# --- the job queue (design §6.3) ---------------------------------------------------------------
+
+QUEUE_SETTING_RANGE: Final = (
+    "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
+    "to use the default ({default})."
+)
