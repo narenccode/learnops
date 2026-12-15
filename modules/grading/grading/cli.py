@@ -38,6 +38,7 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
+from .jobs.fetch_job import fetch_key
 from .jobs.queue import JobQueue, JobRequest, SettingsError, load_queue_settings
 from .fetch import AssignmentPlan, FetchPlan, file_reader, plan_fetch
 
@@ -210,7 +211,7 @@ def _queue(
     except Exception as error:  # noqa: BLE001 - the driver's text can hold the address
         print(messages.FETCH_DATABASE_DOWN.format(kind=type(error).__name__), file=err)
         return EXIT_ERROR
-    key = f"fetch:{site}:{course.id}:{now():%Y%m%d%H}"
+    key = fetch_key(site, course.id, now())
     run_id = uuid.uuid4()
     with database:
         job = JobQueue(database, load_queue_settings(environ)).enqueue(
