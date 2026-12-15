@@ -58,7 +58,8 @@ class Source:
         # Control and format characters (line breaks, escapes, right-to-left override) can disguise
         # a name where it is shown or logged.
         if len(self.name) > NAME_LIMIT or any(
-            unicodedata.category(c).startswith("C") for c in self.name
+            unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp")
+            for c in self.name
         ):
             raise ValueError(messages.RUN_NAME)
         if self.upload is not None and not UPLOAD_NAME.match(self.upload):
@@ -141,6 +142,15 @@ def list_for_course(
     return [_run(row) for row in rows]
 
 
+def waiting_uploads(connection: psycopg.Connection[Any]) -> set[str]:
+    """The upload names that queued and running runs still need."""
+    rows = connection.execute(
+        "SELECT input->>'upload' FROM checker.run "
+        "WHERE status IN ('queued', 'running') AND input->>'upload' IS NOT NULL"
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def claim_next(connection: psycopg.Connection[Any]) -> Run | None:
     """Mark the oldest queued run as running and return it. Two workers never get the same one."""
     row = connection.execute(
@@ -165,7 +175,7 @@ def end(
     if results is not None:
         try:
             json.dumps(dict(results), allow_nan=False)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             raise ValueError(messages.RUN_RESULTS) from None
     cursor = connection.execute(
         "UPDATE checker.run SET status = %s, results = %s "

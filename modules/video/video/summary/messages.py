@@ -16,8 +16,8 @@ TRANSCRIPT_BAD = (
     "nothing was sent to the model. Transcribe the lesson again (FR-V-04)."
 )
 TRANSCRIPT_EMPTY = (
-    "The transcript has no speech, so no summary was made and nothing was sent to the model. "
-    "Check the recording and its transcription."
+    "The video has no sound: the transcript has no speech, so no summary was made and nothing "
+    "was sent to the model. Upload a recording with sound."
 )
 SWITCHED_OFF = "Summaries are switched off, so nothing was done. Set FEATURE_SUMMARIES=true to make one."
 BAD_FLAG = "FEATURE_SUMMARIES must be true or false. Fix it and run the step again."
