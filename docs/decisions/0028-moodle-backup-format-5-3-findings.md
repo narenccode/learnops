@@ -1,7 +1,7 @@
 # Moodle backup format for page, assign, url and label: findings on Moodle 5.3
 
 **Date:** 2026-12-12
-**Status:** findings recorded by the Studio owner. **Moodle 5.3 only.** The Moodle 4.5 format, which the generator must write (module rule 3), has not been read yet; see "What this does not cover".
+**Status:** findings recorded by the Studio owner. **Moodle 5.3 only.** The guide answered on 14 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-7695389300)) that the generator writes the 5.3 format and that there is no 4.5 half (decision 0017); see "What this does not cover".
 **Owner:** Student 1 (Course Studio)
 **Requirement:** PRD FR-S-06, FR-S-07, C1.5; Studio design section 12 item 2
 **Contracts touched:** none
@@ -93,7 +93,7 @@ Dates are Unix seconds on the server's clock. `1797013800` is 12 December 2026 0
 
 ## What this does not cover
 
-- **Moodle 4.5.** Module rule 3 says the generator writes the 4.5 format, and a 5.3 backup is not expected to restore on 4.5 (decision 0009). This record is the 5.3 half. The same course and the same backup settings must be made and read on the 4.5 lab site, and the two compared. Differences to look for: the `nodeUID` in the availability JSON, `enableaitools` and `enabledaiactions` in `module.xml`, `completionpassgrade`, `downloadcontent`, `xapistate`, `customfield` and `contentbankcontent` in the settings.
+- **Moodle 4.5.** Not covered, and no longer needed. Module rule 3 used to say the generator writes the 4.5 format, and this record was to be followed by a 4.5 reading. The guide answered on 14 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-7695389300)) that the generator writes the 5.3 format, because LearnOps supports Moodle 5.3 only (decision 0017), and rule 3 is changed to match. The differences this record planned to look for are not pursued.
 - **Restore of a file the generator wrote.** Nothing here was written by Studio; this is only what Moodle writes. The first real test is the harness's restore of a generated file.
 - **Other settings:** `manual` completion (value `1`), grade by scale, a grade category other than the default, a Page with an image or file, a restriction other than a date, an activity with `completionexpected`, and `h5pactivity` (not generated in Release 2).
 

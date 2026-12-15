@@ -172,3 +172,79 @@ def test_with_no_confirmed_assignment_no_submission_is_read() -> None:
     handle(moodle)
     assert "mod_assign_get_submissions" not in moodle.functions
     assert moodle.downloads == []
+
+
+# --- `python -m grading.worker fetch` without a database (design §6.2, OPS-05) ------------------
+
+
+def worker(*args: str, env: Any = None, connect: Any = None) -> tuple[int, str, str]:
+    import io
+
+    from grading.worker import main
+
+    def down(url: str) -> Any:
+        raise OSError(f"could not connect to {url}")
+
+    out, err = io.StringIO(), io.StringIO()
+    stop = threading.Event()
+    stop.set()
+    code = main(
+        list(args),
+        environ={**ENV, "GRADING_DATABASE_URL": "postgresql://grading:pw@db/x"}
+        if env is None
+        else env,
+        connect=connect or down,
+        transport=lambda: FakeMoodle(),
+        out=out,
+        err=err,
+        stop=stop,
+    )
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["fetch", "--dry-run", "--check"],
+        ["draft"],
+        ["fetch", "--bogus=faketoken4tests"],
+        [],
+    ],
+    ids=["both modes", "unknown kind", "unknown option", "no kind"],
+)
+def test_bad_usage_is_exit_2_without_repeating_it(args: list[str]) -> None:
+    code, _, err = worker(*args)
+    assert code == 2 and "faketoken4tests" not in err
+
+
+def test_a_worker_without_a_database_address_is_exit_2() -> None:
+    code, _, err = worker("fetch", "--dry-run", env=ENV)
+    assert code == 2 and "GRADING_DATABASE_URL" in err
+
+
+def test_a_database_that_does_not_answer_is_named_by_its_error_class_only() -> None:
+    code, _, err = worker("fetch", "--dry-run")
+    assert code == 2 and "OSError" in err and "pw" not in err and "db/x" not in err
+    code, _, err = worker("fetch", "--check")
+    assert (
+        code == 1 and "pw" not in err
+    )  # --check: a database that does not answer is a problem
+
+
+def test_a_bad_queue_setting_is_exit_2_with_its_name() -> None:
+    env = {
+        **ENV,
+        "GRADING_DATABASE_URL": "postgresql://x@db/x",
+        "GRADING_JOB_LEASE_S": "5",
+    }
+    code, _, err = worker("fetch", env=env)
+    assert code == 2 and "GRADING_JOB_LEASE_S" in err
+
+
+def test_the_options_can_come_from_a_config_file(tmp_path: Any) -> None:
+    config = tmp_path / "worker.yaml"
+    config.write_text("dry-run: true\n", encoding="utf-8")
+    code, _, err = worker("fetch", "--config", str(config))
+    assert (
+        code == 2 and "OSError" in err
+    )  # it went on to the dry run, which needs the database

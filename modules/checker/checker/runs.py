@@ -142,6 +142,15 @@ def list_for_course(
     return [_run(row) for row in rows]
 
 
+def waiting_uploads(connection: psycopg.Connection[Any]) -> set[str]:
+    """The upload names that queued and running runs still need."""
+    rows = connection.execute(
+        "SELECT input->>'upload' FROM checker.run "
+        "WHERE status IN ('queued', 'running') AND input->>'upload' IS NOT NULL"
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def claim_next(connection: psycopg.Connection[Any]) -> Run | None:
     """Mark the oldest queued run as running and return it. Two workers never get the same one."""
     row = connection.execute(
