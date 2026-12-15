@@ -248,7 +248,7 @@ def test_dry_run_with_a_missing_course_is_an_error() -> None:
     assert run([*BASE, "--dry-run"], FakeMoodle(course_found=False))[0] == 2
 
 
-def test_a_normal_run_is_refused_before_contacting_moodle() -> None:
+def test_without_a_database_a_normal_run_is_refused_before_contacting_moodle() -> None:
     moodle = FakeMoodle()
     code, _, err = run(BASE, moodle)
     assert code == 2 and "database" in err.lower() and "--dry-run" in err
