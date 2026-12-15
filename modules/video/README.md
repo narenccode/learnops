@@ -256,8 +256,13 @@ recording every step in `video.step`.
 
 `video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
 (`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
-second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
-sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+second lesson with the same folder is refused. **`POST /lessons`** (JSON: `module_number`, `module_title`,
+`lesson_number`, `lesson_title`) is the route behind the upload form. It takes the platform and course from the
+checked session, never from the form, and names the course folder from the course's short name in
+`shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
+It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
+calls it yet.** **Undo:** delete the lesson row; no file is written.
 
 ## Upload file checks (part of FR-V-01)
 
