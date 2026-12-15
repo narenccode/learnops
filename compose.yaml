@@ -123,3 +123,39 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
+
+  # Takes in BigBlueButton recordings (FR-V-09): `python -m video.bbb --watch` polls every
+  # VIDEO_BBB_POLL_SECONDS, downloads each new recording and queues the normal `process` job. It is
+  # OFF unless started with the profile: `docker compose --profile bbb up -d video-bbb-poll`, and it also
+  # needs FEATURE_BBB_INTAKE=true, BBB_URL and BBB_SECRET in .env (it says what is missing and exits).
+  # It has no web port and no health check: `docker compose --profile bbb run --rm video-bbb-poll
+  # python -m video.bbb --check` shows the last poll and anything given up on (README, "BigBlueButton intake").
+  video-bbb-poll:
+    profiles: ["bbb"]
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["python", "-m", "video.bbb", "--watch"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      FEATURE_BBB_INTAKE: ${FEATURE_BBB_INTAKE:-false}
+      BBB_URL: ${BBB_URL:-}
+      BBB_SECRET: ${BBB_SECRET:-}
+      VIDEO_BBB_POLL_SECONDS: ${VIDEO_BBB_POLL_SECONDS:-300}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      MEDIA_ROOT: /srv/learnops-media
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    # With the feature off the command prints that and exits 0, which "on-failure" does not restart. A wrong
+    # setting exits 2: it is tried five times and then stays stopped ("Exited (2)"). After a reboot of the host
+    # it is not brought back by itself: run the `up -d` command above again.
+    restart: on-failure:5
+    # A download can be long; the watcher stops between two polls, so give it a little time first.
+    stop_grace_period: 30s
