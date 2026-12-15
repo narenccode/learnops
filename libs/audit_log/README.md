@@ -4,8 +4,8 @@ One function that writes one row into `shared.audit_log` (PRD OPS-06: who, what,
 `libs/db_migrate` (migration `shared/0002`). Who may build the writer, and the rules it follows, are in
 [decision 0027](../../docs/decisions/0027-audit-log-writer-decided-by-owner-and-peer.md).
 
-**No command calls it yet.** Each command that changes something calls it in its own pull request. Until then that
-command's audit step is NOT VERIFIED.
+Each command that changes something calls it in its own pull request. Until then that command's audit step is
+NOT VERIFIED.
 
 ## Install
 
@@ -36,7 +36,13 @@ with connection.transaction():          # the entry joins this transaction
 
 Rules, checked before the database is used: module and action are lower-case names; a person needs the issuer; a course needs
 the issuer; only `system:<worker>` may omit it; `object_ids` hold at most 20 identifiers (an integer, or a short string of letters,
-digits and `. _ : / -`). Names, titles, text, tokens and file contents are refused. Errors never repeat a value.
+digits and `. _ : / -`). The actor, issuer and course may not hold control, format,
+unassigned, private-use or surrogate characters, or line and paragraph separators. Spaces and some
+blank-looking letters are accepted.
+
+**The check cannot tell an identifier from a name or a secret.** It refuses spaces and most punctuation, so titles and
+sentences do not get in, but one word, a token or a path does. Pass only identifiers your code made or checked, never a
+value a person typed. Errors never repeat a value.
 
 `record` commits nothing. With an autocommit connection the row is saved at once; inside a transaction it is saved or discarded
 with the caller's change. If it raises `AuditError`, treat the action as not audited.

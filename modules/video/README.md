@@ -237,7 +237,13 @@ recording every step in `video.step`.
 - Each step gets only the settings it needs: no database password or other service's key unless it uses it.
 - A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
-- Nothing creates jobs yet; the upload (FR-V-01) will.
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. The new files are written under `.pending/<folder>/`: an approved lesson's wait there for
+  approval; a draft lesson's replace its folder only when the run has finished, and the old folder is kept at
+  `.trash/<folder>/reprocess-<job id>/`. **Undo:** set the job's state to `failed` before it runs; for a draft
+  lesson that has run, move that old folder back.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
@@ -273,6 +279,59 @@ service answers:
 Mentors and administrators only. These routes return data; the page that shows them is not built. The session
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
+
+## Embed snippet (FR-V-13, part)
+
+`video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
+into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
+`MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
+site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
+- **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
+  change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
+  there by hand.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
 
 ## Approve or discard (C-09, part of FR-V-11)
 

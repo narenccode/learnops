@@ -8,6 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from fake_ffmpeg import FakeRunner, probe_json
+from video import step_audit
 from video.manifest import cli, step
 from media_storage.base import StorageError
 from media_storage.local import LocalStore
@@ -17,6 +18,7 @@ SCHEMA = json.loads(
     (REPO / "contracts" / "lesson-manifest.v1.schema.json").read_text(encoding="utf-8")
 )
 LESSON = "courses/intro/01-basics/02-branches"
+DB = {"VIDEO_DATABASE_URL": "postgresql://unused"}
 META = {
     "provider": "fake",
     "model": "fake-speech",
@@ -60,7 +62,7 @@ def runner(**probe: Any) -> FakeRunner:
 def run(store: LocalStore, *args: str, fake: FakeRunner | None = None) -> int:
     return cli.main(
         [LESSON, "--title", "Branches", *args],
-        store=store, runner=fake or runner(), env={}, now=lambda: "2026-12-08T10:00:00Z",
+        store=store, runner=fake or runner(), env=DB, now=lambda: "2026-12-08T10:00:00Z",
     )  # fmt: skip
 
 
@@ -194,18 +196,18 @@ def test_check_reads_only(store: RecordingStore) -> None:
 def test_a_folder_that_is_not_a_lesson_path_is_refused(
     store: RecordingStore, lesson: str
 ) -> None:
-    code = cli.main([lesson, "--title", "x"], store=store, runner=runner(), env={})
+    code = cli.main([lesson, "--title", "x"], store=store, runner=runner(), env=DB)
     assert code == 2
 
 
 def test_title_is_required_and_config_can_give_it(
     store: RecordingStore, tmp_path: Path
 ) -> None:
-    assert cli.main([LESSON], store=store, runner=runner(), env={}) == 2
+    assert cli.main([LESSON], store=store, runner=runner(), env=DB) == 2
     config = tmp_path / "manifest.yaml"
     config.write_text(f"lesson: {LESSON}\ntitle: From file\n", encoding="utf-8")
     args = ["--config", str(config)]
-    assert cli.main(args, store=store, runner=runner(), env={}) == 0
+    assert cli.main(args, store=store, runner=runner(), env=DB) == 0
     assert manifest(store)["title"] == "From file"
 
 
@@ -226,7 +228,7 @@ def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
     media = LocalStore(tmp_path / "media")
     config = tmp_path / "step.yaml"
     config.write_bytes(content)
-    assert cli.main([LESSON, "--config", str(config)], store=media, env={}) == 2
+    assert cli.main([LESSON, "--config", str(config)], store=media, env=DB) == 2
     output = capsys.readouterr()
     assert "s3cretvalue" not in output.out + output.err
     assert "config" in output.err.lower()
@@ -243,7 +245,7 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
 
     monkeypatch.setattr(step, "build", boom)
     media = LocalStore(tmp_path / "media")
-    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env={}) == 2
+    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env=DB) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
 
@@ -258,7 +260,35 @@ def test_a_storage_error_is_exit_2_without_its_text(
 
     monkeypatch.setattr(step, "build", fail)
     media = LocalStore(tmp_path / "media")
-    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env={}) == 2
+    assert cli.main([LESSON, "--title", "T", "--dry-run"], store=media, env=DB) == 2
     output = capsys.readouterr()
     assert "s3cretvalue" not in output.out + output.err
     assert "storage settings" in output.err
+
+
+def test_writing_is_audited_first_and_nothing_is_written_without_a_database(
+    store: RecordingStore, audit: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = [LESSON, "--title", "T"]
+    assert cli.main(args, store=store, runner=runner(), env={}) == 2
+    assert "VIDEO_DATABASE_URL" in capsys.readouterr().err
+    assert not store.exists(f"{LESSON}/lesson.json") and audit.entries == []
+    assert cli.main([*args, "--dry-run"], store=store, runner=runner(), env={}) == 0
+    assert audit.entries == []
+    assert run(store) == 0
+    (entry,) = audit.entries
+    assert entry[1:3] == ("system:video-manifest", "manifest.start")
+
+
+def test_an_entry_that_cannot_be_saved_stops_the_write_without_the_drivers_text(
+    store: RecordingStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def refused(url: str) -> None:
+        raise OSError("postgresql://user:s3cret@db")
+
+    monkeypatch.setattr(step_audit, "_connect", refused)
+    assert run(store) == 2
+    assert "s3cret" not in capsys.readouterr().err
+    assert not store.exists(f"{LESSON}/lesson.json")
