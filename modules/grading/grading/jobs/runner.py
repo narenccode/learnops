@@ -9,6 +9,11 @@
   lease time and writes the heartbeat. If the lease is lost (it expired, and another worker may
   hold the job now), the keeper sets `JobContext.lease_lost`; the runner then neither finishes nor
   fails the job, and records `job.lease_lost`.
+* `max_run_s` is the longest a handler may hold a job (review on #412: otherwise a handler that
+  never returns keeps its lease for ever). Past it the keeper stops extending the lease and sets
+  `lease_lost`; the lease runs out, the job returns to the queue for its next attempt, and
+  `job.timed_out` is recorded. A Python thread cannot be killed, so the handler must check
+  `lease_lost` and its own calls must time out (the Moodle client's do).
 * The heartbeat (`grading.worker_heartbeat`, keyed by the worker's kind and host) is written at
   start, between jobs and during long jobs, every 30 s: well inside /health's 120 s window.
 * `stop` (set on SIGTERM or SIGINT by `stop_on_signals`) ends the loop: no new claim, and the job
@@ -114,6 +119,7 @@ class Runner:
         idle_s: float = IDLE_S,
         outage_max_s: float = OUTAGE_MAX_S,
         queue_class: Callable[[Database, QueueSettings], JobQueue] = JobQueue,
+        max_run_s: float | None = None,
     ) -> None:
         if not handlers:
             raise ValueError("a runner needs at least one handler")
@@ -130,6 +136,7 @@ class Runner:
         self._heartbeat_s = heartbeat_s
         self._idle_s = idle_s
         self._outage_max_s = outage_max_s
+        self._max_run_s = max_run_s
         self._connection: Database | None = None
         self._queue: JobQueue | None = None
         self._next_beat = 0.0  # a monotonic time; 0 means "now"
@@ -181,10 +188,10 @@ class Runner:
             self._next_beat = now + self._heartbeat_s
 
     def _run(self, queue: JobQueue, job: Job) -> None:
-        lost, done = threading.Event(), threading.Event()
+        lost, done, timed_out = threading.Event(), threading.Event(), threading.Event()
         keeper = threading.Thread(
             target=self._keep,
-            args=(job, lost, done),
+            args=(job, lost, done, timed_out),
             name=f"lease-{job.id}",
             daemon=True,
         )
@@ -206,7 +213,9 @@ class Runner:
             done.set()
             keeper.join()
         if lost.is_set():
-            self._audit("job.lease_lost", job)
+            self._audit(
+                "job.timed_out" if timed_out.is_set() else "job.lease_lost", job
+            )
             return
         try:
             if outcome == "done":
@@ -227,12 +236,29 @@ class Runner:
             self._audit("job.failed", job, code)
         log.info("job ended", extra={"action": f"job.{job.type}", "status": outcome})
 
-    def _keep(self, job: Job, lost: threading.Event, done: threading.Event) -> None:
-        """Extend the lease and write the heartbeat until the handler is done (own connection)."""
+    def _keep(
+        self,
+        job: Job,
+        lost: threading.Event,
+        done: threading.Event,
+        timed_out: threading.Event,
+    ) -> None:
+        """Extend the lease and write the heartbeat until the handler is done (own connection),
+        or until the handler has run `max_run_s`."""
         tick = min(self._settings.lease_s / 3, self._heartbeat_s)
+        if self._max_run_s is not None:
+            tick = min(tick, self._max_run_s)
+        deadline = (
+            None if self._max_run_s is None else time.monotonic() + self._max_run_s
+        )
         connection: Database | None = None
         queue: JobQueue | None = None
         while not done.wait(tick):
+            if deadline is not None and time.monotonic() >= deadline:
+                timed_out.set()
+                lost.set()  # no more extensions: the lease runs out and the job comes back
+                log.warning("job timed out", extra={"action": f"job.{job.type}"})
+                break
             try:
                 if queue is None:
                     connection = self._connect()

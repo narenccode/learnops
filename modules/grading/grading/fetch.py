@@ -33,7 +33,14 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from contracts import MarkingTable, TableProblem, read_marking_table_html
-from moodle_ws import Assignment, Course, FileNotFound, Submission, SubmittedFile
+from moodle_ws import (
+    Assignment,
+    Course,
+    FileNotFound,
+    MoodleClient,
+    Submission,
+    SubmittedFile,
+)
 from moodle_ws.grade_write import LOCKED_STATES, WRITABLE_STATES
 
 from .submission_content import (
@@ -155,6 +162,16 @@ def plan_fetch(
             )
         )
     return FetchPlan(course, tuple(plans))
+
+
+def file_reader(client: MoodleClient) -> ReadFile:
+    """Downloads a submitted file through the Moodle client (B4), up to the bytes asked for."""
+
+    def read(file: SubmittedFile, max_bytes: int) -> bytes:
+        # `_report_from_file` refuses an external file (no path) before calling this.
+        return client.download(str(file.path), max_bytes, expected_size=file.size)
+
+    return read
 
 
 def assignment_status(assignment: Assignment) -> AssignmentStatus:

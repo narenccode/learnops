@@ -27,7 +27,6 @@ from moodle_ws import (
     MoodleError,
     MoodleTransport,
     Site,
-    SubmittedFile,
     find_course,
     get_assignments,
     get_submissions,
@@ -37,7 +36,7 @@ from moodle_ws import (
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
-from .fetch import AssignmentPlan, FetchPlan, ReadFile, plan_fetch
+from .fetch import AssignmentPlan, FetchPlan, file_reader, plan_fetch
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -152,7 +151,7 @@ def _run(
     ids = plan_fetch(course, assignments, {}).assignment_ids_to_read()
     rows = get_submissions(client, ids) if ids else {}
     # Only --dry-run downloads report files; --check tests that Moodle answers.
-    read_file = None if settings.get("check") else _file_reader(client)
+    read_file = None if settings.get("check") else file_reader(client)
     plan = plan_fetch(course, assignments, rows, read_file)
     if settings.get("check"):
         print(
@@ -166,14 +165,6 @@ def _run(
         return EXIT_OK
     _print_plan(plan, out)
     return EXIT_OK
-
-
-def _file_reader(client: MoodleClient) -> ReadFile:
-    def read(file: SubmittedFile, max_bytes: int) -> bytes:
-        # fetch.py refuses an external file (no path) before calling this.
-        return client.download(str(file.path), max_bytes, expected_size=file.size)
-
-    return read
 
 
 def _print_plan(plan: FetchPlan, out: TextIO) -> None:
