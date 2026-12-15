@@ -5,7 +5,8 @@ SEC-09, OPS-03, OPS-04, UI-05).
 Every refusal is `{code, message, hint}` (messages.ERRORS). Every route other than `/health` and
 `/api/session` is under `/api/courses/{course}` and depends on `require_course_access`; every
 route that changes something also depends on `require_csrf`. `unguarded_routes` lists any route
-that breaks this, and a test keeps that list empty. No course routes exist yet.
+that breaks this, and a test keeps that list empty. The first course route is the fetch
+(`fetch_route.py`).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import os
 import re
 import time
 import uuid
+from datetime import UTC, datetime
 from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
@@ -29,6 +31,7 @@ from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
 from .. import __version__, messages
 from .auth import GatewaySessions
 from .config import WebSettings
+from .fetch_route import Fetches, PostgresFetches, add_fetch_route
 from .course_access import (
     CourseAccess,
     CourseLinks,
@@ -70,9 +73,11 @@ def create_app(
     sessions: SessionSource | None = None,
     heartbeats: Heartbeats | None = None,
     course_links: CourseLinks | None = None,
+    fetches: Fetches | None = None,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> FastAPI:
-    """`sessions`, `heartbeats` and `course_links` are for tests; the service builds them from the
-    settings."""
+    """`sessions`, `heartbeats`, `course_links`, `fetches` and `now` are for tests; the service
+    builds them from the settings."""
     settings = settings or WebSettings.from_env(os.environ)
     if sessions is None and settings.lti_gateway_url:
         sessions = GatewaySessions(
@@ -86,6 +91,10 @@ def create_app(
     if course_links is None and settings.database_url:
         course_links = PostgresCourseLinks(
             settings.database_url, settings.database_timeout_seconds
+        )
+    if fetches is None and settings.database_url:
+        fetches = PostgresFetches(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
         )
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
@@ -176,6 +185,7 @@ def create_app(
     # Course routes (later pull requests, and the tests) take the two checks from here.
     app.state.require_course_access = require_course_access
     app.state.require_csrf = require_csrf
+    add_fetch_route(app, fetches, now)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

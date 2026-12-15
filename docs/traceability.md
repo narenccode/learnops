@@ -2259,6 +2259,21 @@ tests.
 |---|---|---|
 | Control, format (including direction-changing), unassigned and private-use characters are refused in the actor, issuer and course; ordinary text in any script is accepted | OPS-06, SEC-05 | `test_an_invisible_character_is_refused`, `test_ordinary_text_in_any_script_is_accepted` |
 
+## Video uploads (`modules/video/video/uploads/`, `libs/media_storage`), FR-V-01 and FR-V-02 (part), Release 3
+
+No page uses them yet. `test_upload_postgres.py` **skips without `TEST_DATABASE_URL`**. **NOT VERIFIED** with a real
+`tusd`, a proxy or a 4 GB file.
+
+| Rule | PRD | Test(s) in `modules/video/tests/uploads/` and `libs/media_storage/tests/` |
+|---|---|---|
+| Only a mentor of the course (or an administrator of the platform) starts, resumes, looks at or stops an upload; another person's upload is a 404 | SEC-02, FR-V-01 | `test_a_mentor_of_the_course_starts_an_upload`, `test_another_course_or_another_platform_sees_no_such_lesson`, `test_someone_elses_upload_looks_like_no_upload`, `test_an_administrator_may_resume_any_upload_of_the_platform` |
+| Name, size, role and lesson are checked before an upload starts; the page header is required | SEC-05, SEC-09, FR-V-02 | `test_a_bad_request_starts_nothing`, `test_no_session_is_401_and_a_foreign_page_is_403` |
+| A lesson gets one file per role, only while it waits for files | FR-V-02 | `test_a_lesson_gets_one_file_per_role`, `test_one_file_per_role_and_only_while_the_lesson_waits_for_one` |
+| A finished file is checked by content, moved into place and recorded; a main file queues processing once; a repeated hook changes nothing | SEC-05, FR-V-01, OPS-10 | `test_a_finished_video_is_checked_moved_and_recorded`, `test_a_file_that_is_not_a_video_is_removed_and_the_upload_stopped`, `test_finishing_twice_or_an_unknown_upload_changes_nothing`, `test_a_finished_main_file_queues_the_lesson_once_and_is_audited` |
+| The resume point is kept; a stopped upload can be started again | FR-V-01 | `test_the_resume_point_is_kept_as_chunks_arrive`, `test_a_stopped_upload_can_be_started_again` |
+| The first bytes of a file are read without reading the file, on both backends | FR-V-12, SEC-05 | `test_the_head_of_a_big_file_is_read_without_reading_the_file`, `test_the_head_of_a_short_or_empty_file_is_what_there_is`, `test_the_head_of_a_missing_key_says_so_without_the_key` |
+| The upload server is pinned, the hook service has no ports | OPS-01, SEC-02 | `test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it`, `test_the_hook_service_has_no_ports_and_tusd_waits_for_it` |
+
 ## Video restore check (`modules/video/video/restore_check/`), OPS-08, Release 3
 
 Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`test_restore_check_postgres.py`, skipped in CI, which has no database).
@@ -2310,8 +2325,8 @@ real ffmpeg, model, BigBlueButton or Moodle.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
-| FR-V-01 resumable upload | `uploads/test_upload_checks.py` (checks only); **no upload service** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form page** | E5 step 3 | Develop (L3) |
+| FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form** | E5 step 3 | Develop (L3) |
 | FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
 | FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
 | FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
@@ -2359,6 +2374,21 @@ checked) each failed a test.
 | SEC-09: a change needs the session's CSRF token and an `Origin` of `GATEWAY_BASE_URL`; another token, the cookie itself, no or another origin, scheme or port is 403; without the address 503; reading needs no token | `test_a_change_from_our_own_page_is_accepted`, `test_a_change_without_the_token_or_from_another_site_is_refused`, `test_without_the_public_address_no_change_is_accepted`, `test_reading_needs_no_csrf_token`, `test_the_public_address_comes_from_the_shared_variable` | — | Apply |
 | Design §6.1: every route other than `/health` and `/api/session` is a course route with course access, and every change has the CSRF check; routes in included routers are checked with their prefix and router-level checks, and a mounted app is reported (review on #411) | `test_the_service_has_no_route_without_its_checks`, `test_a_route_without_its_checks_is_found`, `test_a_router_without_the_csrf_check_is_found`, `test_checks_on_an_included_router_count_and_prefixes_add_up`, `test_a_mounted_app_is_reported` | — | Analyse |
 | UI-05: every new refusal is `{code, message, hint}`, not cached | `test_every_new_code_has_a_message_and_a_hint`, `test_a_refusal_is_never_cached` | — | Apply |
+
+## Grading: the fetch route (`modules/grading/grading/web/fetch_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_fetch_route.py` (no database: fake session, course link and queue; the course
+checks are the real ones) and `test_web_fetch_route_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL`
+names an empty database; CI has none). Design §6.1 (the `/courses/{c}/fetch` row), §6.4. Run on 15 Dec 2026 with a
+local, throwaway PostgreSQL 16; three deliberate breaks (the CSRF check removed, the site not taken from the course
+link, the audit entry outside the transaction) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01, design §6.1: a mentor or administrator of the launched course queues a fetch for the site and course of `shared.course_link`; one job per course and hour, shared with `grading fetch` | `test_a_fetch_is_queued_for_the_course_of_the_link`, `test_a_second_click_in_the_same_hour_gets_the_same_job`; live: `test_a_mentor_queues_a_fetch_through_the_service`, `test_a_mentor_and_the_command_in_the_same_hour_share_one_job` | — | Apply |
+| SEC-02, SEC-09: another course is 404 and a request not from the tool's page is 403, and nothing is queued; the route has both checks | `test_another_course_is_not_found_and_nothing_is_queued`, `test_a_fetch_not_from_the_tools_page_is_refused`, `test_reading_is_not_a_fetch`, `test_the_route_has_both_checks` | — | Apply |
+| OPS-06, design §6.4: each request is audited as `fetch` with who, where and ids only, in the same transaction as the job: neither is saved without the other | `test_the_audit_entry_holds_who_where_and_ids_only`; live: `test_the_job_and_its_audit_entry_are_written_together`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job` | — | Apply |
+| UI-05, OPS-02: no database or one that does not answer is 503 in the error shape; a bad queue setting stops the service with its name | `test_without_a_database_a_fetch_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_bad_queue_setting_stops_the_service_with_its_name` | — | Apply |
 
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 

@@ -47,3 +47,32 @@ def test_no_secret_value_is_written_into_the_compose_file() -> None:
             continue
         value = line.split(":", 1)[1].strip() if ":" in line else ""
         assert value in ("", "|", ">") or value.startswith("${"), line
+
+
+def test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it() -> None:
+    tusd = services()["video-tusd"]
+    assert str(tusd["image"]).startswith(
+        "tusproject/tusd:v"
+    )  # a pinned version, never latest
+    ports = tusd["ports"]
+    assert isinstance(ports, list) and all(
+        str(p).startswith("127.0.0.1:") for p in ports
+    )
+
+
+def test_the_hook_service_has_no_ports_and_tusd_waits_for_it() -> None:
+    found = services()
+    assert "ports" not in found["video-upload-hooks"]
+    assert "healthcheck" in found["video-upload-hooks"]
+    assert found["video-tusd"]["depends_on"] == ["video-upload-hooks"]
+
+
+def test_tusd_sends_the_session_and_page_headers_to_the_hooks_and_nothing_else() -> (
+    None
+):
+    command = [str(part) for part in services()["video-tusd"]["command"]]  # type: ignore[attr-defined]
+    assert "-hooks-http-forward-headers=Cookie,Origin,X-LearnOps-CSRF" in command
+    assert "-behind-proxy" in command
+    assert (
+        "-disable-download" in command
+    )  # tusd serves no file back; a second layer behind the proxy check
