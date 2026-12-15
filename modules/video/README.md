@@ -1,9 +1,14 @@
-# Video service (`modules/video`), Release 3 skeleton
+# Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4). This skeleton gives the Video module the pieces every LearnOps service
-has (PRD OPS-01 to OPS-04): configuration from the environment, JSON logs, `GET /health`, and a
-Compose entry. It has **no** upload, processing, database or LTI yet; those arrive in later pull
-requests, one requirement each (design `docs/design/video.md`, section 13).
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+
+- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
+  routes, and the commands for re-processing, retention and removal.
+- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
+  snippet are code with no route or page that calls them.
+- **Missing:** the upload server and form, every web page, and approving a new version.
+
+The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
 The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
@@ -256,8 +261,13 @@ recording every step in `video.step`.
 
 `video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
 (`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
-second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
-sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+second lesson with the same folder is refused. **`POST /lessons`** (JSON: `module_number`, `module_title`,
+`lesson_number`, `lesson_title`) is the route behind the upload form. It takes the platform and course from the
+checked session, never from the form, and names the course folder from the course's short name in
+`shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
+It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
+calls it yet.** **Undo:** delete the lesson row; no file is written.
 
 ## Upload file checks (part of FR-V-01)
 
@@ -342,6 +352,96 @@ the old files go to `.trash/replaced/<folder>/`; if anything fails they are move
 the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
 time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
 failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
+## Backup and restore (OPS-08)
+
+This is a **whole-tool** operation, not a Video-only one: back up the **whole** tool database (every module's
+schema) **and** the media store, at the same time. A dump of only `shared` and `video` would restore a
+`shared.schema_migration` table that says other modules' migrations are applied while their tables are missing.
+Restoring **replaces every module's data** with what it was at the backup, so agree it with every module owner.
+
+**Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
+gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
+`video.retention`, `video.remove` and `video.reprocess`).
+
+### Back up
+
+```powershell
+pg_dump -Fc -f learnops-tool.dump "<database address>"
+```
+
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included. Note the number of files.
+- `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
+  provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
+  metadata (such as content type). Note the number of objects.
+
+Start the services again when both copies have finished without an error.
+
+### Restore
+
+1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
+
+   ```powershell
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" learnops-tool.dump
+   ```
+
+2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
+3. Check that the two match, with the Video settings (`VIDEO_DATABASE_URL`, `MEDIA_*`) pointing at the
+   restored copies:
+
+   ```powershell
+   python -m video.restore_check --check
+   ```
+
+   Run it from `modules/video`, with `libs` on `PYTHONPATH`. It only reads. For every completed upload it wants
+   the raw file; for every ready lesson it wants `lesson.json`, each file the manifest lists, `poster.jpg` and
+   each slide thumbnail. Exit code 0 means nothing is missing, 1 lists what is, 2 means it could not run. It
+   checks that files are **there**, not that their bytes are unchanged.
+
+4. Start the services only when the restore exited without an error and the check passed.
+
+A backup holds lecture recordings and personal data. Who may read it, how long it is kept and how it is
+deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does not remove backup copies.**
+The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
+folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
+**restoring from S3**.
+
+## BigBlueButton intake (FR-V-09, part)
+
+```
+python -m video.bbb            # fetch new recordings and queue them
+python -m video.bbb --dry-run  # say what would happen
+python -m video.bbb --check    # exit 1 when something is new; shows the last successful poll
+python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until stopped
+```
+
+Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
+storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
+server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
+with an audit entry, and queued for the normal pipeline. A download that the server cuts short (fewer bytes than its
+Content-Length) or that takes over 4 hours counts as a failed try. A failed download is tried again on the next run, but only
+**3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
+after the third the recording is **given up on** and left alone, and its part-written file is deleted.
+
+- **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
+  lab. Cohort falls back to `all`.
+- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
+  every recording is left until something does.
+- While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
+  in one `video.job` row of kind `bbb_poll`.
+- **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
+- `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
+  interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
+  until someone acts.
+- **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
+  `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
+- **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
+  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+- **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
+  `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
+  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+- **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
 

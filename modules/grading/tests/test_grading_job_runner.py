@@ -390,3 +390,22 @@ def test_a_finish_that_cannot_reach_the_database_leaves_the_job_to_its_lease() -
 def test_a_runner_needs_a_handler() -> None:
     with pytest.raises(ValueError):
         Runner("fetch", {}, lambda: None, QueueSettings())  # type: ignore[arg-type,return-value]
+
+
+def test_a_handler_past_its_time_limit_loses_the_job_and_is_audited() -> None:
+    # Review on #412: without a limit, a handler that never returns keeps its lease for ever.
+    seen: list[bool] = []
+
+    def hangs(context: JobContext) -> None:
+        context.lease_lost.wait(5)
+        seen.append(context.lease_lost.is_set())
+
+    work, state = runner([job()], hangs)
+    work._max_run_s = 0.1
+    started = time.monotonic()
+    work.run()
+    assert seen == [True] and time.monotonic() - started < 3
+    assert (
+        state.ended == []
+    )  # the lease runs out and the job comes back for its next attempt
+    assert [row[1] for row in audit_rows(state)] == ["job.timed_out"]
