@@ -1,6 +1,6 @@
 # Grading database migrations
 
-The `grading` schema, its job queue tables and the tables for what a fetch stores, as in `docs/design/grading.md` §5.2 and §5.3. Plain SQL `up` and
+The `grading` schema, its job queue tables, the tables for what a fetch stores and the check results, as in `docs/design/grading.md` §5.2 and §5.3. Plain SQL `up` and
 `down` files, laid out as [decision 0024](../../../docs/decisions/0024-shared-migrations-layout-and-driver.md)
 says: numbered from `0001` without gaps, the first creates the `grading` schema, and each touches only that schema.
 
@@ -13,6 +13,7 @@ says: numbered from `0001` without gaps, the first creates the `grading` schema,
 | `0005_marking_table_snapshot` | `grading.marking_table_snapshot`: a parsed marking table, once per table hash |
 | `0006_submission_version` | `grading.submission_version`: one learner's submission as read at a fetch, once per version key; its snapshot must be of the same assignment. Also the foreign key from `grading.job.version_id` that `0002` left out |
 | `0007_submission_excerpt` | `grading.submission_excerpt`: the capped README or report, one per source per version, with `expires_at` for the retention job; index on `expires_at` |
+| `0008_check_run` | `grading.check_run` (one run of the machine checks for a version, and the job that started it; index on `version_id`) and `grading.submission_check` (one row per check of the run: one of the six check names of PRD C3.5, pass, fail or error, a reason code unless it passed, short evidence of at most 500 characters, whether that evidence is the learner's text, and the time taken) |
 
 `grading.job` enforces the rules of design §5.3 in the database: the six job types and five statuses; one job per
 idempotency key, and the key starts with its type (`fetch:…`); a `write` job has `max_attempts` 1 **and** at most
@@ -42,12 +43,14 @@ PYTHONPATH=libs python -m db_migrate down grading
 
 ## Not here yet
 
-The code that fills these tables (the fetch worker, the mentor's confirmation page); the remaining tables of §5.2
-(checks, drafts, approvals, write attempts, similarity); database roles and `GRANT` (open in decision 0024).
+The code that fills `assignment_key` (the mentor's confirmation page) and the check tables (the http_check worker
+and the sandbox); the remaining tables of §5.2 (drafts, approvals, write attempts, similarity); database roles and `GRANT` (open in decision 0024).
 
 **Owner's proposals in these tables** (the design leaves them open): `version_key` is `<attempt number>:<time
 modified>`, the Moodle fields that identify an attempt and its last change; `learner_ref` is the Moodle user id,
-with `site_id` beside it (design §5.1); two Moodle assignments cannot map to the same B1 `idnumber` of a course.
+with `site_id` beside it (design §5.1); two Moodle assignments cannot map to the same B1 `idnumber` of a course;
+a check's `check_key` is `<criterion number>.<check number>` in the marking table, both counted from 1; check
+evidence is at most 500 characters; a check run's `job_id` may be empty for a run started by hand.
 
 ## Tests
 
