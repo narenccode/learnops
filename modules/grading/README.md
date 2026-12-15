@@ -30,7 +30,7 @@ Labels are matched in ASCII only, ignoring case: a look-alike letter (such as th
 `Repoſitory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
 editor would show it inside one; B1.5 leaves line endings open.
 
-## `grading fetch` (FR-G-01, read-only)
+## `grading fetch` (FR-G-01)
 
 ```text
 cd modules/grading
@@ -47,8 +47,11 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
   points (or why the table could not be used); per submission, whether it was submitted
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
-- **A normal run is refused (exit 2) before Moodle is contacted:** fetched submissions cannot be stored
-  until the grading database exists (design §13 row 13).
+- **A normal run queues a fetch job** for the fetch worker (below) and stores nothing itself. It needs
+  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's key is
+  `fetch:<site>:<course id>:<UTC date and hour>`, so the same command repeated within the hour returns the
+  job already queued instead of a second one. **Undo** before it runs:
+  `UPDATE grading.job SET status = 'cancelled', finished_at = now() WHERE id = '<job id>' AND status = 'queued';`
 - The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
   the token. Control characters in Moodle's names are replaced, and so is any character the output
   cannot encode (for example an arrow on Windows when the output is redirected to a file).
@@ -151,11 +154,52 @@ claims one due job of its handlers' types at a time and calls its handler.
 - A database that does not answer is waited for (doubling, at most 60 s) and connected to again.
 - A job that ends failed, and a lost lease, are written to `shared.audit_log` as `system:grading-<kind>`, with
   the job, site, course, attempt and error code only, never the payload (OPS-06).
-- **Not yet:** no handler and no command to start a worker: both come with the fetch worker (design §13 row
-  15). One job per process; more workers are more containers (`GRADING_WORKER_CONCURRENCY` is not built). A
-  job that `claim` marks `attempts_exhausted` is not audited yet.
+- **Time limit:** a handler may hold a job for `max_run_s` (fetch: 600 s, proposed). Past it the lease is no
+  longer extended, the job returns to the queue for its next attempt and `job.timed_out` is audited. A
+  thread cannot be killed: the handler checks `lease_lost`, and its Moodle calls time out on their own.
+- **Not yet:** one job per process; more workers are more containers (`GRADING_WORKER_CONCURRENCY` is not
+  built). Two workers of one kind on one host share one heartbeat row (in Compose each container has its
+  own host name). A job that `claim` marks `attempts_exhausted` is not audited yet.
 
-## Web service, part 1 (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04)
+**The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design §5.1, §5.2, §5.4; §13 row 15):
+`fetch_handler(connect, transport, environ)` is the runner's handler for `fetch` jobs. It reads the job's course
+with the rules of `grading fetch` and stores, per assignment, in one transaction:
+- **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
+  #186). Moodle does not give the service account the assignment's idnumber, so an unconfirmed assignment
+  is counted and nothing more of it is read. Nothing fills `assignment_key` yet: the confirmation page comes
+  later, so today a fetch stores nothing unless a row is added by hand on a test database.
+- its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
+- one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
+  the same version is stored once (a job may run more than once); a resubmission is a new row.
+  `moodle_snapshot` holds the attempt, time modified, status, marking state, which parts were found and the
+  `cmid`: never submission text.
+
+Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
+an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
+`GRADING_RETENTION_DAYS`, design Q34); marking an older version stale (FR-G-08); queuing the check and draft
+jobs that follow. **Undo** of what a fetch stored, for one course (a test or lab database only):
+`DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
+`DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
+(a version that a later job names must have that job removed first).
+
+**The fetch worker command** (`grading/worker.py`; design §6.2, §6.4):
+
+```text
+cd modules/grading
+PYTHONPATH=../../libs python -m grading.worker fetch             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker fetch --dry-run   # the jobs it would claim; claims nothing
+PYTHONPATH=../../libs python -m grading.worker fetch --check     # exit 0 OK, 1 problems, 2 error
+```
+
+Settings: `GRADING_DATABASE_URL`, `GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_LOG_LEVEL` and the
+Moodle site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`. `--config <file.yaml>` takes `dry-run` and `check`.
+`--check` tests the settings and the database, and asks Moodle for each course with a queued fetch job.
+The worker's database connections (and `grading fetch`'s) cancel a query after 30 s (proposed) and use TCP
+keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
+tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
+the SQL above.
+
+## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
 cd modules/grading
@@ -170,8 +214,29 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
   (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
   and course id of a checked session; never the path, query, cookie or a name.
-- **Not yet:** course access through `shared.course_link` and CSRF for POST routes (SEC-09) come with the
-  first routes that need them; no pages, no Compose service.
+- **Course access (part 2, SEC-02):** every other route is under `/api/courses/{course}`, where `{course}`
+  is the Moodle course id (B3 makes it the launch's context id). A mentor and an administrator alike reach
+  only the course they launched from (design Q35); another course is 404. The course's site is read from
+  `shared.course_link` by issuer plus context id, never the id alone, on a read-only connection; a course
+  with no link is 403 `course_not_linked`. Nothing writes that table yet, so every course route refuses
+  until it does. Without `GRADING_DATABASE_URL` course routes answer 503.
+- **CSRF (part 2, SEC-09):** a route that changes something needs the session's token (the `csrf_token` of
+  the gateway's `GET /lti/session`) in `X-LearnOps-CSRF` and an `Origin` equal to `GATEWAY_BASE_URL`, the
+  address users open (the shared variable the gateway and Video read). Without it such routes answer 503.
+- A test walks the route table, into included routers with their prefix and router-level checks: any route
+  other than `/health` and `/api/session` without course access, or a change without the CSRF check, fails it,
+  and so does a mounted app or any route type the check does not know.
+- **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
+  for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
+  `shared.course_link` (never from the request), one per course and hour: the same key as `grading fetch`, so
+  a double click, or a mentor and the command in the same hour, get the job already queued. Answer:
+  `202 {"job", "status", "new"}`. Each request is audited as `fetch` (who, issuer, course; the job, site,
+  course and whether it was new) in the same transaction as the queuing. Without a database: 503. The fetch
+  worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
+  under `grading fetch`).
+- **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's
+  `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
+  its name.
 
 **Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
 
