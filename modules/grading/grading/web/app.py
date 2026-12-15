@@ -216,21 +216,59 @@ def _calls(dependant: Any) -> set[Any]:
 
 
 def unguarded_routes(app: FastAPI) -> list[str]:
-    """Routes that break the rule in this module's docstring, as "METHOD path"."""
-    access, csrf = app.state.require_course_access, app.state.require_csrf
-    bad = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or route.path in OUTSIDE_A_COURSE:
+    """Routes that break the rule in this module's docstring, as "METHOD path".
+
+    Routers added with `include_router` are walked into, with their prefix and their own
+    dependencies. Anything else that is not a plain route (a mounted app, or a route type this
+    check does not know) is reported, so the check fails closed (review on #411).
+    """
+    bad: list[str] = []
+    _walk(
+        app.routes,
+        "",
+        frozenset(),
+        app.state.require_course_access,
+        app.state.require_csrf,
+        bad,
+    )
+    return bad
+
+
+def _walk(
+    routes: Any,
+    prefix: str,
+    inherited: frozenset[Any],
+    access: Any,
+    csrf: Any,
+    bad: list[str],
+) -> None:
+    for route in routes:
+        # FastAPI's included router (`_IncludedRouter`, a private class): found by its fields.
+        context = getattr(route, "include_context", None)
+        inner = getattr(route, "original_router", None)
+        if context is not None and inner is not None:
+            extra = frozenset(d.dependency for d in context.dependencies)
+            _walk(
+                inner.routes,
+                prefix + context.prefix,
+                inherited | extra,
+                access,
+                csrf,
+                bad,
+            )
             continue
-        calls = _calls(route.dependant)
+        if not isinstance(route, APIRoute):
+            bad.append(f"{type(route).__name__} {prefix}{getattr(route, 'path', '')}")
+            continue
+        path = prefix + route.path
+        if path in OUTSIDE_A_COURSE:
+            continue
+        calls = _calls(route.dependant) | inherited
+        in_a_course = path == COURSE_ROOT or path.startswith(COURSE_ROOT + "/")
         for method in sorted(route.methods or ()):
             if (
-                (
-                    route.path != COURSE_ROOT
-                    and not route.path.startswith(COURSE_ROOT + "/")
-                )
+                not in_a_course
                 or access not in calls
                 or (method in CHANGING and csrf not in calls)
             ):
-                bad.append(f"{method} {route.path}")
-    return bad
+                bad.append(f"{method} {path}")

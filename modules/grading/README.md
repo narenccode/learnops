@@ -161,8 +161,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **CSRF (part 2, SEC-09):** a route that changes something needs the session's token (the `csrf_token` of
   the gateway's `GET /lti/session`) in `X-LearnOps-CSRF` and an `Origin` equal to `GATEWAY_BASE_URL`, the
   address users open (the shared variable the gateway and Video read). Without it such routes answer 503.
-- A test walks the route table: any route other than `/health` and `/api/session` without course access, or
-  a change without the CSRF check, fails it.
+- A test walks the route table, into included routers with their prefix and router-level checks: any route
+  other than `/health` and `/api/session` without course access, or a change without the CSRF check, fails it,
+  and so does a mounted app or any route type the check does not know.
 - **Not yet:** no course routes (the first come with the assignment confirmation page), no pages, no Compose
   service.
 

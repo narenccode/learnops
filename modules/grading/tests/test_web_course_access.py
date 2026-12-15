@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal
@@ -263,6 +263,66 @@ def test_a_route_without_its_checks_is_found() -> None:
         "GET /api/courses/{course}/open",
         "POST /api/courses/{course}/unsafe",
     ]
+
+
+def test_a_router_without_the_csrf_check_is_found() -> None:
+    # Review on #411: an included router is one object in app.routes; its routes are checked.
+    app = build()
+    access = app.state.require_course_access
+    router = APIRouter(prefix="/api/courses/{course}")
+
+    @router.get("/listed")
+    def listed(checked: CourseAccess = Depends(access)) -> dict[str, str]:
+        return {}
+
+    @router.post("/unsafe")
+    def unsafe(checked: CourseAccess = Depends(access)) -> dict[str, str]:
+        return {}
+
+    app.include_router(router)
+    assert unguarded_routes(app) == ["POST /api/courses/{course}/unsafe"]
+
+
+def test_checks_on_an_included_router_count_and_prefixes_add_up() -> None:
+    app = build()
+    access, csrf = app.state.require_course_access, app.state.require_csrf
+    inner = APIRouter(prefix="/{course}")
+
+    @inner.post("/changed")
+    def changed(course: str) -> dict[str, str]:
+        return {}
+
+    @inner.get("/open")
+    def open_route(course: str) -> dict[str, str]:
+        return {}
+
+    outer = APIRouter()
+    outer.include_router(inner, prefix="/courses")
+    # Both checks on the outer include: every route below has them.
+    app.include_router(
+        outer, prefix="/api", dependencies=[Depends(access), Depends(csrf)]
+    )
+    other = APIRouter()
+    other.include_router(inner, prefix="/courses")
+    app.include_router(
+        other, prefix="/api/v2"
+    )  # the same routes with no checks, elsewhere
+    assert unguarded_routes(app) == [
+        "POST /api/v2/courses/{course}/changed",
+        "GET /api/v2/courses/{course}/open",
+    ]
+
+
+def test_a_mounted_app_is_reported() -> None:
+    app = build()
+    other = FastAPI()
+
+    @other.post("/anything")
+    def anything() -> dict[str, str]:
+        return {}
+
+    app.mount("/api/other", other)
+    assert unguarded_routes(app) == ["Mount /api/other"]
 
 
 def test_every_new_code_has_a_message_and_a_hint() -> None:
