@@ -126,3 +126,41 @@ def test_a_failed_lesson_whose_job_has_not_failed_is_left_as_it_is(db: Any) -> N
     assert lessons().retry(MENTOR, lesson) is False
     assert db.execute("SELECT state FROM video.lesson").fetchone() == ("failed",)
     assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone() == (0,)
+
+
+def test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters(
+    db: Any, tmp_path: Path
+) -> None:
+    import json
+
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+
+    store = create_store(
+        StorageSettings.from_env(
+            {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "m")}
+        )
+    )
+    lesson_id = failed_lesson(db)
+    folder = "courses/intro/01-basics/01-welcome"
+    store.put_bytes(
+        f"{folder}/chapters.json",
+        json.dumps([{"start": 0, "end": 4, "title": "Hello"}]).encode(),
+    )
+    store.put_bytes(
+        f".pending/{folder}/chapters.json",
+        json.dumps([{"start": 0, "end": 4, "title": "WAITING, not served"}]).encode(),
+    )
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'approved', pending_pipeline_version = '1.1.0'"
+    )
+    both = PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), store)
+    found = both.get(MENTOR, lesson_id)
+    assert found is not None
+    assert found["review_state"] == "approved" and found["has_pending"] is True
+    assert found["chapters"] == [{"start": 0, "end": 4, "title": "Hello"}]
+    assert both.get(OTHER, lesson_id) is None
+    # Without a store the detail still opens, with empty lists.
+    plain = lessons().get(MENTOR, lesson_id)
+    assert plain is not None and plain["chapters"] == []

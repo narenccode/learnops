@@ -278,6 +278,13 @@ upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is
 
 ## Lesson status (FR-V-10)
 
+`GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
+re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
+under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+folder, never from `.pending/`. A missing or invalid file gives an empty list, so the page opens while a lesson
+is half processed. No contract changes: these are API fields, and readers ignore unknown fields.
+
+
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:
 

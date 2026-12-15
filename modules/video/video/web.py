@@ -58,7 +58,13 @@ def _status_parts(
     sessions = GatewaySessions(
         gateway, tool="video", messages=SESSION_MESSAGES, timeout_seconds=5
     )
-    return sessions, PostgresLessons(connect), public
+
+    def store() -> Any:
+        from media_storage.config import StorageSettings, create_store
+
+        return create_store(StorageSettings.from_env(env))
+
+    return sessions, PostgresLessons(connect, store), public
 
 
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
