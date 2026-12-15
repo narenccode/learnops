@@ -14,7 +14,7 @@ HELP_INTEGRATION_COMMAND = "run the integration harness, or undo one of its runs
 HELP_RUNS_COMMAND = "manage stored runs"
 HELP_RUNS_DELETE_COMMAND = "delete one stored run and what it kept"
 
-HELP_INPUT = "the course package folder (.mbz backups follow in a later change)"
+HELP_INPUT = "the course package folder, or a Moodle backup file (.mbz)"
 HELP_JSON = "print the report as JSON instead of text"
 HELP_REFERENCE_MODEL = (
     "course model of the template course, used to compare protected items"
@@ -54,6 +54,27 @@ NOT_BUILT = (
     "or changed. Use --dry-run to see what it will do."
 )
 ERROR = "Error: {message}"
+DRY_RUN_BUILT = "Dry run: nothing is read or changed. {plan}"
+HELP_JSON = "print the result as JSON"
+
+DIFF_SUMMARY = (
+    "Differences: {differences}. Unmatched: {unmatched}. Not compared: {not_compared}."
+)
+DIFF_COURSE = "course"
+DIFF_ITEM = "section {section}, {name}"
+DIFF_CHANGED = "{kind}: {where}: {field} was {a}, now {b}"
+DIFF_PRESENCE = "{kind}: {where}: {field}"
+DIFF_UNMATCHED = "unmatched in model {side}: {where} (give it its own idnumber)"
+DIFF_SKIPPED = "not compared: {where}: {field} ({reason})"
+DIFF_UNREADABLE = (
+    "{path} could not be read ({reason}). Give the path of a course model file."
+)
+DIFF_NOT_JSON = "{path} is not JSON. Give a course model file (B2)."
+DIFF_INVALID = (
+    "{path} is not a valid course model ({count} problems, the first at {place}). Build the "
+    "model again with the model builder."
+)
+DIFF_WHOLE_FILE = "the whole file"
 
 ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
 ERR_BOTH_MODES = (
@@ -191,6 +212,112 @@ CK12_ABSENT = (
     "checked. Build the model from the package or backup with the model builder."
 )
 
+CK01_FINDING = (
+    "{name} can never be reached by a learner: its access condition can never be met."
+)
+CK01_FIX = (
+    "Change the access condition of {name}, or of the item it waits for, so a learner who works "
+    "through the course in order can reach it."
+)
+CK01_EXPLAINED = "{name} cannot be reached: explained by {rules}."
+CK01_UNKNOWN = (
+    "It was not possible to tell whether a learner can reach {name}. Check its access conditions "
+    "in Moodle."
+)
+
+CK01_TOO_MANY = (
+    "CK-01 was not run: the course has {count} sections and activities, more than the {limit} "
+    "it can follow. Check the access conditions in Moodle."
+)
+CK01_TOO_DEEP = (
+    "CK-01 was not run: a chain of access conditions is too long to follow. Check the access "
+    "conditions in Moodle."
+)
+
+CK02_FINDING = (
+    "{name} can never be marked complete: its completion rule asks for {condition}, which this "
+    "activity does not have."
+)
+CK02_FIX = (
+    "Change the completion rule of {name} to one the activity supports, for example 'view' for "
+    "a page, or add the missing grade item."
+)
+CK02_SUBMIT = "a submission"
+CK02_USE_GRADE = "a grade"
+CK02_PASS_GRADE = "a passing grade"
+CK02_AND = " and "
+CK02_UNSURE = (
+    "{name} completes on submission, and it is not known whether the type '{type}' takes one. "
+    "Check the completion rule in Moodle."
+)
+
+COURSE_COMPLETION = "course completion"
+BADGE = "badge '{name}'"
+BADGES = "badges"
+
+CK07_MISSING = "The protected item {idnumber} is missing."
+CK07_DUPLICATE = "The protected item {idnumber} is present {count} times."
+CK07_CHANGED = "The protected item {idnumber} is changed: {changes}."
+CK07_CHANGE = "{field} was {old}, now {new}"
+CK07_CRITERIA = "The criteria of the {where} differ from the template: {changes}."
+CK07_REMOVED = "{criterion} was removed"
+CK07_ADDED = "{criterion} was added"
+CK07_GONE = "The template's {where} is missing from the course."
+CK07_FIX = (
+    "Restore the protected item from the template course. LearnOps never generates or changes "
+    "protected items (PRD B1.4)."
+)
+CK07_NO_REFERENCE = (
+    "The protected item {idnumber} was not compared: no template course model was given. Give "
+    "one to compare it."
+)
+CK07_NO_REFERENCE_CRITERIA = (
+    "The completion and badge criteria were not compared: no template course model was given. "
+    "Give one to compare them."
+)
+CK07_NOT_IN_TEMPLATE = (
+    "The protected item {idnumber} was not compared: the template model does not hold it exactly "
+    "once. Check that it is the right template."
+)
+CK07_TEMPLATE_BROKEN = (
+    "The criteria of the {where} were not compared: the template's own criteria name a missing "
+    "activity. Fix the template."
+)
+CK07_CRITERIA_ABSENT = (
+    "The criteria of the {where} were not compared: this backup does not carry them. Make a full "
+    "course backup and try again."
+)
+CK07_TEMPLATE_ABSENT = (
+    "The template model does not carry the {what}, so they were not compared."
+)
+CK07_UNREAD = (
+    "Part of the protected item {idnumber} could not be compared ({field}). Compare it with the "
+    "template in Moodle."
+)
+CK07_PACKAGE = (
+    "A package never holds protected items, so there is nothing to compare. Check the .mbz "
+    "backup of the restored course."
+)
+
+CK08_FINDING = "The {where} criteria name {reference}, which is not in the course."
+CK08_FIX = "Point the criteria at activities that exist, or remove the stale criterion."
+CK08_PACKAGE = (
+    "A package carries no completion or badge criteria. Check the .mbz backup of the restored "
+    "course."
+)
+CK08_ABSENT = (
+    "This backup does not carry the {what}, so its criteria were not checked. Make a full course "
+    "backup and try again."
+)
+CK07_NOT_APPLIED = (
+    "Not applied: the course holds no protected item and no template course model was given. "
+    "Give the template model if this course was made from it."
+)
+CK08_NO_CRITERIA = (
+    "Not applied: the course has no completion or badge criteria. Nothing to do unless it "
+    "should have them."
+)
+
 REASON_TOO_LARGE = "the file is too large (more than {limit} bytes)"
 REASON_ALIAS = "the file uses a YAML alias (*name); write the value out instead"
 
@@ -221,10 +348,17 @@ REPORT_FIX = "         Fix: {hint}"
 REPORT_ERROR_WORD = "error"
 REPORT_WARNING_WORD = "warning"
 REPORT_SKIPPED = "{count} not checked"
-ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder."
+REPORT_EXPLAINED = (
+    "Unreachable because of another finding ({count}), not counted as errors:"
+)
+ERR_INPUT_MISSING = "{path} does not exist. Name an existing course package folder or a .mbz backup file."
 ERR_INPUT_KIND = (
-    "{path} is not a folder. So far only a course package folder can be checked; "
-    ".mbz backups follow in a later change."
+    "{path} is neither a course package folder nor a .mbz backup file. "
+    "Name one of them."
+)
+ERR_LIMIT = (
+    "{name} must be a whole number above zero, for example {example}. "
+    "Correct it (see .env.example) and run the command again."
 )
 ERR_NO_TIMEZONE = (
     "{name} is not set. Set it to the site's time-zone name, for example Asia/Kolkata "
@@ -330,6 +464,23 @@ RUNS_GONE = "The stored run {run_id} is not kept."
 TLS_NO_FILE = "{name} is set, but no file exists there. Give the path of the CA file the guide sent you."
 TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of the CA file the guide sent you."
 
+ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."
+
+# Stored runs (checker/runs.py)
+RUN_KIND = (
+    "Only a course package or a .mbz backup can be checked. Choose one of the two."
+)
+RUN_NAME = (
+    "The input name must be a file name of at most 255 characters, without folders, line breaks or "
+    "hidden characters. Rename the file and try again."
+)
+RUN_RESULTS = "A successful run needs results that can be written as JSON."
+RUN_LIMIT = "Ask for between 1 and {limit} runs."
+RUN_UPLOAD = "The upload reference must be a plain file name inside CHECKER_UPLOAD_DIR."
+RUN_OWNER = "A web run needs the issuer, the course and the user of the LTI session."
+RUN_NOT_RUNNING = (
+    "Run {run_id} is not running, so it cannot be ended. Reload its status."
+)
 BACKUP_UNREADABLE = (
     "This file is not a readable Moodle course backup (.mbz). Make a new course backup in "
     "Moodle and try again."
@@ -362,3 +513,20 @@ BACKUP_BAD_MODEL = (
     "The course model made from this backup does not match B2. Report this with the Moodle "
     "version that made the backup."
 )
+
+# --- Upload intake (checker/uploads.py). The file name is never formatted into a message.
+UPLOAD_NOT_MBZ = (
+    "This is not a Moodle course backup. Choose a .mbz file and upload it again."
+)
+UPLOAD_BAD_NAME = "The file name cannot be used. Rename the file and upload it again."
+UPLOAD_EMPTY = "The file is empty. Choose the backup file and upload it again."
+UPLOAD_TOO_LARGE = (
+    "The file is larger than {limit} MB. Make a backup without user data, or ask the site "
+    "administrator to raise CHECKER_MAX_UPLOAD_MB."
+)
+
+HELP_TARGET_POINTS = "the course's target for graded points, for a .mbz backup; without it CK-03 is not checked there"
+ERR_TARGET = (
+    "--target-points must be a number above zero, such as 100. Fix it and run again."
+)
+ERR_TARGET_PACKAGE = "--target-points is only for a .mbz backup: a package states its own total. Run again without it."

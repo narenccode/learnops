@@ -12,6 +12,16 @@ COPY modules/video/video ./video
 # Shared libraries the module imports (storage adapter, FR-V-12, and the key rules it uses, C-08).
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
+COPY libs/audit_log ./audit_log
+# The job steps (OPS-10) also need the model and speech interfaces (AI calls go only through them), the
+# contract checks, and the schemas those two read. The libraries look for the schemas two folders above
+# their own file, which is /contracts here. ffmpeg is not in the image: its build is not approved (Q10).
+COPY libs/model_interface ./model_interface
+COPY libs/contracts ./contracts
+COPY contracts /contracts
+# The session client of a tool behind the gateway (SEC-02), and the gateway's CSRF check (SEC-09).
+COPY libs/gateway_session ./gateway_session
+COPY libs/lti ./lti
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home --user-group learnops

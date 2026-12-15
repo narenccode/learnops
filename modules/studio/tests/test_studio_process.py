@@ -24,7 +24,12 @@ def run(arguments: list[str], **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, *arguments],
         cwd=MODULE,
-        env={**os.environ, "STUDIO_WORKER_HEALTH_PORT": "8767", **env},
+        env={
+            **os.environ,
+            "PYTHONPATH": str(REPO / "libs"),  # as in the README and the image
+            "STUDIO_WORKER_HEALTH_PORT": "8767",
+            **env,
+        },
         capture_output=True,
         text=True,
         timeout=30,

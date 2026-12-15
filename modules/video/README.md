@@ -23,7 +23,9 @@ Copy `.env.example` to `.env` (never commit `.env`). The Video variables start w
 |---|---|---|
 | `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker wakes up |
+| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
+| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
 | `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
@@ -160,24 +162,49 @@ cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) 
 
 ## Summary step (FR-V-06)
 
-`python -m video.summary <lesson> (--dry-run | --check) [--config FILE]` previews or checks the summary
-of a lesson. It is a **temporary development command**: design section 6 does not list it.
+`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` makes, previews or checks the
+summary of a lesson. It is a **temporary development command**: design section 6 does not list it.
 
-- **It writes nothing yet (OPS-06).** A run without `--dry-run` or `--check` is refused with exit 2
-  before the store or the model is touched, because no audit entry can be recorded: the
-  `shared.audit_log` table exists, but nothing writes to it. Who builds the writer is open.
-- The code that makes `summary.en.md` (`step.make_summary`) is tested but no command calls it. It reads
-  `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
+- **A run writes `summary.en.md` and one audit entry (OPS-06).** It needs `VIDEO_DATABASE_URL`, and refuses
+  before the store or the model is touched without it. The entry is recorded in the same transaction as
+  the write: no entry, no file. If only the final commit fails, the earlier file is put back (or the new one
+  removed). If that also fails, the message says which file to restore or delete by hand. If the database
+  saved the entry but the answer was lost, the log can hold an entry for a change that was put back.
+- Ctrl+C during the commit also puts the file back. A killed process cannot: check the audit log after one.
+- The database account needs `INSERT` on `shared.audit_log`. No migration grants it: database roles and grants,
+  and who creates them on the `tools` host, are still open in decision 0024. **NOT VERIFIED** on the lab database.
+- The entry names `system:video-summary` and the lesson folder's slugs. A command has no LTI course, so the
+  course context id is empty.
+- It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
 - **AI draft:** a mentor must check it (C-09). Approval is not built yet.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
-- **Undo:** the command changes nothing, so there is nothing to undo.
+- **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
+  stays.
 
 **NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
 no `shared.model_calls` logger yet.
+
+## Manifest step (FR-V-08)
+
+`python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
+files and writes `cues.json` (an empty list, if there is none) and then, **last**, `lesson.json`. It is a
+**temporary development command**: design section 6 does not list it.
+
+- **Required:** `720p.mp4` (1280x720, H.264, AAC), `poster.jpg`, `captions.en.vtt`, `transcript.en.json`,
+  `chapters.json`. **Listed when present:** `360p.mp4`, `camera.mp4`, `screen.mp4`, `slides.json`,
+  `summary.en.md`.
+- Nothing is written when a file is missing or invalid, or a chapter, slide or cue time is past the video
+  length. A lesson that already has `lesson.json` is refused.
+- The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
+- `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
+- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
+
+**NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
 
 ## Slide index step (FR-V-07)
 
@@ -197,9 +224,128 @@ in `720p.mp4` with ffmpeg and writes `slides.json` and 320 px thumbnails `slides
 15 s clip with two changes: slides at 0, 5 and 10 s, 320x180. **NOT VERIFIED:** the step itself against a
 real ffmpeg, and real lecture slides (the threshold is untested on them).
 
+## Job queue (OPS-10)
+
+With `VIDEO_DATABASE_URL` set and `MEDIA_STORAGE=local`, the worker claims queued `process` jobs from
+`video.job` and runs transcode, captions, chapters, summary, slides and the lesson file, each as its own program,
+recording every step in `video.step`.
+
+- A required step that fails queues the job again after 60 s times the attempts made, until `max_attempts`; then
+  the job and lesson are `failed`. Steps that already succeeded are not run again.
+- Summary and slides are optional: a failure is recorded and the job goes on. A switched-off one is `skipped`.
+- A job left `running` by a stopped worker is queued again after the step time limit plus 10 minutes.
+- Each step gets only the settings it needs: no database password or other service's key unless it uses it.
+- A worker whose job was recovered stops, and cannot change the new holder's steps.
+- Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. The new files are written under `.pending/<folder>/`: an approved lesson's wait there for
+  approval; a draft lesson's replace its folder only when the run has finished, and the old folder is kept at
+  `.trash/<folder>/reprocess-<job id>/`. **Undo:** set the job's state to `failed` before it runs; for a draft
+  lesson that has run, move that old folder back.
+- **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
+- **Image test** (builds the image, so it runs only when asked):
+  `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
+  built image and runs the chapters step to a written file with the fake model provider.
+- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
+  there with their own message.
+- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
+
+## Lesson names and record (part of FR-V-02)
+
+`video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
+(`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
+second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
+sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+
+## Upload file checks (part of FR-V-01)
+
+`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
+and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
+purpose: both are the same kind of container. **Nothing calls it yet:** the
+upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+
+## Lesson status (FR-V-10)
+
+With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
+service answers:
+
+- `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
+- `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
+  `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
+
+Mentors and administrators only. These routes return data; the page that shows them is not built. The session
+client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
+container. **Undo:** unset either variable to turn the routes off.
+
+## Embed snippet (FR-V-13, part)
+
+`video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
+into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
+`MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
+site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
+- **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
+  change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
+  there by hand.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
+the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
-`user` (LTI `sub`) and `course` (LTI context id) are present and empty until LTI is wired. Only
+`user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.

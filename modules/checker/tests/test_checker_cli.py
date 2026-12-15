@@ -1,6 +1,6 @@
 """The `checker` command line skeleton (PRD OPS-05; checker design §6.2 and §6.3).
 
-No command is built yet. These tests pin what the skeleton promises: the commands and options
+Only `diff` is built (its tests are in test_compare.py). These tests pin what the command line promises: the commands and options
 exist, `--dry-run` changes nothing, an unbuilt command never reports success (exit 2), and the
 `--config` file follows decision 0020.
 """
@@ -24,8 +24,10 @@ COMMANDS = [
 ]
 
 
-# `check`, `roles` and `runs delete` are built (their own tests); these still answer "not built".
-UNBUILT = [argv for argv in COMMANDS if argv[0] not in ("check", "roles", "runs")]
+# `check`, `diff`, `roles` and `runs delete` are built (their own tests); these still answer "not built".
+UNBUILT = [
+    argv for argv in COMMANDS if argv[0] not in ("check", "diff", "roles", "runs")
+]
 
 
 def _config(tmp_path: Path, text: str) -> str:
@@ -47,7 +49,7 @@ def test_dry_run_says_what_would_happen_and_changes_nothing(
 
     out = capsys.readouterr().out
     assert out.startswith("Dry run:")
-    assert "not built yet" in out
+    assert ("not built yet" in out) == (argv[0] != "diff")
     assert list(tmp_path.iterdir()) == []
 
 

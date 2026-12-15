@@ -26,6 +26,7 @@ class Command:
     requirement: str
     plan: str
     options: tuple[Option, ...] = ()
+    flags: tuple[Option, ...] = ()  # on or off, also --config keys
 
     @property
     def name(self) -> str:
@@ -41,6 +42,7 @@ COMMANDS: tuple[Command, ...] = (
         options=(
             Option("input", messages.HELP_INPUT, positional=True, required=True),
             Option("reference-model", messages.HELP_REFERENCE_MODEL),
+            Option("target-points", messages.HELP_TARGET_POINTS),
             Option("as-of", messages.HELP_AS_OF),
             Option("json", messages.HELP_JSON, flag=True),
         ),
@@ -54,6 +56,7 @@ COMMANDS: tuple[Command, ...] = (
             Option("model-a", messages.HELP_MODEL_A, positional=True, required=True),
             Option("model-b", messages.HELP_MODEL_B, positional=True, required=True),
         ),
+        flags=(Option("json", messages.HELP_JSON),),
     ),
     Command(
         words=("roles",),

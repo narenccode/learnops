@@ -208,6 +208,14 @@ Routes **confirmed as proposed (Q4)**. Every state-changing request needs CSRF p
 | `POST /lessons/{id}/discard-pending` | A mentor discards a re-processed version that is waiting for approval: deletes it from `.pending/` and clears `pending_pipeline_version`; the approved outputs stay served; writes an audit entry [C-09, FR-V-11, OPS-06] (**Proposed**, Q17) | Mentor (own course), Administrator |
 | `POST /lessons/{id}/reprocess` | Re-run processing with a new `pipeline_version` [FR-V-11, §C4.2] | Administrator |
 
+**Known limitation of the approve step (accepted for Release 3 by the guide,
+[15 December](https://github.com/narenccode/learnops/issues/112#issuecomment-7718426687)).** PRD C4.5 ("moved into
+place atomically") is read as: each file is moved into place in one step and `lesson.json` is moved last, so the new
+version takes effect when `lesson.json` changes. There is no whole-version switch, so for a short moment a reader can
+see old and new files together (for example a page that links `720p.mp4` and `captions.en.vtt` directly, FR-V-13).
+A failed approve is undone; a process killed in the middle leaves files to be restored by hand from
+`.trash/replaced/`.
+
 Payloads are Pydantic models. Rules: a launch with any role not listed is refused with a clear message; authorisation on every request from the LTI session: role + course context [SEC-02].
 
 ### UI baseline (PRD A14)
@@ -284,6 +292,7 @@ The first eight rows are decisions the PRD itself makes, so no alternatives are 
 | Chapter edits change titles only | Editing times as well | Start and end come from the transcript; the schema rules (no overlap) stay safe. **Confirmed** | Q4 |
 | Lesson removal moves the folder to a `.trash/` prefix for 30 days | Immediate hard delete | The PRD requires a documented undo for every CLI [C-05]. **Confirmed** | Q6 |
 | tus served by a separate `tusd` server | Writing the tus protocol in FastAPI | The protocol and its edge cases are not re-implemented. **Confirmed** | Q11; licence checked in §8 |
+| A recording with no sound is refused, with one message: no audio track at the transcode step; an audio track with no speech at the chapters and summary steps | Empty captions, transcript and chapters files | The manifest needs real chapters; B5.4 allows an empty transcript, but nothing can be made from it. Refusing early says why [UI-05] | **Decided by owner and peer** ([peer reviewer's answer](https://github.com/narenccode/learnops/pull/390#issuecomment-7726202425)); the guide left it to us ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-7718426687)) |
 | Plain SQL `up`/`down` migrations with a small runner | An ORM or a migration product | No new framework (CLAUDE.md §5). **Confirmed** | Q7 |
 | `boto3` as the S3 client | Another S3 client | **Confirmed**; licence checked and version pinned in §8 | Q12 |
 | ffmpeg as a separate process, an LGPL build, no GPL-only parts | Linking ffmpeg; a GPL build | C-11. **Confirmed**; the build must be checked first (§8) | Q10 |
