@@ -99,7 +99,10 @@ def test_a_transcript_without_speech_stops_before_any_model_call(
     assert run(store) == 2
     assert fake.requests == []
     assert not store.exists(f"{LESSON}/chapters.json")
-    assert "no speech" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert (
+        "no speech" in error and "Upload a recording with sound" in error
+    )  # as for no audio track
 
 
 @pytest.mark.parametrize(

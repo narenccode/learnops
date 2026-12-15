@@ -15,8 +15,9 @@ TRANSCRIPT_INVALID = (
     "sent to the model. Transcribe the lesson again (FR-V-04)."
 )
 TRANSCRIPT_EMPTY = (
-    "{key} has no speech (no segment with text), so chapters can't be made and nothing was "
-    "sent to the model. Check the recording and its transcription."
+    "The video has no sound: {key} has no speech (no segment with text), so captions and "
+    "chapters cannot be made from it and nothing was sent to the model. Upload a recording "
+    "with sound."
 )
 LESSON_PUBLISHED = (
     "{key} exists, so this lesson is published and nothing was done: new AI chapters for a "
