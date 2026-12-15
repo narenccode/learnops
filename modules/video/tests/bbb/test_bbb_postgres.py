@@ -174,3 +174,62 @@ def test_two_polls_download_one_recording_once(db: Any, tmp_path: Path) -> None:
         one.join(timeout=10)
     assert results == [(1, 0)] and len(downloads) == 1
     assert db.execute("SELECT count(*) FROM video.job").fetchone() == (1,)
+
+
+def _lesson(db: Any, record: str = "abc-1") -> Any:
+    db.execute(
+        "INSERT INTO shared.course_link (iss, lti_context_id, site_id, moodle_course_id, "
+        "course_shortname) VALUES ('https://moodle.invalid', '7', 'site', 7, 'AI 101') "
+        "ON CONFLICT DO NOTHING"
+    )
+    repo = PostgresRepository(db)
+    course = Course("https://moodle.invalid", "7", "ai-101")
+    lesson = repo.create(
+        record, course, repo.next_lesson_id("ai-101", "all", "intro"), "Intro"
+    )
+    assert lesson is not None
+    return repo, lesson
+
+
+def test_three_failed_downloads_give_the_recording_up(db: Any) -> None:
+    repo, lesson = _lesson(db)
+    assert [repo.failed(lesson) for _ in range(3)] == [False, False, True]
+    assert repo.gave_up(lesson)
+    assert repo.given_up() == [("abc-1", "courses/ai-101/live-all/01-intro")]
+    assert db.execute("SELECT count(*), max(attempts) FROM video.job").fetchone() == (
+        1,
+        3,
+    )
+    # a worker only claims process and reprocess jobs, so this row is never run
+    assert db.execute("SELECT kind, state FROM video.job").fetchone() == (
+        "bbb_intake",
+        "failed",
+    )
+
+
+def test_a_reset_recording_is_tried_again_and_a_queued_one_closes_its_row(
+    db: Any,
+) -> None:
+    repo, lesson = _lesson(db)
+    for _ in range(3):
+        repo.failed(lesson)
+    db.execute(
+        "UPDATE video.job SET state = 'queued', attempts = 0, finished_at = NULL "
+        "WHERE kind = 'bbb_intake'"
+    )
+    assert not repo.gave_up(lesson) and repo.given_up() == []
+    repo.queue(lesson, "abc-1", "raw/x/main.mp4", 5)
+    assert db.execute("SELECT kind, state FROM video.job ORDER BY kind").fetchall() == [
+        ("bbb_intake", "succeeded"),
+        ("process", "queued"),
+    ]
+
+
+def test_a_lesson_left_uploading_for_a_day_is_listed_unless_given_up(db: Any) -> None:
+    repo, lesson = _lesson(db)
+    assert repo.stuck() == []
+    db.execute("UPDATE video.lesson SET created_at = now() - interval '25 hours'")
+    assert repo.stuck() == [("abc-1", "courses/ai-101/live-all/01-intro")]
+    for _ in range(3):
+        repo.failed(lesson)
+    assert repo.stuck() == [] and len(repo.given_up()) == 1

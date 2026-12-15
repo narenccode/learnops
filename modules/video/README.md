@@ -345,7 +345,9 @@ python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until s
 Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
 storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
 server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
-with an audit entry, and queued for the normal pipeline. A failed download is tried again on the next run.
+with an audit entry, and queued for the normal pipeline. A failed download is tried again on the next run, but only
+**3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
+after the third the recording is **given up on** and left alone, and its part-written file is deleted.
 
 - **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
   lab. Cohort falls back to `all`.
@@ -354,7 +356,15 @@ with an audit entry, and queued for the normal pipeline. A failed download is tr
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
 - **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
-- **Undo:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
+- `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
+  interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
+  until someone acts.
+- **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
+  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+- **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
+  `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
+  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+- **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
 

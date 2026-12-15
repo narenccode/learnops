@@ -16,6 +16,20 @@ NO_COURSE = "Recording {record}: its course is not known here, so it was left."
 NEW = "Recording {record}: would be added to {folder}."
 ADDED = "Recording {record}: added to {folder} and queued."
 DONE = "{added} recording(s) queued, {skipped} left."
+GAVE_UP = (
+    "Recording {record}: the video could not be fetched {tries} times, so it is given up on. "
+    "Check the recording, then reset it as the README says."
+)
+SKIPPED_GIVEN_UP = (
+    "Recording {record}: given up on after failed downloads, so it was left."
+)
+CHECK_GIVEN_UP = (
+    "Given up on: {record} ({folder}). Reset it as the README says to try again."
+)
+CHECK_STUCK = (
+    "Still uploading after {hours} hours: {record} ({folder}). If it is gone from BigBlueButton, "
+    "remove it as the README says."
+)
 UNDO = "Undo: set the lesson's removed_at; the downloaded file is deleted by retention."
 LAST_POLL = "Last successful poll: {when}."
 NEVER_POLLED = "No successful poll yet."

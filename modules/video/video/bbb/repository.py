@@ -18,6 +18,8 @@ ACTOR = "system:video-bbb-intake"
 PIPELINE_VERSION = "1.0.0"
 MAX_ATTEMPTS = 3
 MAX_PER_COHORT = 99
+MAX_DOWNLOAD_TRIES = 3  # then the recording is given up on, until someone resets it
+STUCK_AFTER_HOURS = 24
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,10 @@ class Repository(Protocol):
         self, record_id: str, course: Course, lesson_id: str, title: str
     ) -> Lesson | None: ...
     def queue(self, lesson: Lesson, record_id: str, key: str, size: int) -> None: ...
+    def failed(self, lesson: Lesson) -> bool: ...
+    def gave_up(self, lesson: Lesson) -> bool: ...
+    def given_up(self) -> list[tuple[str, str]]: ...
+    def stuck(self) -> list[tuple[str, str]]: ...
     def poll_succeeded(self) -> None: ...
     def last_poll(self) -> datetime | None: ...
 
@@ -185,12 +191,75 @@ class PostgresRepository:
                 (lesson.id, f"bbb:{record_id}", size, size, key, lesson.course.iss,
                  lesson.course.lti_context_id),
             )  # fmt: skip
+            self._db.execute(  # a failed attempt before is over
+                "UPDATE video.job SET state = 'succeeded', finished_at = now() "
+                "WHERE lesson_id = %s AND kind = 'bbb_intake'",
+                (lesson.id,),
+            )
             self._db.execute(
                 "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, max_attempts) "
                 "VALUES (%s, 'process', 'queued', %s, %s)",
                 (lesson.id, PIPELINE_VERSION, MAX_ATTEMPTS),
             )
             self._audit("lesson.queue", lesson)
+
+    def failed(self, lesson: Lesson) -> bool:
+        """Count one failed download in the recording's `bbb_intake` job row; True once it has used
+        `MAX_DOWNLOAD_TRIES` and is given up on (state `failed`). A worker never claims this kind."""
+        with self._db.transaction():
+            row = self._db.execute(
+                "UPDATE video.job SET attempts = attempts + 1, error_code = 'download_failed', "
+                "state = CASE WHEN attempts + 1 >= max_attempts THEN 'failed' ELSE 'queued' END, "
+                "finished_at = CASE WHEN attempts + 1 >= max_attempts THEN now() END "
+                "WHERE lesson_id = %s AND kind = 'bbb_intake' RETURNING state",
+                (lesson.id,),
+            ).fetchone()
+            if row is None:
+                row = self._db.execute(
+                    "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, "
+                    "max_attempts, error_code) VALUES (%s, 'bbb_intake', "
+                    "CASE WHEN 1 >= %s THEN 'failed' ELSE 'queued' END, %s, 1, %s, 'download_failed') "
+                    "RETURNING state",
+                    (
+                        lesson.id,
+                        MAX_DOWNLOAD_TRIES,
+                        PIPELINE_VERSION,
+                        MAX_DOWNLOAD_TRIES,
+                    ),
+                ).fetchone()
+        return bool(row[0] == "failed")
+
+    def gave_up(self, lesson: Lesson) -> bool:
+        return (
+            self._db.execute(
+                "SELECT 1 FROM video.job WHERE lesson_id = %s AND kind = 'bbb_intake' "
+                "AND state = 'failed'",
+                (lesson.id,),
+            ).fetchone()
+            is not None
+        )
+
+    def given_up(self) -> list[tuple[str, str]]:
+        """(recording id, lesson folder) of every recording given up on."""
+        rows = self._db.execute(
+            "SELECT l.source_ref, l.course_slug, l.lesson_id FROM video.lesson l "
+            "JOIN video.job j ON j.lesson_id = l.id AND j.kind = 'bbb_intake' AND j.state = 'failed' "
+            "WHERE l.state = 'uploading' ORDER BY l.created_at"
+        ).fetchall()
+        return [(r[0], f"courses/{r[1]}/{r[2]}") for r in rows]
+
+    def stuck(self) -> list[tuple[str, str]]:
+        """Lessons left `uploading` for more than a day that are not given up on: a download that
+        was interrupted and whose recording may be gone from BigBlueButton."""
+        rows = self._db.execute(
+            "SELECT l.source_ref, l.course_slug, l.lesson_id FROM video.lesson l "
+            "WHERE l.kind = 'bbb' AND l.state = 'uploading' "
+            "AND l.created_at < now() - make_interval(hours => %s) "
+            "AND NOT EXISTS (SELECT 1 FROM video.job j WHERE j.lesson_id = l.id "
+            "AND j.kind = 'bbb_intake' AND j.state = 'failed') ORDER BY l.created_at",
+            (STUCK_AFTER_HOURS,),
+        ).fetchall()
+        return [(r[0], f"courses/{r[1]}/{r[2]}") for r in rows]
 
     def _audit(self, action: str, lesson: Lesson) -> None:
         record(

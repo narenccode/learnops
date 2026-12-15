@@ -38,6 +38,8 @@ class Repo:
         self.lessons: dict[str, Lesson] = {}
         self.queued: list[tuple[str, int]] = []
         self.polls = 0
+        self.failures: dict[str, int] = {}
+        self.old: list[str] = []  # records left uploading for over a day
 
     def poll_succeeded(self) -> None:
         self.polls += 1
@@ -64,6 +66,27 @@ class Repo:
         lesson = Lesson(f"id-{record_id}", course, lesson_id, "uploading")
         self.lessons[record_id] = lesson
         return lesson
+
+    def failed(self, lesson: Lesson) -> bool:
+        self.failures[lesson.id] = self.failures.get(lesson.id, 0) + 1
+        return self.failures[lesson.id] >= 3
+
+    def gave_up(self, lesson: Lesson) -> bool:
+        return self.failures.get(lesson.id, 0) >= 3
+
+    def given_up(self) -> list[tuple[str, str]]:
+        return [
+            (record, lesson.folder)
+            for record, lesson in self.lessons.items()
+            if self.gave_up(lesson)
+        ]
+
+    def stuck(self) -> list[tuple[str, str]]:
+        return [
+            (r, self.lessons[r].folder)
+            for r in self.old
+            if not self.gave_up(self.lessons[r])
+        ]
 
     def queue(self, lesson: Lesson, record_id: str, key: str, size: int) -> None:
         self.queued.append((key, size))
@@ -207,3 +230,45 @@ def test_watching_refuses_a_dry_run_or_a_bad_interval(
         main(argv, env=env, source=Source(), repo=Repo(), store=store, stop=stop) == 2
     )
     assert stop.waits == []
+
+
+class Counting(Source):
+    def __init__(self, *recordings: Recording) -> None:
+        super().__init__(*recordings, broken=True)
+        self.downloads = 0
+
+    def download(self, url: str, destination: Path) -> None:
+        self.downloads += 1
+        super().download(url, destination)
+
+
+def test_a_download_that_always_fails_is_given_up_after_three_tries(
+    store: MediaStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, source = Repo(), Counting(recording())
+    for _ in range(3):
+        assert run(source, repo, store) == 1
+    assert source.downloads == 3
+    assert "given up on" in capsys.readouterr().out
+    for _ in range(2):
+        assert run(source, repo, store) == 1
+    assert source.downloads == 3  # no fourth download, however many polls follow
+    assert store.list_keys() == []
+
+
+def test_check_lists_what_was_given_up_and_what_is_stuck(
+    store: MediaStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, source = Repo(), Counting(recording())
+    for _ in range(3):
+        run(source, repo, store)
+    capsys.readouterr()
+    assert run(Source(), repo, store, "--check") == 1
+    out = capsys.readouterr().out
+    assert "Given up on: abc-1 (courses/ai-101/live-all/01-intro-to-ai)" in out
+    repo.failures.clear()  # reset: it is stuck instead
+    repo.old = ["abc-1"]
+    assert run(Source(), repo, store, "--check") == 1
+    assert "Still uploading after 24 hours: abc-1" in capsys.readouterr().out
+    repo.old = []
+    assert run(Source(), repo, store, "--check") == 0

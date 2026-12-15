@@ -22,7 +22,7 @@ from media_storage.base import MediaStore, StorageError
 from media_storage.config import StorageConfigError, StorageSettings, create_store
 from video.bbb import intake, messages
 from video.bbb.client import BbbError, Client
-from video.bbb.repository import PostgresRepository, Repository
+from video.bbb.repository import STUCK_AFTER_HOURS, PostgresRepository, Repository
 
 CONFIG_KEYS = ("dry-run", "check")
 DEFAULT_POLL_SECONDS = 300
@@ -89,6 +89,20 @@ def _watch(one_poll: Callable[[], object], seconds: int, stop: threading.Event) 
     return 0
 
 
+def _report_problems(repo: Repository) -> int:
+    """For --check: recordings given up on, and lessons left uploading. Returns how many."""
+    given_up, stuck = repo.given_up(), repo.stuck()
+    for record, folder in given_up:
+        print(messages.CHECK_GIVEN_UP.format(record=record, folder=folder))
+    for record, folder in stuck:
+        print(
+            messages.CHECK_STUCK.format(
+                hours=STUCK_AFTER_HOURS, record=record, folder=folder
+            )
+        )
+    return len(given_up) + len(stuck)
+
+
 def _report(error: Exception) -> None:
     if isinstance(error, BbbError):
         message = messages.UNREACHABLE
@@ -152,6 +166,8 @@ def _run(
                     else messages.NEVER_POLLED
                 )
             added, left = intake.poll(source, current, store, print, dry_run=dry_run)
+            if check:
+                left += _report_problems(current)
             if not dry_run:
                 current.poll_succeeded()
                 print(messages.DONE.format(added=added, skipped=left))

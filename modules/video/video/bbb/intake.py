@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import tempfile
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Protocol
 
 from media_paths.validation import validate_slug
-from media_storage.base import MediaStore
+from media_storage.base import MediaStore, StorageError
 
 from video.bbb import mapping, messages
 from video.bbb.client import BbbError, Recording
-from video.bbb.repository import Course, Lesson, Repository
+from video.bbb.repository import MAX_DOWNLOAD_TRIES, Course, Lesson, Repository
 
 
 class Source(Protocol):
@@ -54,6 +55,10 @@ def poll(
         lesson = repo.lesson(record)
         if lesson and lesson.state != "uploading":
             continue  # already taken in
+        if lesson and lesson.id and repo.gave_up(lesson):
+            say(messages.SKIPPED_GIVEN_UP.format(record=record))
+            left += 1
+            continue
         url = recording.video_url
         if not url or not source.on_server(url):
             say(
@@ -93,6 +98,14 @@ def poll(
                 _fetch(source, repo, store, plan, record, url)
             except BbbError:
                 say(messages.DOWNLOAD_FAILED.format(record=record))
+                if repo.failed(plan):
+                    say(
+                        messages.GAVE_UP.format(record=record, tries=MAX_DOWNLOAD_TRIES)
+                    )
+                    with suppress(
+                        StorageError
+                    ):  # a part-written file is never seen by retention
+                        store.delete(f"raw/{plan.id}/main.mp4")
                 left += 1
                 continue
         say(messages.ADDED.format(record=record, folder=plan.folder))
