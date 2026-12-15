@@ -2160,6 +2160,32 @@ No route or page yet.
 | A file is deleted only after the database commit; a failed commit puts it back | FR-V-15 | `test_a_failed_commit_deletes_nothing`, `test_a_file_held_by_a_stopped_run_is_deleted_by_the_next`, `test_a_delete_that_fails_after_the_commit_is_reported` |
 | Nothing is restored after 30 days, even with files still in the trash | FR-V-15 (design 6) | `test_an_expired_lesson_is_not_restored_although_its_files_are_in_the_trash`, `test_a_lesson_that_expires_after_the_lookup_is_not_restored` |
 
+## Video: requirement, tests, demonstration step and Bloom level (E4), Release 3
+
+One row per Video requirement, as on `main` `60a02d9`; the sections above give the rule-by-rule tests. "Demo" is
+the step of PRD §E5. The PRD gives Bloom levels by topic (C4.12), not by requirement, so the levels here are
+**PROPOSED**. FR-V-10 follows the C4.12 topic "upload" (L3), FR-V-12 "processing pipeline" (L6) and FR-V-15
+"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
+real ffmpeg, model, BigBlueButton or Moodle.
+
+| Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
+|---|---|---|---|
+| FR-V-01 resumable upload | `uploads/test_upload_checks.py` (checks only); **no upload service** | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-02 course, module, lesson | `lessons/test_lesson_names.py`, `lessons/test_lesson_create_postgres.py`; **no upload form** | E5 step 3 | Develop (L3) |
+| FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
+| FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
+| FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
+| FR-V-06 summary | `summary/test_summary_step.py` (fake model) | none | Survey (L2) |
+| FR-V-07 slide index | `slides/test_slides_step.py` (fake ffmpeg) | E5 step 3 | Develop (L3) |
+| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
+| FR-V-09 BigBlueButton intake | **None** (#384) | E5 step 3 | Integrate (L3) |
+| FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`; **approve not on `main`** (#386) | none | Develop (L3) |
+| FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
+| FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
+| FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
+| FR-V-15 retention | `retention/` | none | Develop (L3) |
+
 ## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
 
 Tests in `modules/grading/tests/test_web.py` (no database; a fake session source and a local fake gateway)
