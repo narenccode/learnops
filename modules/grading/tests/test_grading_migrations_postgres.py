@@ -63,6 +63,39 @@ def conn() -> Iterator[Any]:
             _down(connection)
 
 
+def _snapshot(conn: Any, idnumber: str = "week-2-project") -> uuid.UUID:
+    row = conn.execute(
+        "INSERT INTO grading.marking_table_snapshot "
+        "(site_id, moodle_course_id, assignment_idnumber, table_hash, parsed) "
+        "VALUES ('moodle53', 6, %s, %s, '{}'::jsonb) RETURNING id",
+        [idnumber, uuid.uuid4().hex * 2],
+    ).fetchone()
+    return row[0]
+
+
+def _version(conn: Any, **change: Any) -> uuid.UUID:
+    """A submission version, with a new marking-table snapshot of the same assignment."""
+    values: dict[str, Any] = {
+        "site_id": "moodle53",
+        "moodle_course_id": 6,
+        "assignment_idnumber": "week-2-project",
+        "learner_ref": 21,
+        "version_key": f"0:{uuid.uuid4().int % 10**10}",
+        "moodle_snapshot": "{}",
+    } | change
+    if "marking_table_snapshot_id" not in values:
+        values["marking_table_snapshot_id"] = _snapshot(
+            conn, values["assignment_idnumber"]
+        )
+    columns = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    row = conn.execute(
+        f"INSERT INTO grading.submission_version ({columns}) VALUES ({marks}) RETURNING id",
+        list(values.values()),
+    ).fetchone()
+    return row[0]
+
+
 def _job(conn: Any, **change: Any) -> uuid.UUID:
     values: dict[str, Any] = {
         "run_id": uuid.uuid4(),
@@ -145,7 +178,7 @@ def test_a_write_job_runs_once_and_a_running_job_holds_a_lease(conn: Any) -> Non
         conn,
         type="write",
         max_attempts=1,
-        version_id=uuid.uuid4(),
+        version_id=_version(conn),
         idempotency_key=f"write:{uuid.uuid4()}:{uuid.uuid4()}",
         status="running",
         lease_owner="write-1",
@@ -161,7 +194,7 @@ def test_a_second_claim_of_a_write_job_is_refused(conn: Any) -> None:
         type="write",
         max_attempts=1,
         attempts=1,
-        version_id=uuid.uuid4(),
+        version_id=_version(conn),
         idempotency_key=f"write:{uuid.uuid4()}:{uuid.uuid4()}",
         status="running",
         lease_owner="write-1",
@@ -206,8 +239,133 @@ def test_a_heartbeat_is_one_row_per_worker_and_host(conn: Any) -> None:
 
 def test_down_removes_the_schema_and_up_applies_again(conn: Any) -> None:
     conn.execute("DELETE FROM grading.job")
+    conn.execute("DELETE FROM grading.submission_excerpt")
+    conn.execute("DELETE FROM grading.submission_version")
+    conn.execute("DELETE FROM grading.marking_table_snapshot")
+    conn.execute("DELETE FROM grading.assignment_key")
     conn.execute("DELETE FROM grading.worker_heartbeat")
     _down(conn)
     assert not _schema_exists(conn)
     _up(conn)
     assert _schema_exists(conn)
+
+
+# --- the fetch storage tables (design §5.1, §5.2, §5.4, §9.5) -----------------------------------
+
+
+def _rule_refusing(conn: Any, sql: str, params: list[Any]) -> str:
+    """The name of the rule that refuses this statement."""
+    with pytest.raises(psycopg.errors.IntegrityError) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            conn.execute(sql, params)
+    return str(raised.value.diag.constraint_name)
+
+
+def _confirm(conn: Any, cmid: int, idnumber: str) -> str:
+    return (
+        "INSERT INTO grading.assignment_key "
+        "(site_id, moodle_course_id, cmid, b1_idnumber, confirmed_by) "
+        f"VALUES ('moodle53', 6, {cmid}, '{idnumber}', 'mentor-sub-1')"
+    )
+
+
+def test_an_assignment_is_confirmed_once_per_cmid_and_per_idnumber(conn: Any) -> None:
+    conn.execute(_confirm(conn, 84, "week-2-project"))
+    assert (
+        _rule_refusing(conn, _confirm(conn, 84, "week-3-project"), [])
+        == "assignment_key_one_per_cmid"
+    )
+    assert (
+        _rule_refusing(conn, _confirm(conn, 85, "week-2-project"), [])
+        == "assignment_key_one_per_idnumber"
+    )
+
+
+def test_a_snapshot_needs_a_sha256_hash_and_is_kept_once_per_hash(conn: Any) -> None:
+    insert = (
+        "INSERT INTO grading.marking_table_snapshot "
+        "(site_id, moodle_course_id, assignment_idnumber, table_hash, parsed) "
+        "VALUES ('moodle53', 6, 'week-4-project', %s, '{}'::jsonb)"
+    )
+    assert (
+        _rule_refusing(conn, insert, ["not-a-hash"])
+        == "marking_table_snapshot_table_hash_check"
+    )
+    conn.execute(insert, ["a" * 64])
+    assert (
+        _rule_refusing(conn, insert, ["a" * 64])
+        == "marking_table_snapshot_one_per_table"
+    )
+
+
+def test_a_version_needs_a_snapshot_of_the_same_assignment(conn: Any) -> None:
+    other = _snapshot(conn, "week-5-project")
+    with pytest.raises(psycopg.errors.ForeignKeyViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _version(conn, marking_table_snapshot_id=other)
+    assert raised.value.diag.constraint_name == "submission_version_snapshot_fk"
+
+
+@pytest.mark.parametrize(
+    ("constraint", "change"),
+    [
+        ("submission_version_version_key_check", {"version_key": "attempt-0"}),
+        ("submission_version_state_check", {"state": "graded"}),
+        ("submission_version_learner_ref_check", {"learner_ref": 0}),
+        ("submission_version_moodle_snapshot_check", {"moodle_snapshot": "[]"}),
+    ],
+)
+def test_a_bad_version_is_refused_by_its_rule(
+    conn: Any, constraint: str, change: dict[str, Any]
+) -> None:
+    with pytest.raises(psycopg.errors.IntegrityError) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _version(conn, **change)
+    assert raised.value.diag.constraint_name == constraint
+
+
+def test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row(
+    conn: Any,
+) -> None:
+    snapshot = _snapshot(conn)
+    _version(conn, version_key="0:100", marking_table_snapshot_id=snapshot)
+    with pytest.raises(psycopg.errors.UniqueViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _version(conn, version_key="0:100", marking_table_snapshot_id=snapshot)
+    assert raised.value.diag.constraint_name == "submission_version_one_per_version"
+    _version(conn, version_key="1:200", marking_table_snapshot_id=snapshot)
+
+
+def test_a_job_must_name_a_version_that_exists(conn: Any) -> None:
+    with pytest.raises(psycopg.errors.ForeignKeyViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _job(
+                conn,
+                type="check",
+                version_id=uuid.uuid4(),
+                idempotency_key=f"check:{uuid.uuid4()}:r",
+            )
+    assert raised.value.diag.constraint_name == "job_version_fk"
+
+
+def test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report(
+    conn: Any,
+) -> None:
+    version = _version(conn)
+    insert = (
+        "INSERT INTO grading.submission_excerpt (version_id, source, text, expires_at) "
+        "VALUES (%s, %s, 'An excerpt.', now() + %s::interval)"
+    )
+    conn.execute(insert, [version, "report", "30 days"])
+    assert (
+        _rule_refusing(conn, insert, [version, "report", "30 days"])
+        == "submission_excerpt_one_per_source"
+    )
+    assert (
+        _rule_refusing(conn, insert, [version, "readme", "-1 day"])
+        == "submission_excerpt_expires_later"
+    )
+    assert (
+        _rule_refusing(conn, insert, [version, "notes", "30 days"])
+        == "submission_excerpt_source_check"
+    )
