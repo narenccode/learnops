@@ -3,33 +3,38 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
+<<<<<<< HEAD
 ## Release 1 (in preparation; not tagged or accepted)
 
-Module 2, the course quality release. Written 12 December 2026 from `main` (`2e3d69a`). "On main" means
+Module 2, the course quality release. Written 15 December 2026 from `main` (`339b020`). "On main" means
 merged, not accepted: the state of each requirement and criterion is in `docs/releases/r1.md`.
 
 ### Added
 
-- **`checker check` for a course package folder** (FR-C-01, FR-C-04): builds the B2 course model and runs
-  the rules, with a text or JSON report and the standard exit codes. Rules CK-03 to CK-06 and CK-09 to
-  CK-13 (FR-C-03); the others are reported as `not checked`.
-- **Role expectations** as a checked YAML file per course (FR-C-07), and a script that creates and removes
-  the fixed role-test accounts (FR-C-06, part).
-- **`checker` command line** with `--dry-run`, `--check` and `--config` (OPS-05).
-- **`libs/lti`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway with server-side
-  sessions. Not yet verified with a launch from a live Moodle.
+- **`checker check`** for a course package folder and for a Moodle backup (`.mbz`), with a text or JSON
+  report and the standard exit codes (FR-C-01, FR-C-04). All thirteen rules CK-01 to CK-13 (FR-C-03) and
+  the learner-path simulation (FR-C-02).
+- **`checker diff`** compares two course models (FR-C-05).
+- **Role tests** (FR-C-06, FR-C-07): `checker roles` runs the 5 roles × 3 screen profiles from a checked
+  YAML expectations file; `checker runs delete` removes a stored run; a script creates and removes the
+  fixed test accounts. Run on the Moodle 5.3 lab on 15 December (25 of 25, from the branch).
+- **Mentor web service for the checker** (FR-C-09, part): upload intake, a check worker and a web API
+  behind the LTI gateway, with run storage per course, CSRF checks and an audit entry per run
+  (SEC-02, SEC-05, SEC-09, OPS-10). **The web page is not built.**
+- **`libs/lti`, `libs/gateway_session`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway
+  with server-side sessions. Not yet verified with a launch from a live Moodle.
 - **Shared database** (OPS-07): a reversible migration runner, `shared.course_link` and `shared.audit_log`,
-  and `libs/audit_log` to write an entry (OPS-06, part; no checker command calls it yet).
-- **`libs/moodle_ws` course lookup** for tools that need a course's name (FR-C-09 support).
+  and `libs/audit_log` to write an entry (OPS-06).
 
 ### Changed
 
-- Contract B2, additive: `grade_item` is `null` for an assignment whose grade type is None.
+- Contract B2, additive: `grade_item` is `null` for an assignment whose grade type is None. Two further
+  proposals are open (`grade_item.type`, #335; CK-12 URI schemes, #320).
 
 ### Known limitations
 
-No `.mbz` input, course comparison, role-test runner, integration harness or mentor web view on `main`
-yet. No Release 1 acceptance criterion (PRD C2.7) is met yet. See `docs/releases/r1.md`.
+No merged integration harness yet (draft #425). No Release 1 acceptance criterion (PRD C2.7) is met on
+merged code yet. The mentor web page and the live launch check are not done. See `docs/releases/r1.md`.
 
 ## Release 0 (in preparation; not tagged or accepted)
 

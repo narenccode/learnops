@@ -1,9 +1,9 @@
 """The `checker` command line (PRD OPS-05; checker design §6.2).
 
 Options common to every command: --dry-run, --check and --config (decision 0020: the command line
-wins over the config file). No command is built yet, so every run that is not a dry run exits
-with 2: an unbuilt check must never look like a passed one. Nothing is read except the --config
-file, and nothing is written, so there is nothing to undo.
+wins over the config file). `diff` is built; every other command exits with 2 when it is not a
+dry run: an unbuilt check must never look like a passed one. Nothing is written, so there is
+nothing to undo.
 """
 
 import argparse
@@ -14,7 +14,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from . import messages
+from . import messages, roles
 from .commands import COMMANDS, GROUP_HELP, Command
 from .config import ConfigValue, load_config
 from .errors import UsageError
@@ -32,8 +32,22 @@ def _run_check(settings: Mapping[str, ConfigValue]) -> int:
     return run_check(settings)
 
 
+def _run_diff(settings: Mapping[str, ConfigValue]) -> int:
+    # Imported here so that the other commands need nothing from libs/.
+    from .compare_report import run_diff
+
+    return run_diff(
+        str(settings["model-a"]), str(settings["model-b"]), bool(settings.get("json"))
+    )
+
+
 # The commands that are built; the others still answer "not built" with exit 2.
-HANDLERS: dict[str, Callable[[Mapping[str, ConfigValue]], int]] = {"check": _run_check}
+HANDLERS: dict[str, Callable[[Mapping[str, ConfigValue]], int]] = {
+    "check": _run_check,
+    "roles": roles.run_command,
+    "runs delete": roles.delete_command,
+    "diff": _run_diff,
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -79,6 +93,10 @@ def _add_command(
             )
         else:
             parser.add_argument(f"--{option.name}", dest=option.name, help=option.help)
+    for flag in command.flags:
+        parser.add_argument(
+            f"--{flag.name}", dest=flag.name, action="store_true", help=flag.help
+        )
     parser.add_argument(
         "--dry-run", dest="dry-run", action="store_true", help=messages.HELP_DRY_RUN
     )
@@ -95,6 +113,7 @@ def settings_for(arguments: argparse.Namespace) -> dict[str, ConfigValue]:
         option.name: bool if option.flag else str for option in command.options
     }
     allowed.update({mode: bool for mode in MODES})
+    allowed.update({flag.name: bool for flag in command.flags})
     settings: dict[str, ConfigValue] = {}
     if arguments.config is not None:
         settings = load_config(arguments.config, allowed)
@@ -138,6 +157,8 @@ def plan_for(command: Command, settings: dict[str, ConfigValue]) -> str:
     }
     if "as-of" not in settings:
         values["as_of"] = messages.VALUE_TODAY
+    if command.words == ("roles",) and "course" not in settings:
+        values["course"] = messages.ROLES_COURSE_FROM_FILE
     template = command.plan
     if "undo" in settings:
         template = messages.PLAN_INTEGRATION_UNDO

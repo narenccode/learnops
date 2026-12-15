@@ -31,6 +31,11 @@ CONFIG_BAD_URL = (
     "for example http://gateway:8000, or remove it."
 )
 
+CONFIG_BAD_DATABASE_URL = (
+    "{name} is not a PostgreSQL address (its text is not repeated here because it can hold a "
+    "password). Set it to a postgresql:// address, or remove it."
+)
+
 HEALTH_OK = "ok"
 
 SESSION_ENDED = "Your session has ended or was not found. Open Course Studio again from your course in Moodle."
@@ -54,6 +59,14 @@ GATEWAY_BAD_ANSWER = (
 GATEWAY_NOT_SET_UP = (
     "Course Studio is not registered with the sign-in service yet. Ask the LearnOps administrator "
     "to finish the Moodle tool setup."
+)
+DATABASE_NOT_CONFIGURED = (
+    "Course Studio cannot reach its database because STUDIO_DATABASE_URL is not set. Ask the "
+    "LearnOps administrator to set it."
+)
+DATABASE_DOWN = (
+    "Course Studio could not reach its database just now, so nothing was changed. Try again in "
+    "a minute, and tell the LearnOps administrator if it keeps happening."
 )
 COURSE_NOT_LINKED = (
     "This course is not set up for Course Studio yet. Open Course Studio again from the course in "
@@ -99,4 +112,41 @@ ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choos
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
     "Close the HTML tag above the marking table, or remove it.",
+)
+
+# --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
+CONFIG_STORAGE_ONLY_LOCAL = (
+    "STUDIO_STORAGE_STORAGE is not 'local'. Release 2 keeps packages in a folder only. "
+    "Set STUDIO_STORAGE_STORAGE to 'local' (or remove it) and set STUDIO_STORAGE_ROOT."
+)
+STORE_SLUG_BAD = (
+    "The package name must use lowercase letters and digits, with single hyphens between "
+    "words, for example intro-course. Choose another name."
+)
+STORE_SLUG_TAKEN = (
+    "This course already has a package with that name. Open it, or choose another name."
+)
+STORE_CONFLICT = (
+    "Someone saved this package after you opened it, so your save was not stored. "
+    "Open the latest version, make your change again and save."
+)
+STORE_NOT_FOUND = (
+    "That package or version was not found in this course. Go back to the list of packages "
+    "and open it from there."
+)
+STORE_STORAGE_FAILED = (
+    "The package could not be stored just now, so nothing was saved and the earlier version is "
+    "unchanged. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+STORE_CONTENT_CHANGED = (
+    "The stored copy of this version no longer matches what was saved, so it was not used. "
+    "Tell the LearnOps administrator, who can restore the packages from the backup."
+)
+STORE_READBACK_FAILED = (
+    "The package was saved, but Course Studio could not read it back just now. Open the list of "
+    "packages again to see it."
+)
+STORE_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
+    "minute, and tell the LearnOps administrator if it keeps happening."
 )

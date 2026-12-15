@@ -9,6 +9,15 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY modules/studio/studio ./studio
+# Shared libraries the web service imports at start-up.
+COPY libs/gateway_session ./gateway_session
+# Shared libraries the module imports (storage adapter, FR-S-02, and the key rules it uses, C-06).
+COPY libs/media_storage ./media_storage
+COPY libs/media_paths ./media_paths
+# The package store and the zip import check a package against B1 with `contracts`. That library looks
+# for the schemas two folders above its own file, which is /contracts here (as in the Video image).
+COPY libs/contracts ./contracts
+COPY contracts /contracts
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home studio

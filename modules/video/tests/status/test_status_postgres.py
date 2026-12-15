@@ -1,0 +1,206 @@
+"""The status SQL on PostgreSQL 16. Skipped unless TEST_DATABASE_URL names an EMPTY database."""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from gateway_session import Principal
+from video.status.repository import PostgresLessons
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+REPO = Path(__file__).resolve().parents[4]
+MENTOR = Principal("https://moodle.invalid", "7", "mentor", "42", None)
+OTHER = Principal("https://moodle.invalid", "8", "mentor", "43", None)
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+
+
+@pytest.fixture
+def db() -> Iterator[Any]:
+    import psycopg
+
+    with psycopg.connect(URL, autocommit=True) as connection:
+        count = connection.execute(
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('shared', 'video')"
+        ).fetchone()[0]
+        if count:
+            pytest.fail(
+                "TEST_DATABASE_URL must name an EMPTY throwaway database; refusing to run"
+            )
+        connection.execute("CREATE SCHEMA shared")
+        try:
+            audit = REPO / "libs/db_migrate/migrations/shared/0002_audit_log.up.sql"
+            connection.execute(audit.read_text(encoding="utf-8"))
+            for script in sorted((REPO / "modules/video/migrations").glob("*.up.sql")):
+                connection.execute(script.read_text(encoding="utf-8"))
+            yield connection
+        finally:
+            connection.execute("DROP SCHEMA IF EXISTS video CASCADE")
+            connection.execute("DROP SCHEMA IF EXISTS shared CASCADE")
+
+
+def lessons() -> PostgresLessons:
+    import psycopg
+
+    return PostgresLessons(lambda: psycopg.connect(URL, autocommit=True))
+
+
+def failed_lesson(db: Any) -> str:
+    lesson = db.execute(
+        "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, state) "
+        "VALUES ('intro', '01-basics/01-welcome', '42', 'https://moodle.invalid', 'Welcome', 'upload', "
+        "'failed') RETURNING id"
+    ).fetchone()[0]
+    job = db.execute(
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, max_attempts, "
+        "error_message) VALUES (%s, 'process', 'failed', '1.0.0', 3, 3, 'No speech. Try again.') "
+        "RETURNING id",
+        (lesson,),
+    ).fetchone()[0]
+    db.execute(
+        "INSERT INTO video.step (job_id, name, state, attempts, started_at, finished_at, error_message) "
+        "VALUES (%s, 'transcribe', 'failed', 3, now(), now(), 'No speech. Try again.')",
+        (job,),
+    )
+    return str(lesson)
+
+
+def test_the_list_and_detail_show_the_failed_step_to_its_own_course_only(
+    db: Any,
+) -> None:
+    lesson = failed_lesson(db)
+    [row] = lessons().list(MENTOR)
+    assert (row["state"], row["failed_step"], row["error"]) == (
+        "failed",
+        "transcribe",
+        "No speech. Try again.",
+    )
+    found = lessons().get(MENTOR, lesson)
+    assert found is not None and found["steps"][0]["name"] == "transcribe"
+    assert lessons().list(OTHER) == [] and lessons().get(OTHER, lesson) is None
+
+
+def test_retry_queues_the_job_again_and_records_who_asked(db: Any) -> None:
+    lesson = failed_lesson(db)
+    assert lessons().retry(OTHER, lesson) is False
+    assert lessons().retry(MENTOR, lesson) is True
+    assert db.execute(
+        "SELECT state, attempts, error_message FROM video.job"
+    ).fetchone() == ("queued", 0, None)
+    assert db.execute("SELECT state FROM video.lesson").fetchone() == ("queued",)
+    assert db.execute(
+        "SELECT action, actor, lti_context_id FROM shared.audit_log"
+    ).fetchall() == [("job.retry_requested", "7", "42")]
+    assert lessons().retry(MENTOR, lesson) is False  # no longer failed
+
+
+def test_retry_queues_a_failed_reprocess_job_not_the_older_process_job(db: Any) -> None:
+    lesson = failed_lesson(db)
+    db.execute(
+        "UPDATE video.job SET state = 'succeeded', created_at = now() - interval '1 day'"
+    )
+    again = db.execute(
+        "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, attempts, max_attempts, "
+        "error_message) VALUES (%s, 'reprocess', 'failed', '1.1.0', 3, 3, 'No. Try again.') "
+        "RETURNING id",
+        (lesson,),
+    ).fetchone()[0]
+    assert lessons().retry(MENTOR, lesson) is True
+    assert db.execute(
+        "SELECT kind, state, attempts FROM video.job ORDER BY created_at"
+    ).fetchall() == [
+        ("process", "succeeded", 3),
+        ("reprocess", "queued", 0),
+    ]
+    assert db.execute("SELECT object_ids->>'job' FROM shared.audit_log").fetchall() == [
+        (str(again),)
+    ]
+
+
+def test_a_failed_lesson_whose_job_has_not_failed_is_left_as_it_is(db: Any) -> None:
+    lesson = failed_lesson(db)
+    db.execute("UPDATE video.job SET state = 'succeeded'")
+    assert lessons().retry(MENTOR, lesson) is False
+    assert db.execute("SELECT state FROM video.lesson").fetchone() == ("failed",)
+    assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone() == (0,)
+
+
+def test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters(
+    db: Any, tmp_path: Path
+) -> None:
+    import json
+
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+
+    store = create_store(
+        StorageSettings.from_env(
+            {"MEDIA_STORAGE": "local", "MEDIA_ROOT": str(tmp_path / "m")}
+        )
+    )
+    lesson_id = failed_lesson(db)
+    folder = "courses/intro/01-basics/01-welcome"
+    store.put_bytes(
+        f"{folder}/chapters.json",
+        json.dumps([{"start": 0, "end": 4, "title": "Hello"}]).encode(),
+    )
+    store.put_bytes(
+        f".pending/{folder}/chapters.json",
+        json.dumps([{"start": 0, "end": 4, "title": "WAITING, not served"}]).encode(),
+    )
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'approved', pending_pipeline_version = '1.1.0'"
+    )
+    both = PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), store)
+    found = both.get(MENTOR, lesson_id)
+    assert found is not None
+    assert found["review_state"] == "approved" and found["has_pending"] is True
+    assert found["chapters"] == [{"start": 0, "end": 4, "title": "Hello"}]
+    assert both.get(OTHER, lesson_id) is None
+    # Without a store the detail still opens, with empty lists.
+    plain = lessons().get(MENTOR, lesson_id)
+    assert plain is not None and plain["chapters"] == []
+
+
+@pytest.mark.parametrize("error", ["config", "storage", "os"])
+def test_a_media_store_that_cannot_be_opened_still_gives_the_database_detail(
+    db: Any, error: str
+) -> None:
+    import psycopg
+
+    from media_storage.base import StorageError
+    from media_storage.config import StorageConfigError
+
+    raised = {
+        "config": StorageConfigError("MEDIA_STORAGE is wrong"),
+        "storage": StorageError("down"),
+        "os": PermissionError("/srv/learnops-media"),
+    }[error]
+
+    def broken() -> Any:
+        raise raised
+
+    lesson_id = failed_lesson(db)
+    found = PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), broken).get(
+        MENTOR, lesson_id
+    )
+    assert found is not None and found["title"] == "Welcome"
+    assert found["chapters"] == [] and found["slides"] == []
+    assert found["captions_preview"] == [] and found["review_state"] == "draft"
+
+
+def test_a_programming_error_in_the_store_factory_is_not_swallowed(db: Any) -> None:
+    import psycopg
+
+    def buggy() -> Any:
+        raise KeyError("bug")
+
+    lesson_id = failed_lesson(db)
+    with pytest.raises(KeyError):
+        PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), buggy).get(
+            MENTOR, lesson_id
+        )
