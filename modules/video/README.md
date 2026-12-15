@@ -345,7 +345,7 @@ A programming error is not hidden. No contract changes: these are API fields, an
 a file's address together as `media_base_url` + `/` + `folder` + `/` + a relative path (`720p.mp4`, `poster.jpg`,
 a slide's `thumb`), so the media is played from the media server and the tool stores no URL (C-08). `media_base_url`
 is an empty text when `MEDIA_BASE_URL` is not set or is not a plain https address (no user name, query, fragment,
-space or control character, and a host and port that parse; a malformed value never stops the service from starting);
+space or control character, and a host name and port that parse; a malformed value never stops the service from starting);
 the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
 these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
 Signing is `none`, so anyone who knows a path can open the file (design section 9).

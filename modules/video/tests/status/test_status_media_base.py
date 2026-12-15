@@ -38,6 +38,9 @@ def test_a_plain_https_address_is_used_without_a_trailing_slash(
         "https://::1]",
         "https://h:notaport",
         "https://h:99999999",
+        "https://:443",  # a port but no host name
+        "https://:",
+        "https:///path",
         "https://ho st.invalid",
         "https://h\n.invalid",
         "https://h\t.invalid",

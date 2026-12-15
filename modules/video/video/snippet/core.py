@@ -48,8 +48,8 @@ def usable_base(raw: str) -> str:
         parts.port  # noqa: B018 - raises ValueError for a port that is not a number or out of range
     except ValueError:  # for example "https://[": an unclosed bracket
         return ""
-    if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
-        return ""
+    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
+        return ""  # no host name (for example "https://:443") is not an address
     if "@" in parts.netloc:  # a user name or password would end up in a page
         return ""
     return base
