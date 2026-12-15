@@ -137,7 +137,9 @@ def _artefact_root() -> Path:
         raise UsageError(messages.ACCOUNTS_NO_VARIABLE.format(name=ARTEFACT_VARIABLE))
     path = Path(text).expanduser().resolve()
     if path.is_relative_to(REPOSITORY):
-        raise UsageError(messages.ACCOUNTS_IN_REPOSITORY.format(name=ARTEFACT_VARIABLE))
+        raise UsageError(
+            messages.ROLES_ARTEFACT_IN_REPOSITORY.format(name=ARTEFACT_VARIABLE)
+        )
     return path
 
 
@@ -273,6 +275,8 @@ def site_answers(address: str) -> bool:
             request, timeout=10, context=lab_tls.ssl_context()
         ) as answer:
             return bool(200 <= answer.status < 300)
+    except UsageError:  # a wrong CA file: say so, do not call it a silent site
+        raise
     except Exception:
         return False
 

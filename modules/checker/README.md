@@ -82,8 +82,8 @@ PYTHONPATH=modules/checker python -m checker runs delete <run-id>
 
 The run signs in as the three test accounts and, in a visible window, as you (the administrator, by hand). Then
 it opens the course page as each of the five roles (the visitor without signing in) at five window sizes: 375×812;
-1366×768 at 100 %, 125 % and 150 % zoom; 683×768. That is 25 checks. It only reads: nothing is submitted or changed
-on the lab. A text in `must_see` has to be visible; a text in `must_not_see` must be nowhere in the page, a
+1366×768 at 100 %, 125 % and 150 % zoom; 683×768. That is 25 checks. No data is changed on the lab (the sign-in of the
+three test accounts is a login form post). A text in `must_see` has to be visible; a text in `must_not_see` must be nowhere in the page, a
 collapsed menu included. A check that fails is tried once more, then fails with a screenshot. A `must_not_see`
 text that no page of the run showed is reported as "not proven" (a typo would otherwise pass).
 
@@ -93,8 +93,10 @@ expectations file and the record file and asks the lab's login page whether it a
 signs nothing in (`python -m checker.accounts --check` tests the accounts). Exit codes: `0` all passed, `1`
 something failed, was not proven or is missing, `2` error. **Undo:** `checker runs delete <run-id>` removes one run's
 folder; with `--check` it exits `1` while the folder exists. The database row of design 5.2 comes with the checker's
-database; until then a run is the folder. CI runs imitation pages only. Lab run on Moodle 5.3+ (11 December 2026,
-run and reported by the module owner): all 25 checks passed on a course restored from the B8.2 sample backup.
+database; until then a run is the folder. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by
+the module owner, on a course restored from the B8.2 sample backup: 11 December 2026, 25 of 25 (after one expectation
+fix); 15 December 2026, over https with the lab's certificate authority, three runs: 24 of 25 twice (one timeout each),
+then 25 of 25 once the runner waited up to 60 seconds for a step and read a page once its content was loaded.
 
 ## Test accounts (FR-C-06)
 

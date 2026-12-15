@@ -32,7 +32,7 @@ HELP_COURSE = (
 PLAN_CHECK = "`checker check` would check {input} (reference model: {reference_model}, date: {as_of})."
 PLAN_DIFF = "`checker diff` would compare {model_a} with {model_b}."
 PLAN_ROLES = (
-    "`checker roles` would open the course {course} (none: the course named in the file) as the "
+    "`checker roles` would open the course {course} as the "
     "visitor, the three test accounts and the administrator on 5 screen sizes, and check the "
     "texts in {expectations}. Nothing is opened now."
 )
@@ -42,6 +42,7 @@ PLAN_INTEGRATION_UNDO = (
 )
 PLAN_RUNS_DELETE = "`checker runs delete` would delete the stored run {run_id}."
 VALUE_NOT_GIVEN = "none"
+ROLES_COURSE_FROM_FILE = "named in the expectations file"
 VALUE_TODAY = "today"
 
 DRY_RUN = (
@@ -383,6 +384,10 @@ ACCOUNTS_PLAN_REMOVE = "Would delete these test accounts: {names}. Nothing was c
 ACCOUNTS_NONE = "none"
 ACCOUNTS_NO_VARIABLE = "Set the environment variable {name} and run the command again."
 ACCOUNTS_BAD_ADDRESS = "{name} must be the lab site's address, starting with http:// or https://, with no user name, password or query in it."
+ROLES_ARTEFACT_IN_REPOSITORY = (
+    "{name} points inside the repository. Screenshots and results must stay outside it: "
+    "choose another path."
+)
 ACCOUNTS_IN_REPOSITORY = "{name} points inside the repository. Passwords must stay outside it: choose another path."
 ACCOUNTS_PLAIN_HTTP = "Note: the site uses plain http, so passwords are not encrypted on the way. Test accounts only."
 ACCOUNTS_BAD_RECORD = "The record file {path} cannot be read as this script wrote it. Restore it, or delete the test accounts in Moodle by hand and remove the file."

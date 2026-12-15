@@ -157,6 +157,8 @@ def plan_for(command: Command, settings: dict[str, ConfigValue]) -> str:
     }
     if "as-of" not in settings:
         values["as_of"] = messages.VALUE_TODAY
+    if command.words == ("roles",) and "course" not in settings:
+        values["course"] = messages.ROLES_COURSE_FROM_FILE
     template = command.plan
     if "undo" in settings:
         template = messages.PLAN_INTEGRATION_UNDO

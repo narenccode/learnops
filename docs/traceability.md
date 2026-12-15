@@ -1881,7 +1881,11 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 FR-C-06 (the runner and its undo). Lab run on Moodle 5.3+ (11 December 2026, run and reported by the module
 owner, on the branch before merge, against a course restored from the temporary B8.2 backup): 25 checks, 25
 passed, after the first run (23 of 25) showed that narrow screens keep "Site administration" in a menu. The
-learner's locked-week text added to the sample file passed in that first run. Result record: a folder in `CHECKER_ARTEFACT_DIR`, not the `checker.role_run`
+learner's locked-week text added to the sample file passed in that first run. **15 December 2026**, over https with
+the lab's own certificate authority (`CHECKER_LAB_CA_FILE`): three runs. The first two had one timeout each
+(24 of 25; opening the course page, a different one each time) and changed the runner: a step now waits up to 60
+seconds, and a page is read once its content is loaded, with up to 10 more seconds for the rest. The third run
+passed 25 of 25 with nothing "not proven". Result record: a folder in `CHECKER_ARTEFACT_DIR`, not the `checker.role_run`
 database row of design 5.2 (the checker has no database yet). Tests: `modules/checker/tests/test_role_runner.py`
 (fake browser) and `test_role_browser.py` (imitation pages; skipped where Chromium is not installed, including CI).
 
@@ -1889,7 +1893,9 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 |---|---|---|
 | Five roles on five window sizes (the three profiles; the laptop at 100, 125 and 150 % zoom); the visitor needs no account | FR-C-06, UI-02, G-3 | `test_the_screen_sizes_are_the_three_profiles_of_ui_02`, `test_a_passing_run_tests_every_role_on_every_size`, `test_the_window_has_the_size_and_scale_of_the_profile` |
 | A text to see must be visible; a text not to see is absent from the whole page, a closed menu included, and scripts are not text | FR-C-07, C2.7 | `test_a_missing_visible_text_fails_that_cell_with_a_screenshot`, `test_a_forbidden_text_in_a_hidden_menu_still_fails`, `test_hidden_text_is_in_the_full_text_only_and_scripts_are_not_text` |
-| One retry, then fail with a screenshot; no sleeps | Module rule 5 | `test_a_flaky_step_is_retried_once_and_can_then_pass`, `test_a_wrong_first_answer_is_retried_too`, `test_a_step_that_fails_twice_is_an_error_with_a_screenshot` |
+| One retry, then fail with a screenshot. The waits (60 seconds for a step, up to 10 more for a page to finish loading) are waits for an event that carry on when it does not come, not sleeps that hide a timing problem: the lab answers slowly, which the first two lab runs of 15 December showed | Module rule 5 | `test_a_flaky_step_is_retried_once_and_can_then_pass`, `test_a_wrong_first_answer_is_retried_too`, `test_a_step_that_fails_twice_is_an_error_with_a_screenshot` |
+| A text only in a closed menu does not satisfy `must_see` (the narrow-screen "Site administration" case) | FR-C-07, UI-02 | `test_a_text_only_in_a_closed_menu_does_not_satisfy_must_see` |
+| The lab's own certificate authority: Python checks the lab against `CHECKER_LAB_CA_FILE` only; Chromium is given the key hashes of the CA and of the checked server; a missing or empty file is refused without its path, and `--check` says so | C-06, SEC-04 | `test_without_a_ca_file_nothing_changes`, `test_python_trusts_the_lab_ca_and_only_when_it_is_given`, `test_a_missing_or_empty_file_is_refused_without_its_path`, `test_chromium_is_told_the_key_hash_of_the_ca_and_of_the_checked_server`, `test_a_server_the_ca_does_not_vouch_for_gets_no_pin`, `test_a_browser_error_shows_chromiums_code_and_not_the_address`, `test_chromium_opens_the_lab_with_the_ca_and_refuses_it_without` (`test_lab_tls.py`); `test_a_wrong_lab_ca_file_is_named_in_check_and_not_called_a_silent_site` |
 | A forbidden text no page ever showed is "not proven", so a typo cannot pass | FR-C-07 | `test_a_forbidden_text_that_no_page_ever_showed_is_not_proven` |
 | Each account signs in once and the state stays in memory; the administrator signs in by hand | C-06 | `test_each_role_signs_in_once_and_the_visitor_never`, `test_an_account_that_cannot_sign_in_is_named_without_its_password` |
 | Read-only on Moodle; neither the output nor the files hold the lab address or a password; artefacts stay outside the repository | A7 rule 3, C-06 | `test_neither_the_output_nor_the_files_hold_the_address_or_a_password`, `test_the_artefact_folder_must_be_set_and_outside_the_repository`, `test_a_failing_step_is_named_without_the_address` |

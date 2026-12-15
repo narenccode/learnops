@@ -321,6 +321,8 @@ def test_dry_run_says_what_it_would_do_and_opens_nothing(
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "not built yet" not in out
     assert "5 screen sizes" in out
+    assert "the course FILE-COURSE" not in out  # the plan does not read the file
+    assert "course named in the expectations file" in out
     assert lab["opened_with"] is None and not lab["artefacts"].exists()
 
 
@@ -376,3 +378,37 @@ def test_the_shipped_sample_file_gives_the_runner_a_cell_for_every_size() -> Non
     )
     cells = load_expectations(sample).cells
     assert all((r, p.screen) in cells for r in ROLES for p in PROFILES)
+
+
+def test_a_text_only_in_a_closed_menu_does_not_satisfy_must_see(
+    lab: dict[str, Any],
+) -> None:
+    def script(role: str, profile: Profile, attempt: int) -> PageView | ViewFailed:
+        page = good_page(role)
+        if (role, profile.name) == ("learner", "phone"):
+            # in the page text, but not visible: a person on a phone cannot see it
+            return PageView("menu", page.full, b"shot")
+        return page
+
+    lab["browser"] = FakeBrowser(script)
+    assert run(lab) == 1
+    failed = [c for c in results(lab)["matrix"] if c["status"] == "fail"]
+    assert [(c["role"], c["profile"]) for c in failed] == [("learner", "phone")]
+    assert "Seen-learner" in failed[0]["problems"][0]
+
+
+def test_a_wrong_lab_ca_file_is_named_in_check_and_not_called_a_silent_site(
+    lab: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    empty = tmp_path / "empty.pem"
+    empty.write_text("", encoding="utf-8")
+    for wrong in (tmp_path / "secret-folder" / "none.pem", empty):
+        monkeypatch.setenv("CHECKER_LAB_CA_FILE", str(wrong))
+        assert run(lab, "--check") == 2
+        shown = capsys.readouterr()
+        assert "CHECKER_LAB_CA_FILE" in shown.err
+        assert "does not answer" not in shown.out + shown.err
+        assert "secret-folder" not in shown.err and "empty.pem" not in shown.err
