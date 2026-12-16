@@ -70,14 +70,16 @@ def db(database: Any) -> Any:
     return database
 
 
-def queue(db: Any, *, course_id: int = 6) -> uuid.UUID:
+def queue(
+    db: Any, *, course_id: int = 6, site_id: str = "moodle53"
+) -> uuid.UUID:
     job = JobQueue(db, QueueSettings()).enqueue(
         JobRequest(
             run_id=uuid.uuid4(),
             type="fetch",
-            site_id="moodle53",
+            site_id=site_id,
             moodle_course_id=course_id,
-            idempotency_key=f"fetch:moodle53:{course_id}:all:{uuid.uuid4()}",
+            idempotency_key=f"fetch:{site_id}:{course_id}:all:{uuid.uuid4()}",
             requested_by="mentor-sub-1",
         )
     )
@@ -132,6 +134,21 @@ def test_job_not_found_for_another_course_or_site(db: Any) -> None:
         store.get(CourseAccess(MENTOR, CourseLink("moodle53", 7, "OTHER")), job_id)
         is None
     )
+
+
+def test_cancel_does_not_find_a_job_from_another_course_or_site(db: Any) -> None:
+    store = PostgresJobs(URL, 5.0)
+    for site_id, course_id in (("moodle53", 7), ("moodle45", 6)):
+        job_id = queue(db, site_id=site_id, course_id=course_id)
+        response = client(store).post(
+            f"/api/courses/6/jobs/{job_id}/cancel", headers=change_headers()
+        )
+        assert response.status_code == 404
+        assert response.json()["code"] == "job_not_found"
+        assert db.execute(
+            "SELECT status FROM grading.job WHERE id = %s", (job_id,)
+        ).fetchone() == ("queued",)
+        assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0
 
 
 def test_cancel_marks_queued_job_and_audits_the_human_action(db: Any) -> None:
