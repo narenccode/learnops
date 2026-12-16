@@ -24,14 +24,14 @@ Or with Docker, from the repository root: `docker compose up video-web video-wor
 
 Copy `.env.example` to `.env` (never commit `.env`). The Video variables start with `VIDEO_`:
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
-| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
-| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
-| `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
+| Variable                     | Default | Meaning                                                                                                             |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `VIDEO_LOG_LEVEL`            | `INFO`  | `DEBUG`, `INFO`, `WARNING` or `ERROR`                                                                               |
+| `VIDEO_WEB_PORT`             | `8010`  | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
+| `VIDEO_WORKER_POLL_SECONDS`  | `5`     | how often the worker looks for a due job                                                                            |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000`  | longest one job step may run                                                                                        |
+| `VIDEO_DATABASE_URL`         | none    | the module's database account; without it the worker takes no jobs                                                  |
+| `VIDEO_WORKER_HEALTH_PORT`   | `8001`  | inside the worker container; not published                                                                          |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without repeating
@@ -312,18 +312,48 @@ copies of them), the proxy example, the shared folder's permissions, a 4 GB uplo
 the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
 with `python -m video.retention --apply` after the retention period.
 
+## Pages (front end, PRD C4.4)
+
+The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
+**This is the setup and an empty page** (a title, a skip link and a sentence): the upload, status and lesson
+pages come in later pull requests.
+
+```powershell
+cd modules/video/frontend
+npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
+npm run dev                  # local page with reload
+npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
+```
+
+- **Vulnerability scan:** CI runs `npm audit --audit-level=critical` on the lock file (the guide's request with the
+  first lock file, #366). It needs the npm registry, so it runs in CI and when you run it by hand, not offline.
+- **Packages** are pinned exactly in `package.json` and `package-lock.json`. The licence rule and the check of
+  every package's licence are in #366 (PRD C-11); this pull request cannot merge before it. `lightningcss`
+  (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
+  only), which the check refuses unless the guide lists it. Add a package only after reading #366.
+- **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
+  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
+  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
+  JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
+  `npm run dev` and in the build, so the message is in the HTML and shows without the React bundle. **NOT VERIFIED:** the Docker build (not run here), a browser
+  at 375x812 and at 125 % and 150 % zoom (UI-02), a screen reader (UI-03), and the 2 s load time (UI-06).
+- **Undo:** delete `modules/video/frontend/`; the service then serves no pages.
+
 ## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
 
 The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
 command line tools, so the rules are the same:
 
-| Route | Who | What |
-|---|---|---|
-| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
-| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
-| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
-| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
-| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+| Route                                | Who                    | What                                                                             |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `PATCH /lessons/{id}/chapters`       | mentor, administrator  | `{"titles": [...]}`: new titles in order; times never change; audited            |
+| `GET /lessons/{id}/snippet`          | mentor, administrator  | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve`         | mentor, administrator  | approve the first run, or swap in a waiting version                              |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator  | drop a waiting version                                                           |
+| `POST /lessons/{id}/reprocess`       | **administrator only** | queue a re-process; the new version waits for approval                           |
 
 The course always comes from the session; a lesson of another course is "not found". Every change needs the
 CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
@@ -349,7 +379,6 @@ space or control character, and a host name and port that parse; a malformed val
 the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
 these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
 Signing is `none`, so anyone who knows a path can open the file (design section 9).
-
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:
@@ -525,16 +554,17 @@ It has no port and no health check, because it is a loop and not a server; `--ch
 at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
 running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
 been started against a real BigBlueButton or on the tools host (needs the lab).
+
 - `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
   interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
   until someone acts.
 - **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
   `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
 - **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
-  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
 - **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
   `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
-  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
 - **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
