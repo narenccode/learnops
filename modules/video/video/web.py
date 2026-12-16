@@ -1,8 +1,10 @@
 """Video web service (skeleton): GET /health, a request id on every request, and the access log.
 
 Run: `uvicorn video.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
-No LTI, no database, no upload and no media routes yet; they come in later pull requests, each with
-its own tests (nothing under `.pending/` or `.trash/` may ever be served as media, design section 9).
+With VIDEO_LTI_GATEWAY_URL and VIDEO_DATABASE_URL set it also serves the lesson status routes
+(`video.status`), `POST /lessons` (`video.lessons.routes`), the review routes (`video.review`) and `GET /uploads-auth`, the check the proxy makes before every
+`/uploads/` request (`video.uploads.routes`). The upload itself is `tusd`, and its hooks run in `video.uploads.hooks_web`. With `VIDEO_STATIC_DIR` it also serves the built pages at `/app/`. No media route yet (nothing under `.pending/` or `.trash/` may ever
+be served as media, design section 9).
 """
 
 import logging
@@ -10,7 +12,9 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -20,6 +24,14 @@ from video.config import Settings, load_or_exit
 from video.health import Health, health_payload
 from video.logs import LOGGER_NAME, configure_logging
 
+if TYPE_CHECKING:
+    from gateway_session import SessionSource
+
+    from video.lessons.routes import LessonForm
+    from video.review.routes import Review
+    from video.status.repository import Lessons
+    from video.uploads.repository import Uploads
+
 SERVICE_NAME = "video-web"
 REQUEST_ID_HEADER = "X-Request-Id"
 # A caller may supply an id so that a request can be followed across services. Anything else is replaced.
@@ -28,7 +40,96 @@ VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 log = logging.getLogger("video.web")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _status_parts(
+    env: Mapping[str, str],
+) -> "tuple[SessionSource, Lessons, str] | None":
+    gateway = env.get("VIDEO_LTI_GATEWAY_URL", "").strip()
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    public = env.get("GATEWAY_BASE_URL", "").strip()  # the address users open, for CSRF
+    web = ("http://", "https://")
+    if not (gateway.startswith(web) and public.startswith(web) and database):
+        return None
+    # Imported here, so a service without these settings starts without the shared libraries.
+    import psycopg
+    from gateway_session import GatewaySessions
+
+    from video.status.repository import PostgresLessons
+    from video.status.routes import SESSION_MESSAGES
+
+    def connect() -> Any:
+        return psycopg.connect(database, autocommit=True, connect_timeout=10)
+
+    sessions = GatewaySessions(
+        gateway, tool="video", messages=SESSION_MESSAGES, timeout_seconds=5
+    )
+
+    def store() -> Any:
+        from media_storage.config import StorageSettings, create_store
+
+        return create_store(StorageSettings.from_env(env))
+
+    return (
+        sessions,
+        PostgresLessons(connect, store, env.get("MEDIA_BASE_URL", "")),
+        public,
+    )
+
+
+def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
+    """Serve the built pages at /app/ when `VIDEO_STATIC_DIR` names a folder that holds them (the Docker
+    image does). The pages use relative links, so any path prefix in front of the service works."""
+    raw = env.get("VIDEO_STATIC_DIR", "").strip()
+    if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/app", StaticFiles(directory=raw, html=True), name="pages")
+
+
+def _postgres_uploads(env: Mapping[str, str]) -> "Uploads":
+    import psycopg
+
+    from video.uploads.repository import PostgresUploads
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresUploads(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+    )
+
+
+def _postgres_review(env: Mapping[str, str]) -> "Review":
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+    from video.review.service import PostgresReview
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresReview(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
+        lambda: create_store(StorageSettings.from_env(env)),
+        env.get("MEDIA_BASE_URL", ""),
+    )
+
+
+def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
+    import psycopg
+
+    from video.lessons.repository import PostgresLessonForm
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresLessonForm(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+    )
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    status: "tuple[SessionSource, Lessons, str] | None" = None,
+    uploads: "Uploads | None" = None,
+    form: "LessonForm | None" = None,
+    review: "Review | None" = None,
+) -> FastAPI:
+    """`status`, `uploads`, `form` and `review` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -72,6 +173,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
         if error_type:
             extra["error_type"] = error_type
+        who = getattr(request.state, "principal", None)
+        if who is not None:  # from a checked session; never a name or email
+            extra["user"] = who.sub
+            extra["course"] = who.context_id
         log.info("request", extra=extra)
         return response
 
@@ -79,4 +184,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> Health:
         return health_payload(SERVICE_NAME)
 
+    parts = status or _status_parts(os.environ)
+    if parts is None:
+        log.warning(messages.STATUS_OFF, extra={"action": "start"})
+    else:
+        from video.lessons.routes import add_lesson_route
+        from video.review.routes import add_review_routes
+        from video.status.routes import add_status_routes
+        from video.uploads.routes import add_upload_auth
+
+        add_status_routes(app, *parts)
+        add_lesson_route(app, parts[0], form or _postgres_form(os.environ), parts[2])
+        add_upload_auth(
+            app, parts[0], uploads or _postgres_uploads(os.environ), parts[2]
+        )
+        add_review_routes(
+            app, parts[0], review or _postgres_review(os.environ), parts[2]
+        )
+
+    _serve_pages(app, os.environ)
     return app

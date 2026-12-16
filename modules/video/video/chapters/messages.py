@@ -15,8 +15,9 @@ TRANSCRIPT_INVALID = (
     "sent to the model. Transcribe the lesson again (FR-V-04)."
 )
 TRANSCRIPT_EMPTY = (
-    "{key} has no speech (no segment with text), so chapters can't be made and nothing was "
-    "sent to the model. Check the recording and its transcription."
+    "The video has no sound: {key} has no speech (no segment with text), so captions and "
+    "chapters cannot be made from it and nothing was sent to the model. Upload a recording "
+    "with sound."
 )
 LESSON_PUBLISHED = (
     "{key} exists, so this lesson is published and nothing was done: new AI chapters for a "
@@ -34,14 +35,19 @@ MODEL_FAILED = (
     "Run the step again when the model service is available."
 )
 STORE_FAILED = (
-    "The media store could not be used ({detail}), so nothing new was written. "
+    "The media store could not be used, so nothing new was written. "
     "Check the storage settings and run the step again."
 )
 CONFIG_FAILED = (
     "The --config file was refused: {detail}. Fix the file, or leave out --config."
 )
 CONFIG_UNKNOWN_KEY = (
-    "unknown key '{key}'; use only lesson, duration-s, dry-run and check"
+    "it has an unknown key; use only lesson, duration-s, dry-run and check"
+)
+CONFIG_REPEATED_KEY = "it names the same key twice"
+UNEXPECTED = (
+    "The chapters step stopped on an unexpected error ({error}). Check the lesson with --check, "
+    "then try again; if it repeats, report the error name."
 )
 CONFIG_BAD_VALUE = "'{key}' must be {expected}"
 CONFIG_NOT_MAPPING = "it must be a YAML mapping of option names to values"
@@ -79,3 +85,19 @@ CHECK_OK_NO_LIMIT = (
 CHECK_MISSING = "{target} does not exist. Run the chapters step for this lesson."
 CHECK_NOT_JSON = "{target} is not JSON. Run the chapters step again."
 CHECK_PROBLEM = "{target}: {message} {hint}"
+
+# Title edits by a mentor (FR-V-05).
+EDIT_NO_CHAPTERS = (
+    "This lesson has no chapters yet. Wait for processing to finish, then edit them."
+)
+EDIT_BAD_FILE = "The stored chapters cannot be read. Process the lesson again."
+EDIT_STORE_FAILED = "The media store could not be used, so the titles were not changed. Try again in a moment."
+EDIT_BAD_TITLE = "Give every chapter a title of 1 to 200 ordinary characters."
+EDIT_WRONG_COUNT = (
+    "Send one title for each of the {count} chapters. Reload the page and try again."
+)
+EDIT_NOT_RECORDED = "The change could not be recorded, so the titles were not changed. Try again in a moment."
+EDIT_RESTORE_BY_HAND = (
+    "The change could not be recorded and the old titles could not be put back. Restore them by "
+    "hand: copy {backup} over {target}."
+)

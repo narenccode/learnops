@@ -1,0 +1,79 @@
+// Every user-facing string of the pages lives here (PRD UI-07; root CLAUDE.md section 6). Each says what
+// happened and what to do next (UI-05).
+export const strings = {
+  appName: "LearnOps Video",
+  skipToContent: "Skip to the content",
+  navLessons: "Lessons",
+  navUpload: "Upload a video",
+  sessionEnded: "Your session has ended. Open Video again from your Moodle course.",
+  somethingWentWrong:
+    "Something went wrong. Reload the page, and tell your administrator if it happens again.",
+  loading: "Loading…",
+  back: "Back to the lessons",
+
+  lessonsTitle: "Lessons",
+  lessonsEmpty: "This course has no lessons yet. Upload a video to make the first one.",
+  lessonsAutoRefresh: "This list updates by itself while a lesson is being processed.",
+  columnLesson: "Lesson",
+  columnState: "State",
+  columnStep: "Step",
+  columnActions: "Actions",
+  open: "Open",
+  retry: "Retry",
+  retrying: "Retrying…",
+  retryQueued: "The lesson is queued again. This page updates when it moves on.",
+  states: {
+    uploading: "Uploading",
+    queued: "Waiting to start",
+    processing: "Processing",
+    ready: "Ready",
+    failed: "Failed",
+  },
+  steps: {
+    transcode: "Making the video",
+    slides: "Finding slides",
+    captions: "Writing captions",
+    chapters: "Drafting chapters",
+    summary: "Drafting a summary",
+    manifest: "Writing the lesson file",
+  },
+  failedAt: "Failed at: {step}",
+
+  detailSteps: "Steps",
+  columnAttempts: "Tries",
+  columnProblem: "Problem",
+  noSteps: "Processing has not started yet.",
+  failedExplain: "This lesson failed. Read the problem, then retry the step.",
+
+  uploadTitle: "Upload a video",
+  uploadIntro:
+    "Choose the module and lesson, then the video. Large files upload in parts, so you can reload this page and choose the same file again to carry on where it stopped.",
+  fieldModuleNumber: "Module number (1 to 99)",
+  fieldModuleTitle: "Module title",
+  fieldLessonNumber: "Lesson number (1 to 99)",
+  fieldLessonTitle: "Lesson title",
+  fieldMain: "Lecture video (mp4, mov, mkv or webm, up to 4 GB)",
+  fieldCamera: "Camera video (optional)",
+  fieldScreen: "Screen video (optional)",
+  chooseVideo: "Choose the lecture video first.",
+  fixNumbers: "Module and lesson numbers must be whole numbers from 1 to 99.",
+  fixTitles: "Give the module and the lesson a title.",
+  startUpload: "Start the upload",
+  uploading: "Uploading {name}: {percent}%",
+  uploadDone: "Uploaded. The lesson is queued and will show as Ready when processing ends.",
+  uploadOffsetBad:
+    "The server sent an upload position that does not make sense, so nothing more was sent. Try again in a moment; the upload carries on from where it stopped. Tell your administrator if it happens again.",
+  uploadFailed:
+    "The upload did not finish. Check your connection, then choose the same file again to resume.",
+  uploadStopped: "The upload was stopped. Choose the same file again to resume it.",
+  openLesson: "Open the lesson",
+  roleMain: "Lecture",
+  roleCamera: "Camera",
+  roleScreen: "Screen",
+  noScript: "This page needs JavaScript. Turn it on in your browser, then reload the page.",
+  notFound: "That page does not exist. Go back to the lessons.",
+} as const;
+
+export function fill(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ""));
+}
