@@ -4,6 +4,7 @@ import { ApiError, getJson, postJson } from "../api";
 import { fill, strings } from "../strings";
 import type { Lesson, NewLesson } from "../types";
 import { upload } from "../tus";
+import { loadChunkBytes } from "./uploadSettings";
 import { pickDropped } from "./dropFiles";
 
 const ENDPOINT = "../uploads/";
@@ -58,6 +59,7 @@ export function UploadPage() {
     stop.current = new AbortController();
     try {
       // The lesson is created (or found again, when the same upload is resumed) before any file goes up.
+      const chunkBytes = await loadChunkBytes();
       const lesson = await createOrFind(form);
       for (const role of ROLES) {
         const file = files[role];
@@ -66,6 +68,7 @@ export function UploadPage() {
           endpoint: ENDPOINT,
           file,
           metadata: { lesson: lesson.id, role, filename: file.name, filetype: file.type },
+          chunkBytes,
           signal: stop.current.signal,
           onProgress: (sent, total) =>
             setProgress(

@@ -200,6 +200,7 @@ Routes **confirmed as proposed (Q4)**. Every state-changing request needs CSRF p
 | `POST /lessons` | Create a lesson from the upload form: course from the LTI context, module and lesson numbers and titles become slugs; optional `camera` and `screen` [FR-V-02] | Mentor (own course), Administrator |
 | tus endpoints under `/uploads/` (`POST`, `HEAD`, `PATCH`, `DELETE`), served by `tusd` behind the same proxy (Q11); **every** request under `/uploads/`, not only the creation, is authorised before it reaches `tusd` (see "Resuming an upload" in §5) | Resumable chunked upload [FR-V-01] | Mentor (own upload), Administrator |
 | `GET /lessons` | Status list for the launched course [FR-V-10] | Mentor, Administrator |
+| `GET /upload-settings` | The part size (`UPLOAD_CHUNK_MB`) and the largest file, so the page cuts the file the way the service is set up [FR-V-01]. Holds no lesson or person data (**Proposed**: added in Release 3 because the PRD makes the chunk size configurable and the page had it fixed at 90 MB) | Any signed-in session |
 | `GET /lessons/{id}` | Lesson detail: steps, captions preview, slide thumbnails | Mentor, Administrator |
 | `POST /lessons/{id}/retry` | Retry the failed step [FR-V-10] | Mentor, Administrator |
 | `PATCH /lessons/{id}/chapters` | Edit chapter **titles only**; the result is validated against the chapters schema [FR-V-05] | Mentor, Administrator |
