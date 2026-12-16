@@ -153,14 +153,15 @@ claims one due job of its handlers' types at a time and calls its handler.
 - SIGTERM or SIGINT (`stop_on_signals`): no new claim; the job in hand is finished first. A worker killed
   outright leaves its job to the lease, which runs out and returns it to the queue.
 - A database that does not answer is waited for (doubling, at most 60 s) and connected to again.
-- A job that ends failed, and a lost lease, are written to `shared.audit_log` as `system:grading-<kind>`, with
+- A job that ends failed, a lost lease, and a job marked `attempts_exhausted` after its final expired lease
+  are written to `shared.audit_log` as `system:grading-<kind>`, with
   the job, site, course, attempt and error code only, never the payload (OPS-06).
 - **Time limit:** a handler may hold a job for `max_run_s` (fetch: 600 s, proposed). Past it the lease is no
   longer extended, the job returns to the queue for its next attempt and `job.timed_out` is audited. A
   thread cannot be killed: the handler checks `lease_lost`, and its Moodle calls time out on their own.
 - **Not yet:** one job per process; more workers are more containers (`GRADING_WORKER_CONCURRENCY` is not
   built). Two workers of one kind on one host share one heartbeat row (in Compose each container has its
-  own host name). A job that `claim` marks `attempts_exhausted` is not audited yet.
+  own host name).
 
 **The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design §5.1, §5.2, §5.4; §13 row 15):
 `fetch_handler(connect, transport, environ)` is the runner's handler for `fetch` jobs. It reads the job's course

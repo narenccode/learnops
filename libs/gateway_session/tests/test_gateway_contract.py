@@ -16,6 +16,7 @@ import uvicorn
 
 from lti.gateway.app import create_app
 from lti.gateway.config import config_from_env
+from lti.gateway.csrf import csrf_token
 from lti.gateway.routing import Tool
 from lti.gateway.sessions import InMemorySessionStore
 from lti.gateway.verifier import LaunchResult
@@ -95,6 +96,9 @@ def test_a_real_session_answer_becomes_the_principal(gateway: Running) -> None:
         launch.role,
         launch.context.id,
         launch.context.title,
+        csrf_token=csrf_token(
+            cookie
+        ),  # the gateway derives it from the cookie (SEC-09)
     )
 
 

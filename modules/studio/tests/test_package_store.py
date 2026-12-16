@@ -27,6 +27,7 @@ from studio.package_store import (
     PackageStoreError,
     create_package,
     export_version,
+    find_package,
     get_package,
     list_packages,
     save_version,
@@ -256,6 +257,31 @@ def test_a_save_that_started_from_an_old_version_is_refused(
     assert caught.value.message == messages.STORE_CONFLICT
     assert count(db, "package_version") == 2
     assert len(store.list_keys("packages")) == 2
+
+
+@needs_database
+def test_find_package_finds_a_package_of_any_course_for_a_caller_that_checks_the_course(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    mine, theirs = course(db, 7), course(db, 8)
+    store = LocalStore(tmp_path / "store")
+    package = create_package(db, store, mine, "intro-course", folder(tmp_path), AUTHOR)
+
+    assert find_package(db, package.id) == package
+    assert find_package(db, package.id).course_link_id == mine  # type: ignore[union-attr]
+    assert (
+        get_package(db, theirs, package.id) is None
+    )  # the per-course read still refuses
+    assert find_package(db, uuid4()) is None
+
+
+@needs_database
+def test_find_package_on_a_closed_database_is_database_unavailable(db: Any) -> None:
+    connection = psycopg.connect(URL, autocommit=True)
+    connection.close()
+    with pytest.raises(PackageStoreError) as caught:
+        find_package(connection, uuid4())
+    assert caught.value.code == "database_unavailable"
 
 
 @needs_database

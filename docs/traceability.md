@@ -1674,7 +1674,7 @@ file was downloaded on the 5.3 lab on 8 Dec 2026, once the service had "Can down
 
 ## FR-S-10 (part): session and course access (`modules/studio/studio/auth.py`, `course_access.py`), Release 2
 
-Demo step: call `GET /api/session` with no cookie (401), with a mentor's session (role and course), then ask for a package of another course (403). Bloom level: Apply. **FR-S-10 is not complete:** no package route uses `check_package_access` yet, the PostgreSQL lookup of `shared.course_link` is built and was run once against a local PostgreSQL 16 (not in CI), the gateway does not list Studio as a tool yet, and nothing was run against a launch from a live Moodle (not verified). Tests: `modules/studio/tests/test_studio_session.py` (an imitation gateway over HTTP) and `test_course_access.py`.
+Demo step: call `GET /api/session` with no cookie (401), with a mentor's session (role and course), then ask for a package of another course (403). Bloom level: Apply. **FR-S-10 is not complete:** the read package routes use `check_package_access` (next section); the routes that write do not exist yet, the PostgreSQL lookup of `shared.course_link` is built and was run once against a local PostgreSQL 16 (not in CI), the gateway does not list Studio as a tool yet, and nothing was run against a launch from a live Moodle (not verified). Tests: `modules/studio/tests/test_studio_session.py` (an imitation gateway over HTTP) and `test_course_access.py`.
 
 | What is checked | PRD / B3 | Test(s) |
 |---|---|---|
@@ -1876,6 +1876,16 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
 
+## JavaScript dependency licences (PRD C-11), Release 1
+
+| Behaviour | Requirement | Tests (`.github/scripts/tests/test_check_js_licences.py`) |
+|---|---|---|
+| CI fails on GPL, AGPL and a missing or unclear licence in any `package-lock.json`; weak copyleft is listed; SPDX `OR` and `AND` are read the way they apply | PRD C-11 | `test_the_verdict_of_a_licence_expression`, `test_a_missing_licence_fails`, `test_a_forbidden_or_unclear_licence_fails` |
+| CC-BY-4.0 and CC0-1.0 pass only for a package named in the script's data-only list (`caniuse-lite`); any other package under them fails | PRD C-11 | `test_a_data_licence_passes_only_for_a_data_only_package`, `test_the_verdict_of_a_licence_expression` |
+| No silent pass: the step fails for a `package.json` with no `package-lock.json` beside it or in a parent folder, and for a yarn or pnpm lock file | PRD C-11 | `test_a_package_json_without_a_lock_file_fails`, `test_a_lock_file_in_a_parent_folder_covers_a_package_json`, `test_a_yarn_or_pnpm_lock_file_fails` |
+
+The JavaScript vulnerability scan (SEC-08, for example `npm audit --audit-level=critical`) is added by the first pull request that adds a `package-lock.json`, not here (guide, comment on #366, 15 December 2026).
+
 ## Course Checker role tests (`modules/checker/checker/roles.py`, `role_browser.py`), Release 1
 
 FR-C-06 (the runner and its undo). Lab run on Moodle 5.3+ (11 December 2026, run and reported by the module
@@ -1984,6 +1994,11 @@ with one client; Studio's behaviour and imports are unchanged.
 |---|---|---|
 | Studio's session checks, now through the shared client | SEC-02, FR-S-10 | `modules/studio/tests/test_studio_session.py` |
 | Each tool supplies its own sentences, and a missing one fails at start-up | UI-05, SEC-02 | `libs/gateway_session/tests/test_client.py` |
+| `Principal.csrf_token`: the gateway's CSRF token reaches a tool, and `None` stands for an answer without one (an older gateway) | SEC-09, SEC-02 | `test_the_csrf_token_of_the_answer_reaches_the_principal`, `test_an_answer_without_a_csrf_token_gives_none` |
+| A token that is present but not 64 lowercase hexadecimal digits is refused as a bad answer, so a garbled value is never kept | SEC-09, SEC-02 | `test_a_csrf_token_that_is_not_a_token_is_refused` |
+| The shape the gateway writes (`lti.gateway.csrf.csrf_token`) is the shape the client accepts | SEC-09 | `test_the_gateway_s_own_token_has_the_shape_the_client_accepts` |
+| Against the real gateway over HTTP, the client returns the token the gateway derives from the cookie (`csrf_token(cookie)`), so a client that drops it fails | SEC-09, SEC-02 | `test_a_real_session_answer_becomes_the_principal` |
+| The token is left out of the printed form of a `Principal`, so a log line or a failing test's output does not carry it; equality still compares it | SEC-09, SEC-02 | `test_the_csrf_token_is_not_in_the_printed_form_of_the_principal` |
 
 | Behaviour | Requirement | Tests (`modules/checker/tests/test_check_backup.py`) |
 |---|---|---|
@@ -2033,7 +2048,7 @@ tests except `test_a_queued_run_goes_through_the_real_table`, which needs `TEST_
 
 ## FR-S-02 (part): stored packages and versions (`modules/studio/studio/package_store.py`), Release 2
 
-Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests/test_package_store.py` with `TEST_DATABASE_URL` set to an empty PostgreSQL 16 database. Bloom level: Apply. **FR-S-02 is not complete:** no `/api/packages` route, no editor, and no cleanup of files that no version names. **NOT VERIFIED:** the SQL tests ran only on one machine against PostgreSQL 16 in a throwaway container (not in CI); the Studio image was not built; two services sharing one folder was not tried. Files: `modules/studio/studio/package_store.py`, `config.py`, `messages.py`, `modules/studio/Dockerfile`, `.env.example`.
+Demo step: the read routes in the next section call the store; nothing writes through a route yet. Run `pytest modules/studio/tests/test_package_store.py` with `TEST_DATABASE_URL` set to an empty PostgreSQL 16 database. Bloom level: Apply. **FR-S-02 is not complete:** no route that writes (the read routes are in the next section), no editor, and no cleanup of files that no version names. **NOT VERIFIED:** the SQL tests ran only on one machine against PostgreSQL 16 in a throwaway container (not in CI); the Studio image was not built; two services sharing one folder was not tried. Files: `modules/studio/studio/package_store.py`, `config.py`, `messages.py`, `modules/studio/Dockerfile`, `.env.example`.
 
 | Behaviour | Requirement | Tests |
 |---|---|---|
@@ -2052,6 +2067,23 @@ Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests
 | The README backup dumps the whole database (or `shared` and `studio` with the other modules' migration rows removed on restore), and says the dump is kept like the database (checked on PostgreSQL 16: a `shared`-only restore leaves Checker and Video without tables while `up --check` says nothing to apply) | OPS-08 | `tests/test_studio_readme_backup.py` |
 | An empty `STUDIO_STORAGE_ROOT=` stops Studio at start-up; only no `STUDIO_STORAGE_` variable at all turns package storage off, and `.env.example` says so | OPS-02 | `test_an_empty_storage_root_stops_studio_and_only_no_storage_variable_turns_storage_off`, `test_env_example_does_not_say_an_empty_storage_root_is_allowed` |
 
+## FR-S-02, FR-S-10 (part): package routes that read (`modules/studio/studio/packages_web.py`), Release 2
+
+Demo step: with a mentor's gateway session, call `GET /api/packages` (the packages of the launch course), `GET /api/packages/{id}` (one, 403 for another course's), then `GET /api/packages/{id}/export` and compare the zip's SHA-256 with the `content_hash` shown. Bloom level: Apply. **FR-S-02 and FR-S-10 are not complete:** the routes that create, import and save do not exist, nor do the upload limits, validation on save, the preview or the editor. **NOT VERIFIED:** nothing was run against a launch from a live Moodle; the SQL tests ran on one machine against PostgreSQL 16 in a throwaway container (not in CI). Files: `packages_web.py`, `db.py` (`PostgresPackages`), `package_store.py` (`find_package`), `web.py`, `messages.py`. Tests: `modules/studio/tests/test_studio_packages_web.py` (no database) and `test_studio_packages_sql.py` (PostgreSQL), and two in `test_package_store.py`.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Without a session every route is 401; a learner is refused before anything is read | FR-S-10, SEC-02, EXT-07 | `test_without_a_session_every_route_answers_401`, `test_a_learner_is_refused_before_anything_is_read` |
+| A mentor lists only the packages of the launch course; a mentor of another course sees theirs; an unlinked course is 403 `course_not_linked`; an administrator lists the launch course | FR-S-10, SEC-02 | `test_a_mentor_lists_only_the_packages_of_the_launch_course`, `test_a_mentor_of_another_course_sees_that_courses_packages_not_these`, `test_a_mentor_whose_course_is_not_linked_is_told_so`, `test_an_administrator_lists_the_launch_course_like_a_mentor`, `test_the_list_holds_only_the_launch_course_and_is_sorted_by_name` |
+| Another course's package is 403 `other_course` (opened or downloaded); an administrator reaches any; an unknown or non-canonical id is 404 and never reaches the store | FR-S-10, design section 6 | `test_a_package_of_another_course_is_a_403_with_nothing_of_it_shown`, `test_an_administrator_opens_a_package_of_any_course`, `test_an_unknown_package_is_a_404_with_a_plain_message`, `test_an_id_that_is_not_in_canonical_form_is_a_404_and_never_reaches_the_store`, `test_a_mentor_of_another_course_cannot_open_or_download_the_package` |
+| The answers hold the version number, hash and dates, never the author, storage key or course link | SEC-02, SEC-06 | `test_the_answers_hold_no_author_no_storage_key_and_no_course_link`, `test_the_list_shows_the_version_number_and_a_package_without_a_version` |
+| The download is the stored zip (same SHA-256 as `content_hash`), named by package and version, and the temporary copy is removed afterwards or when the copy fails | FR-S-02 | `test_a_mentor_downloads_the_stored_zip_of_their_package`, `test_the_temporary_copy_is_removed_once_the_zip_is_sent`, `test_the_temporary_copy_is_removed_when_the_export_fails`, `test_the_temporary_copy_of_a_download_is_gone_afterwards`, `test_a_mentor_lists_opens_and_downloads_the_package_of_their_course` |
+| A changed stored zip is never sent (500, names the administrator); a missing one is 503 "try again"; after a second save the current version is the one shown and sent | FR-S-02, SEC-02 | `test_a_stored_zip_that_was_changed_on_disk_is_never_sent`, `test_a_missing_stored_zip_is_a_503_that_says_to_try_again`, `test_after_a_second_save_the_current_version_is_the_one_shown_and_sent` |
+| A store failure is answered with a message that fits reading, not saving; an unknown error is a 500 that repeats nothing; a database that cannot be reached keeps no address | UI-05, OPS-04 | `test_a_database_failure_is_a_503_with_a_message_that_fits_reading`, `test_an_unreachable_storage_is_a_503_that_says_to_try_again`, `test_a_store_error_the_routes_do_not_know_is_an_unnamed_500`, `test_an_unreachable_database_is_database_unavailable_and_its_text_is_not_kept` |
+| Reading changes no row; without a database or a storage folder the routes say what to set | OPS-02 | `test_reading_changes_no_row`, `test_without_a_package_store_the_routes_say_what_to_set`, `test_the_service_reads_packages_only_with_a_database_and_a_storage_folder` |
+| The access log names the route, never a package id or name | OPS-04 | `test_the_access_log_names_the_route_template_not_the_package_id` |
+| `find_package` finds a package of any course (for a caller that checks the course) and `get_package` still refuses another course's | SEC-02 | `test_find_package_finds_a_package_of_any_course_for_a_caller_that_checks_the_course`, `test_find_package_on_a_closed_database_is_database_unavailable` |
+
 ## Course Checker upload intake (`modules/checker/checker/uploads.py`), Release 1
 
 **FR-C-09 is not complete:** no web route calls this yet. The database step is faked in these tests.
@@ -2067,6 +2099,21 @@ Demo step: none yet (no route calls the store). Run `pytest modules/studio/tests
 |---|---|---|
 | A run name holds no format character or line or paragraph separator, in the code and in the table | FR-C-09, SEC-05 | `test_a_separator_or_invisible_character_in_a_name_is_refused`, `test_the_table_refuses_every_hidden_character_the_code_refuses`, `test_the_table_refuses_a_wrong_value` (PostgreSQL) |
 | Results nested too deeply to write are refused before the database | FR-C-09 | `test_results_nested_too_deeply_are_refused_before_the_database` |
+
+## FR-S-11 (part): `studio validate` (`modules/studio/studio/cli.py`), Release 2
+
+Demo step: `cd modules/studio && PYTHONPATH=.:../../libs python -m studio validate ../../testdata/b8-3-planted-errors/missing-body/package` (exit 1). Bloom level: Apply. **FR-S-11 is not complete:** only `validate` exists (no `build`, no `import-mbz`), it runs only the B1 checks (the course rules, FR-S-03, are listed as not checked), and **`--config` is not offered**, so **OPS-05 is not met** for this command until the config reader is shared. Not verified: the Docker image has no command yet; the output was read on Windows only. Files: `studio/cli.py`, `studio/__main__.py`, `studio/messages.py`, `.env.example`.
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| A clean package exits 0; a package with B1 errors exits 1 and names each error with what to do; a zip gives the same errors as its folder | FR-S-11, B1, UI-05 | `test_a_clean_folder_exits_0_and_says_what_was_not_checked`, `test_each_planted_b1_error_exits_1_and_says_what_to_do`, `test_a_zip_gives_the_same_errors_as_the_folder`, `test_a_clean_zip_exits_0` |
+| A result always says the course rules were not checked | FR-S-03 (not yet), UI-05 | `test_a_clean_folder_exits_0_and_says_what_was_not_checked` |
+| Read-only: a folder or a zip changes nothing and leaves no temporary folder | OPS-05 | `test_the_command_writes_nothing_for_a_folder_or_a_zip`, `test_a_refused_zip_exits_2_and_leaves_nothing_behind` |
+| `--dry-run` and `--check` give the plain result; both together are refused | OPS-05, decision 0020 | `test_dry_run_and_check_give_the_same_result_as_a_plain_run`, `test_dry_run_and_check_together_are_refused` |
+| A missing path, a non-zip, a hostile zip, an unknown option and `--config` exit 2 with a message; an argument is never repeated; a crash inside the checker exits 2, never 1 | OPS-05, SEC-05, OPS-04 | `test_a_package_that_crashes_the_checker_exits_2_not_1`, `test_a_missing_path_exits_2_with_what_to_do`, `test_a_file_that_is_not_a_zip_exits_2`, `test_a_refused_zip_exits_2_and_leaves_nothing_behind`, `test_an_unknown_option_exits_2_and_is_never_repeated`, `test_config_is_not_offered_yet_and_the_file_is_not_read` |
+| No refusal of a zip tells a terminal user to upload: the zip texts shared with the web say "create the zip again" or "try again" | FR-S-11, UI-05 | `test_no_refusal_of_a_zip_tells_a_terminal_user_to_upload` |
+| Site protected idnumbers from `STUDIO_PROTECTED_IDNUMBERS` are applied; a bad value exits 2 naming the variable | B1.4, OPS-02 | `test_protected_idnumbers_from_the_environment_are_applied`, `test_a_bad_protected_idnumber_setting_exits_2_naming_the_variable` |
+| Course text is escaped; the output is UTF-8 on any console; `python -m studio validate` runs as a process | OPS-04, UI-05 | `test_course_text_is_escaped_so_it_cannot_rewrite_the_screen`, `test_a_hostile_folder_name_is_escaped_in_the_output`, `test_the_output_is_utf8_even_when_the_console_is_not`, `test_python_m_studio_validate_runs_as_a_process` |
 
 ## `libs/moodle_ws` write rules B4 R16 to R18 (support for FR-G-06)
 
@@ -2216,7 +2263,7 @@ Foundation for FR-G-01 to FR-G-08 (design §13 row 13, second part): no worker u
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
 | Design §5.3: queuing the same idempotency key returns the existing job; a job can be queued to run later | `test_a_job_is_queued_with_the_settings_attempts`, `test_queuing_the_same_key_returns_the_existing_job`, `test_a_job_can_be_queued_to_run_later` | — | Apply |
-| Design §5.3: a claim takes the oldest due job of the types asked for and leases it; a job another worker has locked is skipped, not waited for; an expired lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`; only the lease holder extends, finishes or fails it | `test_a_claim_takes_the_due_job_and_holds_a_lease`, `test_a_claim_takes_only_the_types_asked_for`, `test_the_oldest_due_job_is_claimed_first`, `test_a_job_locked_by_another_worker_is_skipped_not_waited_for`, `test_an_expired_lease_returns_the_job_to_the_pool`, `test_an_expired_job_with_no_attempts_left_fails`, `test_the_lease_holder_extends_its_lease`, `test_finish_marks_the_job_done_and_drops_the_lease`, `test_only_the_lease_holder_can_fail_a_job` | — | Analyse |
+| Design §5.3: a claim takes the oldest due job of the types asked for and leases it; a job another worker has locked is skipped, not waited for; an expired lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted` and is audited as `job.failed` atomically; only the lease holder extends, finishes or fails it | `test_a_claim_takes_the_due_job_and_holds_a_lease`, `test_a_claim_takes_only_the_types_asked_for`, `test_the_oldest_due_job_is_claimed_first`, `test_a_job_locked_by_another_worker_is_skipped_not_waited_for`, `test_an_expired_lease_returns_the_job_to_the_pool`, `test_an_expired_job_with_no_attempts_left_fails`, `test_the_lease_holder_extends_its_lease`, `test_finish_marks_the_job_done_and_drops_the_lease`, `test_only_the_lease_holder_can_fail_a_job` | — | Analyse |
 | Review on #406: fencing: `extend_lease`, `finish` and `fail` act only for the claim that holds the lease (same worker, same attempt, lease not expired); a stale claim, even with the same worker name, cannot finish, fail or extend the newer attempt; an expired lease changes nothing before the job is claimed again | `test_a_stale_claim_cannot_finish_the_newer_attempt`, `test_a_stale_claim_cannot_fail_or_extend_the_newer_attempt`, `test_an_expired_lease_changes_nothing_before_the_job_is_claimed_again` | — | Analyse |
 | Design §5.3, §10.1, B4 R8, R11: a write job runs once: never claimed again after its lease expires, never queued again after a failure | `test_a_write_job_is_queued_to_run_once`, `test_an_expired_write_is_never_claimed_again`, `test_a_write_is_never_queued_again_after_a_failure` | — | Analyse |
 | Design §5.3: a failure queues the job again after a delay while it has attempts left, otherwise it is final | `test_a_failure_with_a_retry_queues_the_job_again_later`, `test_a_failure_without_a_retry_or_attempts_left_is_final` | — | Apply |
@@ -2239,6 +2286,7 @@ lease keeper not started, the stop ignored, the lost-lease guard removed) each f
 | Design §6.4: on SIGTERM or SIGINT a worker stops claiming and finishes the job in hand | `test_sigterm_and_sigint_set_the_stop`, `test_a_stop_during_a_job_finishes_it_and_claims_nothing_more` | — | Apply |
 | OPS-03: a database that does not answer is waited for and connected to again; a finish that cannot reach it leaves the job to its lease; no database text is logged | `test_a_database_that_does_not_answer_is_waited_for_and_reconnected`, `test_a_finish_that_cannot_reach_the_database_leaves_the_job_to_its_lease` | — | Apply |
 | OPS-06, design §6.4: a failed job and a lost lease are audited as `system:grading-<kind>` with ids only, never the payload | `test_a_failed_job_is_failed_and_audited_without_its_payload`; live: `test_a_failed_job_is_audited_with_ids_only`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job` | — | Apply |
+| OPS-06, design §6.4: a job whose expired lease exhausts its attempts is audited as `job.failed` with ids and `attempts_exhausted`, in the same transaction as its failed state | live: `test_an_expired_job_with_no_attempts_left_fails` | — | Apply |
 
 ## Grading: the fetch job (`modules/grading/grading/jobs/fetch_job.py`), Release 4
 
@@ -2317,6 +2365,7 @@ Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`
 | Rule | PRD | Test(s) |
 |---|---|---|
 | The detail has the review state, a waiting-version flag and chapters, slides and the first cues, read from the served folder only (never `.pending/`) | FR-V-10, C-09 | `tests/status/test_status_postgres.py::test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters` (needs a database), `tests/status/test_status_extras.py` |
+| The detail gives the lesson's relative folder and the media server's address (`MEDIA_BASE_URL`, plain https only, else an empty text), so the page builds media addresses without a stored URL; the list does not carry them | FR-V-10, C-08 | `tests/status/test_status_media_base.py`, `test_the_detail_gives_the_lesson_folder_and_the_media_address` in `test_status_postgres.py`. **NOT VERIFIED** in a page or against a real media server |
 | An invalid or missing file is left out, not an error; a thumbnail outside `slides/` is never offered | FR-V-10, SEC-05 | `test_an_invalid_chapters_file_is_left_out_not_an_error`, `test_a_thumbnail_outside_slides_is_not_offered` |
 
 ## Video review routes (`modules/video/video/review/`), FR-V-05, FR-V-11, FR-V-13, C-09, Release 3
