@@ -335,6 +335,13 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
   absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
   proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+- **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
+  and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
+  an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
+  **Question for the guide (decision pending): `frame-ancestors`.** The default is `'self'`, so the pages cannot be
+  shown inside a Moodle frame, only in their own tab or window. If the LTI launch should open inside a Moodle frame,
+  the Moodle site's https address has to be listed in `VIDEO_FRAME_ANCESTORS`. Until he decides, the default is the
+  stricter one. **The launch address must end in `/app/`.**
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in

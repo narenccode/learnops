@@ -2377,6 +2377,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
+| Page responses carry nosniff, a Content-Security-Policy (own scripts and styles; media only from an https `MEDIA_BASE_URL`), no-cache for the page and long caching for hashed files; by default no site may frame them | SEC-05 | `tests/test_video_pages.py` (`frame-ancestors` for an LTI launch inside Moodle is a question for the guide) |
 
 ## Video uploads (`modules/video/video/uploads/`, `libs/media_storage`), FR-V-01 and FR-V-02 (part), Release 3
 
