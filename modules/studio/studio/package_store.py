@@ -235,6 +235,21 @@ def get_package(
     return None if row is None else _package(row)
 
 
+def find_package(
+    connection: psycopg.Connection[Any], package_id: UUID
+) -> Package | None:
+    """The package whatever its course, or None for an unknown id.
+
+    Only for a caller that then checks the course itself (FR-S-10): the routes answer 403 for another
+    course's package and 404 for an unknown one (design section 6). Everything else uses `get_package`,
+    which cannot tell the two apart."""
+    with _database():
+        row = connection.execute(
+            _PACKAGE_SELECT + "WHERE p.id = %s", (package_id,)
+        ).fetchone()
+    return None if row is None else _package(row)
+
+
 def list_packages(
     connection: psycopg.Connection[Any], course_link_id: UUID
 ) -> list[Package]:
