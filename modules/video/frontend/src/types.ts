@@ -24,5 +24,5 @@ export interface LessonDetail extends Lesson {
 export interface NewLesson {
   id: string;
   lesson: string;
-  folder: string;
+  folder?: string; // not known when the lesson is found again after a lost answer
 }

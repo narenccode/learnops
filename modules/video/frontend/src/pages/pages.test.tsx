@@ -125,3 +125,54 @@ test("the lesson made by a first try is found again when the form is sent a seco
   );
   expect(await createOrFind(form, store)).toEqual(first);
 });
+
+test("a lost answer to creation: the lesson waiting for its file is found in the list and used", async () => {
+  const data = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+  };
+  const item = (id: string, lesson: string, title: string, state: string) => ({
+    id,
+    lesson,
+    title,
+    state,
+    current_step: null,
+    failed_step: null,
+    error: null,
+  });
+  const answer = (lessons: unknown[]) =>
+    vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).includes("session")) return json({ csrf_token: "t" });
+      if (init?.method === "POST") return json({ error: "lesson_exists", message: "exists" }, 409);
+      return json({ lessons });
+    });
+  vi.stubGlobal(
+    "fetch",
+    answer([
+      item("A", "01-intro/01-welcome", "Welcome", "ready"),
+      item("L7", "01-intro/02-first-steps", "First steps", "uploading"),
+    ]),
+  );
+  const found = await createOrFind(
+    { ...form, moduleNumber: "1", lessonNumber: "2", lessonTitle: " First   steps " },
+    store,
+  );
+  expect(found.id).toBe("L7");
+  expect(data.size).toBe(1); // kept, so a reload does not need the list again
+
+  // Two candidates, a finished lesson, or other numbers: not guessed, the service's message is shown.
+  for (const lessons of [
+    [item("a", "01-i/02-x", "T", "uploading"), item("b", "01-j/02-y", "T", "uploading")],
+    [item("a", "01-i/02-x", "T", "ready")],
+    [item("a", "03-i/02-x", "T", "uploading")],
+  ]) {
+    vi.stubGlobal("fetch", answer(lessons));
+    await expect(
+      createOrFind(
+        { ...form, moduleNumber: "1", lessonNumber: "2", lessonTitle: "T" },
+        { getItem: () => null, setItem: () => {} },
+      ),
+    ).rejects.toThrow("exists");
+  }
+});

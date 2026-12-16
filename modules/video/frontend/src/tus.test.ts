@@ -189,3 +189,46 @@ test("the network keeps failing: the upload stops with an error after a few read
     }),
   ).rejects.toThrow();
 });
+
+test.each([500, 401, 403])(
+  "a HEAD answer %i keeps the saved address and shows the error",
+  async (status) => {
+    store.setItem(fingerprint(file, metadata), "http://x.test/uploads/abc");
+    const fetchFn = vi.fn(() => Promise.resolve(reply(status)));
+    await expect(
+      upload({
+        endpoint: "/uploads/",
+        file,
+        metadata,
+        store,
+        fetchFn: fetchFn as unknown as typeof fetch,
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow();
+    expect(store.getItem(fingerprint(file, metadata))).toBe("http://x.test/uploads/abc");
+    expect(fetchFn).toHaveBeenCalledTimes(1); // no new upload was made
+  },
+);
+
+test.each([404, 410])(
+  "a HEAD answer %i means the upload is gone: a new one is made",
+  async (status) => {
+    store.setItem(fingerprint(file, metadata), "http://x.test/uploads/old");
+    const methods: string[] = [];
+    const fetchFn = vi.fn((_url: string, init: RequestInit) => {
+      methods.push(String(init.method));
+      if (init.method === "HEAD") return Promise.resolve(reply(status));
+      if (init.method === "POST") return Promise.resolve(reply(201, { Location: "/uploads/new" }));
+      return Promise.resolve(reply(204, { "Upload-Offset": "10" }));
+    });
+    await upload({
+      endpoint: "/uploads/",
+      file,
+      metadata,
+      store,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      onProgress: () => {},
+    });
+    expect(methods).toEqual(["HEAD", "POST", "PATCH"]);
+  },
+);

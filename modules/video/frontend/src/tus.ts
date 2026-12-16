@@ -101,9 +101,13 @@ export async function upload(options: TusOptions): Promise<void> {
     const known = await head(url);
     if (known.ok) {
       offset = Number(known.headers.get("Upload-Offset") ?? "0");
-    } else {
-      store.removeItem(key); // another session, or the upload was stopped: start again
+    } else if (known.status === 404 || known.status === 410) {
+      store.removeItem(key); // the server says it is gone (expired or stopped): start a new upload
       url = null;
+    } else {
+      // A server error or a refusal does not show that the upload is gone: keep the saved address, say what
+      // happened, and let the person try again later (the next try resumes).
+      throw await failure(known);
     }
   }
   if (url === null) {

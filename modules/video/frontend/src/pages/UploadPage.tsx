@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
 
-import { ApiError, postJson } from "../api";
+import { ApiError, getJson, postJson } from "../api";
 import { fill, strings } from "../strings";
-import type { NewLesson } from "../types";
+import type { Lesson, NewLesson } from "../types";
 import { upload } from "../tus";
 
 const ENDPOINT = "../uploads/";
@@ -150,6 +150,29 @@ export function UploadPage() {
 const key = (form: Form) =>
   `learnops-lesson:${Number(form.moduleNumber)}:${Number(form.lessonNumber)}`;
 
+const two = (text: string) => String(Number(text)).padStart(2, "0");
+
+/** After a lost answer: the one lesson of this form that is still waiting for its file, or null. It is
+ * matched by the title and by the two numbers at the start of its folder names (the default folder layout);
+ * anything but exactly one match is left to the person, with the service's own message. */
+async function findWaiting(form: Form): Promise<NewLesson | null> {
+  const list = await getJson<{ lessons: Lesson[] }>("lessons");
+  const title = form.lessonTitle.trim().split(/\s+/).join(" ");
+  const moduleName = two(form.moduleNumber);
+  const lessonName = two(form.lessonNumber);
+  const same = list.lessons.filter((item) => {
+    const [mod, les] = item.lesson.split("/");
+    return (
+      item.state === "uploading" &&
+      item.title === title &&
+      mod?.startsWith(`${moduleName}-`) === true &&
+      les?.startsWith(`${lessonName}-`) === true
+    );
+  });
+  const only = same.length === 1 ? same[0] : undefined;
+  return only === undefined ? null : { id: only.id, lesson: only.lesson };
+}
+
 /** Makes the lesson. When a reload brings the same form back, the lesson made by the first try is used again
  * (its id was kept here), so a half-sent file resumes instead of the form failing with "lesson exists". */
 export async function createOrFind(
@@ -166,9 +189,15 @@ export async function createOrFind(
     store.setItem(key(form), JSON.stringify(made));
     return made;
   } catch (error) {
-    const kept = store.getItem(key(form));
-    if (error instanceof ApiError && error.code === "lesson_exists" && kept !== null) {
-      return JSON.parse(kept) as NewLesson;
+    if (error instanceof ApiError && error.code === "lesson_exists") {
+      const kept = store.getItem(key(form));
+      if (kept !== null) return JSON.parse(kept) as NewLesson;
+      // The answer to the first try was lost, so no id was kept: find the lesson in the list.
+      const found = await findWaiting(form);
+      if (found !== null) {
+        store.setItem(key(form), JSON.stringify(found));
+        return found;
+      }
     }
     throw error;
   }
