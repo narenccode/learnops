@@ -7,5 +7,5 @@ export default defineConfig({
   base: "./",
   plugins: [react()],
   build: { outDir: "dist", sourcemap: false },
-  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
+  test: { environment: "happy-dom", include: ["src/**/*.test.{ts,tsx}"] },
 });

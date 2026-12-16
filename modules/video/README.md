@@ -329,7 +329,8 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   first lock file, #366). It needs the npm registry, so it runs in CI and when you run it by hand, not offline.
 - **Packages** are pinned exactly in `package.json` and `package-lock.json`. The licence rule and the check of
   every package's licence are in #366 (PRD C-11); this pull request cannot merge before it. `lightningcss`
-  (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Add a package only after reading #366.
+  (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
+  only), which the check refuses unless the guide lists it. Add a package only after reading #366.
 - **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
   Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works.
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.

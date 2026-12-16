@@ -106,6 +106,16 @@ def test_a_data_licence_passes_only_for_a_data_only_package(tmp_path: Path) -> N
     assert c.main(tmp_path) == 1
 
 
+def test_mdn_data_passes_as_a_checked_data_only_package(tmp_path: Path) -> None:
+    # CSS reference data (JSON and four small loader files), checked by the Video owner on 16 Dec 2026.
+    lock(
+        tmp_path,
+        {"node_modules/mdn-data": {"version": "2.27.1", "license": "CC0-1.0"}},
+    )
+    assert c.main(tmp_path) == 0
+    assert "mdn-data" in c.DATA_ONLY_PACKAGES
+
+
 def test_a_data_licence_is_not_allowed_by_name_in_a_nested_package(
     tmp_path: Path,
 ) -> None:
