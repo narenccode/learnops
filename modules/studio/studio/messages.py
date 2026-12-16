@@ -74,14 +74,14 @@ COURSE_NOT_LINKED = (
 )
 OTHER_COURSE = "This package belongs to a different course. Open Course Studio from that course in Moodle."
 
-ZIP_NOT_A_ZIP = "The file is not a zip archive. Export the course package as a zip and upload it again."
-ZIP_DAMAGED = (
-    "The zip is damaged and could not be unpacked. Create the zip again and upload it."
+ZIP_NOT_A_ZIP = (
+    "The file is not a zip archive. Export the course package as a zip and try again."
 )
-ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and upload it again."
+ZIP_DAMAGED = "The zip is damaged and could not be unpacked. Create the zip again."
+ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and create the zip again."
 ZIP_TOO_MANY_FILES = (
-    "The package has more than {limit} files. Remove files the course does not need and upload "
-    "it again."
+    "The package has more than {limit} files. Remove files the course does not need and create "
+    "the zip again."
 )
 ZIP_UNSAFE = (
     "The package holds a link, or a file name that could leave the package folder or cannot be "
@@ -113,6 +113,81 @@ PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
     "Close the HTML tag above the marking table, or remove it.",
 )
+
+
+# --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
+CONFIG_STORAGE_ONLY_LOCAL = (
+    "STUDIO_STORAGE_STORAGE is not 'local'. Release 2 keeps packages in a folder only. "
+    "Set STUDIO_STORAGE_STORAGE to 'local' (or remove it) and set STUDIO_STORAGE_ROOT."
+)
+STORE_SLUG_BAD = (
+    "The package name must use lowercase letters and digits, with single hyphens between "
+    "words, for example intro-course. Choose another name."
+)
+STORE_SLUG_TAKEN = (
+    "This course already has a package with that name. Open it, or choose another name."
+)
+STORE_CONFLICT = (
+    "Someone saved this package after you opened it, so your save was not stored. "
+    "Open the latest version, make your change again and save."
+)
+STORE_NOT_FOUND = (
+    "That package or version was not found in this course. Go back to the list of packages "
+    "and open it from there."
+)
+STORE_STORAGE_FAILED = (
+    "The package could not be stored just now, so nothing was saved and the earlier version is "
+    "unchanged. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+STORE_CONTENT_CHANGED = (
+    "The stored copy of this version no longer matches what was saved, so it was not used. "
+    "Tell the LearnOps administrator, who can restore the packages from the backup."
+)
+STORE_READBACK_FAILED = (
+    "The package was saved, but Course Studio could not read it back just now. Open the list of "
+    "packages again to see it."
+)
+STORE_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
+    "minute, and tell the LearnOps administrator if it keeps happening."
+)
+
+
+# --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
+CLI_USAGE = (
+    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Check the command and try again."
+)
+CLI_CONFIG_NOT_YET = (
+    "The --config option is not available in this version of studio validate. "
+    "Run the command without it."
+)
+CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
+CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
+CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
+CLI_BAD_PROTECTED = (
+    "STUDIO_PROTECTED_IDNUMBERS is not valid: {reason} Set it to a comma-separated list of "
+    "idnumbers such as final-project,course-feedback, or remove it."
+)
+CLI_UNEXPECTED = (
+    "Course Studio could not finish checking this package ({error}), so nothing was judged. "
+    "Check that course.yaml is an ordinary file, and tell the LearnOps administrator if it keeps happening."
+)
+CLI_DRY_RUN = "Dry run: this command only reads the package, so nothing is changed."
+CLI_PACKAGE = "Package: {name}"
+CLI_ERROR = "Error {number}: {message}"
+CLI_WHAT_TO_DO = "  What to do: {hint}"
+CLI_RULES_NOT_RUN = (
+    "Not checked: the course rules (FR-S-03, for example that every week has a task). "
+    "They are not part of this command yet."
+)
+CLI_RESULT_CLEAN = (
+    "Result: no B1 errors found. This is not a full check: see the lines that say "
+    '"Not checked".'
+)
+CLI_RESULT_ONE = "Result: 1 B1 error found."
+CLI_RESULT_MANY = "Result: {count} B1 errors found."
+
 
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"

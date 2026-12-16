@@ -1,15 +1,26 @@
 # Course Checker (PRD C2, Release 1)
 
-**State:** the commands and their options exist, but **no command is built yet**: no input is read and no
-report is produced. A run that is not a dry run exits with `2`, so it can never be mistaken for a passed
-check. Rules CK-03 to CK-06 and CK-09 to CK-13 exist as a library (`checker.rules.run_rules`, which
-takes a B2 course model read with `checker.rules.parse_model`); no command calls them yet.
+**State:** `checker check` (a Course Studio package folder or a `.mbz` backup) and `checker diff` are
+built. The other commands exit with `2`, so one that did nothing is never mistaken for a passed check.
+The rules are also a library (`checker.rules.run_rules`, which takes a B2 course model read with
+`checker.rules.parse_model`).
 `checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
 `build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
+## Compare two course models
+
+```bash
+PYTHONPATH=modules/checker:libs python -m checker diff before.json after.json [--json]
+```
+
+Exit `0` = no difference, `1` = a difference or an item that could not be matched, `2` = a file could not be
+read or is not a valid course model. The report also lists what was not compared and why. It changes nothing,
+so there is nothing to undo. B2 holds no body text, marking-table rows or submission types, so a change there
+is not seen.
+
 `checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
-`not checked` are both counted, and only an error finding gives exit code `1`. No command calls it yet,
-and there is no web report yet.
+`not checked` are both counted, and only an error finding gives exit code `1`. `checker check` prints it;
+there is no web report yet.
 
 ## Install
 
@@ -56,7 +67,36 @@ One YAML file per course says what each role must see and must not see:
 [`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
 five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
 entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
-than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
+than 64 KiB is refused.
+
+## Role tests (FR-C-06)
+
+Needs the three test accounts above, and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
+
+```
+PYTHONPATH=modules/checker python -m checker roles --expectations modules/checker/expectations/b8-2-sample-course.yaml --dry-run
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --check
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --course <lab course shortname>
+PYTHONPATH=modules/checker python -m checker runs delete <run-id>
+```
+
+The run signs in as the three test accounts and, in a visible window, as you (the administrator, by hand). Then
+it opens the course page as each of the five roles (the visitor without signing in) at five window sizes: 375×812;
+1366×768 at 100 %, 125 % and 150 % zoom; 683×768. That is 25 checks. No data is changed on the lab (the sign-in of the
+three test accounts is a login form post). A text in `must_see` has to be visible; a text in `must_not_see` must be nowhere in the page, a
+collapsed menu included. A check that fails is tried once more, then fails with a screenshot. A `must_not_see`
+text that no page of the run showed is reported as "not proven" (a typo would otherwise pass).
+
+`results.json` and the screenshots go to `CHECKER_ARTEFACT_DIR/role-runs/<run-id>/`. They hold neither the lab
+address nor a password, but a screenshot can show the test accounts' names: do not share them. `--check` reads the
+expectations file and the record file and asks the lab's login page whether it answers; it opens no browser and
+signs nothing in (`python -m checker.accounts --check` tests the accounts). Exit codes: `0` all passed, `1`
+something failed, was not proven or is missing, `2` error. **Undo:** `checker runs delete <run-id>` removes one run's
+folder; with `--check` it exits `1` while the folder exists. The database row of design 5.2 comes with the checker's
+database; until then a run is the folder. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by
+the module owner, on a course restored from the B8.2 sample backup: 11 December 2026, 25 of 25 (after one expectation
+fix); 15 December 2026, over https with the lab's certificate authority, three runs: 24 of 25 twice (one timeout each),
+then 25 of 25 once the runner waited up to 60 seconds for a step and read a page once its content was loaded.
 
 ## Test accounts (FR-C-06)
 
@@ -69,7 +109,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 playwright install --with-deps chromium
 ```
 
-Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository), then from the root:
+Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository). If the lab uses
+https with its own certificate authority, also set `CHECKER_LAB_CA_FILE` to the CA file the guide sent you
+(outside the repository; never printed). Python then trusts that file only, and Chromium is told to accept
+chains that contain that CA's public key. Then from the root:
 
 ```
 PYTHONPATH=modules/checker python -m checker.accounts --dry-run
@@ -94,6 +137,23 @@ python -m pytest modules/checker
 MYPYPATH=libs:modules/checker mypy --strict modules/checker/checker
 ```
 
+## Mentor web API (FR-C-09)
+
+```powershell
+$env:PYTHONPATH = "modules/checker;libs"; uvicorn checker.web:create_app --factory --no-access-log --port 8020
+```
+
+Settings: `CHECKER_DATABASE_URL`, `CHECKER_UPLOAD_DIR`, `CHECKER_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL`,
+`SITE_TIMEZONE`, and optionally `CHECKER_MAX_UPLOAD_MB`, `CHECKER_LTI_GATEWAY_TIMEOUT_SECONDS`. The
+database account needs the checker's own tables and `INSERT` on `shared.audit_log`.
+
+Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, `GET /api/session`,
+`GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs` (multipart field `backup`, a `.mbz`, with the
+`X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
+an hour old and no waiting run names it. Nothing limits how many uploads a course may have
+waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
+the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
+
 ## Stored runs
 
 `checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
@@ -104,3 +164,15 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 Nothing to undo: `checker check` only reads the package and prints. The undo commands
 (`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+
+## The check worker (FR-C-09, part)
+
+`PYTHONPATH=modules/checker:libs python -m checker.worker` takes the queued runs of `checker.run`
+one at a time, checks the uploaded backup, stores the report and deletes the upload. It needs
+`CHECKER_DATABASE_URL` and `CHECKER_UPLOAD_DIR`. `--once` stops when the queue is empty, `--check`
+tests the settings and the table, `--dry-run` does nothing. It has no undo of its own. Each finished
+run is written to the audit log, so the database account also needs `INSERT` on `shared.audit_log`.
+
+Limits today: only `.mbz` uploads (a package zip needs the shared zip reader), and a run whose
+worker was killed stays `running`. So does one whose result the database could not take (the worker
+exits with 2), and its upload is deleted by then.

@@ -18,6 +18,7 @@ from typing import Any, NoReturn
 import yaml
 
 from video.manifest import messages, step
+from video.step_audit import NotRecorded, record_start
 from media_storage.base import (
     InvalidKeyError,
     MediaStore,
@@ -147,8 +148,15 @@ def main(
             cues = messages.DRY_RUN_CUES if plan.write_cues else ""
             print(messages.DRY_RUN.format(lesson=lesson, cues=cues))
             return 0
+        record_start(env, "manifest", lesson.split("/"))
         step.write(store, lesson, plan)
-    except (_Refused, step.StepError, StorageConfigError, TranscodeError) as error:
+    except (
+        _Refused,
+        step.StepError,
+        StorageConfigError,
+        TranscodeError,
+        NotRecorded,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 2
     except StorageError:

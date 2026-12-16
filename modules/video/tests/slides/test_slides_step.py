@@ -3,6 +3,7 @@
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from contracts import validate_slides
@@ -13,6 +14,7 @@ from media_storage.local import LocalStore
 from video.transcode.runner import RunResult
 
 LESSON = "courses/intro/01-basics/01-welcome"
+DB = {"VIDEO_DATABASE_URL": "postgresql://unused"}
 INDEX = f"{LESSON}/slides.json"
 STAMP = "20261208T100000Z"
 
@@ -45,7 +47,7 @@ class SlideRunner:
 
 def run(store: LocalStore, runner: SlideRunner, *args: str) -> int:
     return cli.main(
-        [LESSON, *args], store=store, runner=runner, env={}, now=lambda: STAMP
+        [LESSON, *args], store=store, runner=runner, env=DB, now=lambda: STAMP
     )
 
 
@@ -172,9 +174,9 @@ def test_config_file(store: LocalStore, tmp_path: Path) -> None:
     config.write_text(
         f"lesson: {LESSON}\nthreshold: 0.4\ndry-run: true\n", encoding="utf-8"
     )
-    assert cli.main(["--config", str(config)], store=store, env={}) == 0
+    assert cli.main(["--config", str(config)], store=store, env=DB) == 0
     config.write_text("threshold: true\n", encoding="utf-8")
-    assert cli.main([LESSON, "--config", str(config)], store=store, env={}) == 2
+    assert cli.main([LESSON, "--config", str(config)], store=store, env=DB) == 2
 
 
 @pytest.mark.parametrize(
@@ -194,7 +196,7 @@ def test_a_hostile_config_file_changes_nothing_and_shows_nothing_from_it(
     media = LocalStore(tmp_path / "media")
     config = tmp_path / "step.yaml"
     config.write_bytes(content)
-    assert cli.main([LESSON, "--config", str(config)], store=media, env={}) == 2
+    assert cli.main([LESSON, "--config", str(config)], store=media, env=DB) == 2
     output = capsys.readouterr()
     assert "s3cretvalue" not in output.out + output.err
     assert "config" in output.err.lower()
@@ -211,7 +213,7 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
 
     monkeypatch.setattr(step, "refuse_unready", boom)
     media = LocalStore(tmp_path / "media")
-    assert cli.main([LESSON, "--dry-run"], store=media, env={}) == 2
+    assert cli.main([LESSON, "--dry-run"], store=media, env=DB) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
 
@@ -230,3 +232,12 @@ def test_a_storage_error_is_exit_2_without_its_text(
     assert "secret-media" not in output.out + output.err
     assert "bucket-7" not in output.out + output.err
     assert "media store" in output.err
+
+
+def test_slides_are_audited_and_need_a_database(store: LocalStore, audit: Any) -> None:
+    runner = SlideRunner()
+    assert cli.main([LESSON], store=store, runner=runner, env={}) == 2
+    assert audit.entries == []
+    assert run(store, SlideRunner()) == 0
+    (entry,) = audit.entries
+    assert entry[1:3] == ("system:video-slides", "slides.start")
