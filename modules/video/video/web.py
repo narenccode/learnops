@@ -68,17 +68,22 @@ def _status_parts(
 
         return create_store(StorageSettings.from_env(env))
 
-    return sessions, PostgresLessons(connect, store), public
+    return (
+        sessions,
+        PostgresLessons(connect, store, env.get("MEDIA_BASE_URL", "")),
+        public,
+    )
 
 
 def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
-    """Serve the built pages at /app/ when `VIDEO_STATIC_DIR` names a folder that holds them (the Docker
-    image does). The pages use relative links, so any path prefix in front of the service works."""
+    """Serve the built pages at /app/, with security headers, when `VIDEO_STATIC_DIR` names a folder that
+    holds them (the Docker image does). The pages use relative links, so a path prefix in front of the service
+    works; the launch address must end in `/app/`."""
     raw = env.get("VIDEO_STATIC_DIR", "").strip()
     if raw and (Path(raw) / "index.html").is_file():
-        from fastapi.staticfiles import StaticFiles
+        from video.pages import Pages
 
-        app.mount("/app", StaticFiles(directory=raw, html=True), name="pages")
+        app.mount("/app", Pages(directory=raw, env=env), name="pages")
 
 
 def _postgres_uploads(env: Mapping[str, str]) -> "Uploads":

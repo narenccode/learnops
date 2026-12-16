@@ -40,6 +40,11 @@ jobs:
       - name: Audit all pinned Python requirements for known vulnerabilities
         run: pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt
 
+      - name: Check the licence of every JavaScript package (PRD C-11)
+        # Fails on GPL, AGPL, or a licence that is missing or unclear. Nothing to check until a
+        # package-lock.json exists.
+        run: python .github/scripts/check_js_licences.py
+
       - name: Type check shared libraries
         run: |
           if [ -d libs ] && ls libs/*/ >/dev/null 2>&1; then pip install mypy && mypy libs; fi
@@ -65,11 +70,13 @@ jobs:
           cache: npm
           cache-dependency-path: modules/video/frontend/package-lock.json
 
-      - name: Video pages (install from the lock file, format, lint, types, tests, build)
+      - name: Video pages (install from the lock file, vulnerability scan, format, lint, types, tests, build)
         if: hashFiles('modules/video/frontend/package-lock.json') != ''
         working-directory: modules/video/frontend
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          # The JavaScript vulnerability scan the guide asked for with the first lock file (#366, 15 December).
+          npm audit --audit-level=critical
           npm run format:check
           npm run lint
           npm run typecheck

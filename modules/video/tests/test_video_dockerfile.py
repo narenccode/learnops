@@ -47,3 +47,16 @@ def test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_
 def test_node_is_not_in_the_final_image() -> None:
     final = DOCKERFILE.split("FROM python:3.12-slim")[1]
     assert "node" not in final.lower().replace("node_modules", "")
+
+
+def test_dockerignore_keeps_host_node_modules_and_builds_out_of_the_image_context() -> (
+    None
+):
+    """If someone has run `npm ci` on their machine, `COPY modules/video/frontend ./` must not bring those
+    host files (other platform's binaries) over the ones installed in the Node stage."""
+    lines = {
+        line.strip()
+        for line in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    }
+    assert "**/node_modules" in lines
+    assert "**/dist" in lines

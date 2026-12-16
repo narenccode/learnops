@@ -19,8 +19,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 COMMANDS = [
     ["check", "course-folder"],
     ["diff", "a.json", "b.json"],
-    ["integration"],
-    ["integration", "--undo", "run-1"],
 ]
 
 
@@ -232,7 +230,7 @@ def test_an_unexpected_error_is_exit_2_and_named_by_class_only(
         raise KeyError("s3cretvalue")
 
     monkeypatch.setattr("checker.cli.settings_for", broken)
-    assert main(["integration"]) == 2
+    assert main(["check", "x"]) == 2
     shown = capsys.readouterr().err
     assert "KeyError" in shown
     assert "s3cretvalue" not in shown

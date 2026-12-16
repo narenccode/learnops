@@ -111,16 +111,16 @@ def run_command(settings: Mapping[str, ConfigValue]) -> int:
     if settings.get("check"):
         return _check()
     address = lab_address()
-    accounts = _recorded_accounts()
-    folder = _new_run_folder()
+    accounts = recorded_accounts()
+    folder = new_run_folder()
     browser = open_browser(address, accounts)
     try:
-        return _run_and_report(browser, expectations, course, folder)
+        return run_and_report(browser, expectations, course, folder)
     finally:
         browser.close()
 
 
-def _recorded_accounts() -> dict[str, tuple[str, str]]:
+def recorded_accounts() -> dict[str, tuple[str, str]]:
     record = read_record(record_path())
     found: dict[str, tuple[str, str]] = {}
     for account in ACCOUNTS:
@@ -131,7 +131,7 @@ def _recorded_accounts() -> dict[str, tuple[str, str]]:
     return found
 
 
-def _artefact_root() -> Path:
+def artefact_root() -> Path:
     text = os.environ.get(ARTEFACT_VARIABLE, "")
     if not text:
         raise UsageError(messages.ACCOUNTS_NO_VARIABLE.format(name=ARTEFACT_VARIABLE))
@@ -143,14 +143,14 @@ def _artefact_root() -> Path:
     return path
 
 
-def _new_run_folder() -> Path:
+def new_run_folder() -> Path:
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
-    folder = _artefact_root() / RUNS_FOLDER / f"roles-{stamp}-{secrets.token_hex(3)}"
+    folder = artefact_root() / RUNS_FOLDER / f"roles-{stamp}-{secrets.token_hex(3)}"
     folder.mkdir(parents=True, mode=0o700)
     return folder
 
 
-def _run_and_report(
+def run_and_report(
     browser: RoleBrowser, expectations: Expectations, course: str, folder: Path
 ) -> int:
     cells, fulls = [], []
@@ -305,7 +305,7 @@ def delete_command(settings: Mapping[str, ConfigValue]) -> int:
     run_id = str(settings["run-id"])
     if not RUN_ID.fullmatch(run_id):
         raise UsageError(messages.RUNS_BAD_ID)
-    folder = _artefact_root() / RUNS_FOLDER / run_id
+    folder = artefact_root() / RUNS_FOLDER / run_id
     if settings.get("check"):
         print(
             (messages.RUNS_STILL if folder.exists() else messages.RUNS_GONE).format(

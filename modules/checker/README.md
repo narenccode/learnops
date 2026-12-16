@@ -44,7 +44,7 @@ PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 | `checker check <package-folder or .mbz> [--json] [--as-of <date>] [--target-points <number>]` | Check a course package folder or a Moodle backup; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run (including a backup that cannot be read). Needs `SITE_TIMEZONE`; a backup is limited by `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`. A backup holds no target for graded points: give it with `--target-points`, or CK-03 is `not checked` (never a pass). `--reference-model` follows | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
-| `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |
+| `checker integration --backup <file.mbz>` or `--undo <run-id>` | Run the harness, or undo a run | FR-C-08 |
 | `checker runs delete <run-id>` | Delete a stored run | FR-C-04, FR-C-06 |
 
 ## Configure
@@ -97,6 +97,31 @@ database; until then a run is the folder. CI runs imitation pages only. Lab runs
 the module owner, on a course restored from the B8.2 sample backup: 11 December 2026, 25 of 25 (after one expectation
 fix); 15 December 2026, over https with the lab's certificate authority, three runs: 24 of 25 twice (one timeout each),
 then 25 of 25 once the runner waited up to 60 seconds for a step and read a page once its content was loaded.
+
+## Integration harness (FR-C-08, version 1)
+
+Needs what the role tests need, `SITE_TIMEZONE`, and a `.mbz` backup of the B8.2 sample course.
+
+```
+PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz> --dry-run
+PYTHONPATH=libs:modules/checker python -m checker integration --check
+PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz>
+PYTHONPATH=libs:modules/checker python -m checker integration --undo <run-id>
+```
+
+You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
+(`check.json`; an error finding fails the run), then restores the backup into a **new** course
+(`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
+it (default: the B8.2 expectations) and writes `report.json` and `report.txt` to
+`CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run yet are listed as "not run": the Studio
+build, and the grading and video smoke tests. `CHECKER_HARNESS_TIMEOUT_SECONDS` (default
+1800) is how long to wait for one restore page. Exit codes: `0` every stage that ran passed, `1` a stage failed,
+`2` error. **Undo:** `--undo <run-id>` deletes exactly the courses in that run's record, then the run's files and
+role run; with `--check` it exits `1` while the run is there. A course it cannot delete is named, and the run is
+kept. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by the module owner, on the branch
+before merge: 11 December 2026, before the check stage was added (restore, enrol, 25 of 25 role checks, `--undo`);
+15 December 2026, over https with the temporary merged-baseline backup: check, restore, enrol and role tests passed
+and the run was undone. Not yet run on the merged code.
 
 ## Test accounts (FR-C-06)
 
@@ -162,8 +187,11 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 ## Undo
 
-Nothing to undo: `checker check` only reads the package and prints. The undo commands
-(`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+`checker runs delete <run-id>` removes one role run; `checker integration --undo <run-id>` removes what one
+harness run made (design §6.3); `python -m checker.accounts --remove` deletes the test accounts. The other
+commands change nothing.
+
+Nothing to undo: `checker check` only reads the package and prints.
 
 ## The check worker (FR-C-09, part)
 

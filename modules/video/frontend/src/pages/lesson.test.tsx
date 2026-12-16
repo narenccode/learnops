@@ -99,7 +99,10 @@ test("saving sends only the titles, in order, never the times", async () => {
 
 test("an approved lesson gives the snippet, which is fetched when the button is pressed", async () => {
   lesson = detail({ review_state: "approved" });
-  Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: vi.fn(() => Promise.resolve()) },
+    configurable: true,
+  });
   render(<LessonDetailPage id={ID} />);
   fireEvent.click(await screen.findByRole("button", { name: strings.snippetCopy }));
   await screen.findByText(strings.snippetCopied);
