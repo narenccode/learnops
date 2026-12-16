@@ -18,15 +18,26 @@ from typing import Any
 
 from media_paths import require_slug, validate_relative_path
 
-PIPELINE = ("transcode", "transcribe", "chapters", "summary", "slides", "manifest")
+# `validate` checks the optional camera and screen files and puts them in the lesson folder (FR-V-02). It comes first,
+# so a bad file is reported before the long transcode.
+PIPELINE = (
+    "validate",
+    "transcode",
+    "transcribe",
+    "chapters",
+    "summary",
+    "slides",
+    "manifest",
+)
 # A lesson can be ready without these (B6.2: their files are optional).
-OPTIONAL = frozenset({"summary", "slides"})
+OPTIONAL = frozenset({"validate", "summary", "slides"})
 # step -> (feature flag, value used when it is unset)
 FLAGS = {
     "summary": ("FEATURE_SUMMARIES", "false"),
     "slides": ("FEATURE_SLIDE_INDEX", "true"),
 }
 MODULES = {
+    "validate": "video.tracks",
     "transcode": "video.transcode",
     "transcribe": "video.captions",
     "chapters": "video.chapters",
@@ -75,6 +86,7 @@ _EXTRA_PREFIXES = {
 _PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
 _AUDIT = ("VIDEO_DATABASE_URL",)  # the steps that write their own audit entry
 _EXTRA_NAMES = {
+    "validate": _AUDIT,
     "transcode": _AUDIT,
     "slides": _AUDIT,
     "manifest": _AUDIT,
@@ -95,6 +107,10 @@ class Lesson:
     source_key: str | None  # the completed main upload, relative to the storage root
     approved: bool = False  # a mentor approved the files now served
     reprocess: bool = False  # set for a `reprocess` job (FR-V-11)
+    camera_key: str | None = (
+        None  # the completed optional uploads, relative to the storage root (FR-V-02)
+    )
+    screen_key: str | None = None
 
     @property
     def writes_aside(self) -> bool:
@@ -134,8 +150,9 @@ def commands(name: str, lesson: Lesson, root: Path) -> list[str]:
         require_slug(lesson.course_slug, "course_slug")
     except (TypeError, ValueError):
         raise StepFailed(_BAD_PATH) from None
-    if not validate_relative_path(lesson.lesson_id) or (
-        lesson.source_key is not None and not validate_relative_path(lesson.source_key)
+    if not validate_relative_path(lesson.lesson_id) or any(
+        k is not None and not validate_relative_path(k)
+        for k in (lesson.source_key, lesson.camera_key, lesson.screen_key)
     ):
         raise StepFailed(_BAD_PATH)
     key = f"courses/{lesson.course_slug}/{lesson.lesson_id}"
@@ -150,6 +167,15 @@ def commands(name: str, lesson: Lesson, root: Path) -> list[str]:
             str(root / lesson.source_key),
             str(output_root(lesson, root) / key),
         ]
+    if name == "validate":
+        extra: list[str] = []
+        for option, given in (
+            ("--camera", lesson.camera_key),
+            ("--screen", lesson.screen_key),
+        ):
+            if given:
+                extra += [option, str(root / given)]
+        return [*start, str(output_root(lesson, root) / key), *extra]
     if name == "manifest":
         # One argument, so a title that starts with "-" is never read as an option.
         return [*start, key, f"--title={lesson.title}"]
@@ -215,6 +241,8 @@ class Steps:
         publish_draft(lesson, self._root, job_id)
 
     def __call__(self, name: str, lesson: Lesson) -> str:
+        if name == "validate" and not (lesson.camera_key or lesson.screen_key):
+            return "skipped"  # no camera or screen file was uploaded: nothing to check
         flag = FLAGS.get(name)
         if flag and self._env.get(flag[0], flag[1]).strip().lower() != "true":
             return "skipped"

@@ -18,7 +18,15 @@ LESSON = Lesson(
     lti_context_id="42",
     source_key=".pending/uploads/abc",
 )
-ORDER = ["transcode", "transcribe", "chapters", "summary", "slides", "manifest"]
+ORDER = [
+    "validate",
+    "transcode",
+    "transcribe",
+    "chapters",
+    "summary",
+    "slides",
+    "manifest",
+]
 
 
 class FakeStore:
@@ -109,7 +117,7 @@ def test_the_steps_run_in_order_and_the_job_succeeds() -> None:
 def test_a_required_step_that_fails_stops_the_job_and_asks_for_a_retry() -> None:
     store, ran = FakeStore(job()), []
     runner.run_one(store, execute({"chapters"}, ran), "w1")
-    assert ran == ["transcode", "transcribe", "chapters"]
+    assert ran == ["validate", "transcode", "transcribe", "chapters"]
     assert states(store)["chapters"] == "failed"
     [(state, error, retried)] = store.finished
     assert (
@@ -126,7 +134,7 @@ def test_the_last_attempt_is_not_retried() -> None:
     assert store.finished[0][2] is False
 
 
-@pytest.mark.parametrize("optional", ["summary", "slides"])
+@pytest.mark.parametrize("optional", ["validate", "summary", "slides"])
 def test_an_optional_step_that_fails_does_not_stop_the_job(optional: str) -> None:
     store, ran = FakeStore(job()), []
     runner.run_one(store, execute({optional}, ran), "w1")
@@ -135,9 +143,12 @@ def test_an_optional_step_that_fails_does_not_stop_the_job(optional: str) -> Non
 
 
 def test_a_retry_does_not_repeat_the_steps_that_succeeded() -> None:
-    store, ran = FakeStore(job(attempts=2), done={"transcode", "transcribe"}), []
+    store, ran = (
+        FakeStore(job(attempts=2), done={"validate", "transcode", "transcribe"}),
+        [],
+    )
     runner.run_one(store, execute(ran=ran), "w1")
-    assert ran == ORDER[2:]
+    assert ran == ORDER[3:]
 
 
 def test_an_unexpected_error_is_recorded_without_its_text() -> None:
@@ -208,7 +219,7 @@ def test_a_worker_that_lost_its_job_stops() -> None:
     store, ran = FakeStore(job()), []
     store.held_for = 2
     runner.run_one(store, execute(ran=ran), "w1")
-    assert ran == ["transcode", "transcribe"] and store.finished == []
+    assert ran == ["validate", "transcode"] and store.finished == []
 
 
 def test_the_wait_grows_with_each_attempt_and_transcribe_is_required() -> None:
@@ -276,12 +287,20 @@ def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) 
     for name in ORDER:
         seen: dict[str, Any] = {}
         with pytest.raises(StepFailed):
-            steps_that_print("no", tmp_path, seen, env)(name, LESSON)
+            steps_that_print("no", tmp_path, seen, env)(
+                name, with_tracks(camera_key=CAMERA)
+            )
         assert seen["timeout"] == 5 and seen["env"]["PYTHONWARNINGS"] == "ignore"
         given[name] = set(env) & set(seen["env"])
     common = {"PATH", "MEDIA_ROOT", "FFMPEG_PATH", "FEATURE_SUMMARIES"}
     audited = common | {"VIDEO_DATABASE_URL"}  # they write their own audit entry
-    assert given["transcode"] == given["slides"] == given["manifest"] == audited
+    assert (
+        given["validate"]
+        == given["transcode"]
+        == given["slides"]
+        == given["manifest"]
+        == audited
+    )
     assert given["transcribe"] == common | {"SPEECH_HOSTED_API_KEY"}
     assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
     assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}
@@ -315,8 +334,73 @@ def test_only_network_steps_get_the_proxy_and_every_step_the_log_level(
         with pytest.raises(StepFailed):
             steps_that_print(
                 "no", tmp_path, seen, {**env, "FEATURE_SUMMARIES": "true"}
-            )(name, LESSON)
+            )(name, with_tracks(camera_key=CAMERA))
         assert seen["env"]["VIDEO_LOG_LEVEL"] == "DEBUG"
         assert ("HTTPS_PROXY" in seen["env"]) is (
             name in {"transcribe", "chapters", "summary"}
         )
+
+
+CAMERA = ".pending/uploads/cam"
+SCREEN = ".pending/uploads/scr"
+
+
+def with_tracks(**keys: str | None) -> Lesson:
+    return Lesson(**{**LESSON.__dict__, **keys})
+
+
+def test_the_tracks_step_comes_first_and_a_failure_of_it_does_not_fail_the_lesson() -> (
+    None
+):
+    from video.jobs.pipeline import OPTIONAL, PIPELINE
+
+    assert PIPELINE[0] == "validate" and "validate" in OPTIONAL
+
+
+def test_without_a_camera_or_screen_file_the_step_is_skipped_and_starts_nothing(
+    tmp_path: Any,
+) -> None:
+    def never(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("no program may start")
+
+    assert Steps({}, tmp_path, 5, run=never)("validate", LESSON) == "skipped"
+
+
+def test_the_command_names_the_folder_and_each_uploaded_file(tmp_path: Any) -> None:
+    key = "courses/intro/01-basics/01-welcome"
+    both = commands(
+        "validate", with_tracks(camera_key=CAMERA, screen_key=SCREEN), tmp_path
+    )
+    assert both[1:3] == ["-m", "video.tracks"]
+    assert both[3:] == [
+        str(tmp_path / key),
+        "--camera",
+        str(tmp_path / CAMERA),
+        "--screen",
+        str(tmp_path / SCREEN),
+    ]
+    only = commands("validate", with_tracks(screen_key=SCREEN), tmp_path)
+    assert "--camera" not in only and only[-2:] == ["--screen", str(tmp_path / SCREEN)]
+
+
+def test_a_re_run_puts_the_tracks_in_the_waiting_folder_with_the_new_files(
+    tmp_path: Any,
+) -> None:
+    waiting = with_tracks(camera_key=CAMERA, reprocess=True)
+    command = commands("validate", waiting, tmp_path)
+    assert command[3] == str(
+        tmp_path / ".pending" / "courses/intro/01-basics/01-welcome"
+    )
+    assert command[5] == str(
+        tmp_path / CAMERA
+    )  # the file itself is read from the real storage root
+
+
+@pytest.mark.parametrize("key", ["../x", "/etc/x", "a/../../x"])
+def test_an_upload_key_that_leaves_the_media_folder_is_refused(
+    key: str, tmp_path: Any
+) -> None:
+    with pytest.raises(StepFailed):
+        commands("validate", with_tracks(camera_key=key), tmp_path)
+    with pytest.raises(StepFailed):
+        commands("validate", with_tracks(screen_key=key), tmp_path)

@@ -42,6 +42,20 @@ def test_a_wrong_name_or_size_is_refused(name: str, size: int) -> None:
         check_declared(name, size, LIMITS)
 
 
+@pytest.mark.parametrize("role", ["camera", "screen"])
+def test_a_camera_or_screen_video_must_be_an_mp4(role: str) -> None:
+    assert check_declared("a.MP4", 1, LIMITS, role) == "mp4"
+    for name in ("a.mov", "a.mkv", "a.webm"):
+        with pytest.raises(UploadRefused, match="mp4"):
+            check_declared(name, 1, LIMITS, role)
+
+
+def test_the_lecture_still_takes_all_four_types_when_no_role_is_given() -> None:
+    for name in ("a.mp4", "a.mov", "a.mkv", "a.webm"):
+        assert check_declared(name, 1, LIMITS) == name.rsplit(".")[1]
+        assert check_declared(name, 1, LIMITS, "main") == name.rsplit(".")[1]
+
+
 def test_four_gigabytes_is_the_last_accepted_size() -> None:
     assert check_declared("a.mp4", 4 * 1024**3, LIMITS) == "mp4"
 
