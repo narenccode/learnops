@@ -118,14 +118,33 @@ last two they answer 503 and say which to set. Nothing is written: the database 
 `POST /api/packages?slug=<name>` creates a package of the **launch course** from a zip sent as the raw body
 (`Content-Type: application/zip`). It answers 201 with the same fields as the routes above, the new
 package's `current.number` being 1. The writes use a database connection of their own, and need
-`STUDIO_DATABASE_URL`, `STUDIO_STORAGE_ROOT` and `GATEWAY_BASE_URL`; the database account needs `INSERT` on the
-`studio` tables and on `shared.audit_log`.
+`STUDIO_DATABASE_URL`, `STUDIO_STORAGE_ROOT` and `GATEWAY_BASE_URL`.
+
+**The database account.** One account serves the read routes and this one (`STUDIO_DATABASE_URL`). Do not use the
+owner or a superuser. This is the least it needs; `test_every_documented_grant_is_needed` takes each line away
+in turn and checks that the flow then fails, and `test_the_create_flow_works_with_only_the_documented_grants` runs
+create, list and export as an account with only these lines:
+
+```sql
+-- Run once, as the database owner, in Studio's database. studio_app is the account of STUDIO_DATABASE_URL.
+GRANT USAGE ON SCHEMA shared TO studio_app;
+GRANT USAGE ON SCHEMA studio TO studio_app;
+GRANT SELECT ON shared.course_link TO studio_app;
+GRANT SELECT, INSERT ON studio.package TO studio_app;
+GRANT UPDATE (current_version_id) ON studio.package TO studio_app;
+GRANT SELECT, INSERT ON studio.package_version TO studio_app;
+GRANT INSERT ON shared.audit_log TO studio_app;
+```
+
+The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
+rights are needed. Saving a new version and the build worker will need more (`UPDATE`, and `studio.build`); the
+pull request that adds them extends this list and its test.
 
 The checks come in this order, and the body is not read until the first six have passed:
 
 1. a gateway session (401); 2. a mentor or an administrator, never a learner (403 `not_allowed`, EXT-07);
 3. the CSRF token and the `Origin` of the page (403 `csrf_refused`, SEC-09; 503 `gateway_url_not_set` if
-`GATEWAY_BASE_URL` is empty); 4. a package name of the B1 form, at most 100 characters (400 `bad_slug`);
+`GATEWAY_BASE_URL` is empty); 4. a package name of the B1 form (400 `bad_slug`; B1 gives a name a pattern and no length, so the route sets none);
 5. a course linked to Studio (403 `course_not_linked`); 6. a `Content-Length` within `STUDIO_MAX_UPLOAD_MB`
 (411 `length_required` for a chunked body or none, 413 `upload_too_large`). The body is then copied to a file
 with a cap of its own, so a header that lies cannot let a larger body through.

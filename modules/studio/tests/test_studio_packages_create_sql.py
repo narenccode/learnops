@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import secrets
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
 import pytest
+from psycopg import sql
 from fastapi.testclient import TestClient
 from media_storage.local import LocalStore
 from test_package_store import folder
@@ -266,3 +269,138 @@ def test_a_hook_that_fails_with_a_database_error_is_a_database_unavailable(
         )
     assert caught.value.code == "database_unavailable"
     assert count(db, "studio.package") == 0
+
+
+# --- a slug the table's index cannot hold (review of #432: B1 gives the slug no length) --------------------
+
+
+@needs_database
+def test_a_slug_too_long_for_the_index_is_a_400_and_stores_nothing(
+    world: World,
+) -> None:
+    # Random hex does not compress, so the unique index on (course, slug) cannot hold it.
+    slug = secrets.token_hex(2500)
+    response = world.post("mentor-a", slug, world.zip_of())
+    assert response.status_code == 400
+    assert response.json()["error"] == "bad_slug"
+    assert count(world.db, "studio.package") == 0
+    assert count(world.db, "shared.audit_log") == 0
+    assert world.stored_zips() == []
+
+
+@needs_database
+def test_a_long_slug_the_index_can_hold_is_stored(world: World) -> None:
+    slug = "a" * 300
+    response = world.post("mentor-a", slug, world.zip_of())
+    assert response.status_code == 201
+    assert response.json()["slug"] == slug
+
+
+# --- the database account (review of #432): only the grants the README lists ------------------------------
+
+README = Path(__file__).resolve().parents[1] / "README.md"
+
+
+def documented_grants() -> list[str]:
+    """The GRANT statements of the README's `sql` block, one string each, for the role `studio_app`."""
+    blocks = re.findall(r"```sql\n(.*?)```", README.read_text(encoding="utf-8"), re.S)
+    block = next((b for b in blocks if "GRANT" in b), "")
+    lines = [ln for ln in block.splitlines() if not ln.strip().startswith("--")]
+    return [part.strip() for part in "\n".join(lines).split(";") if part.strip()]
+
+
+class Account:
+    """A role that has exactly the grants it is given, and is removed again afterwards."""
+
+    def __init__(self, db: Any, grants: list[str]) -> None:
+        self.db = db
+        self.name = f"studio_app_{secrets.token_hex(4)}"
+        self.password = secrets.token_hex(12)
+        self.grants = grants
+
+    def __enter__(self) -> "Account":
+        self.db.execute(
+            sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(self.name), sql.Literal(self.password)
+            )
+        )
+        for grant in self.grants:
+            self.db.execute(grant.replace("studio_app", self.name))
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(self.name)))
+        self.db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(self.name)))
+
+    @property
+    def url(self) -> str:
+        parts = urlsplit(URL)
+        host = parts.netloc.rsplit("@", 1)[-1]
+        return urlunsplit(parts._replace(netloc=f"{self.name}:{self.password}@{host}"))
+
+
+def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
+    """Create, list and export as the account; the status of each step."""
+    settings = Settings.from_env(
+        {
+            "STUDIO_DATABASE_URL": account.url,
+            "STUDIO_STORAGE_ROOT": str(tmp_path / "store"),
+            "GATEWAY_BASE_URL": BASE_URL,
+        }
+    )
+    client = TestClient(
+        create_app(settings, sessions=Sessions()), raise_server_exceptions=False
+    )
+    client.cookies.set(SESSION_COOKIE, "mentor-a")
+    created = client.post(
+        "/api/packages?slug=build-ai", content=zip_bytes, headers=HEADERS
+    )
+    listed = client.get("/api/packages")
+    exported = (
+        client.get(f"/api/packages/{created.json()['id']}/export")
+        if created.status_code == 201
+        else listed
+    )
+    return [created.status_code, listed.status_code, exported.status_code]
+
+
+def test_the_readme_has_a_block_of_grants() -> None:
+    grants = documented_grants()
+    assert len(grants) >= 5
+    assert all(g.upper().startswith("GRANT") and "studio_app" in g for g in grants)
+    assert not any(
+        "ALL PRIVILEGES" in g.upper() or "SUPERUSER" in g.upper() for g in grants
+    )
+
+
+@needs_database
+def test_the_create_flow_works_with_only_the_documented_grants(
+    db: Any, course: Any, tmp_path: Path, log_stream: io.StringIO
+) -> None:
+    course(db, 42)
+    archive = tmp_path / "src.zip"
+    export_zip(folder(tmp_path, "src"), archive)
+    with Account(db, documented_grants()) as account:
+        assert flow_with(account, tmp_path, archive.read_bytes()) == [201, 200, 200]
+    assert count(db, "studio.package") == 1
+    assert count(db, "shared.audit_log") == 1
+
+
+@needs_database
+@pytest.mark.parametrize("left_out", range(8))
+def test_every_documented_grant_is_needed(
+    db: Any, course: Any, tmp_path: Path, log_stream: io.StringIO, left_out: int
+) -> None:
+    """Without any one of the grants the flow fails, so the README lists the minimum and not more."""
+    grants = documented_grants()
+    if left_out >= len(grants):
+        pytest.skip("the README lists fewer grants than this index")
+    course(db, 42)
+    archive = tmp_path / "src.zip"
+    export_zip(folder(tmp_path, "src"), archive)
+    with Account(db, grants[:left_out] + grants[left_out + 1 :]) as account:
+        assert flow_with(account, tmp_path, archive.read_bytes()) != [
+            201,
+            200,
+            200,
+        ], grants[left_out]

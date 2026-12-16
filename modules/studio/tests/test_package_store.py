@@ -501,8 +501,7 @@ def test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved(
         ("intro-course", True),
         ("a", True),
         ("a1-b2-c3", True),
-        ("x" * 100, True),
-        ("x" * 101, False),  # a length the table does not check
+        ("x" * 5000, True),  # B1 gives the slug a pattern and no length
         ("", False),
         ("Upper", False),
         ("a--b", False),
@@ -514,9 +513,7 @@ def test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved(
         ("a\n", False),  # `$` would let a trailing newline through; fullmatch does not
     ],
 )
-def test_the_slug_rule_is_the_b1_form_with_a_length_limit(
-    slug: str, good: bool
-) -> None:
+def test_the_slug_rule_is_the_b1_form_and_nothing_more(slug: str, good: bool) -> None:
     from studio.package_store import valid_slug
 
     assert valid_slug(slug) is good

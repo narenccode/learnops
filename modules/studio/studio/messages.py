@@ -121,7 +121,7 @@ CONFIG_STORAGE_ONLY_LOCAL = (
 )
 STORE_SLUG_BAD = (
     "The package name must use lowercase letters and digits, with single hyphens between "
-    "words, for example intro-course, and be at most 100 characters. Choose another name."
+    "words, for example intro-course. Choose another name."
 )
 STORE_SLUG_TAKEN = (
     "This course already has a package with that name. Open it, or choose another name."

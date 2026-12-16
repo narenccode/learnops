@@ -301,7 +301,7 @@ def test_without_the_gateway_address_the_save_is_a_503_that_names_the_variable(
 
 
 @pytest.mark.parametrize(
-    "slug", [None, "", "Bad Slug", "UPPER", "-lead", "trail-", "a--b", "a/b", "x" * 400]
+    "slug", [None, "", "Bad Slug", "UPPER", "-lead", "trail-", "a--b", "a/b"]
 )
 def test_a_slug_that_is_not_the_b1_form_is_a_400_and_nothing_is_created(
     client: TestClient, packages: WritingPackages, slug: str | None
@@ -310,6 +310,16 @@ def test_a_slug_that_is_not_the_b1_form_is_a_400_and_nothing_is_created(
     assert response.status_code == 400  # type: ignore[attr-defined]
     assert response.json()["error"] == "bad_slug"  # type: ignore[attr-defined]
     assert packages.created == []
+
+
+def test_a_long_slug_of_the_b1_form_is_not_refused_by_the_route(
+    client: TestClient, packages: WritingPackages
+) -> None:
+    """B1 gives the slug a pattern and no length, so the route adds no limit of its own (review of #432)."""
+    slug = "a" * 400
+    response = upload(client, slug=slug)
+    assert response.status_code == 201  # type: ignore[attr-defined]
+    assert packages.created[0]["slug"] == slug
 
 
 def test_a_course_that_is_not_linked_gets_a_403(

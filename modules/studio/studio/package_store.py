@@ -44,16 +44,15 @@ from psycopg import errors as pg_errors
 from . import messages
 from .package_zip import Limits, export_zip, import_zip
 
-# The B1 slug form, as in the table's check, and a length the table does not have: a name longer than
-# this is a mistake, and it ends up in the file name of a download.
+# The B1 slug form, as in the table's check. B1 gives a slug a pattern and no length (review of #432), so
+# this adds none; a name the table's unique index cannot hold is refused when it is stored.
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-SLUG_MAX = 100
 _HASH_IN_KEY = 16
 _CHUNK = 1024 * 1024
 
 
 def valid_slug(slug: str) -> bool:
-    return len(slug) <= SLUG_MAX and SLUG.fullmatch(slug) is not None
+    return SLUG.fullmatch(slug) is not None
 
 
 class PackageStoreError(Exception):
@@ -146,6 +145,11 @@ def create_package(
         except pg_errors.ForeignKeyViolation:
             _forget(store, key)
             raise PackageStoreError("not_found", messages.STORE_NOT_FOUND) from None
+        except pg_errors.ProgramLimitExceeded:
+            # A name too long for the unique index (about 2.7 kB that does not compress). Nothing was
+            # committed, and it is the name that is wrong, not the database.
+            _forget(store, key)
+            raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
         except psycopg.Error:
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
