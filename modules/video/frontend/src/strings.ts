@@ -66,6 +66,8 @@ export const strings = {
   startUpload: "Start the upload",
   uploading: "Uploading {name}: {percent}%",
   uploadDone: "Uploaded. The lesson is queued and will show as Ready when processing ends.",
+  uploadSettingsBad:
+    "The service did not say how large each upload part should be, so nothing was sent. Reload the page and try again; tell your administrator if it happens again.",
   uploadOffsetBad:
     "The server sent an upload position that does not make sense, so nothing more was sent. Try again in a moment; the upload carries on from where it stopped. Tell your administrator if it happens again.",
   uploadFailed:
