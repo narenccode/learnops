@@ -319,7 +319,10 @@ location /uploads/ {
 }
 ```
 
-`UPLOAD_CHUNK_MB` (default 90, at most 95) is for the browser's tus client, to stay under that 100 MB limit.
+`UPLOAD_CHUNK_MB` (default 90, at most 95) is the size of each part the browser sends, to stay under that 100 MB limit. The page
+asks the service for it (`GET /upload-settings`, any signed-in session, answer `{chunk_bytes, max_bytes}`) before every upload, so
+changing the setting needs a restart of `video-web` and no new build. If the page cannot read it, nothing is sent, because
+guessing a size could break the proxy limit. A value above 95 or not a whole number stops `video-web` at start.
 Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
 set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
 **NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
