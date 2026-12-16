@@ -332,7 +332,9 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
   only), which the check refuses unless the guide lists it. Add a package only after reading #366.
 - **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
-  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works.
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
+  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
+  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
