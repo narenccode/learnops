@@ -571,6 +571,30 @@ finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
 WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
 - **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
+## Smoke test (OPS-01)
+
+`python -m video.smoke` runs one lesson through a running Video service the way a mentor would, for the
+integration harness. **NOT VERIFIED:** it has only run against a fake service; the first real run is on the lab
+tools host.
+
+Steps: `/health` answers; a lesson is created; the test video uploads; transcode finishes; captions, chapters,
+slides and `lesson.json`; the lesson is in the status list; the lesson it created is removed with `video remove`
+(it stays in the trash for 30 days).
+
+Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
+launch; the CSRF token is worked out from it.
+
+The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.
+It holds no address, token or path. Exit codes: **0** pass, **1** fail (a required step failed, the time limit ran
+out or the cleanup failed; the steps after it are `not run`), **2** not run (a setting or the session is missing or
+refused; every step is `not run`). A step that needs the speech service (captions, chapters, slides, `lesson.json`)
+is `not run`, and does not fail the test, until `VIDEO_SMOKE_CAPTIONS=true`.
+
+`--check` and `--dry-run` run no step: they print the same JSON with `not run` and exit 0 when the settings are
+complete, 2 when not. **Undo:** the test removes its own lesson; restore it within 30 days with
+`python -m video.retention --restore FOLDER`.
+
 ## Logs
 
 One JSON object per line on stdout: time, level, event, request id, action, status and duration.
