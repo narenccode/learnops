@@ -1,4 +1,4 @@
-"""Private grade_draft schemas and code-side validation (design Â§4.3(d), Â§9.5)."""
+"""Private grade_draft schemas and code-side validation (design §4.3(d), §9.5)."""
 
 from __future__ import annotations
 
