@@ -33,7 +33,14 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from contracts import MarkingTable, TableProblem, read_marking_table_html
-from moodle_ws import Assignment, Course, FileNotFound, Submission, SubmittedFile
+from moodle_ws import (
+    Assignment,
+    Course,
+    FileNotFound,
+    MoodleClient,
+    Submission,
+    SubmittedFile,
+)
 from moodle_ws.grade_write import LOCKED_STATES, WRITABLE_STATES
 
 from .submission_content import (
@@ -82,6 +89,9 @@ class SubmissionPlan:
     attempt_number: int
     status: SubmissionStatus
     parts: Mapping[str, str]  # part -> "found" or a reason code; empty if not submitted
+    # The demo link when found: learner-originated, never printed or stored in a table; the fetch
+    # job passes it to the http_check job that tests it (design §5.3, §9.3).
+    demo_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -157,6 +167,16 @@ def plan_fetch(
     return FetchPlan(course, tuple(plans))
 
 
+def file_reader(client: MoodleClient) -> ReadFile:
+    """Downloads a submitted file through the Moodle client (B4), up to the bytes asked for."""
+
+    def read(file: SubmittedFile, max_bytes: int) -> bytes:
+        # `_report_from_file` refuses an external file (no path) before calling this.
+        return client.download(str(file.path), max_bytes, expected_size=file.size)
+
+    return read
+
+
 def assignment_status(assignment: Assignment) -> AssignmentStatus:
     """The first reason that stops grading, in a fixed order, or "to_grade". The marking table is
     read after these (`read_table`): each of them is cheaper and needs no parsing."""
@@ -194,8 +214,12 @@ def _submission_plan(
     submission: Submission, read_file: ReadFile | None
 ) -> SubmissionPlan:
     status = submission_status(submission)
-    parts = _parts(submission, read_file) if status == "to_grade" else {}
-    return SubmissionPlan(submission.user_id, submission.attempt_number, status, parts)
+    if status != "to_grade":
+        return SubmissionPlan(submission.user_id, submission.attempt_number, status, {})
+    parts, demo_url = _parts(submission, read_file)
+    return SubmissionPlan(
+        submission.user_id, submission.attempt_number, status, parts, demo_url
+    )
 
 
 def submission_status(submission: Submission) -> SubmissionStatus:
@@ -211,18 +235,21 @@ def submission_status(submission: Submission) -> SubmissionStatus:
     return "to_grade"
 
 
-def _parts(submission: Submission, read_file: ReadFile | None) -> dict[str, str]:
+def _parts(
+    submission: Submission, read_file: ReadFile | None
+) -> tuple[dict[str, str], str | None]:
+    """Each part's "found" or reason code, and the demo link when it was found."""
     text = ""
     kind: Literal["html", "plain"] = "plain"
     if submission.online_text is not None:
         format_ = TEXT_FORMATS.get(submission.online_text.format)
         if format_ is None:
-            return dict.fromkeys(PARTS, "text_format_not_read")
+            return dict.fromkeys(PARTS, "text_format_not_read"), None
         text, kind = submission.online_text.text, format_
     try:
         content = read_submission_content(text, kind, {})
     except NotDefinedInV1 as refused:
-        return dict.fromkeys(PARTS, f"not_defined_{refused.reason}")
+        return dict.fromkeys(PARTS, f"not_defined_{refused.reason}"), None
     found: dict[str, str] = {
         "repository": content.repository.error or "found",
         "demo": content.demo.error or "found",
@@ -231,7 +258,7 @@ def _parts(submission: Submission, read_file: ReadFile | None) -> dict[str, str]
     report_file = _report_file(submission.files)
     if found["report"] == "field_missing" and report_file is not None:
         found["report"] = _report_from_file(text, kind, report_file, read_file)
-    return found
+    return found, content.demo.value
 
 
 def _report_file(files: Sequence[SubmittedFile]) -> SubmittedFile | None:

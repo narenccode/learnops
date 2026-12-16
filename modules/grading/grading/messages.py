@@ -30,7 +30,8 @@ PROGRAM_HELP: Final = (
 )
 FETCH_HELP: Final = (
     "Read a course's assignments and submissions from Moodle. --dry-run lists what a fetch would "
-    "take; --check tests that Moodle answers. Storing needs the grading database, not built yet."
+    "take; --check tests that Moodle answers. Without either, it queues a fetch job for the fetch "
+    "worker (python -m grading.worker fetch), which stores what it reads."
 )
 HELP_SITE: Final = "The Moodle site: moodle53 (LearnOps supports Moodle 5.3 only)."
 HELP_SHORTNAME: Final = "The course's short name in Moodle."
@@ -48,9 +49,22 @@ ERR_MISSING: Final = (
 ERR_BAD_SITE: Final = "--site must be one of: {sites}."
 ERR_BLANK: Final = "--{name} must not be blank."
 ERR_BOTH_MODES: Final = "--dry-run and --check cannot be used together; choose one."
-ERR_NOT_BUILT: Final = (
-    "A fetch cannot store anything yet: the grading database (design section 13, row 13) is not "
-    "built. Nothing was read or changed. Use --dry-run to see what a fetch would take, or --check."
+FETCH_NO_DATABASE: Final = (
+    "Queuing a fetch needs the grading database: set GRADING_DATABASE_URL. Nothing was queued. "
+    "Use --dry-run to see what a fetch would take, or --check."
+)
+FETCH_DATABASE_DOWN: Final = (
+    "The grading database did not answer ({kind}), so nothing was queued. Try again, or check "
+    "GRADING_DATABASE_URL."
+)
+FETCH_QUEUED: Final = (
+    "Queued fetch job {id} for course {course_id} ({shortname}) on {site}. Start the worker to "
+    "run it: python -m grading.worker fetch. Undo: before it runs, set the job's status to "
+    "'cancelled' (see the module README)."
+)
+FETCH_ALREADY_QUEUED: Final = (
+    "A fetch of course {course_id} on {site} is already {status} (job {id}); "
+    "nothing new was queued."
 )
 ERR_COURSE_NOT_FOUND: Final = (
     "The course was not found, or the service account cannot see it. Check the short name and "
@@ -121,3 +135,115 @@ STATUS_TEXT: Final = {
     "released": "not graded, already released in Moodle (not written)",
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
+
+# --- the job queue (design §6.3) ---------------------------------------------------------------
+
+QUEUE_SETTING_RANGE: Final = (
+    "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
+    "to use the default ({default})."
+)
+
+# --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
+# Every refusal is {code, message, hint}: what happened, then what to do next.
+
+HEALTH_OK: Final = "ok"
+HEALTH_DEGRADED: Final = "degraded"
+ERRORS: Final[dict[str, tuple[str, str]]] = {
+    "session_ended": (
+        "Your session has ended or was not found.",
+        "Open the grading assistant again from your Moodle course.",
+    ),
+    "session_wrong_tool": (
+        "This session was started for another LearnOps tool.",
+        "Open the grading assistant from its own link in your Moodle course.",
+    ),
+    "not_allowed": (
+        "The grading assistant is for mentors and administrators only.",
+        "If you mark this course, ask your Moodle administrator to check your role.",
+    ),
+    "gateway_not_set_up": (
+        "The LTI gateway does not know the grading assistant yet.",
+        "Ask the tool administrator to register the grading tool in the gateway.",
+    ),
+    "gateway_unavailable": (
+        "The LTI gateway did not answer, so your session could not be checked.",
+        "Try again in a minute. If it keeps failing, tell the tool administrator.",
+    ),
+    "gateway_bad_answer": (
+        "The LTI gateway gave an answer the grading assistant cannot use.",
+        "Tell the tool administrator; nothing was changed.",
+    ),
+    "gateway_not_configured": (
+        "The grading assistant is not connected to the LTI gateway.",
+        "The tool administrator sets GRADING_LTI_GATEWAY_URL.",
+    ),
+    # Course access (design §6.1, SEC-02) and the CSRF check (SEC-09).
+    "course_not_found": (
+        "This course was not found.",
+        "Open the grading assistant from the Moodle course you want to work on.",
+    ),
+    "course_not_linked": (
+        "This Moodle course is not linked to LearnOps yet.",
+        "Ask the tool administrator to link the course, then open the grading assistant again.",
+    ),
+    "database_not_configured": (
+        "The grading assistant is not connected to its database.",
+        "The tool administrator sets GRADING_DATABASE_URL.",
+    ),
+    "database_unavailable": (
+        "The grading database did not answer, so your course could not be checked.",
+        "Try again in a minute. If it keeps failing, tell the tool administrator.",
+    ),
+    "not_from_the_page": (
+        "This change did not come from the grading assistant's own page, so it was refused.",
+        "Reload the grading assistant from your Moodle course and try again.",
+    ),
+    "csrf_not_configured": (
+        "The grading assistant does not know its public address, so it cannot accept changes.",
+        "The tool administrator sets GATEWAY_BASE_URL.",
+    ),
+}
+CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
+CONFIG_BAD_SECONDS: Final = (
+    "{name} must be a number of seconds above 0. Set it, or remove it to use {default}."
+)
+CONFIG_BAD_LOG_LEVEL: Final = "{name} must be DEBUG, INFO, WARNING or ERROR."
+CONFIG_BAD_URL: Final = "{name} must be an http or https address with a host and no user name, query or fragment."
+CONFIG_BAD_DATABASE_URL: Final = (
+    "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
+    "password."
+)
+
+# --- the worker command (design §6.2, §6.4) ----------------------------------------------------
+
+WORKER_HELP: Final = (
+    "Run a grading worker until it is stopped (SIGTERM or Ctrl+C). --dry-run lists the jobs it "
+    "would claim; --check tests the settings, the database and Moodle for the queued jobs."
+)
+WORKER_BAD_USAGE: Final = (
+    "Those options were not understood. Use: python -m grading.worker fetch|http_check "
+    "[--dry-run | --check] [--config FILE]."
+)
+WORKER_NO_DATABASE: Final = (
+    "A worker needs the grading database: set GRADING_DATABASE_URL to a postgresql:// address. "
+    "Its value is never shown."
+)
+WORKER_DATABASE_DOWN: Final = (
+    "The grading database did not answer ({kind}). Check GRADING_DATABASE_URL and that the "
+    "database is running."
+)
+WORKER_DRY_RUN: Final = (
+    "Dry run: {count} {kind} job(s) would be claimed; nothing was claimed."
+)
+WORKER_DRY_RUN_JOB: Final = (
+    "  job {id}: course {course} on {site}, attempt {attempt} of {most}"
+)
+WORKER_CHECK_MOODLE: Final = "Course {course} on {site}: {error}"
+WORKER_CHECK_NO_COURSE: Final = (
+    "Course {course} on {site} was not found, or the service account cannot see it."
+)
+WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued fetch jobs."
+WORKER_CHECK_OK_HTTP: Final = (
+    "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
+    "reaches Moodle; it tests demo links from the lab's tools host."
+)

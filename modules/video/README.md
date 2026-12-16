@@ -1,9 +1,14 @@
-# Video service (`modules/video`), Release 3 skeleton
+# Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4). This skeleton gives the Video module the pieces every LearnOps service
-has (PRD OPS-01 to OPS-04): configuration from the environment, JSON logs, `GET /health`, and a
-Compose entry. It has **no** upload, processing, database or LTI yet; those arrive in later pull
-requests, one requirement each (design `docs/design/video.md`, section 13).
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+
+- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
+  routes, and the commands for re-processing, retention and removal.
+- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
+  snippet are code with no route or page that calls them.
+- **Missing:** the upload server and form, every web page, and approving a new version.
+
+The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
 The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
@@ -237,7 +242,13 @@ recording every step in `video.step`.
 - Each step gets only the settings it needs: no database password or other service's key unless it uses it.
 - A worker whose job was recovered stops, and cannot change the new holder's steps.
 - Claim, success, retry, failure and recovery each write an audit entry (`system:video-worker`, OPS-06).
-- Nothing creates jobs yet; the upload (FR-V-01) will.
+- Nothing creates `process` jobs yet; the upload (FR-V-01) will.
+- **Process again (FR-V-11):** `python -m video.reprocess courses/<course>/<module>/<lesson>` (`--check`,
+  `--dry-run`, `--config`) queues a `reprocess` job for a ready lesson whose raw upload still exists. The
+  lesson stays ready. The new files are written under `.pending/<folder>/`: an approved lesson's wait there for
+  approval; a draft lesson's replace its folder only when the run has finished, and the old folder is kept at
+  `.trash/<folder>/reprocess-<job id>/`. **Undo:** set the job's state to `failed` before it runs; for a draft
+  lesson that has run, move that old folder back.
 - **Undo:** stop the worker. To run a lesson again, set its job's `state` to `queued`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
@@ -250,17 +261,95 @@ recording every step in `video.step`.
 
 `video.lessons` turns the upload form's module and lesson numbers and titles into the B6.1 folder
 (`courses/<course>/01-<module>/02-<lesson>`) and records the lesson as `uploading`, with an audit entry. A
-second lesson with the same folder is refused. **Nothing calls it yet:** the form and its route need the
-sign-in check and the upload, which are not built. **Undo:** delete the lesson row; no file is written.
+second lesson with the same folder is refused. **`POST /lessons`** (JSON: `module_number`, `module_title`,
+`lesson_number`, `lesson_title`) is the route behind the upload form. It takes the platform and course from the
+checked session, never from the form, and names the course folder from the course's short name in
+`shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
+It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
+calls it yet.** **Undo:** delete the lesson row; no file is written.
 
-## Upload file checks (part of FR-V-01)
+## Uploads (FR-V-01, part of FR-V-02)
 
-`video.uploads.checks` refuses an upload by name and size (mp4, mov, mkv, webm; at most `VIDEO_MAX_UPLOAD_BYTES`)
-and by its first bytes, and reads `UPLOAD_CHUNK_MB` (default 90, at most 95). An MP4 named `.mov` is accepted on
-purpose: both are the same kind of container. **Nothing calls it yet:** the
-upload server (`tusd`) and its authorisation are not built. **Undo:** nothing is written.
+Resumable chunked uploads use the tus protocol. Three pieces work together; **no browser page uses them yet**.
+
+- **`video-tusd`** (`tusproject/tusd`, pinned, MIT) receives the chunks and keeps the unfinished file under
+  `tus/` in the media folder. Published on `127.0.0.1` only (`VIDEO_TUSD_PORT`).
+- **`video-upload-hooks`** (`video.uploads.hooks_web`) answers tusd. Before an upload starts it checks the session
+  (mentor of the lesson's course, or an administrator of the platform), the page (`X-LearnOps-CSRF` and `Origin`,
+  SEC-09), the name and size (`video.uploads.checks`) and that the lesson waits for that file, then writes the
+  `video.upload` row and an audit entry. When the file is finished it checks the **first bytes** against the
+  extension (SEC-05), moves it to `raw/<lesson id>/<role>.<ext>` and, for the main file, queues the lesson for
+  processing (`process` job). A file that is not a video is deleted and the upload marked `aborted`. If the database fails after the file was moved, the file is put back in `tus/` and the upload stays `in_progress`; the same finish call again completes it (it also finds a file already in `raw/`). If the upload was stopped meanwhile, the moved file is removed unless a completed upload recorded that same raw file. Two finish calls that overlap are safe: the one that finds the file already moved carries on. **It has no
+  ports and must never be published:** the finish and stop calls carry no session.
+- **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
+  `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
+
+The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
+
+```
+location = /uploads-auth {
+    internal;
+    proxy_pass http://127.0.0.1:8010/uploads-auth;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;
+}
+location /uploads/ {
+    auth_request /uploads-auth;
+    client_max_body_size 100m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:8020;
+}
+```
+
+`UPLOAD_CHUNK_MB` (default 90, at most 95) is for the browser's tus client, to stay under that 100 MB limit.
+Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
+set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
+**NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
+copies of them), the proxy example, the shared folder's permissions, a 4 GB upload, a resume after a restart, and
+the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
+with `python -m video.retention --apply` after the retention period.
+
+## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
+
+The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
+command line tools, so the rules are the same:
+
+| Route | Who | What |
+|---|---|---|
+| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
+| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
+| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+
+The course always comes from the session; a lesson of another course is "not found". Every change needs the
+CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
+ones) and `MEDIA_BASE_URL` for the snippet. **NOT VERIFIED:** the media folder mounted into `video-web` in
+Compose (the Compose change comes with the upload service), the routes against a running gateway, and the pasted
+snippet in Moodle 5.3.
 
 ## Lesson status (FR-V-10)
+
+`GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
+re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
+under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+folder, never from `.pending/`. A missing or invalid file, or a media store that cannot be opened (a wrong or missing
+setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
+A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
+
+**Where the media is.** The detail also gives `folder` (the lesson's relative folder, for example
+`courses/intro/01-basics/01-welcome`) and `media_base_url` (`MEDIA_BASE_URL` with no trailing slash). The page puts
+a file's address together as `media_base_url` + `/` + `folder` + `/` + a relative path (`720p.mp4`, `poster.jpg`,
+a slide's `thumb`), so the media is played from the media server and the tool stores no URL (C-08). `media_base_url`
+is an empty text when `MEDIA_BASE_URL` is not set or is not a plain https address (no user name, query, fragment,
+space or control character, and a host name and port that parse; a malformed value never stops the service from starting);
+the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
+these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
+Signing is `none`, so anyone who knows a path can open the file (design section 9).
+
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:
@@ -280,6 +369,173 @@ container. **Undo:** unset either variable to turn the routes off.
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
 site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+
+## Chapter title edits (part of FR-V-05)
+
+`video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
+The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
+same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
+the sign-in check and the front end. Edits of one lesson run one at a time
+(a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
+The chapters step does not take this lock. **Undo:** copy the
+backup from `.trash/<lesson>/` over `chapters.json`.
+
+## Audit entries of the commands (OPS-06)
+
+`video.transcode`, `video.slides` and `video.manifest` record `<step>.start` before they write, with the
+lesson folder's slugs (a transcode outside `courses/` is recorded without them). They need
+`VIDEO_DATABASE_URL`; without it, or if the entry cannot be saved, nothing is written. `--dry-run` and
+`--check` need no database. The entry says a run was started, not that it succeeded.
+
+## Retention (FR-V-15)
+
+```
+python -m video.retention                      # list what is due; changes nothing
+python -m video.retention --check              # exit 1 when something is due
+python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
+python -m video.retention --restore courses/<course>/<module>/<lesson>
+python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
+```
+
+- **Raw upload files** are deleted `RETENTION_RAW_DAYS` (30) after the lesson is ready, never while a job waits
+  or runs, and never from under `courses/`. The uploader's id is cleared with them.
+- **Unfinished uploads** are removed 30 days after their last activity.
+- **Lessons** are never removed automatically. With `VIDEO_LESSON_MAX_AGE_DAYS` set and `--lessons`, a ready lesson
+  older than that moves to `.trash/removed/` and is hidden. Snippets for it stop playing until restored.
+- Every change writes an audit entry. It needs `VIDEO_DATABASE_URL` and the storage settings.
+- **A restored lesson keeps its age**, so if it is still older than `VIDEO_LESSON_MAX_AGE_DAYS` the next
+  `--apply --lessons` removes it again (it asks first).
+- **If a removal is killed midway** (power cut), the lesson is still listed but its files are under
+  `.trash/removed/`: move them back by hand.
+- **Deleting is in two parts:** a file is first held under `.trash/deleting/` and deleted only after the database
+  change is committed; a failed commit puts it back. If the command says files could not be deleted, delete them
+  there by hand.
+- **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
+  after that `--apply` deletes them for good.
+- **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
+- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+
+## Approve or discard (C-09, part of FR-V-11)
+
+`video.approval.core.approve` marks a `ready` lesson of the launched course as approved, with who and when and
+an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
+the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
+`discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
+the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
+failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
+
+## Backup and restore (OPS-08)
+
+This is a **whole-tool** operation, not a Video-only one: back up the **whole** tool database (every module's
+schema) **and** the media store, at the same time. A dump of only `shared` and `video` would restore a
+`shared.schema_migration` table that says other modules' migrations are applied while their tables are missing.
+Restoring **replaces every module's data** with what it was at the backup, so agree it with every module owner.
+
+**Stop every writer first**, for both backup and restore: every module's web service and worker, the LTI
+gateway, database migrations, and any command or scheduled task that writes (for Video: the step commands,
+`video.retention`, `video.remove` and `video.reprocess`).
+
+### Back up
+
+```powershell
+pg_dump -Fc -f learnops-tool.dump "<database address>"
+```
+
+- `MEDIA_STORAGE=local`: copy the whole `MEDIA_ROOT` folder, hidden `.trash/` and `.pending/` included. Note the number of files.
+- `MEDIA_STORAGE=s3`: copy **every object** in `MEDIA_S3_BUCKET`, `.trash/` and `.pending/` included, with your
+  provider's copy or sync tool. Keys start at the bucket root: keep each key exactly as it is, and any object
+  metadata (such as content type). Note the number of objects.
+
+Start the services again when both copies have finished without an error.
+
+### Restore
+
+1. With the writers still stopped, restore into an **empty** database whose accounts (roles) already exist:
+
+   ```powershell
+   pg_restore --exit-on-error --single-transaction -d "<empty database address>" learnops-tool.dump
+   ```
+
+2. Put the media **from the same backup** back: the whole folder at `MEDIA_ROOT`, or every object into an empty
+   `MEDIA_S3_BUCKET` under the same keys. Compare the number of files or objects with the one you noted.
+3. Check that the two match, with the Video settings (`VIDEO_DATABASE_URL`, `MEDIA_*`) pointing at the
+   restored copies:
+
+   ```powershell
+   python -m video.restore_check --check
+   ```
+
+   Run it from `modules/video`, with `libs` on `PYTHONPATH`. It only reads. For every completed upload it wants
+   the raw file; for every ready lesson it wants `lesson.json`, each file the manifest lists, `poster.jpg` and
+   each slide thumbnail. Exit code 0 means nothing is missing, 1 lists what is, 2 means it could not run. It
+   checks that files are **there**, not that their bytes are unchanged.
+
+4. Start the services only when the restore exited without an error and the check passed.
+
+A backup holds lecture recordings and personal data. Who may read it, how long it is kept and how it is
+deleted are in `docs/data-map.md` ("Backups"). **Retention of source media does not remove backup copies.**
+The database dump and restore were **tried** on a throwaway PostgreSQL 16; the check is tested on a local
+folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
+**restoring from S3**.
+
+## BigBlueButton intake (FR-V-09, part)
+
+```
+python -m video.bbb            # fetch new recordings and queue them
+python -m video.bbb --dry-run  # say what would happen
+python -m video.bbb --check    # exit 1 when something is new; shows the last successful poll
+python -m video.bbb --watch    # poll every VIDEO_BBB_POLL_SECONDS (300) until stopped
+```
+
+Off unless `FEATURE_BBB_INTAKE=true`; needs `BBB_URL` (https), `BBB_SECRET`, `VIDEO_DATABASE_URL` and the
+storage settings. Each published recording with a **video** format is fetched once (from the BigBlueButton
+server only) into `raw/<lesson>/`, recorded as a lesson under `courses/<course>/live-<cohort>/NN-<topic>`
+with an audit entry, and queued for the normal pipeline. A download that the server cuts short (fewer bytes than its
+Content-Length) or that takes over 4 hours counts as a failed try. A failed download is tried again on the next run, but only
+**3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
+after the third the recording is **given up on** and left alone, and its part-written file is deleted.
+
+- **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
+  lab. Cohort falls back to `all`.
+- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
+  every recording is left until something does.
+- While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
+  in one `video.job` row of kind `bbb_poll`.
+- **Not built:** showing the last poll on the status page.
+
+**As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
+default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and
+`BBB_SECRET` in `.env` (the secret is passed through from the environment, never written in the file), make sure
+`VIDEO_MEDIA_DIR`, `VIDEO_UID` and `VIDEO_GID` match the media folder, then:
+
+```
+docker compose --profile bbb up -d video-bbb-poll   # start it
+docker compose logs video-bbb-poll                  # what it did; says what is missing if a setting is wrong
+docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check   # last poll, what was given up on
+docker compose --profile bbb stop video-bbb-poll    # stop it (undo: lessons it created stay; see below)
+```
+
+With the feature off the service prints that and exits; Compose does not restart it (`restart: on-failure:5`). A wrong
+setting (the message names it) exits 2: Compose tries five times and then leaves it stopped, so `docker compose ps` shows
+`Exited (2)`; fix `.env` and start it again. **After a reboot of the host it does not start by itself** (unlike the
+services that use `unless-stopped`): run `docker compose --profile bbb up -d video-bbb-poll` again.
+It has no port and no health check, because it is a loop and not a server; `--check` and the logs are how you look
+at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
+running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
+been started against a real BigBlueButton or on the tools host (needs the lab).
+- `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
+  interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
+  until someone acts.
+- **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
+  `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
+- **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
+  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+- **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
+  `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
+  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+- **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
 
 ## Logs
 

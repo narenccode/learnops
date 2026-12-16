@@ -11,14 +11,24 @@ import math
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from pathlib import Path
 from typing import Any
 
 import psycopg
 from fastapi import Request
+from media_storage.base import MediaStore
 
 from studio import messages
 from studio.auth import AccessRefused
 from studio.course_access import CourseLink, CourseLinks
+from studio.package_store import (
+    Package,
+    PackageStoreError,
+    Version,
+    export_version,
+    find_package,
+    list_packages,
+)
 
 # Parameters only: the issuer and the context id come from a session, but never go into the text.
 FIND_COURSE_LINK = (
@@ -60,6 +70,43 @@ class PostgresCourseLinks:
         if not isinstance(value, str) or not value:
             raise _down()
         return CourseLink(id=value)
+
+
+class PostgresPackages:
+    """The packages routes' source: the store's read functions on a read-only connection.
+
+    One short connection per call, like `PostgresCourseLinks`. A database that cannot be reached, or that
+    is cut off by the timeout, is `database_unavailable`; the text of the error can hold the database
+    address, so it is not kept."""
+
+    def __init__(
+        self, connect: Callable[[], AbstractContextManager[Any]], store: MediaStore
+    ) -> None:
+        self._connect = connect
+        self._store = store
+
+    def find(self, package_id: uuid.UUID) -> Package | None:
+        with self._open() as connection:
+            return find_package(connection, package_id)
+
+    def of_course(self, course_link_id: uuid.UUID) -> list[Package]:
+        with self._open() as connection:
+            return list_packages(connection, course_link_id)
+
+    def export(self, package: Package, destination: Path) -> Version:
+        """Copy the current version of `package` to `destination`, checked against its hash."""
+        with self._open() as connection:
+            return export_version(
+                connection, self._store, package.course_link_id, package.id, destination
+            )
+
+    def _open(self) -> AbstractContextManager[Any]:
+        try:
+            return self._connect()
+        except (psycopg.Error, OSError):  # a timeout is an OSError too
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            ) from None
 
 
 def _down() -> AccessRefused:

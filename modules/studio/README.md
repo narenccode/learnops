@@ -12,7 +12,7 @@ writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
 ## Course package zips (FR-S-02, library only)
 
 `studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
-yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+yet; `studio.package_store` (below) uses it to keep versions.
 
 - `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
   package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
@@ -28,6 +28,118 @@ yet, and the Docker image does not carry `libs/` yet, so it runs from source onl
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
 
+## Stored packages and versions (FR-S-02, library)
+
+`studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
+zip per version in the storage folder. Only the three read routes below call it; nothing writes through a route yet. The Studio image now copies `libs/media_storage`
+and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
+
+- `create_package(connection, store, course_link_id, slug, folder, author)` stores `folder` as version 1.
+- `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
+  stored (`version_conflict`). Content equal to the current version stores nothing and returns the current one.
+- `get_package`, `list_packages`, `export_version` and `unpack_version` read. Every call names the course: a
+  package of another course is "not found", exactly like an unknown one (SEC-02).
+- A version is the whole package as one zip made by `export_zip`, under the key
+  `packages/<package-id>/v<number>-<start of the hash>.zip`. `content_hash` is the SHA-256 of the zip.
+- The file is written first, then one transaction adds the version row and moves the package's current
+  version. If the database step fails, the earlier version stays current. A failed save can leave a file
+  that no row refers to; it is harmless, and is deleted only when the failure is certain (a refused name).
+- Errors are `PackageStoreError` with a stable `code` (`bad_slug`, `slug_taken`, `version_conflict`,
+  `not_found`, `storage_failed`, `database_unavailable`) and a message for the mentor.
+- The functions take an open psycopg connection in autocommit mode. Database accounts and grants are still
+  undecided (design section 12), so the same `STUDIO_DATABASE_URL` serves reads and writes for now.
+
+**Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
+unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both.
+A package points at its course in `shared.course_link`, so a dump of `studio` alone cannot be restored. A dump
+of `shared` is not enough either: `shared.schema_migration` also lists the migrations of Checker and Video, so
+after loading it `db_migrate up --check` says "Nothing to apply" while those two schemas do not exist, and both
+modules fail on missing tables. Pick the line that fits the deployment:
+
+```bash
+# One database serves every module (the Compose setup): dump all of it.
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
+tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
+# restore: load the SQL into an empty database (it brings back every schema), then unpack the archive
+tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
+```
+
+To restore Studio alone, dump `shared` and `studio`, and after loading remove the other modules' migration rows,
+so that `db_migrate up` creates their (empty) schemas again:
+
+```bash
+pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+# restore: load the SQL into an empty database, then
+psql "$DATABASE_URL" -c "DELETE FROM shared.schema_migration WHERE area NOT IN ('shared','studio')"
+PYTHONPATH=libs python -m db_migrate up
+```
+
+Both dumps hold `shared.audit_log` (the audit entries of every module) and `shared.course_link` (the LTI issuer
+and context of each course), and the package rows hold the LTI `iss` and `sub` of each author. The backup file
+is kept like the database: same access, same retention, never in a shared folder or in Git.
+
+A file in `packages/` that no `studio.package_version.storage_path` names can be deleted; that is the only
+cleanup there is, and nothing does it yet.
+
+**Undo:** delete the rows (the Database section below) and the folder `STUDIO_STORAGE_ROOT`. Nothing else
+is changed.
+
+**Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
+Studio image was not built; two Studio services sharing one folder over a network share was not tried.
+
+## Package routes that read (FR-S-02, FR-S-10)
+
+Three routes, for a mentor of the course or an administrator. A learner is refused (403, EXT-07) before
+anything is read. They need a gateway session, `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without the
+last two they answer 503 and say which to set. Nothing is written: the database connection is read-only.
+
+| Route | Answer |
+|---|---|
+| `GET /api/packages` | The packages of the **launch course**, by name, each with its current version (`number`, `content_hash`, `created_at`) or `null` if it has none. An administrator gets the launch course too. A course that is not in `shared.course_link` is 403 `course_not_linked`. |
+| `GET /api/packages/{id}` | The same fields for one package. |
+| `GET /api/packages/{id}/export` | The current version as the zip that was stored, `attachment; filename="<name>-v<number>.zip"`. The zip is checked against its saved SHA-256 first; a copy that no longer matches is never sent. |
+
+- **Another course's package:** 403 `other_course` for a mentor; an administrator reaches any package. An id
+  that does not exist, or is not a lower-case hyphenated UUID, is 404 `not_found`.
+- **The answers hold no author, no storage key and no course link.** An author's `sub` means nothing to a mentor.
+- **A package with no version** opens with `current: null` and has nothing to export (404).
+- **Database or storage down:** 503 "try again in a minute"; a stored zip that no longer matches its hash is 500
+  and tells the mentor to ask the LearnOps administrator, who can restore the packages from the backup.
+- **The download** is copied to a folder of its own under the tool host's temporary folder and removed when the
+  answer has been sent, or at once if the copy fails.
+- **Not done:** the routes that write (create, import a zip, save a version), the upload limits that go with
+  them, validation on save, and the preview and the editor. No route is run against a live Moodle launch.
+
+**Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
+`STUDIO_DATABASE_URL` and they answer 503.
+
+## The command line: `studio validate` (FR-S-11, part)
+
+```bash
+python -m studio validate <package folder or zip> [--dry-run | --check]
+```
+
+Checks a course package against B1 and prints each error with what to do next. Run it from `modules/studio` with
+`PYTHONPATH=.:../../libs` (the Docker image sets the path itself once a command is added to it).
+
+- **Exit codes (OPS-05):** `0` no B1 errors, `1` B1 errors found, `2` the package could not be read or the command was wrong
+  (a missing path, a file that is not a zip, a refused zip, a bad option, or a crash inside the checker, which is never
+  reported as `1`). A folder without `course.yaml` is a B1 error
+  (exit `1`); a zip without one is refused (exit `2`).
+- **Read-only.** `--dry-run` and `--check` run the same check, as the design says; `--dry-run` also prints a line saying so.
+  Using both is refused. A zip is unpacked into a temporary folder that is removed afterwards, with the same limits
+  as the upload (PRD SEC-05).
+- **Not a full check.** Only B1 runs. The output always says "Not checked" for the course rules (FR-S-03) and for the B1 rules
+  that need the course rules library, so "no B1 errors" is never read as "the course is good".
+- **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
+- **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
+- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
+  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
+  reader is shared.
+- Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
+
+**Undo:** nothing to undo; the command only reads.
+
 ## Page HTML (FR-S-05, library only)
 
 `studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
@@ -40,7 +152,7 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
-## Session and course access (FR-S-10, library and one route)
+## Session and course access (FR-S-10)
 
 Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
 `__Host-learnops-session` cookie; Studio asks the gateway about that cookie (`GET /lti/session?tool=studio`)
@@ -54,7 +166,7 @@ and nothing else (no name, email or cookie).
   message. Studio never lets a request through when it cannot check it.
 - **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
   they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
-  No package route calls it yet.
+  The package routes below call it.
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
@@ -93,6 +205,8 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
+| `STUDIO_STORAGE_ROOT` | Folder where packages are kept (libs/media_storage, prefix `STUDIO_STORAGE`). **No default**, so Studio never shares Video's folder. Unset: packages cannot be stored | none |
+| `STUDIO_STORAGE_STORAGE` | `local` only in Release 2; `s3` is refused (design section 12 item 29) | `local` |
 | `STUDIO_DATABASE_URL` | PostgreSQL address (`postgresql://`). **It holds a password: set it in your own `.env`, never in the repository.** It is never printed or logged. Empty: routes that need the database answer 503 | empty |
 | `STUDIO_DATABASE_TIMEOUT_SECONDS` | How long Studio waits to connect and for one query | `5` |
 
@@ -148,10 +262,11 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo, which deletes every package, version and build row.** Back the schema up first:
+**Undo, which deletes every package, version and build row.** Back the database up first (the whole of it, so
+that the dump can be restored, as above):
 
 ```bash
-pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
 PYTHONPATH=libs python -m db_migrate down studio
 ```
