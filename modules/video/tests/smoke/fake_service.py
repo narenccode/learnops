@@ -31,6 +31,7 @@ class FakeService:
     still_listed_after_removal: bool = False
     requests: list[tuple[str, str, dict[str, str], bytes]] = field(default_factory=list)
     removed: bool = False
+    list_breaks_after_removal: str = ""  # "network" or "error"
     received: int = 0
     length: int = 0
 
@@ -68,6 +69,10 @@ class FakeService:
         if method == "GET" and path == f"/lessons/{LESSON}":
             return reply(200, self.detail())
         if method == "GET" and path == "/lessons":
+            if self.removed and self.list_breaks_after_removal == "network":
+                raise NetworkError("down")
+            if self.removed and self.list_breaks_after_removal == "error":
+                return reply(500, {"error": "x"})
             listed = self.in_list and (
                 not self.removed or self.still_listed_after_removal
             )

@@ -578,7 +578,7 @@ slides and `lesson.json`; the lesson is in the status list; the lesson it create
 (it stays in the trash for 30 days).
 
 Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
-They come only from the environment, never the command line. The session value is the gateway session of a mentor
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
 launch; the CSRF token is worked out from it.
 
 The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.

@@ -10,6 +10,7 @@ from video.smoke import messages
 
 VIDEO_SUFFIXES = (".mp4", ".mov", ".mkv", ".webm")
 MAX_VIDEO_BYTES = 200 * 1024**2  # a smoke test uses a small clip
+LOOPBACK = ("localhost", "127.0.0.1", "::1")
 DEFAULT_TIMEOUT = 1800
 DEFAULT_POLL = 5
 
@@ -36,11 +37,11 @@ class SmokeSettings:
         base = _required(env, "VIDEO_SMOKE_BASE_URL").rstrip("/")
         parts = urlsplit(base)
         try:
-            ok = (
-                parts.scheme in ("http", "https")
-                and bool(parts.hostname)
-                and parts.port != 0
+            # The session cookie goes on every request: plain http only for this computer (development).
+            secure = parts.scheme == "https" or (
+                parts.scheme == "http" and parts.hostname in LOOPBACK
             )
+            ok = secure and bool(parts.hostname) and parts.port != 0
         except ValueError:
             ok = False
         if (

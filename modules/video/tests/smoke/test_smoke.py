@@ -265,6 +265,9 @@ def test_a_missing_setting_is_exit_2_and_not_run_and_changes_nothing(
     ("name", "value"),
     [
         ("VIDEO_SMOKE_BASE_URL", "ftp://x.example"),
+        ("VIDEO_SMOKE_BASE_URL", "http://tools.example:8443"),
+        ("VIDEO_SMOKE_BASE_URL", "http://127.0.0.1.example"),
+        ("VIDEO_SMOKE_BASE_URL", "http://localhost.example:8000"),
         ("VIDEO_SMOKE_BASE_URL", "not a url"),
         ("VIDEO_SMOKE_TIMEOUT_SECONDS", "0"),
         ("VIDEO_SMOKE_TIMEOUT_SECONDS", "x"),
@@ -315,3 +318,38 @@ def test_help_and_unknown_options_do_not_start_anything(
     seen = capsys.readouterr()
     assert "zq7secret" not in seen.out + seen.err  # the argument's text is not repeated
     assert json.loads(seen.out.strip().splitlines()[-1])["status"] == "not run"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://[::1]:8000",
+        "https://tools.example",
+    ],
+)
+def test_https_is_required_except_for_this_computer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], url: str
+) -> None:
+    code, result, _, _ = run(
+        tmp_path,
+        FakeService("ready"),
+        capsys,
+        VIDEO_SMOKE_BASE_URL=url,
+        VIDEO_SMOKE_CAPTIONS="true",
+    )
+    assert code == 0 and result["status"] == "pass"
+
+
+@pytest.mark.parametrize("breaks", ["network", "error"])
+def test_a_cleanup_that_cannot_be_checked_is_not_a_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], breaks: str
+) -> None:
+    service = FakeService("ready", list_breaks_after_removal=breaks)
+    code, result, removals, _ = run(
+        tmp_path, service, capsys, VIDEO_SMOKE_CAPTIONS="true"
+    )
+    assert code == 1 and result["status"] == "fail"
+    assert states(result)["cleanup"] == "fail"
+    assert removals.folders == [FOLDER]

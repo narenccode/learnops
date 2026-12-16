@@ -5,7 +5,10 @@ phrases: they never hold an address, a token, a path or the text of an error, be
 """
 
 NO_SETTING = "{name} is not set. Set it in the environment and run the test again."
-BAD_URL = "{name} must be an http or https address such as https://tools.example:8443. Fix it and run the test again."
+BAD_URL = (
+    "{name} must be an https address such as https://tools.example:8443 (http is accepted only for localhost, "
+    "127.0.0.1 or [::1]), because the session is sent with every request. Fix it and run the test again."
+)
 BAD_NUMBER = "{name} must be a whole number of seconds above zero. Fix it or remove it to use {default}."
 BAD_FLAG = "{name} must be true or false. Fix it or remove it to use false."
 NO_FILE = "{name} does not name a readable video file (mp4, mov, mkv or webm, up to 200 MB). Fix it and run the test again."
@@ -35,4 +38,7 @@ STEP_FAILED = "the step failed"
 LIST_FAILED = "the lesson is not in the status list"
 REMOVED = "removed (kept in the trash for 30 days)"
 REMOVE_FAILED = "the lesson could not be removed"
+NOT_VERIFIED = (
+    "the status list could not be read after removal, so the removal is not confirmed"
+)
 STILL_LISTED = "the lesson is still in the status list after removal"

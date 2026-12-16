@@ -297,14 +297,15 @@ class SmokeRun:
             self.fail("cleanup", messages.REMOVE_FAILED)
             return
         try:
-            found = _json(self.client.request("GET", "/lessons", dict(self.read))).get(
-                "lessons"
-            )
+            answer = self.client.request("GET", "/lessons", dict(self.read))
         except NetworkError:
-            found = []
-        still = isinstance(found, list) and any(
-            isinstance(x, dict) and x.get("id") == lesson for x in found
-        )
+            self.fail("cleanup", messages.NOT_VERIFIED)  # not confirmed is never a pass
+            return
+        found = _json(answer).get("lessons")
+        if answer.status != 200 or not isinstance(found, list):
+            self.fail("cleanup", messages.NOT_VERIFIED)
+            return
+        still = any(isinstance(x, dict) and x.get("id") == lesson for x in found)
         if still:
             self.fail("cleanup", messages.STILL_LISTED)
         else:
