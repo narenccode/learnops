@@ -67,7 +67,11 @@ def _status_parts(
 
         return create_store(StorageSettings.from_env(env))
 
-    return sessions, PostgresLessons(connect, store), public
+    return (
+        sessions,
+        PostgresLessons(connect, store, env.get("MEDIA_BASE_URL", "")),
+        public,
+    )
 
 
 def _postgres_uploads(env: Mapping[str, str]) -> "Uploads":

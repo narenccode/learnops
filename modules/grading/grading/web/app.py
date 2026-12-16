@@ -16,7 +16,6 @@ import os
 import re
 import time
 import uuid
-from datetime import UTC, datetime
 from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
@@ -74,10 +73,9 @@ def create_app(
     heartbeats: Heartbeats | None = None,
     course_links: CourseLinks | None = None,
     fetches: Fetches | None = None,
-    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> FastAPI:
-    """`sessions`, `heartbeats`, `course_links`, `fetches` and `now` are for tests; the service
-    builds them from the settings."""
+    """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
+    them from the settings."""
     settings = settings or WebSettings.from_env(os.environ)
     if sessions is None and settings.lti_gateway_url:
         sessions = GatewaySessions(
@@ -185,7 +183,7 @@ def create_app(
     # Course routes (later pull requests, and the tests) take the two checks from here.
     app.state.require_course_access = require_course_access
     app.state.require_csrf = require_csrf
-    add_fetch_route(app, fetches, now)
+    add_fetch_route(app, fetches)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

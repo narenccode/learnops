@@ -63,8 +63,8 @@ FETCH_QUEUED: Final = (
     "'cancelled' (see the module README)."
 )
 FETCH_ALREADY_QUEUED: Final = (
-    "A fetch of course {course_id} on {site} was already asked for this hour (job {id}, "
-    "{status}); nothing new was queued."
+    "A fetch of course {course_id} on {site} is already {status} (job {id}); "
+    "nothing new was queued."
 )
 ERR_COURSE_NOT_FOUND: Final = (
     "The course was not found, or the service account cannot see it. Check the short name and "
@@ -221,7 +221,7 @@ WORKER_HELP: Final = (
     "would claim; --check tests the settings, the database and Moodle for the queued jobs."
 )
 WORKER_BAD_USAGE: Final = (
-    "Those options were not understood. Use: python -m grading.worker fetch "
+    "Those options were not understood. Use: python -m grading.worker fetch|http_check "
     "[--dry-run | --check] [--config FILE]."
 )
 WORKER_NO_DATABASE: Final = (
@@ -233,7 +233,7 @@ WORKER_DATABASE_DOWN: Final = (
     "database is running."
 )
 WORKER_DRY_RUN: Final = (
-    "Dry run: {count} fetch job(s) would be claimed; nothing was claimed."
+    "Dry run: {count} {kind} job(s) would be claimed; nothing was claimed."
 )
 WORKER_DRY_RUN_JOB: Final = (
     "  job {id}: course {course} on {site}, attempt {attempt} of {most}"
@@ -243,3 +243,7 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued fetch jobs."
+WORKER_CHECK_OK_HTTP: Final = (
+    "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
+    "reaches Moodle; it tests demo links from the lab's tools host."
+)
