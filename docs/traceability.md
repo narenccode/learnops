@@ -2317,6 +2317,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | Rule | PRD | Test(s) |
 |---|---|---|
 | The page has a title, a main area and a link to skip to it; its text comes from one strings file | UI-03, UI-07 | `frontend/src/App.test.tsx` (`npm test`) |
+| The page title and the message for a browser without JavaScript come from the same strings file, and the message is in the HTML itself | UI-03, UI-07 | `frontend/src/htmlStrings.test.ts` (`npm test`) |
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
