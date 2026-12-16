@@ -1,0 +1,175 @@
+import { useRef, useState, type FormEvent } from "react";
+
+import { ApiError, postJson } from "../api";
+import { fill, strings } from "../strings";
+import type { NewLesson } from "../types";
+import { upload } from "../tus";
+
+const ENDPOINT = "../uploads/";
+const ROLES = ["main", "camera", "screen"] as const;
+type Role = (typeof ROLES)[number];
+
+export interface Form {
+  moduleNumber: string;
+  moduleTitle: string;
+  lessonNumber: string;
+  lessonTitle: string;
+}
+
+/** What is wrong with the form, as words, or null when it can be sent. */
+export function problem(form: Form, main: File | undefined): string | null {
+  const whole = (text: string) => /^\d{1,2}$/.test(text.trim()) && Number(text) >= 1;
+  if (main === undefined) return strings.chooseVideo;
+  if (!whole(form.moduleNumber) || !whole(form.lessonNumber)) return strings.fixNumbers;
+  if (form.moduleTitle.trim() === "" || form.lessonTitle.trim() === "") return strings.fixTitles;
+  return null;
+}
+
+export function UploadPage() {
+  const [form, setForm] = useState<Form>({
+    moduleNumber: "",
+    moduleTitle: "",
+    lessonNumber: "",
+    lessonTitle: "",
+  });
+  const files = useRef<Partial<Record<Role, File>>>({});
+  const [message, setMessage] = useState("");
+  const [progress, setProgress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<NewLesson | null>(null);
+  const stop = useRef<AbortController | null>(null);
+
+  const text = (key: keyof Form) => ({
+    value: form[key],
+    onChange: (event: { target: { value: string } }) =>
+      setForm({ ...form, [key]: event.target.value }),
+  });
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const wrong = problem(form, files.current.main);
+    if (wrong !== null) {
+      setMessage(wrong);
+      return;
+    }
+    setMessage("");
+    setBusy(true);
+    stop.current = new AbortController();
+    try {
+      // The lesson is created (or found again, when the same upload is resumed) before any file goes up.
+      const lesson = await createOrFind(form);
+      for (const role of ROLES) {
+        const file = files.current[role];
+        if (file === undefined) continue;
+        await upload({
+          endpoint: ENDPOINT,
+          file,
+          metadata: { lesson: lesson.id, role, filename: file.name, filetype: file.type },
+          signal: stop.current.signal,
+          onProgress: (sent, total) =>
+            setProgress(
+              fill(strings.uploading, {
+                name: file.name,
+                percent: Math.floor((sent / total) * 100),
+              }),
+            ),
+        });
+      }
+      setProgress("");
+      setDone(lesson);
+    } catch (error) {
+      setProgress("");
+      if (stop.current.signal.aborted) setMessage(strings.uploadStopped);
+      else
+        setMessage(error instanceof Error && error.message ? error.message : strings.uploadFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = (role: Role) =>
+    role === "main"
+      ? strings.fieldMain
+      : role === "camera"
+        ? strings.fieldCamera
+        : strings.fieldScreen;
+
+  return (
+    <section aria-labelledby="upload-title">
+      <h2 id="upload-title">{strings.uploadTitle}</h2>
+      <p>{strings.uploadIntro}</p>
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <label>
+          {strings.fieldModuleNumber}
+          <input inputMode="numeric" autoComplete="off" {...text("moduleNumber")} />
+        </label>
+        <label>
+          {strings.fieldModuleTitle}
+          <input autoComplete="off" {...text("moduleTitle")} />
+        </label>
+        <label>
+          {strings.fieldLessonNumber}
+          <input inputMode="numeric" autoComplete="off" {...text("lessonNumber")} />
+        </label>
+        <label>
+          {strings.fieldLessonTitle}
+          <input autoComplete="off" {...text("lessonTitle")} />
+        </label>
+        {ROLES.map((role) => (
+          <label key={role}>
+            {label(role)}
+            <input
+              type="file"
+              accept=".mp4,.mov,.mkv,.webm,video/*"
+              onChange={(event) => {
+                const picked = event.target.files?.[0];
+                files.current = { ...files.current, [role]: picked };
+              }}
+            />
+          </label>
+        ))}
+        <p role="alert" className="problem">
+          {message}
+        </p>
+        <p role="status" aria-live="polite">
+          {progress}
+        </p>
+        <button type="submit" disabled={busy}>
+          {strings.startUpload}
+        </button>
+      </form>
+      {done !== null && (
+        <p role="status">
+          {strings.uploadDone} <a href={`#/lessons/${done.id}`}>{strings.openLesson}</a>
+        </p>
+      )}
+    </section>
+  );
+}
+
+const key = (form: Form) =>
+  `learnops-lesson:${Number(form.moduleNumber)}:${Number(form.lessonNumber)}`;
+
+/** Makes the lesson. When a reload brings the same form back, the lesson made by the first try is used again
+ * (its id was kept here), so a half-sent file resumes instead of the form failing with "lesson exists". */
+export async function createOrFind(
+  form: Form,
+  store: Pick<Storage, "getItem" | "setItem"> = localStorage,
+): Promise<NewLesson> {
+  try {
+    const made = await postJson<NewLesson>("lessons", {
+      module_number: Number(form.moduleNumber),
+      module_title: form.moduleTitle.trim(),
+      lesson_number: Number(form.lessonNumber),
+      lesson_title: form.lessonTitle.trim(),
+    });
+    store.setItem(key(form), JSON.stringify(made));
+    return made;
+  } catch (error) {
+    const kept = store.getItem(key(form));
+    if (error instanceof ApiError && error.code === "lesson_exists" && kept !== null) {
+      return JSON.parse(kept) as NewLesson;
+    }
+    throw error;
+  }
+}

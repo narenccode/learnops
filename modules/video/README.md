@@ -315,8 +315,12 @@ with `python -m video.retention --apply` after the retention period.
 ## Pages (front end, PRD C4.4)
 
 The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
-**This is the setup and an empty page** (a title, a skip link and a sentence): the upload, status and lesson
-pages come in later pull requests.
+Pages so far (`#/upload`, `#/lessons`, `#/lessons/<id>`): the upload form (FR-V-02, with the camera and screen
+files), the status list with retry (FR-V-10) and a lesson page with its steps and retry. They call the service's own
+routes with relative links, send the CSRF token from `/lti/session` on every change, and send files in 90 MB parts
+with a small tus client (`src/tus.ts`) that carries on after a reload. The usual npm tus client is not used: one of
+its packages has no licence on the registry, which the C-11 check refuses. The chapters, slides, captions preview,
+approve and snippet controls of the lesson page come in the next pull request.
 
 ```powershell
 cd modules/video/frontend
