@@ -1,8 +1,8 @@
 """B8.3 planted-error dataset: structure and consistency (PRD B8.3, C2.3, C2.7).
 
 These tests check the DATASET and its expected-findings file only. They do NOT prove that the
-Course Checker detects anything: no checker exists yet. Detection (PRD C2.7) is measured in
-Release 1, when the checker runs on these variants.
+Course Checker detects anything: detection (PRD C2.7) is asserted in
+`modules/checker/tests/test_planted_errors.py`.
 """
 
 from __future__ import annotations

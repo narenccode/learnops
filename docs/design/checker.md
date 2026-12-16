@@ -529,6 +529,7 @@ that first reads it). Names use the `CHECKER_` prefix, so nothing collides with 
 | `CHECKER_MAX_UPLOAD_MB` | Size limit of an uploaded `.mbz` or package (SEC-05) | `50` | FR-C-01, FR-C-09 |
 | `CHECKER_MAX_UNPACKED_MB`, `CHECKER_MAX_ARCHIVE_ENTRIES` | Zip-bomb limits when a backup is unpacked (§9.2) | `500`, `20000` | FR-C-01 |
 | `CHECKER_ARTEFACT_DIR` | Role-test screenshots and harness reports | `/var/lib/learnops/checker/artefacts` | FR-C-06, FR-C-08 |
+| `CHECKER_B83_DIR` | Tests only: folder with the `.mbz` files of the `testdata-b8-3-v1` release; unset, those tests are skipped | (unset) | PRD C2.7 |
 | `CHECKER_MOODLE53_URL` | The Moodle 5.3 lab site for role tests and the harness. Moodle 5.3 is the only supported version (decision 0017), so there is no second site variable | `https://moodle53.lab.invalid` | FR-C-06, FR-C-08 |
 | `CHECKER_TEST_ACCOUNTS_FILE` | Path to the file with the fixed test accounts' usernames and passwords; the file lives outside the repository (C-06) | `/run/secrets/checker_test_accounts.yaml` | FR-C-06 |
 | `CHECKER_LAB_CA_FILE` | Only when the lab answers on https with its own certificate authority: the CA file the guide gave out. Outside the repository, never printed (C-06) | (empty) | FR-C-06, FR-C-08 |

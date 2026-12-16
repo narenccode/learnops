@@ -1,7 +1,7 @@
 # B8.3 expected findings (PRD B8.3, C2.3, C2.7). One entry per planted error.
 # Source of the mapping: docs/design/checker.md section 11.3 (design-owner confirmed, #148).
-# These entries say what a future checker SHOULD report. No checker exists yet, so nothing here
-# proves detection. Each variant changes one thing from its applicable baseline: B8.2 for all variants except CK-07 and the proposed CK-08 case, which use the merged course with the B8.1 template. B8.2 itself is never changed.
+# These entries say what the checker must report; detection is asserted in
+# modules/checker/tests/test_planted_errors.py (the backup variants only where CHECKER_B83_DIR is set). Each variant changes one thing from its applicable baseline: B8.2 for all variants except CK-07 and the proposed CK-08 case, which use the merged course with the B8.1 template. B8.2 itself is never changed.
 #
 # Fields
 #   id              unique variant id (package variants: also the folder name)
@@ -214,7 +214,7 @@ variants:
     reason: "Media must be a relative path, not a full fixed URL (PRD C-08)."
     also_expected: []
     assertable: true    # CK-12 scope is decided (issue #232, point 6); the extractor (FR-C-01) is built, asserted since 14 Dec 2026
-    notes: "v1 scope decided by the guide (issue #232, point 6; checker design section 12 item 19): embedded Markdown images and HTML img/video/audio/source/track references in activity bodies; data: URIs are not flagged; @@PLUGINFILE@@ references pass; ordinary links (including PDFs) and iframe embeds are not in scope and not checked in v1. Extraction, as confirmed by Akshita as the affected M1 owner (issue #232): every in-scope reference is listed in media_refs as written, including relative paths, @@PLUGINFILE@@ references and data: URIs; the guide's text does not state this listing in so many words. CK-12 flags only the decided full fixed URL forms (http://, https:// and protocol-relative //host/), so relative paths, @@PLUGINFILE@@ references and data: URIs are listed and not flagged; other URI schemes are an open decision. The shared test vectors are in contracts/test-vectors/media-refs.v1.json; the builder's media_refs extraction is not built and Akshita's formal approval of the B2 contract change is given on the pull request, so nothing is verified end to end. The package builder now extracts it, and modules/checker/tests/test_planted_errors.py asserts the finding."
+    notes: "v1 scope decided by the guide (issue #232, point 6; checker design section 12 item 19): embedded Markdown images and HTML img/video/audio/source/track references in activity bodies; data: URIs are not flagged; @@PLUGINFILE@@ references pass; ordinary links (including PDFs) and iframe embeds are not in scope and not checked in v1. Extraction, as confirmed by Akshita as the affected M1 owner (issue #232): every in-scope reference is listed in media_refs as written, including relative paths, @@PLUGINFILE@@ references and data: URIs; the guide's text does not state this listing in so many words. CK-12 flags only the decided full fixed URL forms (http://, https:// and protocol-relative //host/), so relative paths, @@PLUGINFILE@@ references and data: URIs are listed and not flagged; other URI schemes are an open decision. The shared test vectors are in contracts/test-vectors/media-refs.v1.json; the package builder extracts it, and modules/checker/tests/test_planted_errors.py asserts the finding."
 
   - id: ck-13-unlock-without-completion
     rule: CK-13

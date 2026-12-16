@@ -95,12 +95,12 @@ def assert_expected(variant: dict[str, Any], found: list[tuple[str, Any]]) -> No
     rule, element = variant["expected"]["rule"], variant["expected"]["element"]
     named = names(found)
     if element in COURSE_LEVEL:
-        hit = {(rule, None)} & named
+        hit = {found for found in named if found == (rule, None)}
     elif element in SECTION_TITLES:
         start = SECTION_TITLES[element]
         hit = {(r, n) for r, n in named if r == rule and n and n.startswith(start)}
     else:
-        hit = {(rule, element)} & named
+        hit = {found for found in named if found == (rule, element)}
     assert hit, f"{variant['id']}: {rule} on {element} not reported, got {named}"
     others = {(r, n) for r, n in named - hit if r not in variant["also_expected"]}
     assert not others, f"{variant['id']}: not expected: {others}"
