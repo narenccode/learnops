@@ -1,4 +1,4 @@
-"""Code-side validation of a ``grade_draft`` response (design §4.3(d), §9.5)."""
+"""Code-side validation of a ``grade_draft`` response (design Â§4.3(d), Â§9.5)."""
 
 from __future__ import annotations
 
@@ -49,6 +49,8 @@ def validate_grade_draft(
     """
     expected = [criterion.key for criterion in task_input.criteria]
     returned = [criterion.key for criterion in response.criteria]
+    if not expected:
+        return DraftValidation((), None)
     if len(expected) != len(set(expected)) or len(returned) != len(set(returned)):
         return DraftValidation(
             tuple(_unavailable(key, "criterion_set_invalid") for key in expected), None
@@ -63,9 +65,16 @@ def validate_grade_draft(
         for criterion in task_input.criteria
     }
     excerpt_text = {
-        excerpt.excerpt_id: excerpt.text
+        criterion.key: {
+            excerpt.excerpt_id: excerpt.text for excerpt in criterion.excerpts
+        }
         for criterion in task_input.criteria
-        for excerpt in criterion.excerpts
+    }
+    duplicate_excerpt_ids = {
+        criterion.key
+        for criterion in task_input.criteria
+        if len({excerpt.excerpt_id for excerpt in criterion.excerpts})
+        != len(criterion.excerpts)
     }
     check_by_criterion = {
         criterion.key: criterion.checks for criterion in task_input.criteria
@@ -78,6 +87,9 @@ def validate_grade_draft(
     results: list[CriterionDraft] = []
     for key in expected:
         item = response_by_key[key]
+        if key in duplicate_excerpt_ids:
+            results.append(_unavailable(key, "evidence_set_invalid"))
+            continue
         score = item.score
         if (
             isinstance(score, bool)
@@ -93,10 +105,11 @@ def validate_grade_draft(
             source_text = (
                 check_text[key].get(evidence.id)
                 if evidence.kind == "check"
-                else excerpt_text.get(evidence.id)
+                else excerpt_text[key].get(evidence.id)
             )
             if source_text is None or (
-                evidence.quote is not None and evidence.quote not in source_text
+                evidence.quote is not None
+                and (not evidence.quote.strip() or evidence.quote not in source_text)
             ):
                 evidence_ok = False
                 break
@@ -133,3 +146,4 @@ def validate_grade_draft(
         else None
     )
     return DraftValidation(tuple(results), total)
+
