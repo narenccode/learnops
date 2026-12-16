@@ -1891,8 +1891,6 @@ The JavaScript vulnerability scan (SEC-08, for example `npm audit --audit-level=
 FR-C-06 (the runner and its undo). Lab run on Moodle 5.3+ (11 December 2026, run and reported by the module
 owner, on the branch before merge, against a course restored from the temporary B8.2 backup): 25 checks, 25
 passed, after the first run (23 of 25) showed that narrow screens keep "Site administration" in a menu. The
-learner's locked-week text added to the sample file passed in that first run. Result record: a folder in `CHECKER_ARTEFACT_DIR`, not the `checker.role_run`
-
 learner's locked-week text added to the sample file passed in that first run. **15 December 2026**, over https with
 the lab's own certificate authority (`CHECKER_LAB_CA_FILE`): three runs. The first two had one timeout each
 (24 of 25; opening the course page, a different one each time) and changed the runner: a step now waits up to 60
@@ -1905,8 +1903,6 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 |---|---|---|
 | Five roles on five window sizes (the three profiles; the laptop at 100, 125 and 150 % zoom); the visitor needs no account | FR-C-06, UI-02, G-3 | `test_the_screen_sizes_are_the_three_profiles_of_ui_02`, `test_a_passing_run_tests_every_role_on_every_size`, `test_the_window_has_the_size_and_scale_of_the_profile` |
 | A text to see must be visible; a text not to see is absent from the whole page, a closed menu included, and scripts are not text | FR-C-07, C2.7 | `test_a_missing_visible_text_fails_that_cell_with_a_screenshot`, `test_a_forbidden_text_in_a_hidden_menu_still_fails`, `test_hidden_text_is_in_the_full_text_only_and_scripts_are_not_text` |
-| One retry, then fail with a screenshot; no sleeps | Module rule 5 | `test_a_flaky_step_is_retried_once_and_can_then_pass`, `test_a_wrong_first_answer_is_retried_too`, `test_a_step_that_fails_twice_is_an_error_with_a_screenshot` |
-
 | One retry, then fail with a screenshot. The waits (60 seconds for a step, up to 10 more for a page to finish loading) are waits for an event that carry on when it does not come, not sleeps that hide a timing problem: the lab answers slowly, which the first two lab runs of 15 December showed | Module rule 5 | `test_a_flaky_step_is_retried_once_and_can_then_pass`, `test_a_wrong_first_answer_is_retried_too`, `test_a_step_that_fails_twice_is_an_error_with_a_screenshot` |
 | A text only in a closed menu does not satisfy `must_see` (the narrow-screen "Site administration" case) | FR-C-07, UI-02 | `test_a_text_only_in_a_closed_menu_does_not_satisfy_must_see` |
 | The lab's own certificate authority: Python checks the lab against `CHECKER_LAB_CA_FILE` only; Chromium is given the key hashes of the CA and of the checked server; a missing or empty file is refused without its path, and `--check` says so | C-06, SEC-04 | `test_without_a_ca_file_nothing_changes`, `test_python_trusts_the_lab_ca_and_only_when_it_is_given`, `test_a_missing_or_empty_file_is_refused_without_its_path`, `test_chromium_is_told_the_key_hash_of_the_ca_and_of_the_checked_server`, `test_a_server_the_ca_does_not_vouch_for_gets_no_pin`, `test_a_browser_error_shows_chromiums_code_and_not_the_address`, `test_chromium_opens_the_lab_with_the_ca_and_refuses_it_without` (`test_lab_tls.py`); `test_a_wrong_lab_ca_file_is_named_in_check_and_not_called_a_silent_site` |
@@ -1917,11 +1913,14 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 
 ## Course Checker integration harness (`modules/checker/checker/integration.py`, `harness_browser.py`), Release 1
 
-FR-C-08, part: **not complete** (no Studio build; the checker stage has not run in the lab). Lab run on Moodle 5.3+ (11 December 2026,
-run and reported by the module owner, on the branch before merge): restore, enrol and 25 of 25 role checks passed
-in one run, and `--undo` deleted a restored course. Tests: `modules/checker/tests/test_integration.py` and `test_harness_browser.py` (skipped
-where Chromium is not installed, including CI). Two points go beyond design §6.2: the `--backup` option, and the
-harness enrolling the test accounts.
+FR-C-08, part: **not complete** (no Studio build, no grading or video smoke test). Lab runs on Moodle 5.3+,
+run and reported by the module owner, on the branch before merge. 11 December 2026 (before the check stage
+was added): restore, enrol and 25 of 25 role checks passed, and `--undo` deleted a restored course.
+**15 December 2026**, over https with the temporary merged-baseline backup (v3): the check, restore, enrol and
+role-test stages passed, and the run was undone. **Not verified:** a run on the merged code and a launch through
+the gateway. Tests: `modules/checker/tests/test_integration.py` and `test_harness_browser.py` (skipped where
+Chromium is not installed, including CI). Two points go beyond design §6.2: the `--backup` option, and the
+harness enrolling the test accounts (decision 0030).
 
 | Statement | Requirement | Test |
 |---|---|---|
@@ -1932,6 +1931,7 @@ harness enrolling the test accounts.
 | Neither the report nor an error holds the lab address or a password | A7 rule 3 | `test_the_report_holds_no_address_or_password`, `test_a_missing_control_stops_with_the_step_and_a_screenshot_but_no_address` |
 | Restore, enrol and look-up through Moodle's own pages | FR-C-08, A7 rule 1 | `test_restore_goes_through_the_pages_and_returns_the_new_course_id`, `test_enrol_picks_the_account_and_the_named_role`, `test_find_course_knows_a_missing_course` |
 | `--dry-run` and `--check` open no browser | OPS-05 | `test_dry_run_opens_nothing`, `test_check_reports_the_site_and_leftover_courses_without_a_browser` |
+| `--undo` refuses an edited record that names another course or has a bad id, and deletes nothing | Design 6.3, OPS-05 | `test_undo_refuses_a_record_that_was_changed` |
 
 ## LTI gateway: checker and Studio routes, CSRF (`libs/lti/gateway`), Release 1
 

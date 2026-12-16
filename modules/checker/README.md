@@ -118,9 +118,10 @@ build, and the grading and video smoke tests. `CHECKER_HARNESS_TIMEOUT_SECONDS` 
 1800) is how long to wait for one restore page. Exit codes: `0` every stage that ran passed, `1` a stage failed,
 `2` error. **Undo:** `--undo <run-id>` deletes exactly the courses in that run's record, then the run's files and
 role run; with `--check` it exits `1` while the run is there. A course it cannot delete is named, and the run is
-kept. CI runs imitation pages only. Lab run on Moodle 5.3+ (11 December 2026, run and reported by the module
-owner, before the check stage was added): one run restored the B8.2 backup, enrolled, passed all 25 role checks and reported a pass;
-`--undo` has deleted a restored course.
+kept. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by the module owner, on the branch
+before merge: 11 December 2026, before the check stage was added (restore, enrol, 25 of 25 role checks, `--undo`);
+15 December 2026, over https with the temporary merged-baseline backup: check, restore, enrol and role tests passed
+and the run was undone. Not yet run on the merged code.
 
 ## Test accounts (FR-C-06)
 

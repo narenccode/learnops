@@ -1,9 +1,8 @@
 """The harness's steps on Moodle's own pages: restore, enrol, delete a course (FR-C-08).
 
 Everything is done as the administrator would do it, in the window where they signed in; Moodle
-is never changed in any other way (PRD A7 rule 1). The page controls named here are not yet
-confirmed on a lab: a step that does not find its control stops, names itself and keeps a
-screenshot.
+is never changed in any other way (PRD A7 rule 1). A step that does not find its control stops,
+names itself and keeps a screenshot.
 """
 
 from collections.abc import Iterator
@@ -80,6 +79,7 @@ class HarnessBrowser(RoleSite):
                 "confirm the backup contents",
             )
             self._step = "choose a new course and a category"
+            # 2 is Moodle's TARGET_NEW_COURSE: any other value could restore over a course.
             target = page.locator("form:has(input[name='target'][value='2'])")
             target.locator("input[name='target'][value='2']").check()
             target.locator("input[name='targetid']").first.check()

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from checker import integration
+from checker import integration, messages
 from checker.accounts import ACCOUNTS, write_record
 from checker.cli import main
 from checker.roles import PageView, Profile, ViewFailed
@@ -281,9 +281,27 @@ def test_a_run_needs_a_backup_file(
 
 
 @pytest.mark.parametrize("bad", ["..", "../x", "integration-1"])
-def test_undo_takes_only_a_run_id(lab: dict[str, Any], bad: str) -> None:
+def test_undo_takes_only_a_run_id(
+    lab: dict[str, Any], capsys: pytest.CaptureFixture[str], bad: str
+) -> None:
     assert main(["integration", "--undo", bad]) == 2
+    assert messages.INTEGRATION_BAD_ID in "".join(capsys.readouterr())
     assert lab["site"].events == []
+
+
+@pytest.mark.parametrize("field, value", [("shortname", "TMP-R1-roles"), ("id", "1")])
+def test_undo_refuses_a_record_that_was_changed(
+    lab: dict[str, Any], field: str, value: str
+) -> None:
+    run(lab)
+    folder = run_folder(lab)
+    record = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    record["courses"][0][field] = value
+    (folder / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    courses, events = dict(lab["site"].courses), list(lab["site"].events)
+    assert main(["integration", "--undo", folder.name]) == 2
+    assert lab["site"].courses == courses and lab["site"].events == events
+    assert folder.is_dir()
 
 
 def test_dry_run_opens_nothing(
@@ -292,6 +310,7 @@ def test_dry_run_opens_nothing(
     assert run(lab, "--dry-run") == 0
     out = capsys.readouterr().out
     assert out.startswith("Dry run:") and "not built yet" not in out
+    assert str(lab["backup"]) not in out
     assert lab["site"].events == [] and not lab["artefacts"].exists()
 
 

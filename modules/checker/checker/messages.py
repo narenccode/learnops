@@ -37,7 +37,7 @@ PLAN_ROLES = (
     "texts in {expectations}. Nothing is opened now."
 )
 PLAN_INTEGRATION = (
-    "`checker integration` would check the B8.2 sample package, restore a backup (--backup: {backup}) into a new course, "
+    "`checker integration` would check the B8.2 sample package, restore the backup given with --backup into a new course, "
     "enrol the learner and mentor test accounts, run the role tests (--expectations: "
     "{expectations}; none means the B8.2 sample file) and write one report. Nothing is opened now."
 )
