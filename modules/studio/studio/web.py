@@ -30,6 +30,7 @@ from studio.db import PostgresCourseLinks, PostgresPackages, read_only_connectio
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 from studio.packages_web import PackageSource, add_package_routes
+from studio.preview_web import add_preview_routes
 
 SERVICE_NAME = "studio-web"
 REQUEST_ID_HEADER = "X-Request-Id"
@@ -171,4 +172,5 @@ def create_app(
         return response
 
     add_package_routes(app, require_principal)
+    add_preview_routes(app, require_principal)
     return app

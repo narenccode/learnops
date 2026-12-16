@@ -144,7 +144,8 @@ Tables in schema `studio`. PRD §C1.5 names three tables and their main fields; 
 | `GET /api/packages/{id}` | current package content | Mentor (own), Administrator |
 | `PUT /api/packages/{id}` | save a new version and validate it (FR-S-03). Saving is light: it stores the version. Whether the validation result comes back in the same response or is queued for the worker and read from a status route (UI-04) is the OPS-10 decision of §12 item 36 | Mentor (own), Administrator |
 | `GET /api/packages/{id}/export` | zip download (FR-S-02) | Mentor (own), Administrator |
-| `GET /api/packages/{id}/preview/{section}` | rendered learner view (FR-S-05) | Mentor (own), Administrator |
+| `GET /api/packages/{id}/preview/{section}` | rendered learner view (FR-S-05); `{section}` is the week `number`, digits only | Mentor (own), Administrator |
+| `GET /api/packages/{id}/outline` | weeks and activities of the current version, no body text (FR-S-01); added with the preview | Mentor (own), Administrator |
 | `POST /api/packages/{id}/builds` | request a build with `mode`; returns a build id (FR-S-06, 07) | Mentor (own), Administrator |
 | `GET /api/builds/{id}` | status and result (UI-04 progress) | Mentor (own), Administrator |
 | `GET /api/builds/{id}/download` | `.mbz` download (FR-S-09) | Mentor (own), Administrator |
@@ -545,7 +546,7 @@ Items marked **Needs guide** need the guide's decision. "Needs the lab" refers t
 | 15 | Round-trip equivalence (module rule 8) depends on the checker diff (FR-C-05) covering all fields Studio writes. | No | Agree the compared fields with Module 2. |
 | 16 | Retention of package versions and `.mbz` files; PRD gives none for Studio. | No | **Needs guide** (also needed for the data map). |
 | 17 | Session expiry could lose unsaved edits (B3: 2 h idle). | No | Proposal: autosave drafts. Confirm. |
-| 18 | Preview accuracy: "approximately" is not measurable. | No | Define a checklist of what the preview must show (headings, links, marking table). Confirm. |
+| 18 | Preview accuracy: "approximately" is not measurable. | No | Define a checklist of what the preview must show (headings, links, marking table). Confirm. **Proposed with the first preview route (not confirmed yet):** the preview shows, per activity, the title, the headings, lists, links, images and tables of the body, and for an assignment the marking table with its points; it lists what the cleaning removed and every marking-table problem; it does not show Moodle's own page chrome, completion state, dates or theme. |
 | 19 | Who measures the 15-minute target and with which mentor? | No | **Needs guide**. |
 | 20 | CLI "documented undo" form (§6 is a Proposal). | No | **Needs guide**. |
 | 21 | Package of record: Studio's database vs Git (A15 says Moodle becomes master after the first run). | No | Confirm with the guide. |

@@ -107,7 +107,33 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+ZIP_MEMBER_MISSING = (
+    "The package has no file {entry}. Add it to the package, or change the course.yaml entry "
+    "that names it."
+)
+ZIP_MEMBER_TOO_LARGE = (
+    "The file {entry} is larger than {limit}, so it is not shown in the preview. Split it into "
+    "smaller files."
+)
 
+# --- the outline and the preview of a stored package (preview_web.py, FR-S-05) ---------------------
+PREVIEW_SECTION_NOT_FOUND = (
+    "This package has no week {section}. Choose one of the weeks in the outline."
+)
+PREVIEW_COURSE_UNREADABLE = (
+    "The stored course.yaml cannot be read ({reason}). Open the package in the editor or run "
+    "studio validate on it, fix that, and save a new version."
+)
+PREVIEW_REASON_NOT_TEXT = "it is not text"
+PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
+PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+PREVIEW_BODY_HINT = (
+    "Fix the file named in course.yaml and save a new version; the other activities are shown "
+    "as they are."
+)
+PREVIEW_BODY_NOT_TEXT = (
+    "The file {entry} is not text in UTF-8, so it is not shown. Save it as UTF-8 text."
+)
 # --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
