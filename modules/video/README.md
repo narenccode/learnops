@@ -325,6 +325,8 @@ npm run dev                  # local page with reload
 npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 ```
 
+- **Vulnerability scan:** CI runs `npm audit --audit-level=critical` on the lock file (the guide's request with the
+  first lock file, #366). It needs the npm registry, so it runs in CI and when you run it by hand, not offline.
 - **Packages** are pinned exactly in `package.json` and `package-lock.json`. The licence rule and the check of
   every package's licence are in #366 (PRD C-11); this pull request cannot merge before it. `lightningcss`
   (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Add a package only after reading #366.
