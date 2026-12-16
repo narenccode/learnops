@@ -74,9 +74,10 @@ is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request.
 `FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`,
 which the transcode step uses too.
 
-**NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
-program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
-waits for design question Q10.
+The unit tests use a fake runner (and Python itself as the program for the time-limit test). ffmpeg is not
+installed by `requirements.txt`; the Docker image has the build of decision 0026 (see "As a service"), where the five
+command lines and the input limit were also run on the real build with generated clips. **NOT VERIFIED:** on the `tools` host
+and on a real lecture.
 
 ## Captions step (FR-V-04)
 
@@ -253,9 +254,23 @@ recording every step in `video.step`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
   built image and runs the chapters step to a written file with the fake model provider.
-- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
-  there with their own message.
-- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
+- **ffmpeg is in the image** (FR-V-03, decision 0026): the pinned LGPL static build (`ffmpeg-n8.1.3-1018-g945159fc5b`,
+  with libopenh264 and the native AAC encoder), unmodified and run as a separate program. A build stage
+  (`modules/video/docker/fetch_ffmpeg.py`) downloads it over https, refuses it unless its SHA-256 matches, and takes out
+  only `ffmpeg`, `ffprobe` and the licence text (`/usr/share/doc/video-ffmpeg/LICENSE.txt`). The image sets
+  `FFMPEG_PATH`, `FFPROBE_PATH` and `FFMPEG_H264_ENCODER=libopenh264`, so nothing is needed in `.env`. To change the
+  build, change `FFMPEG_URL` and `FFMPEG_SHA256` in the Dockerfile together (they are `ARG`s, so `--build-arg` also works),
+  and update decision 0026. **Undo:** revert the pull request; the image then has no ffmpeg.
+  **For the lab and the test data only** (the guide, 8 December): the release has no source archive, so do not hand this
+  image to anyone, and the H.264 patent point is open for real learners.
+- **The input limit:** every ffmpeg and ffprobe call that reads an upload carries
+  `-protocol_whitelist file -format_whitelist mov,matroska,webm` (`video/transcode/limits.py`), so an upload can only be a
+  local MP4, MOV, Matroska or WebM file. An AVI, an HLS playlist (which could name a web address) and an ffconcat
+  list are refused with "Format not on whitelist". A refused file ends the step as a failed step with the usual safe message.
+- **Checked on the real build, in this image, on a laptop:** `ffmpeg -version` (no `--enable-gpl`, no `--enable-nonfree`),
+  both encoders, the five command lines (transcode, remux, poster, audio, slides) on a generated 6-second clip, and the
+  input limit (MP4, MOV, MKV and WebM allowed; AVI, HLS and ffconcat refused). **NOT VERIFIED:** on the `tools` host, on a real
+  lecture, picture quality and speed (G-7), and with a real speech service or model.
 
 ## Lesson names and record (part of FR-V-02)
 

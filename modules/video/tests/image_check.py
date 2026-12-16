@@ -1,7 +1,7 @@
 """Run inside the built Video image by test_video_image.py, never by pytest on the host.
 
 It starts each job step the way the worker does, then runs one step (chapters) to a written file with
-the fake model provider. ffmpeg is not in the image, so the steps that need it cannot succeed here.
+the fake model provider. The steps that need ffmpeg find the build in the image but have no real video here.
 """
 
 import json
