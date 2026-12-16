@@ -2377,6 +2377,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | The upload form checks the file, numbers and titles in that order, makes the lesson, and finds it again after a reload | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
 | Files go up in parts with the CSRF header and carry on from the saved offset; a lost answer to creation is not repeated, a lost answer to a part is settled by reading the server's offset with HEAD; the service's message is shown | FR-V-01, SEC-09 | `frontend/src/tus.test.ts` |
 | The session address is relative, so a path prefix in front of the service is kept | SEC-09 | `frontend/src/api.test.ts` |
+| The server's upload offset must be present, a whole number and not beyond the file; otherwise the upload stops with a clear error and the saved address is kept | FR-V-01 | `frontend/src/tus.test.ts` |
 | A saved upload address is dropped only when the server says it is gone (404, 410); a server error or a refusal keeps it and shows the error | FR-V-01 | `frontend/src/tus.test.ts` |
 | When the answer to creating a lesson was lost, the one matching lesson still waiting for its file is found in the list; anything unclear is left to the person | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
 | The list shows state in words, refreshes while work is running, and offers retry only for a failed lesson | FR-V-10, UI-03 | `frontend/src/pages/pages.test.tsx` |

@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { CSRF_HEADER } from "./api";
+import { strings } from "./strings";
 import { fingerprint, metadataHeader, upload } from "./tus";
 
 vi.mock("./api", async (original) => ({
@@ -230,5 +231,61 @@ test.each([404, 410])(
       onProgress: () => {},
     });
     expect(methods).toEqual(["HEAD", "POST", "PATCH"]);
+  },
+);
+
+test.each([
+  ["missing", undefined],
+  ["not a number", "abc"],
+  ["negative", "-1"],
+  ["a fraction", "2.5"],
+  ["beyond the file", "11"],
+])(
+  "a HEAD offset that is %s stops the upload and keeps the saved address",
+  async (_name, value) => {
+    store.setItem(fingerprint(file, metadata), "http://x.test/uploads/abc");
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(reply(200, value === undefined ? {} : { "Upload-Offset": value })),
+    );
+    await expect(
+      upload({
+        endpoint: "/uploads/",
+        file,
+        metadata,
+        store,
+        fetchFn: fetchFn as unknown as typeof fetch,
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(strings.uploadOffsetBad);
+    expect(store.getItem(fingerprint(file, metadata))).toBe("http://x.test/uploads/abc");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  ["missing", undefined],
+  ["not a number", "x"],
+  ["beyond the file", "99"],
+])(
+  "a PATCH answer whose offset is %s stops the upload and keeps the saved address",
+  async (_name, value) => {
+    const fetchFn = vi.fn((_url: string, init: RequestInit) =>
+      Promise.resolve(
+        init.method === "POST"
+          ? reply(201, { Location: "/uploads/abc" })
+          : reply(204, value === undefined ? {} : { "Upload-Offset": value }),
+      ),
+    );
+    await expect(
+      upload({
+        endpoint: "/uploads/",
+        file,
+        metadata,
+        store,
+        fetchFn: fetchFn as unknown as typeof fetch,
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(strings.uploadOffsetBad);
+    expect(store.getItem(fingerprint(file, metadata))).not.toBeNull();
   },
 );

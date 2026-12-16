@@ -55,6 +55,16 @@ async function failure(answer: Response): Promise<TusError> {
   return new TusError(answer.status, strings.uploadFailed);
 }
 
+/** The offset the server reports: present, a whole number, and not beyond the file. Anything else is an error,
+ * never a guess (a missing header must not read as 0, nor a wrong number as "done"). */
+function offsetOf(answer: Response, size: number): number {
+  const text = answer.headers.get("Upload-Offset");
+  const at = text !== null && /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isSafeInteger(at) || at > size)
+    throw new TusError(answer.status, strings.uploadOffsetBad);
+  return at;
+}
+
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 export async function upload(options: TusOptions): Promise<void> {
@@ -90,9 +100,8 @@ export async function upload(options: TusOptions): Promise<void> {
   // After a lost answer to a PATCH, ask the server how much it has and carry on from there.
   const serverOffset = async (url: string): Promise<number> => {
     const known = await head(url);
-    const at = Number(known.headers.get("Upload-Offset"));
-    if (!known.ok || !Number.isInteger(at) || at < 0 || at > file.size) throw await failure(known);
-    return at;
+    if (!known.ok) throw await failure(known);
+    return offsetOf(known, file.size);
   };
 
   let url = store.getItem(key);
@@ -100,7 +109,7 @@ export async function upload(options: TusOptions): Promise<void> {
   if (url !== null) {
     const known = await head(url);
     if (known.ok) {
-      offset = Number(known.headers.get("Upload-Offset") ?? "0");
+      offset = offsetOf(known, file.size); // a bad answer stops here and keeps the saved address
     } else if (known.status === 404 || known.status === 410) {
       store.removeItem(key); // the server says it is gone (expired or stopped): start a new upload
       url = null;
@@ -157,7 +166,7 @@ export async function upload(options: TusOptions): Promise<void> {
     }
     if (sent.status !== 204) throw await failure(sent);
     lost = 0;
-    offset = Number(sent.headers.get("Upload-Offset") ?? end);
+    offset = offsetOf(sent, file.size);
     onProgress(offset, file.size);
   }
   store.removeItem(key);
