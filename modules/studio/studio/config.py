@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from studio import messages
 from studio.logs import configure_logging
+from studio.package_zip import Limits
 
 if TYPE_CHECKING:  # not imported at run time: the adapter pulls in boto3, which a start without storage does not need
     from media_storage.config import StorageSettings
@@ -24,6 +25,14 @@ DEFAULT_WORKER_POLL_SECONDS = 5.0
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
 STORAGE_PREFIX = "STUDIO_STORAGE"  # the prefix libs/media_storage builds STUDIO_STORAGE_ROOT and the rest from
 DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
+# SEC-05: the design's proposal (section 12 item 30, not decided by the guide yet), so they are settings.
+_MB = 1024 * 1024
+DEFAULT_MAX_UPLOAD_MB = Limits().max_upload_bytes // _MB
+DEFAULT_MAX_UNZIPPED_MB = Limits().max_unzipped_bytes // _MB
+DEFAULT_MAX_ZIP_ENTRIES = Limits().max_entries
+_MAX_LIMIT = (
+    100_000  # far above any sensible value; stops a typo from setting no limit at all
+)
 
 
 class ConfigError(ValueError):
@@ -57,6 +66,19 @@ def _seconds(env: Mapping[str, str], name: str, default: float) -> float:
     if not math.isfinite(value) or value <= 0:
         raise ConfigError(
             messages.CONFIG_BAD_SECONDS.format(name=name, value=raw, default=default)
+        )
+    return value
+
+
+def _whole_number(env: Mapping[str, str], name: str, default: int) -> int:
+    """A whole number from 1 to 100000: `nan`, `inf`, `1.5`, `1e3`, `1_000` and signs are refused."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else 0
+    if not 1 <= value <= _MAX_LIMIT:
+        raise ConfigError(
+            messages.CONFIG_BAD_LIMIT.format(name=name, value=raw, default=default)
         )
     return value
 
@@ -127,6 +149,19 @@ class Settings:
     # Can hold a password: never shown by repr, str or a log line.
     database_url: str | None = field(default=None, repr=False)
     database_timeout_seconds: float = DEFAULT_DATABASE_TIMEOUT_SECONDS
+    # The address users open (the gateway's GATEWAY_BASE_URL): a save is accepted only from a page there.
+    public_url: str | None = None
+    max_upload_bytes: int = DEFAULT_MAX_UPLOAD_MB * _MB
+    max_unzipped_bytes: int = DEFAULT_MAX_UNZIPPED_MB * _MB
+    max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES
+
+    def limits(self) -> Limits:
+        """The limits of a zip as settings: the other limits of the zip are fixed in `Limits`."""
+        return Limits(
+            max_upload_bytes=self.max_upload_bytes,
+            max_unzipped_bytes=self.max_unzipped_bytes,
+            max_entries=self.max_zip_entries,
+        )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -158,6 +193,18 @@ class Settings:
                 env,
                 "STUDIO_DATABASE_TIMEOUT_SECONDS",
                 DEFAULT_DATABASE_TIMEOUT_SECONDS,
+            ),
+            public_url=_gateway_url(env, "GATEWAY_BASE_URL"),
+            max_upload_bytes=_whole_number(
+                env, "STUDIO_MAX_UPLOAD_MB", DEFAULT_MAX_UPLOAD_MB
+            )
+            * _MB,
+            max_unzipped_bytes=_whole_number(
+                env, "STUDIO_MAX_UNZIPPED_MB", DEFAULT_MAX_UNZIPPED_MB
+            )
+            * _MB,
+            max_zip_entries=_whole_number(
+                env, "STUDIO_MAX_ZIP_ENTRIES", DEFAULT_MAX_ZIP_ENTRIES
             ),
         )
 

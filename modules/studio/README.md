@@ -107,11 +107,41 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   and tells the mentor to ask the LearnOps administrator, who can restore the packages from the backup.
 - **The download** is copied to a folder of its own under the tool host's temporary folder and removed when the
   answer has been sent, or at once if the copy fails.
-- **Not done:** the routes that write (create, import a zip, save a version), the upload limits that go with
-  them, validation on save, and the preview and the editor. No route is run against a live Moodle launch.
+- **Not done:** saving a new version of a package (the next pull request), validation on save, and the
+  preview and the editor. No route is run against a live Moodle launch.
 
 **Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
 `STUDIO_DATABASE_URL` and they answer 503.
+
+## Package route that creates (FR-S-02, FR-S-10, SEC-05, SEC-09, OPS-06)
+
+`POST /api/packages?slug=<name>` creates a package of the **launch course** from a zip sent as the raw body
+(`Content-Type: application/zip`). It answers 201 with the same fields as the routes above, the new
+package's `current.number` being 1. The writes use a database connection of their own, and need
+`STUDIO_DATABASE_URL`, `STUDIO_STORAGE_ROOT` and `GATEWAY_BASE_URL`; the database account needs `INSERT` on the
+`studio` tables and on `shared.audit_log`.
+
+The checks come in this order, and the body is not read until the first six have passed:
+
+1. a gateway session (401); 2. a mentor or an administrator, never a learner (403 `not_allowed`, EXT-07);
+3. the CSRF token and the `Origin` of the page (403 `csrf_refused`, SEC-09; 503 `gateway_url_not_set` if
+`GATEWAY_BASE_URL` is empty); 4. a package name of the B1 form, at most 100 characters (400 `bad_slug`);
+5. a course linked to Studio (403 `course_not_linked`); 6. a `Content-Length` within `STUDIO_MAX_UPLOAD_MB`
+(411 `length_required` for a chunked body or none, 413 `upload_too_large`). The body is then copied to a file
+with a cap of its own, so a header that lies cannot let a larger body through.
+
+- **The zip** is unpacked with every check of the zip itself (unsafe names, too many entries, too much data,
+  encryption, a missing `course.yaml`): 400 with the check's code, or 413 for the three size ones.
+- **No B1 check on save** (design section 12 item 36): a package with B1 errors is stored, so work in progress
+  is not lost; the worker validates. `studio validate` and the build report the errors.
+- **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
+  committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
+  `slug_taken`) nothing is stored, and the zip file made first is removed again.
+- **Not verified:** a save from a real Moodle launch in a browser, a database account with only the rights
+  above, and the limits against a real large upload. The tests use fakes, and PostgreSQL 16 in a container.
+
+**Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
+the database (`studio.package` and its versions) and its zip in the storage folder.
 
 ## The command line: `studio validate` (FR-S-11, part)
 
@@ -209,6 +239,10 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_STORAGE_STORAGE` | `local` only in Release 2; `s3` is refused (design section 12 item 29) | `local` |
 | `STUDIO_DATABASE_URL` | PostgreSQL address (`postgresql://`). **It holds a password: set it in your own `.env`, never in the repository.** It is never printed or logged. Empty: routes that need the database answer 503 | empty |
 | `STUDIO_DATABASE_TIMEOUT_SECONDS` | How long Studio waits to connect and for one query | `5` |
+| `GATEWAY_BASE_URL` | The address users open (the gateway's own setting). A save is accepted only from a page there (the `Origin` check). Empty: every save answers 503 | empty |
+| `STUDIO_MAX_UPLOAD_MB` | The largest zip a mentor can upload (SEC-05). The design's proposal, not decided yet (section 12 item 30) | `50` |
+| `STUDIO_MAX_UNZIPPED_MB` | The most a zip may hold once unpacked | `200` |
+| `STUDIO_MAX_ZIP_ENTRIES` | The most files a zip may hold | `5000` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without

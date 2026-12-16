@@ -121,7 +121,7 @@ CONFIG_STORAGE_ONLY_LOCAL = (
 )
 STORE_SLUG_BAD = (
     "The package name must use lowercase letters and digits, with single hyphens between "
-    "words, for example intro-course. Choose another name."
+    "words, for example intro-course, and be at most 100 characters. Choose another name."
 )
 STORE_SLUG_TAKEN = (
     "This course already has a package with that name. Open it, or choose another name."
@@ -168,6 +168,32 @@ PACKAGES_STORAGE_READ_FAILED = (
 PACKAGES_FAILED = (
     "Course Studio could not read the package. Try again in a minute, and tell the LearnOps "
     "administrator if it keeps happening."
+)
+
+# Creating a package from an upload (the create route; PRD UI-05, SEC-05, SEC-09, OPS-06).
+STORE_AUDIT_FAILED = (
+    "The package was not saved because the record of who saved it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_NOT_CONFIGURED_TO_SAVE = (
+    "Course Studio cannot save packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+UPLOAD_CSRF_REFUSED = (
+    "This save did not come from Course Studio's own page, so nothing was saved. Open Course "
+    "Studio again from the course in Moodle and save from there."
+)
+UPLOAD_LENGTH_REQUIRED = (
+    "The upload did not say how large it is, so it was not read and nothing was saved. Upload the "
+    "zip as one file from Course Studio."
+)
+UPLOAD_GATEWAY_URL_NOT_SET = (
+    "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
+    "the LearnOps administrator to set it to the address users open."
+)
+CONFIG_BAD_LIMIT = (
+    "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
+    "{default}, or remove it to use {default}."
 )
 
 

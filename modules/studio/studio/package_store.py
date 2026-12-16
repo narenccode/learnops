@@ -15,6 +15,11 @@ is certain, because a failure at commit time can still have committed.
 Every read and write names the course (`course_link_id`): a package of another course is "not
 found", exactly like an unknown one, so the two cannot be told apart (SEC-02).
 
+A caller can pass `before_commit` to a write: it runs inside the same transaction, after the rows are
+inserted and before they are committed (the route uses it for the audit entry, PRD OPS-06). If it raises
+`PackageStoreError` nothing is committed and the file is removed again, so a package is never stored
+without its record.
+
 Every function takes an open psycopg connection in autocommit mode.
 """
 
@@ -24,7 +29,7 @@ import datetime
 import hashlib
 import re
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +44,16 @@ from psycopg import errors as pg_errors
 from . import messages
 from .package_zip import Limits, export_zip, import_zip
 
-# The B1 slug form, as in the table's check.
+# The B1 slug form, as in the table's check, and a length the table does not have: a name longer than
+# this is a mistake, and it ends up in the file name of a download.
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+SLUG_MAX = 100
 _HASH_IN_KEY = 16
 _CHUNK = 1024 * 1024
+
+
+def valid_slug(slug: str) -> bool:
+    return len(slug) <= SLUG_MAX and SLUG.fullmatch(slug) is not None
 
 
 class PackageStoreError(Exception):
@@ -104,9 +115,12 @@ def create_package(
     author: Author,
     *,
     limits: Limits = Limits(),
+    before_commit: Callable[[psycopg.Connection[Any], UUID, int], None] | None = None,
 ) -> Package:
-    """A new package of the course, with `folder` as its version 1."""
-    if not SLUG.fullmatch(slug):
+    """A new package of the course, with `folder` as its version 1.
+
+    `before_commit(connection, package_id, 1)` runs in the transaction, after the inserts."""
+    if not valid_slug(slug):
         raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD)
     with tempfile.TemporaryDirectory() as temp:
         archive, digest = _zip(folder, Path(temp), limits)
@@ -120,6 +134,12 @@ def create_package(
                     (package_id, course_link_id, slug),
                 )
                 _insert_version(connection, package_id, 1, digest, key, author)
+                if before_commit is not None:
+                    before_commit(connection, package_id, 1)
+        except PackageStoreError:
+            # The hook refused before the commit: nothing was committed.
+            _forget(store, key)
+            raise
         except pg_errors.UniqueViolation:
             _forget(store, key)  # nothing was committed
             raise PackageStoreError("slug_taken", messages.STORE_SLUG_TAKEN) from None

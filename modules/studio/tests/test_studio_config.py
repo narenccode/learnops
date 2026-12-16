@@ -3,6 +3,7 @@
 import pytest
 
 from studio.config import ConfigError, Settings
+from studio.package_zip import Limits
 
 
 def test_defaults_when_nothing_is_set() -> None:
@@ -94,3 +95,72 @@ def test_a_gateway_address_that_is_not_a_plain_web_address_is_refused(
     with pytest.raises(ConfigError) as caught:
         Settings.from_env({"STUDIO_LTI_GATEWAY_URL": value})
     assert "STUDIO_LTI_GATEWAY_URL" in str(caught.value)
+
+
+# --- uploads (SEC-05, design section 12 item 30: the numbers are proposals, so they are settings) --------
+
+MB = 1024 * 1024
+
+
+def test_the_upload_limits_default_to_the_designs_proposal() -> None:
+    settings = Settings.from_env({})
+    assert settings.max_upload_bytes == 50 * MB
+    assert settings.max_unzipped_bytes == 200 * MB
+    assert settings.max_zip_entries == 5000
+    assert settings.limits() == Limits()
+
+
+def test_the_upload_limits_are_read_from_the_environment() -> None:
+    settings = Settings.from_env(
+        {
+            "STUDIO_MAX_UPLOAD_MB": " 10 ",
+            "STUDIO_MAX_UNZIPPED_MB": "30",
+            "STUDIO_MAX_ZIP_ENTRIES": "100",
+        }
+    )
+    limits = settings.limits()
+    assert limits.max_upload_bytes == 10 * MB
+    assert limits.max_unzipped_bytes == 30 * MB
+    assert limits.max_entries == 100
+    # The other limits of the zip are not settings: they keep their values.
+    assert limits.max_path_bytes == Limits().max_path_bytes
+    assert limits.max_depth == Limits().max_depth
+
+
+@pytest.mark.parametrize(
+    "name", ["STUDIO_MAX_UPLOAD_MB", "STUDIO_MAX_UNZIPPED_MB", "STUDIO_MAX_ZIP_ENTRIES"]
+)
+@pytest.mark.parametrize(
+    "value", ["0", "-5", "abc", "1.5", "nan", "inf", "1e3", "1_000", "999999999999"]
+)
+def test_a_bad_upload_limit_is_refused_and_the_message_names_the_variable(
+    name: str, value: str
+) -> None:
+    with pytest.raises(ConfigError) as caught:
+        Settings.from_env({name: value})
+    assert name in str(caught.value)
+
+
+def test_an_empty_upload_limit_counts_as_not_set() -> None:
+    assert Settings.from_env({"STUDIO_MAX_UPLOAD_MB": " "}).max_upload_bytes == 50 * MB
+
+
+def test_the_public_address_defaults_to_not_set_and_is_read_without_a_trailing_slash() -> (
+    None
+):
+    assert Settings.from_env({}).public_url is None
+    settings = Settings.from_env(
+        {"GATEWAY_BASE_URL": " https://gateway.example.test/ "}
+    )
+    assert settings.public_url == "https://gateway.example.test"
+
+
+@pytest.mark.parametrize(
+    "value", ["gateway", "ftp://gateway", "http://u:p@gateway", "http://gateway?x=1"]
+)
+def test_a_public_address_that_is_not_a_plain_web_address_is_refused(
+    value: str,
+) -> None:
+    with pytest.raises(ConfigError) as caught:
+        Settings.from_env({"GATEWAY_BASE_URL": value})
+    assert "GATEWAY_BASE_URL" in str(caught.value)
