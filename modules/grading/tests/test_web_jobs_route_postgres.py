@@ -70,9 +70,7 @@ def db(database: Any) -> Any:
     return database
 
 
-def queue(
-    db: Any, *, course_id: int = 6, site_id: str = "moodle53"
-) -> uuid.UUID:
+def queue(db: Any, *, course_id: int = 6, site_id: str = "moodle53") -> uuid.UUID:
     job = JobQueue(db, QueueSettings()).enqueue(
         JobRequest(
             run_id=uuid.uuid4(),
