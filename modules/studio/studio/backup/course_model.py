@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from contracts import DirectorySource, ValidationConfig, validate_package
+from contracts.course_rules import check_points_total
 
 from .. import messages
 from ..page_html import render_page
@@ -96,7 +97,13 @@ def read_course(
     if course["mode"] != "full":
         raise BuildRefused([messages.BUILD_SECTIONS_ONLY])
 
-    refused: list[str] = []
+    # B1.2 rule 3. The shared validator does not run it (it lists it as not checked), but the
+    # gradebook below writes the course maximum and each assignment's maximum, so they must agree.
+    # It joins the other problems found below, so one refusal names them all.
+    refused: list[str] = [
+        messages.BUILD_REASON.format(message=i.message, hint=i.fix_hint)
+        for i in check_points_total(document)
+    ]
     _check_text(course["shortname"], "The course short name", refused)
     _check_text(course["fullname"], "The course full name", refused)
     cmids: dict[str, int] = {}

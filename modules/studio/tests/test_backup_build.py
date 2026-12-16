@@ -441,6 +441,41 @@ def test_an_unknown_time_zone_is_refused(tmp_path: Path) -> None:
 # --- what is refused ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("total", [120, 80])
+def test_a_package_whose_points_do_not_add_up_is_refused(
+    tmp_path: Path, total: int
+) -> None:
+    """B1.2 rule 3. The shared validator still lists the rule as not checked (B8.2's sibling,
+    B8.3's CK-03 variant, stays a valid B1 package), so the build checks it itself: with every
+    marking table valid, `total_points` that differs from the 100 points of the assignments must
+    not give a gradebook (review on #393)."""
+
+    def edit(document: dict) -> None:
+        document["course"]["total_points"] = total
+
+    root = make_package(tmp_path, edit)
+    with pytest.raises(BuildRefused) as caught:
+        build_mbz(root, now=NOW)
+    text = str(caught.value)
+    assert "100" in text and str(total) in text and "total_points" in text
+
+
+def test_the_points_problem_is_named_with_the_other_problems(tmp_path: Path) -> None:
+    """One refusal names every problem (the module's rule): a total that is wrong and a marking
+    table that does not add up are both in it, not only the first one found."""
+
+    def edit(document: dict) -> None:
+        document["course"]["total_points"] = 120
+        document["sections"][0]["activities"][1]["points"] = (
+            30  # its table adds up to 25
+        )
+
+    with pytest.raises(BuildRefused) as caught:
+        build_mbz(make_package(tmp_path, edit), now=NOW)
+    text = str(caught.value)
+    assert "total_points" in text and "wk-01-task" in text
+
+
 def test_a_protected_idnumber_is_refused_in_full_mode(tmp_path: Path) -> None:
     def edit(document: dict) -> None:
         document["sections"][0]["activities"][1]["idnumber"] = "final-project"
