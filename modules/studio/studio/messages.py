@@ -152,6 +152,25 @@ STORE_DATABASE_FAILED = (
     "minute, and tell the LearnOps administrator if it keeps happening."
 )
 
+# Reading stored packages (the package routes). The store's own messages speak of saving, so a read
+# says what was not shown instead (PRD UI-05).
+PACKAGES_NOT_CONFIGURED = (
+    "Course Studio cannot read packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+PACKAGES_DATABASE_READ_FAILED = (
+    "Course Studio could not reach its database just now, so the packages cannot be shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_STORAGE_READ_FAILED = (
+    "Course Studio could not read the stored package just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+PACKAGES_FAILED = (
+    "Course Studio could not read the package. Try again in a minute, and tell the LearnOps "
+    "administrator if it keeps happening."
+)
+
 
 # --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
 CLI_USAGE = (
