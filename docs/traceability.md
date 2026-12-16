@@ -2602,3 +2602,18 @@ No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
 | A video the server cuts short, or a download over 4 hours, is a failed try, never a lesson | FR-V-09, C4.8 | `test_a_video_cut_short_is_an_error_not_a_lesson`, `test_a_whole_video_or_one_with_no_usable_length_is_accepted`, `test_a_download_that_takes_too_long_is_stopped`, `test_a_chunked_answer_cut_short_is_a_failed_try_not_a_crash` |
 | A download that keeps failing is given up on after 3 tries, with its part-written file deleted; `--check` lists those and lessons left `uploading` over a day | FR-V-09, C4.8 | `test_a_download_that_always_fails_is_given_up_after_three_tries`, `test_check_lists_what_was_given_up_and_what_is_stuck`, `test_three_failed_downloads_give_the_recording_up`, `test_a_reset_recording_is_tried_again_and_a_queued_one_closes_its_row`, `test_a_lesson_left_uploading_for_a_day_is_listed_unless_given_up` |
 | Polls on a timer, waits longer while unreachable, and keeps the last successful poll | FR-V-09, C4.8 | `test_watching_backs_off_while_unreachable_and_recovers`, `test_the_last_successful_poll_is_recorded_and_shown`, `test_one_row_holds_the_last_successful_poll`, `test_watching_refuses_a_dry_run_or_a_bad_interval` |
+
+## Video: smoke test (OPS-01), Release 3
+
+| Rule | PRD | Test(s) in `modules/video/tests/smoke/` |
+|---|---|---|
+| A full run passes and removes the lesson it created | OPS-01 | `test_a_full_run_passes_and_removes_what_it_created` |
+| Without the speech service, captions and what needs them are `not run` and do not fail; with it expected, they do | OPS-01 | `test_without_the_speech_service_captions_and_what_needs_them_are_not_run`, `test_when_captions_are_expected_the_speech_failure_is_a_failure` |
+| A failed step fails, later steps are `not run`, cleanup still runs; the time limit fails | OPS-01 | `test_a_failed_transcode_fails_and_the_steps_after_it_are_not_run`, `test_an_overall_time_limit_fails_and_still_cleans_up`, `test_a_service_that_does_not_answer_health_is_a_fail_and_creates_nothing` |
+| A refused session or missing setting is exit 2 and every step `not run`; nothing is created | OPS-01 | `test_a_refused_session_or_setup_means_the_test_could_not_run`, `test_a_missing_setting_is_exit_2_and_not_run_and_changes_nothing`, `test_a_bad_setting_is_exit_2` |
+| A failed cleanup is a fail | OPS-01 | `test_a_failed_cleanup_is_a_fail`, `test_a_lesson_still_listed_after_removal_is_a_failed_cleanup` |
+| Requests carry the session, `Origin` and CSRF token; the upload follows only the path of `Location` | SEC-09, OPS-01 | `test_the_requests_carry_the_session_the_origin_and_the_csrf_token`, `test_the_upload_names_the_lesson_and_follows_only_the_path_of_the_location` |
+| The result is one JSON object with no address, token or path | OPS-01 | `test_the_last_line_is_one_json_object_with_no_address_token_or_path` |
+| `--check`, `--dry-run` run no step | C-05 | `test_check_and_dry_run_run_no_step_and_say_not_run`, `test_help_and_unknown_options_do_not_start_anything` |
+
+**NOT VERIFIED:** against the real service; every test uses a fake one.
