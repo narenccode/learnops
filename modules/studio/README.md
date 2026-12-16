@@ -3,18 +3,21 @@
 Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the administrator restores
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
-**Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
-`GET /health`, a build worker that starts and waits, JSON logging, configuration, and two libraries: one that reads and
-writes course package zips and one that turns a page body into HTML (neither reachable from the service yet). It has **no editor,
-no stored packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service reads or
-writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
+**Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
+package routes (list, open and export a package, and create one from a zip), the stored packages and versions behind
+them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
+turns a page body into HTML exists, and no route calls it. It has **no editor, no way to save a new version of a package,
+no validation on save and no builds yet**, and the build worker starts and takes no jobs. Nothing here reads or changes
+Moodle, and nothing was run against a launch from a live Moodle.
 
-## Course package zips (FR-S-02, library only)
+## Course package zips (FR-S-02)
 
-`studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
-yet; `studio.package_store` (below) uses it to keep versions.
+`studio.package_zip` turns a course package folder (B1.1) into a zip and back. `studio.package_store` (below)
+uses it to keep versions, the create route unpacks an upload with it, and `studio validate` reads a zip with it.
 
-- `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
+- `unpack_zip(archive, target, *, limits)` unpacks into a new or empty folder with every check of the zip itself and
+  no B1 check; the create route uses it, because the worker validates (design section 12 item 36).
+- `import_zip(archive, target)` does the same and then returns the B1 validation report. A
   package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
   or inside its one folder.
 - `export_zip(folder, archive)` writes sorted entries with fixed dates, so the same files give the same bytes
@@ -22,19 +25,19 @@ yet; `studio.package_store` (below) uses it to keep versions.
 - `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
 - A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
   link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
-- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files, 1024 bytes and 20 levels in one name.
+- Limits: 50 MB zip, 200 MB unpacked and 5000 files are settings (`STUDIO_MAX_UPLOAD_MB` and the two after it), and their defaults are the design's proposal, **not yet decided by the guide** (design section 12 item 30); 1024 bytes and 20 levels in one name are fixed.
 
 **Assumption (SEC-05):** uploaded files are not scanned for viruses.
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
 
-## Stored packages and versions (FR-S-02, library)
+## Stored packages and versions (FR-S-02)
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
-zip per version in the storage folder. Only the three read routes below call it; nothing writes through a route yet. The Studio image now copies `libs/media_storage`
+zip per version in the storage folder. The three read routes and the create route below call it; no route saves a new version yet. The Studio image copies `libs/media_storage`
 and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
 
-- `create_package(connection, store, course_link_id, slug, folder, author)` stores `folder` as version 1.
+- `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
 - `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
   stored (`version_conflict`). Content equal to the current version stores nothing and returns the current one.
 - `get_package`, `list_packages`, `export_version` and `unpack_version` read. Every call names the course: a
@@ -45,9 +48,10 @@ and `libs/media_paths`; **no image was built**, so that is checked only by a tes
   version. If the database step fails, the earlier version stays current. A failed save can leave a file
   that no row refers to; it is harmless, and is deleted only when the failure is certain (a refused name).
 - Errors are `PackageStoreError` with a stable `code` (`bad_slug`, `slug_taken`, `version_conflict`,
-  `not_found`, `storage_failed`, `database_unavailable`) and a message for the mentor.
-- The functions take an open psycopg connection in autocommit mode. Database accounts and grants are still
-  undecided (design section 12), so the same `STUDIO_DATABASE_URL` serves reads and writes for now.
+  `not_found`, `read_failed`, `storage_failed`, `database_unavailable`, and `audit_failed` from the route's hook) and a
+  message for the mentor.
+- The functions take an open psycopg connection in autocommit mode. One account, in `STUDIO_DATABASE_URL`, serves
+  reads and writes; its grants are listed under "Package route that creates".
 
 **Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
 unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both.
@@ -156,8 +160,9 @@ with a cap of its own, so a header that lies cannot let a larger body through.
 - **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
   committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
   `slug_taken`) nothing is stored, and the zip file made first is removed again.
-- **Not verified:** a save from a real Moodle launch in a browser, a database account with only the rights
-  above, and the limits against a real large upload. The tests use fakes, and PostgreSQL 16 in a container.
+- **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
+  the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
+  large upload. The other tests use fakes.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
@@ -191,8 +196,8 @@ Checks a course package against B1 and prints each error with what to do next. R
 
 ## Page HTML (FR-S-05, library only)
 
-`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
-tab yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. No route calls it: there is no
+preview route or tab yet.
 
 - Headings, lists, links, tables, code, images, video and audio are kept. Media addresses stay as written (C-08).
 - Scripts, styles, event handlers, frames, forms and addresses other than `http`, `https`, `mailto`, relative ones
@@ -219,8 +224,8 @@ and nothing else (no name, email or cookie).
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
-- **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
-  and nothing here was run against a launch from a live Moodle.
+- **Not done:** nothing here was run against a launch from a live Moodle. The gateway lists Studio as a tool
+  (`Tool.STUDIO`, destination `STUDIO_APP_URL`).
 
 **Undo:** unset `STUDIO_LTI_GATEWAY_URL` and `STUDIO_DATABASE_URL`. Studio then answers 503 on every route that needs
 them, and `/health` still works. Nothing is stored.
@@ -297,7 +302,7 @@ pytest modules/studio/tests
 ```
 
 Logs are one JSON object per line on standard output, with `request_id`, `user`, `course` and `action`.
-`user` and `course` stay empty until LTI sign-in exists. Query strings, headers, file contents and
+`user` and `course` are set from the gateway session, and are empty on `/health` and when there is no session. Query strings, headers, file contents and
 exception text are never logged.
 
 ## Database
@@ -326,12 +331,12 @@ PYTHONPATH=libs python -m db_migrate down studio
 
 ## Undo
 
-The skeleton keeps no data, so undoing it is stopping it:
+Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT`. To stop it:
 
 ```bash
 docker compose down
 ```
 
 To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
-The database undo is under Database above. Later pull requests add stored packages; their undo steps are
-added here with them.
+The database undo is under Database above, and deleting a package or its files is under "Undo" of the stored
+packages and of the route that creates one. Later pull requests add more routes; their undo steps are added with them.
