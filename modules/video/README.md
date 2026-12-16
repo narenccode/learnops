@@ -212,6 +212,26 @@ files and writes `cues.json` (an empty list, if there is none) and then, **last*
 
 **NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
 
+## Camera and screen tracks (FR-V-02)
+
+The upload form takes an optional camera video and an optional screen video next to the lecture. They are **not
+processed** (PRD FR-V-02), so each must already be an **mp4**: the upload service refuses another type with a message
+saying to export it as mp4. After the lecture's transcode is queued, the first step of the job, `validate`, checks
+each one again and copies it into the lesson folder as `camera.mp4` or `screen.mp4` (B6.2), where the manifest step lists
+it. A re-process does the same in the waiting folder, so the new `lesson.json` still lists them.
+
+`python -m video.tracks FOLDER [--camera FILE] [--screen FILE] [--dry-run | --check] [--config FILE]`: FOLDER ends in
+`courses/<course>/<module>/<lesson>`. Everything is checked before anything is written (a file that is missing, a link,
+empty, over 4 GB, or not an mp4 by its first bytes is refused); each file is copied to a part file and renamed, so a
+failure leaves no half file; the source stays for retention (FR-V-15). An audit entry is recorded first (OPS-06), so
+without `VIDEO_DATABASE_URL` nothing is written. Exit codes: 0 done or OK, 1 `--check` found a problem, 2 error.
+`validate` is optional: if it fails, the lesson still becomes ready without the track, and the status page shows the
+reason. With no camera or screen file it is skipped. **Undo:** delete `camera.mp4` and `screen.mp4` and build the lesson
+file again. **NOT VERIFIED:** on real recordings; only fake mp4 files were used.
+
+The page sends the camera and screen files first and the lecture last, because the job starts when the lecture is done
+and must find the others. A client that uploads the lecture first may find its camera file missing.
+
 ## Slide index step (FR-V-07)
 
 `python -m video.slides <lesson> [--threshold N] [--dry-run | --check] [--config FILE]` finds slide changes

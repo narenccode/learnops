@@ -59,12 +59,19 @@ def _readable(size: int) -> str:
     return f"{size} bytes"
 
 
-def check_declared(filename: str, size: int, limits: UploadLimits) -> str:
-    """Before an upload starts: the extension (lowercase) if the name and size are acceptable."""
+def check_declared(
+    filename: str, size: int, limits: UploadLimits, role: str = "main"
+) -> str:
+    """Before an upload starts: the extension (lowercase) if the name and size are acceptable.
+
+    A camera or screen video is not converted (FR-V-02: stored and listed, not processed), so it must
+    already be an mp4: the lesson folder names it `camera.mp4` or `screen.mp4` (B6.2)."""
     name, _, extension = filename.rpartition(".")
     extension = extension.lower()
     if not name or extension not in EXTENSIONS:  # no dot also leaves no name
         raise UploadRefused(messages.BAD_TYPE)
+    if role != "main" and extension != "mp4":
+        raise UploadRefused(messages.TRACK_NOT_MP4)
     if size <= 0:
         raise UploadRefused(messages.EMPTY)
     if size > limits.max_bytes:

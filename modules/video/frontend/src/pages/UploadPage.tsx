@@ -9,6 +9,9 @@ import { pickDropped } from "./dropFiles";
 const ENDPOINT = "../uploads/";
 const ROLES = ["main", "camera", "screen"] as const;
 type Role = (typeof ROLES)[number];
+/** The lecture goes up last: the processing job starts when it is finished, so the camera and screen files must already
+ * be there for the job to find them (FR-V-02). */
+export const UPLOAD_ORDER = ["camera", "screen", "main"] as const;
 
 export interface Form {
   moduleNumber: string;
@@ -59,7 +62,7 @@ export function UploadPage() {
     try {
       // The lesson is created (or found again, when the same upload is resumed) before any file goes up.
       const lesson = await createOrFind(form);
-      for (const role of ROLES) {
+      for (const role of UPLOAD_ORDER) {
         const file = files[role];
         if (file === undefined) continue;
         await upload({
@@ -120,6 +123,7 @@ export function UploadPage() {
           <FileBox
             key={role}
             id={`file-${role}`}
+            role={role}
             label={label(role)}
             file={files[role]}
             disabled={busy}
@@ -147,6 +151,7 @@ export function UploadPage() {
 
 interface FileBoxProps {
   id: string;
+  role: Role;
   label: string;
   file: File | undefined;
   disabled: boolean;
@@ -154,12 +159,12 @@ interface FileBoxProps {
 }
 
 /** One file box: the file chooser (kept for the keyboard and for screen readers) inside a box a file can be dropped on. */
-function FileBox({ id, label, file, disabled, onFile }: FileBoxProps) {
+function FileBox({ id, role, label, file, disabled, onFile }: FileBoxProps) {
   const [over, setOver] = useState(false);
   const [error, setError] = useState("");
 
   function take(files: ArrayLike<File> | null | undefined) {
-    const picked = pickDropped(files);
+    const picked = pickDropped(files, role);
     if (picked.file) {
       setError("");
       onFile(picked.file);
@@ -194,7 +199,7 @@ function FileBox({ id, label, file, disabled, onFile }: FileBoxProps) {
           id={id}
           type="file"
           disabled={disabled}
-          accept=".mp4,.mov,.mkv,.webm,video/*"
+          accept={role === "main" ? ".mp4,.mov,.mkv,.webm,video/*" : ".mp4,video/mp4"}
           onChange={(event) => {
             if (event.target.files?.length) take(event.target.files);
           }}
