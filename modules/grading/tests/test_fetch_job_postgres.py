@@ -14,7 +14,6 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -248,32 +247,36 @@ def test_moodle_unreachable_queues_the_fetch_again_with_its_code(db: Any) -> Non
 # --- `grading fetch` queues a job (design §6.2) -------------------------------------------------
 
 
-def run_cli(moodle: FakeMoodle, hour: int = 9) -> tuple[int, str, str]:
+def run_cli(moodle: FakeMoodle) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     code = grading_main(
-        BASE,
-        environ=DB_ENV,
-        transport=lambda: moodle,
-        out=out,
-        err=err,
-        now=lambda: datetime(2026, 12, 15, hour, 30, tzinfo=UTC),
+        BASE, environ=DB_ENV, transport=lambda: moodle, out=out, err=err
     )
     return code, out.getvalue(), err.getvalue()
 
 
-def test_grading_fetch_queues_one_job_per_course_and_hour(db: Any) -> None:
+def test_grading_fetch_reuses_an_active_job_and_queues_a_new_run_once_done(
+    db: Any,
+) -> None:
     code, out, err = run_cli(FakeMoodle())
     assert (code, err) == (0, "") and "Queued fetch job" in out
     code, out, _ = run_cli(FakeMoodle())
-    assert code == 0 and "already asked for this hour" in out
-    run_cli(FakeMoodle(), hour=10)
+    assert code == 0 and "is already queued" in out  # still queued: the same job
+    db.execute("UPDATE grading.job SET status = 'done', finished_at = now()")
+    code, out, _ = run_cli(FakeMoodle())
+    assert (
+        code == 0 and "Queued fetch job" in out
+    )  # finished: a new run (review on #420)
     rows = db.execute(
         "SELECT idempotency_key, requested_by, status FROM grading.job ORDER BY created_at"
     ).fetchall()
-    assert rows == [
-        ("fetch:moodle53:6:2026121509", "cli:grading-fetch", "queued"),
-        ("fetch:moodle53:6:2026121510", "cli:grading-fetch", "queued"),
+    assert [(r[1], r[2]) for r in rows] == [
+        ("cli:grading-fetch", "done"),
+        ("cli:grading-fetch", "queued"),
     ]
+    # Design §5.3: fetch:<site>:<course>:<assignment>:<run>, `all` for a whole course.
+    assert all(r[0].startswith("fetch:moodle53:6:all:") for r in rows)
+    assert rows[0][0] != rows[1][0]
 
 
 def test_grading_fetch_of_an_unknown_course_queues_nothing(db: Any) -> None:

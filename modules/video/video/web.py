@@ -62,7 +62,17 @@ def _status_parts(
     sessions = GatewaySessions(
         gateway, tool="video", messages=SESSION_MESSAGES, timeout_seconds=5
     )
-    return sessions, PostgresLessons(connect), public
+
+    def store() -> Any:
+        from media_storage.config import StorageSettings, create_store
+
+        return create_store(StorageSettings.from_env(env))
+
+    return (
+        sessions,
+        PostgresLessons(connect, store, env.get("MEDIA_BASE_URL", "")),
+        public,
+    )
 
 
 def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:

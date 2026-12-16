@@ -48,9 +48,10 @@ Settings come from the environment (`MOODLE53_URL`, `MOODLE53_WS_TOKEN`; see `li
   and which of the repository, demo and report were found, or the reason code. Exit 0, or 2 on an error.
 - `--check` tests that Moodle answers: exit 0 if OK, 1 if the course is not found, 2 on an error.
 - **A normal run queues a fetch job** for the fetch worker (below) and stores nothing itself. It needs
-  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's key is
-  `fetch:<site>:<course id>:<UTC date and hour>`, so the same command repeated within the hour returns the
-  job already queued instead of a second one. **Undo** before it runs:
+  `GRADING_DATABASE_URL` (without it: exit 2, before Moodle is contacted). The job's idempotency key is
+  `fetch:<site>:<course id>:all:<run>`, and a fetch of the course that is still `queued` or `running` is
+  returned instead of a second one; once it has finished, the next run queues a new job. **Undo** before
+  it runs:
   `UPDATE grading.job SET status = 'cancelled', finished_at = now() WHERE id = '<job id>' AND status = 'queued';`
 - The output holds counts, ids, statuses and reason codes only: never submission text, links, names or
   the token. Control characters in Moodle's names are replaced, and so is any character the output
@@ -126,7 +127,7 @@ local server with a certificate authority made for the test.
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
 tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
-`submission_excerpt`; nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+`submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
@@ -199,6 +200,33 @@ keepalives, so a query that hangs or a database host that went away cannot hold 
 tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
 the SQL above.
 
+**The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
+
+```text
+PYTHONPATH=../../libs python -m grading.worker http_check             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker http_check --dry-run   # the jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings and database only
+```
+
+- **When a fetch stores a new version** whose marking table has an `http_ok` check, it creates one
+  `grading.check_run` for it, in the same transaction. With a demo link it queues an `http_check` job
+  (`http_check:<version>:<check_run>`, design §5.3); the link is only in that job's payload, never in a table.
+  Without one, the check is stored at once: `fail` when the learner gave none or two (`field_missing`,
+  `field_repeated`), `error` when the text could not be read. Neither counts as a pass.
+- **The worker** runs the merged `check_http_ok` (one 10 s budget, at most 3 redirects, public addresses only,
+  no body read) and stores one `grading.submission_check` row per `http_ok` check of the table: the key
+  `<criterion>.<check>`, pass, fail or error, the reason code, and evidence the tool writes ("HTTP 200 in 412
+  ms"), so `learner_originated` is false. A demo that does not work is a `fail`, not retried; only a database
+  that drops is. A job that runs twice keeps the first stored result. Time limit: 60 s (proposed).
+- It never reaches Moodle, and runs no learner code. It runs on the tools host; the lab's own addresses are
+  private, so `http_ok` already refuses them (design §9.3).
+- **Undo:** stop the worker. Stored checks, for one course (a test or lab database only):
+  `DELETE FROM grading.submission_check WHERE check_run_id IN (SELECT r.id FROM grading.check_run r JOIN
+  grading.submission_version v ON v.id = r.version_id WHERE v.site_id = 'moodle53' AND v.moodle_course_id =
+  <id>);` then the same for `grading.check_run`, before the fetch's own undo above.
+- **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
+  a page that shows them.
+
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
@@ -228,10 +256,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   and so does a mounted app or any route type the check does not know.
 - **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
   for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
-  `shared.course_link` (never from the request), one per course and hour: the same key as `grading fetch`, so
-  a double click, or a mentor and the command in the same hour, get the job already queued. Answer:
+  `shared.course_link` (never from the request), using `queue_course_fetch` (shared with `grading fetch`):
+  while a fetch of the course is still `queued` or `running`, a double click or concurrent request returns
+  that job (`new: false`); once it has finished, the next request queues a new run
+  (`fetch:<site>:<course>:all:<run>`). Answer:
   `202 {"job", "status", "new"}`. Each request is audited as `fetch` (who, issuer, course; the job, site,
-  course and whether it was new) in the same transaction as the queuing. Without a database: 503. The fetch
+  course and whether it was new) in the same transaction as the queuing. Failures are logged by exception
+  class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
 - **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's

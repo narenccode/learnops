@@ -40,6 +40,11 @@ jobs:
       - name: Audit all pinned Python requirements for known vulnerabilities
         run: pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt
 
+      - name: Check the licence of every JavaScript package (PRD C-11)
+        # Fails on GPL, AGPL, or a licence that is missing or unclear. Nothing to check until a
+        # package-lock.json exists.
+        run: python .github/scripts/check_js_licences.py
+
       - name: Type check shared libraries
         run: |
           if [ -d libs ] && ls libs/*/ >/dev/null 2>&1; then pip install mypy && mypy libs; fi

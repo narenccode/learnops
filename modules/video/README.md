@@ -356,6 +356,24 @@ snippet in Moodle 5.3.
 
 ## Lesson status (FR-V-10)
 
+`GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
+re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
+under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+folder, never from `.pending/`. A missing or invalid file, or a media store that cannot be opened (a wrong or missing
+setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
+A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
+
+**Where the media is.** The detail also gives `folder` (the lesson's relative folder, for example
+`courses/intro/01-basics/01-welcome`) and `media_base_url` (`MEDIA_BASE_URL` with no trailing slash). The page puts
+a file's address together as `media_base_url` + `/` + `folder` + `/` + a relative path (`720p.mp4`, `poster.jpg`,
+a slide's `thumb`), so the media is played from the media server and the tool stores no URL (C-08). `media_base_url`
+is an empty text when `MEDIA_BASE_URL` is not set or is not a plain https address (no user name, query, fragment,
+space or control character, and a host name and port that parse; a malformed value never stops the service from starting);
+the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
+these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
+Signing is `none`, so anyone who knows a path can open the file (design section 9).
+
+
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:
 
@@ -508,7 +526,28 @@ after the third the recording is **given up on** and left alone, and its part-wr
   every recording is left until something does.
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
-- **Not built:** a `bbb-poll` service in `compose.yaml`, and showing the last poll on the status page.
+- **Not built:** showing the last poll on the status page.
+
+**As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
+default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and
+`BBB_SECRET` in `.env` (the secret is passed through from the environment, never written in the file), make sure
+`VIDEO_MEDIA_DIR`, `VIDEO_UID` and `VIDEO_GID` match the media folder, then:
+
+```
+docker compose --profile bbb up -d video-bbb-poll   # start it
+docker compose logs video-bbb-poll                  # what it did; says what is missing if a setting is wrong
+docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check   # last poll, what was given up on
+docker compose --profile bbb stop video-bbb-poll    # stop it (undo: lessons it created stay; see below)
+```
+
+With the feature off the service prints that and exits; Compose does not restart it (`restart: on-failure:5`). A wrong
+setting (the message names it) exits 2: Compose tries five times and then leaves it stopped, so `docker compose ps` shows
+`Exited (2)`; fix `.env` and start it again. **After a reboot of the host it does not start by itself** (unlike the
+services that use `unless-stopped`): run `docker compose --profile bbb up -d video-bbb-poll` again.
+It has no port and no health check, because it is a loop and not a server; `--check` and the logs are how you look
+at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
+running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
+been started against a real BigBlueButton or on the tools host (needs the lab).
 - `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
   interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
   until someone acts.
