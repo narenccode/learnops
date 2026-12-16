@@ -555,24 +555,21 @@ Test names are in `test_moodle_ws_v1.py`.
 
 | Rule | PRD |
 |---|---|
-| Only the functions listed in the contract are called. `libs/moodle_ws` builds its allow-list from the example and refuses any other function before the transport (`test_allowlist.py`: `test_the_list_equals_the_contract_example`, `test_anything_else_is_refused_before_the_transport`). Not enforced against a real Moodle: there is no real transport yet | B4 |
+| Only the functions listed in the contract are called. `libs/moodle_ws` builds its allow-list from the example and refuses any other function before the transport (`test_allowlist.py`: `test_the_list_equals_the_contract_example`, `test_anything_else_is_refused_before_the_transport`). The HTTP transport exists; the read path was exercised against the Moodle 5.3 lab on 7 Dec 2026. | B4 |
 | One service account per site, with a token restricted to those functions and the capabilities in rules §4 (the lists are tested; that they are enough is lab check 9) | B4, SEC-03 |
 | The token is stored only in the environment | SEC-03, C-06 |
 | A grade write uses workflow state `readyforrelease`, never `released`, and counts as done only when both the state and the grade value are confirmed; the grade value is read with `mod_assign_get_grades` (R1); `libs/moodle_ws` enforces the write rules in `write_draft_grade`, the only grade-write path (see the `libs/moodle_ws` section below); only approved drafts are written | B4, C-09 |
-| Each function exists and behaves as expected with the parameters used on Moodle 4.5 and 5.3 (all lab checks in rules §5 are still open) | B4, App-C 1 |
+| B4 lab checks are recorded in decision 0019: fifteen pass, check 5 is partly covered, and check 18 is closed; Moodle 4.5 is out of scope. A manual transport read run and report-file download are also recorded in the library README. The full grading fetch flow has not been verified end to end against the lab. | B4, App-C 1 |
 
-Open: when the lab Moodle sites are available (all checks in `moodle-ws.v1.md` §5 wait for
-them; B4 cannot be frozen until they pass), and the field for feedback comments inside `plugindata` on
-`mod_assign_save_grade` (lab check 6). Q1, Q24 and Q37 are decided (PR #27); the eleven B4
-questions are decided (PR #64), and so are the three that followed: the state that cannot be read before
-a write, marking workflow off, and a lost answer with a matching read-back (R12 to R14, PR #72).
+B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path. The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
 
-## `libs/moodle_ws` skeleton, Release 0 foundation
+## `libs/moodle_ws` client and transport, FR-G-01 / FR-G-06 support
 
 Files: `libs/moodle_ws/`. The library has no requirement ID of its own (design Q7, Q43, open), so no
-row in the table above maps to it. Interim, per design §2: read side under FR-G-01, write side under
-FR-G-06. Neither requirement is implemented by this skeleton. `HttpTransport` is the connection that
-FR-C-09 (through the checker's course lookup) and FR-G-01 will use; it implements neither by itself.
+row in the table above maps to it. It provides the HTTP transport, typed Moodle course/assignment/submission
+reads, safe file download and guarded grade-write support. These support FR-G-01 and FR-G-06; the grading
+module composes the read operations in its fetch command and worker. The direct read path and report-file
+download were exercised manually against Moodle 5.3; the complete grading fetch flow was not.
 
 | Rule | Source | Test |
 |---|---|---|
@@ -612,8 +609,10 @@ R4 and R7 (capabilities kept out, `reviewgrades` on both versions) have no libra
 tested in the contract. The 4.5 / 5.3 behaviour in `tests/source_fake.py` is read from the Moodle source,
 not recorded: lab checks 4 and 12 to 16 are open.
 
-Not covered: all of this runs against a scripted fake transport. No real transport exists, and nothing
-has been checked against Moodle (every check in `contracts/moodle-ws.v1.md` §5 is open).
+Not covered: these automated grade-write tests run against a scripted fake transport. Separately,
+`libs/moodle_ws/README.md` records one manual 5.3 draft-grade write and direct reads. The remaining
+FR-G-01 lab gap is the full grading fetch workflow; automated responses are fictional rather than
+captured lab fixtures.
 
 ## B7 H5P practice output contract (v1), Release 0 foundation
 
@@ -1491,9 +1490,10 @@ Moodle 5.3 lab over the lab-only plain-http setting; shortnames with `&`, `<` or
 ## Grading: submission content (`modules/grading`), Release 4
 
 Files: `modules/grading/grading/submission_content.py`, tests in
-`modules/grading/tests/test_submission_content.py`. Part of FR-G-01: **FR-G-01 is not complete.** This
-reads the parts of one submission from text it is given; nothing fetches from Moodle, downloads a
-report file, reads the marking table or stores anything yet.
+`modules/grading/tests/test_submission_content.py`. This helper is one part of FR-G-01. The fetch
+command and worker now compose it with the Moodle client, marking-table reader, report-file download
+and submission-version storage. The complete grading fetch flow still needs end-to-end verification
+against the Moodle 5.3 lab. The helper tests below cover its parsing behavior, not that full flow.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
