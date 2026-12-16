@@ -1,9 +1,8 @@
 """The `checker` command line (PRD OPS-05; checker design §6.2).
 
 Options common to every command: --dry-run, --check and --config (decision 0020: the command line
-wins over the config file). `diff` is built; every other command exits with 2 when it is not a
-dry run: an unbuilt check must never look like a passed one. Nothing is written, so there is
-nothing to undo.
+wins over the config file). A command that is not built yet exits with 2 on every run that is
+not a dry run: an unbuilt check must never look like a passed one.
 """
 
 import argparse
@@ -14,7 +13,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from . import messages, roles
+from . import integration, messages, roles
 from .commands import COMMANDS, GROUP_HELP, Command
 from .config import ConfigValue, load_config
 from .errors import UsageError
@@ -46,6 +45,7 @@ HANDLERS: dict[str, Callable[[Mapping[str, ConfigValue]], int]] = {
     "check": _run_check,
     "roles": roles.run_command,
     "runs delete": roles.delete_command,
+    "integration": integration.run_command,
     "diff": _run_diff,
 }
 
