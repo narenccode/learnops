@@ -1,4 +1,4 @@
-"""Code-side validation of a ``grade_draft`` response (design Â§4.3(d), Â§9.5)."""
+"""Code-side validation of a ``grade_draft`` response (design §4.3(d), §9.5)."""
 
 from __future__ import annotations
 
