@@ -46,7 +46,7 @@ file. The caller shows "grade this submission in Moodle". **Known limitation:** 
 contains `&`, `<` or `>` is refused until B1.5 defines character references.
 
 Labels are matched in ASCII only, ignoring case: a look-alike letter (such as the long s in
-`RepoÅ¿itory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
+`Repoſitory:`) is not a label. A raw newline inside an HTML paragraph ends a line here, although the
 editor would show it inside one; B1.5 leaves line endings open.
 
 ## `grading fetch` (FR-G-01)
@@ -107,7 +107,7 @@ learners (Moodle leaves their rows out; lab check 11), and storing. **Not run ag
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.
 
-## The `http_ok` check (PRD C3.5, design Â§9.3)
+## The `http_ok` check (PRD C3.5, design §9.3)
 
 ```python
 from grading.http_ok import check_http_ok
@@ -130,7 +130,7 @@ only and keeps only the result, a reason code, the status and the time.
   before the handshake), so a server that answers one byte at a time cannot hold it longer, and an
   answer after the deadline is a timeout, not a pass.
 - Every input gives a result, never an exception: a host that is not a valid DNS name, a redirect that
-  cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/cafÃ©`)
+  cannot be read, or an address Python cannot send is an `error`. A non-ASCII path or query (`/café`)
   is percent-encoded, as a browser would send it.
 - `fail`: a status other than 2xx, a timeout, a refused connection, a name that does not resolve.
   `error`: not http(s), a credential in the address, a host that is not a DNS name, a non-public
@@ -142,7 +142,7 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
-## Database (design Â§5)
+## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
 tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
@@ -151,17 +151,17 @@ the mentor's approval events and write attempts (`draft_set`, `draft`, `approval
 nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
-**Job queue** (`grading/jobs/queue.py`, design Â§5.3): `enqueue` (the same idempotency key returns the existing
+**Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
 job), `claim` (the oldest due job of the types asked for, with `FOR UPDATE SKIP LOCKED` and a lease; an expired
 lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`),
 `extend_lease`, `finish` and `fail` (each takes the `Job` that `claim` returned and acts only while that claim
 holds the lease: same worker, same attempt, lease not expired, so a stale process with the same name changes
 nothing; `fail` queues the job again after a delay while it
 has attempts left), and `heartbeat`. **A `write` job runs once:** it is never claimed again after its lease
-expires and never queued again after a failure; it waits for the mentor (design Â§10.1; B4 R8, R11). Settings:
+expires and never queued again after a failure; it waits for the mentor (design §10.1; B4 R8, R11). Settings:
 `GRADING_JOB_LEASE_S` (default 120, 10 to 3600) and `GRADING_JOB_MAX_ATTEMPTS` (default 5, 1 to 20).
 
-**Worker loop** (`grading/jobs/runner.py`, design Â§5.3, Â§6.4): `Runner(kind, handlers, connect, settings).run()`
+**Worker loop** (`grading/jobs/runner.py`, design §5.3, §6.4): `Runner(kind, handlers, connect, settings).run()`
 claims one due job of its handlers' types at a time and calls its handler.
 - A handler that returns finishes the job; `Retry(code)` queues it again after 30 s, doubling to at most 15 min,
   while attempts are left (never a `write` job); `Failed(code)` or any other error fails it. An unexpected
@@ -184,7 +184,7 @@ claims one due job of its handlers' types at a time and calls its handler.
   built). Two workers of one kind on one host share one heartbeat row (in Compose each container has its
   own host name).
 
-**The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design Â§5.1, Â§5.2, Â§5.4; Â§13 row 15):
+**The fetch job** (`grading/jobs/fetch_job.py`; FR-G-01; design §5.1, §5.2, §5.4; §13 row 15):
 `fetch_handler(connect, transport, environ)` is the runner's handler for `fetch` jobs. It reads the job's course
 with the rules of `grading fetch` and stores, per assignment, in one transaction:
 - **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
@@ -207,7 +207,7 @@ stored, for one course (a test or lab database only):
 `DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
 (a version that a later job names must have that job removed first).
 
-**The fetch worker command** (`grading/worker.py`; design Â§6.2, Â§6.4):
+**The fetch worker command** (`grading/worker.py`; design §6.2, §6.4):
 
 ```text
 cd modules/grading
@@ -224,7 +224,7 @@ keepalives, so a query that hangs or a database host that went away cannot hold 
 tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
 the SQL above.
 
-**The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design Â§5.3, Â§9.3; Â§13 row 16):
+**The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
 
 ```text
 PYTHONPATH=../../libs python -m grading.worker http_check             # until SIGTERM or Ctrl+C
@@ -234,7 +234,7 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
 
 - **When a fetch stores a new version** whose marking table has an `http_ok` check, it creates one
   `grading.check_run` for it, in the same transaction. With a demo link it queues an `http_check` job
-  (`http_check:<version>:<check_run>`, design Â§5.3); the link is only in that job's payload, never in a table.
+  (`http_check:<version>:<check_run>`, design §5.3); the link is only in that job's payload, never in a table.
   Without one, the check is stored at once: `fail` when the learner gave none or two (`field_missing`,
   `field_repeated`), `error` when the text could not be read. Neither counts as a pass.
 - **The worker** runs the merged `check_http_ok` (one 10 s budget, at most 3 redirects, public addresses only,
@@ -243,7 +243,7 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
   ms"), so `learner_originated` is false. A demo that does not work is a `fail`, not retried; only a database
   that drops is. A job that runs twice keeps the first stored result. Time limit: 60 s (proposed).
 - It never reaches Moodle, and runs no learner code. It runs on the tools host; the lab's own addresses are
-  private, so `http_ok` already refuses them (design Â§9.3).
+  private, so `http_ok` already refuses them (design §9.3).
 - **Undo:** stop the worker. Stored checks, for one course (a test or lab database only):
   `DELETE FROM grading.submission_check WHERE check_run_id IN (SELECT r.id FROM grading.check_run r JOIN
   grading.submission_version v ON v.id = r.version_id WHERE v.site_id = 'moodle53' AND v.moodle_course_id =
@@ -251,7 +251,7 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
 - **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
   a page that shows them.
 
-## Web service (design Â§6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
+## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
 cd modules/grading
@@ -289,10 +289,10 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
-- **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design Â§6.1): returns the course-scoped job id,
+- **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
   type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
   heartbeat. It never returns the job payload or lease owner. The response is not cached.
-- **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design Â§6.1): requires CSRF and cancels a queued
+- **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
   job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
   409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
@@ -312,4 +312,3 @@ pytest -q modules/grading/tests
 The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
 `DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
 the jobs; take a backup first).
-
