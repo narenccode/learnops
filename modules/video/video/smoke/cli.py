@@ -26,9 +26,8 @@ class _BadArguments(Exception):
 
 
 class _Parser(argparse.ArgumentParser):
-    def error(
-        self, message: str
-    ) -> None:  # the default would repeat the text that was typed
+    # The default would repeat the text that was typed.
+    def error(self, message: str) -> NoReturn:
         raise _BadArguments
 
 
