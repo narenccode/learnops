@@ -13,6 +13,7 @@ from typing import Final
 from urllib.parse import urlsplit
 
 from .. import messages
+from ..jobs.queue import QueueSettings, SettingsError, load_queue_settings
 
 LOG_LEVELS: Final = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_PORT: Final = 8030  # Studio 8000, Video 8010; 8020 left for the Checker
@@ -35,6 +36,8 @@ class WebSettings:
     # The address users open (shared with the gateway and Video): the `Origin` a change must come
     # from (SEC-09). Without it every route that changes something answers 503.
     gateway_base_url: str | None = None
+    # The queue's settings (GRADING_JOB_*), for the jobs the service queues.
+    queue: QueueSettings = field(default_factory=QueueSettings)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> WebSettings:
@@ -53,7 +56,15 @@ class WebSettings:
             database_url=_database_url(env, "GRADING_DATABASE_URL"),
             database_timeout_seconds=_seconds(env, "GRADING_DATABASE_TIMEOUT_SECONDS"),
             gateway_base_url=_http_url(env, "GATEWAY_BASE_URL"),
+            queue=_queue(env),
         )
+
+
+def _queue(env: Mapping[str, str]) -> QueueSettings:
+    try:
+        return load_queue_settings(env)
+    except SettingsError as error:  # its message names the variable, never its value
+        raise ConfigError(str(error)) from None
 
 
 def _port(env: Mapping[str, str], name: str) -> int:

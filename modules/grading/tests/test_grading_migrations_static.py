@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from contracts.marking_table import KNOWN_CHECKS
+
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 FILE_NAME = re.compile(r"(?P<version>\d{4})_[a-z0-9_]+\.(?P<direction>up|down)\.sql")
 
@@ -78,6 +80,21 @@ COLUMNS: dict[str, set[str]] = {
         "created_at",
         "expires_at",
     },
+    # Design §5.2: one check run per version and attempt at checking, and its checks.
+    "check_run": {"id", "version_id", "job_id", "created_at"},
+    "submission_check": {
+        "id",
+        "check_run_id",
+        "check_key",
+        "check_name",
+        "check_arg",
+        "result",
+        "reason_code",
+        "evidence",
+        "learner_originated",
+        "duration_ms",
+        "created_at",
+    },
 }
 STATE_LISTS: dict[tuple[str, str], set[str]] = {
     ("job", "status"): {"queued", "running", "done", "failed", "cancelled"},
@@ -98,6 +115,9 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
         "stale",
     },
     ("submission_excerpt", "source"): {"readme", "report"},
+    # PRD C3.5: the six checks; an unknown name is an error (module rule 3).
+    ("submission_check", "check_name"): set(KNOWN_CHECKS),
+    ("submission_check", "result"): {"pass", "fail", "error"},
 }
 TIME_COLUMNS = {
     (table, column)
@@ -304,6 +324,8 @@ def test_no_url_columns_no_grants_and_only_the_grading_schema() -> None:
         "marking_table_snapshot",
         "submission_version",
         "submission_excerpt",
+        "check_run",
+        "submission_check",
     ],
 )
 def test_each_storage_table_has_a_generated_uuid_key(table: str) -> None:
@@ -362,4 +384,36 @@ def test_an_excerpt_is_one_per_source_and_expires() -> None:
     sql = re.sub(r"\s+", " ", _all_up_sql())
     assert re.search(
         r"CREATE INDEX \w+ ON grading\.submission_excerpt \(expires_at\)", sql
+    )
+
+
+# --- the check result tables (design §5.2; PRD C3.5) ---------------------------------------------
+
+
+def test_a_check_run_belongs_to_a_version_and_its_checks_to_the_run() -> None:
+    runs = _column_types(_table_bodies()["check_run"])
+    assert "NOT NULL REFERENCES grading.submission_version (id)" in runs["version_id"]
+    assert (
+        runs["job_id"] == "uuid REFERENCES grading.job (id)"
+    )  # none when started by hand
+    checks = _column_types(_table_bodies()["submission_check"])
+    assert "NOT NULL REFERENCES grading.check_run (id)" in checks["check_run_id"]
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert re.search(r"CREATE INDEX \w+ ON grading\.check_run \(version_id\)", sql)
+
+
+def test_a_check_is_one_per_key_says_why_unless_it_passed_and_keeps_short_evidence() -> (
+    None
+):
+    body = _body("submission_check")
+    assert "UNIQUE (check_run_id, check_key)" in body
+    assert "CHECK ((result = 'pass') = (reason_code IS NULL))" in body
+    columns = _column_types(_table_bodies()["submission_check"])
+    assert "CHECK (char_length(evidence) <= 500)" in columns["evidence"]
+    assert columns["learner_originated"] == "boolean NOT NULL"
+    assert "CHECK (duration_ms >= 0)" in columns["duration_ms"]
+    # '<criterion number>.<check number>', both from 1.
+    assert (
+        r"CHECK (check_key ~ '^[1-9][0-9]{0,2}\.[1-9][0-9]{0,1}$')"
+        in columns["check_key"]
     )

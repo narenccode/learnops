@@ -531,8 +531,14 @@ that first reads it). Names use the `CHECKER_` prefix, so nothing collides with 
 | `CHECKER_ARTEFACT_DIR` | Role-test screenshots and harness reports | `/var/lib/learnops/checker/artefacts` | FR-C-06, FR-C-08 |
 | `CHECKER_MOODLE53_URL` | The Moodle 5.3 lab site for role tests and the harness. Moodle 5.3 is the only supported version (decision 0017), so there is no second site variable | `https://moodle53.lab.invalid` | FR-C-06, FR-C-08 |
 | `CHECKER_TEST_ACCOUNTS_FILE` | Path to the file with the fixed test accounts' usernames and passwords; the file lives outside the repository (C-06) | `/run/secrets/checker_test_accounts.yaml` | FR-C-06 |
+| `CHECKER_LAB_CA_FILE` | Only when the lab answers on https with its own certificate authority: the CA file the guide gave out. Outside the repository, never printed (C-06) | (empty) | FR-C-06, FR-C-08 |
 | `CHECKER_HARNESS_TIMEOUT_SECONDS` | Limit for one harness stage | `1800` | FR-C-08 |
 | `CHECKER_TEMPLATE_MODEL` | **Not used.** The guide decided there is no default (§12 item 21); the checker ignores it | (not listed: there is no default) | — |
+
+**Trust for the lab's CA (FR-C-06).** Python checks the lab's certificate against `CHECKER_LAB_CA_FILE` only. Chromium cannot read a CA
+file from a flag, so it is started with `--ignore-certificate-errors-spki-list` for two keys: the CA's and the key of the certificate the
+lab sent, which Python has first checked against the file. That accepts any certificate that carries one of those keys, whatever its host
+name or dates: a wider trust than Python's, accepted for the lab only, and never set when no file is given. Not for a production site.
 
 **CK-07's reference model is given per run.** As decision 0003 #21 says, a run names it with
 `--reference-model <path>`; there is **no default**. Without the option, CK-07's comparison is `not

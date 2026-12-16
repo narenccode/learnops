@@ -12,6 +12,15 @@ from typing import Any, Protocol
 from audit_log import AuditEntry, record
 from gateway_session import Principal
 
+import logging
+
+from media_storage.base import MediaStore, StorageError
+from media_storage.config import StorageConfigError
+from video.status.extras import read_extras
+from video.snippet.core import usable_base
+
+log = logging.getLogger("video.status")
+
 _LESSONS = (
     "SELECT l.id, l.lesson_id, l.title, l.state, j.id, j.error_message, "
     "(SELECT s.name FROM video.step s WHERE s.job_id = j.id AND s.state = 'running' LIMIT 1), "
@@ -47,8 +56,25 @@ def _view(row: Any) -> dict[str, Any]:
 class PostgresLessons:
     """`connect` opens an autocommit connection; one is used per call."""
 
-    def __init__(self, connect: Callable[[], AbstractContextManager[Any]]) -> None:
+    def __init__(
+        self,
+        connect: Callable[[], AbstractContextManager[Any]],
+        store: MediaStore | Callable[[], MediaStore] | None = None,
+        media_base: str = "",
+    ) -> None:
         self._connect = connect
+        self._open_store = store
+        self.media_base = usable_base(
+            media_base
+        )  # "" when unset or not a plain https address
+        self._opened: MediaStore | None = None
+
+    def _media(self) -> MediaStore | None:
+        """Opened on first use, so the list works where no media folder is set up."""
+        if self._opened is None and self._open_store is not None:
+            opened = self._open_store
+            self._opened = opened() if callable(opened) else opened
+        return self._opened
 
     def list(self, who: Principal) -> list[dict[str, Any]]:
         with self._connect() as db:
@@ -69,10 +95,34 @@ class PostgresLessons:
                 "WHERE job_id = %s ORDER BY started_at",
                 (row[4],),
             ).fetchall()
+            review = db.execute(
+                "SELECT course_slug, review_state, pending_pipeline_version IS NOT NULL "
+                "FROM video.lesson WHERE id = %s",
+                (lesson_id,),
+            ).fetchone()
         keys = ("name", "state", "attempts", "error")
+        course, review_state, waiting = review
+        extras: dict[str, Any] = {"chapters": [], "slides": [], "captions_preview": []}
+        try:
+            store = self._media()
+        except (StorageConfigError, StorageError, OSError):
+            # The media store is optional here: the database's details still answer and the lists stay
+            # empty. Only a fixed event name is logged; the error's text can hold a path or an address.
+            log.warning("status.media_unavailable", extra={"action": "lesson.detail"})
+            store = None
+        if (
+            store is not None
+        ):  # the served (approved or first-run) folder, never `.pending/`
+            extras = read_extras(store, f"courses/{course}/{row[1]}")
         return {
             **_view(row),
+            # The page builds each address as media_base_url + "/" + folder + "/" + a relative path.
+            "folder": f"courses/{course}/{row[1]}",
+            "media_base_url": self.media_base,
             "steps": [dict(zip(keys, step, strict=True)) for step in steps],
+            "review_state": review_state,
+            "has_pending": waiting,
+            **extras,
         }
 
     def retry(self, who: Principal, lesson_id: str) -> bool:
