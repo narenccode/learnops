@@ -133,3 +133,25 @@ table.lessons td {
   border: 2px solid #8a1c1c;
   padding: 0.75rem;
 }
+
+.slides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+
+.slides img {
+  display: block;
+  width: 8rem;
+  max-width: 100%;
+  height: auto;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  font: inherit;
+}

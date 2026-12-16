@@ -82,6 +82,11 @@ test("the lesson page lists its steps", async () => {
         failed_step: null,
         error: null,
         steps: [{ name: "transcode", state: "done", attempts: 1, error: null }],
+        review_state: "draft",
+        has_pending: false,
+        chapters: [],
+        slides: [],
+        captions_preview: [],
       }),
     ),
   );
