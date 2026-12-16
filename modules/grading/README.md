@@ -2,10 +2,12 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: parts of FR-G-01 and FR-G-02.** The submission-content reader, the `grading fetch` command
-(read-only: `--dry-run` and `--check`), the `http_ok` check and the first database migrations (the
-`grading` schema and its job queue tables) exist. There is no web page or worker yet, and nothing writes
-to the database, so nothing is stored.
+**Status: FR-G-01 fetch path implemented; full live-lab flow still needs verification.** The Moodle client,
+typed assignment and submission reads, report-file download, submission-content reader, `grading fetch`
+command, fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the
+read functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019). The complete
+`grading fetch` flow has not yet been run against the lab. Current unit tests use fictional response
+shapes rather than captured lab responses; do not treat them as recorded fixtures.
 
 ## Submission content (PRD B1.5)
 
