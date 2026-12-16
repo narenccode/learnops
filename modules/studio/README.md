@@ -25,7 +25,7 @@ uses it to keep versions, the create route unpacks an upload with it, and `studi
 - `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
 - A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
   link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
-- Limits: 50 MB zip, 200 MB unpacked and 5000 files are settings (`STUDIO_MAX_UPLOAD_MB` and the two after it), and their defaults are the design's proposal, **not yet decided by the guide** (design section 12 item 30); 1024 bytes and 20 levels in one name are fixed.
+- Limits: 50 MB zip, 200 MB unpacked and 5000 files are settings (`STUDIO_MAX_UPLOAD_MB` and the two after it), and their defaults are decided by the owner and the peer (design section 12 item 30); 1024 bytes and 20 levels in one name are fixed.
 
 **Assumption (SEC-05):** uploaded files are not scanned for viruses.
 
@@ -264,7 +264,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_DATABASE_URL` | PostgreSQL address (`postgresql://`). **It holds a password: set it in your own `.env`, never in the repository.** It is never printed or logged. Empty: routes that need the database answer 503 | empty |
 | `STUDIO_DATABASE_TIMEOUT_SECONDS` | How long Studio waits to connect and for one query | `5` |
 | `GATEWAY_BASE_URL` | The address users open (the gateway's own setting). A save is accepted only from a page there (the `Origin` check). Empty: every save answers 503 | empty |
-| `STUDIO_MAX_UPLOAD_MB` | The largest zip a mentor can upload (SEC-05). The design's proposal, not decided yet (section 12 item 30) | `50` |
+| `STUDIO_MAX_UPLOAD_MB` | The largest zip a mentor can upload (SEC-05). Decided by owner and peer (section 12 item 30) | `50` |
 | `STUDIO_MAX_UNZIPPED_MB` | The most a zip may hold once unpacked | `200` |
 | `STUDIO_MAX_ZIP_ENTRIES` | The most files a zip may hold | `5000` |
 

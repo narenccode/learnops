@@ -97,7 +97,7 @@ def test_a_gateway_address_that_is_not_a_plain_web_address_is_refused(
     assert "STUDIO_LTI_GATEWAY_URL" in str(caught.value)
 
 
-# --- uploads (SEC-05, design section 12 item 30: the numbers are proposals, so they are settings) --------
+# --- uploads (SEC-05, design section 12 item 30: decided by owner and peer, kept as settings) --------
 
 MB = 1024 * 1024
 

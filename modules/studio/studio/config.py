@@ -25,7 +25,7 @@ DEFAULT_WORKER_POLL_SECONDS = 5.0
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
 STORAGE_PREFIX = "STUDIO_STORAGE"  # the prefix libs/media_storage builds STUDIO_STORAGE_ROOT and the rest from
 DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
-# SEC-05: the design's proposal (section 12 item 30, not decided by the guide yet), so they are settings.
+# SEC-05: decided by the owner and the peer (design section 12 item 30), and still settings.
 _MB = 1024 * 1024
 DEFAULT_MAX_UPLOAD_MB = Limits().max_upload_bytes // _MB
 DEFAULT_MAX_UNZIPPED_MB = Limits().max_unzipped_bytes // _MB

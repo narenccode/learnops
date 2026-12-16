@@ -42,7 +42,7 @@ _MB = 1024 * 1024
 
 @dataclass(frozen=True)
 class Limits:
-    """SEC-05 limits. The numbers are the design's proposal (§12 item 30, not decided yet)."""
+    """SEC-05 limits. The numbers are decided by the owner and the peer (§12 item 30); they stay settings."""
 
     max_upload_bytes: int = 50 * _MB
     max_unzipped_bytes: int = 200 * _MB

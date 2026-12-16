@@ -19,6 +19,9 @@ STALE = [
     "stay empty until LTI sign-in exists",
     "The skeleton keeps no data",
     "must list Studio as a tool",
+    # Item 30 was decided by owner and peer on #432 (16 December 2026).
+    "not yet decided by the guide",
+    "not decided yet (section 12 item 30)",
 ]
 
 
