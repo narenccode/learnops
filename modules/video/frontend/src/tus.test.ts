@@ -100,14 +100,61 @@ test("a refused creation raises the service's own message", async () => {
   ).rejects.toThrow("Too big. Choose a smaller file.");
 });
 
-test("a dropped network is tried again with a wait, then succeeds", async () => {
-  let n = 0;
+test("a lost answer to creation is not repeated: no second upload is made", async () => {
+  const fetchFn = vi.fn(() => Promise.reject(new TypeError("network")));
+  await expect(
+    upload({
+      endpoint: "/uploads/",
+      file,
+      metadata,
+      store,
+      sleep: () => Promise.resolve(),
+      fetchFn: fetchFn as unknown as typeof fetch,
+      onProgress: () => {},
+    }),
+  ).rejects.toThrow();
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  expect(store.getItem(fingerprint(file, metadata))).toBeNull();
+});
+
+test("a lost answer to a part: the server's offset is read with HEAD and sending carries on from it", async () => {
+  const seen: { method: string; offset: string | null }[] = [];
+  let patches = 0;
   const fetchFn = vi.fn((_url: string, init: RequestInit) => {
-    if (init.method === "POST") {
-      n += 1;
-      return n < 3
+    seen.push({
+      method: String(init.method),
+      offset: new Headers(init.headers).get("Upload-Offset"),
+    });
+    if (init.method === "POST") return Promise.resolve(reply(201, { Location: "/uploads/abc" }));
+    if (init.method === "HEAD") return Promise.resolve(reply(200, { "Upload-Offset": "4" }));
+    patches += 1;
+    if (patches === 1) return Promise.reject(new TypeError("network")); // arrived, answer lost
+    return Promise.resolve(reply(204, { "Upload-Offset": "10" }));
+  });
+  const sleep = vi.fn(() => Promise.resolve());
+  await upload({
+    endpoint: "/uploads/",
+    file,
+    metadata,
+    chunkBytes: 4,
+    store,
+    sleep,
+    fetchFn: fetchFn as unknown as typeof fetch,
+    onProgress: () => {},
+  });
+  expect(seen.map((c) => c.method)).toEqual(["POST", "PATCH", "HEAD", "PATCH"]);
+  expect(seen[3]?.offset).toBe("4"); // not the old offset "0"
+});
+
+test("HEAD, which only reads, is repeated after a dropped network", async () => {
+  store.setItem(fingerprint(file, metadata), "http://x.test/uploads/abc");
+  let heads = 0;
+  const fetchFn = vi.fn((_url: string, init: RequestInit) => {
+    if (init.method === "HEAD") {
+      heads += 1;
+      return heads < 3
         ? Promise.reject(new TypeError("network"))
-        : Promise.resolve(reply(201, { Location: "/uploads/abc" }));
+        : Promise.resolve(reply(200, { "Upload-Offset": "10" }));
     }
     return Promise.resolve(reply(204, { "Upload-Offset": "10" }));
   });
@@ -122,4 +169,23 @@ test("a dropped network is tried again with a wait, then succeeds", async () => 
     onProgress: () => {},
   });
   expect(sleep).toHaveBeenCalledTimes(2);
+});
+
+test("the network keeps failing: the upload stops with an error after a few reads of the offset", async () => {
+  const fetchFn = vi.fn((_url: string, init: RequestInit) => {
+    if (init.method === "POST") return Promise.resolve(reply(201, { Location: "/uploads/abc" }));
+    if (init.method === "HEAD") return Promise.resolve(reply(200, { "Upload-Offset": "0" }));
+    return Promise.reject(new TypeError("network"));
+  });
+  await expect(
+    upload({
+      endpoint: "/uploads/",
+      file,
+      metadata,
+      store,
+      sleep: () => Promise.resolve(),
+      fetchFn: fetchFn as unknown as typeof fetch,
+      onProgress: () => {},
+    }),
+  ).rejects.toThrow();
 });

@@ -3,8 +3,9 @@ import { strings } from "./strings";
 // The pages are served at <prefix>/app/, and the service's routes are at <prefix>/, so "../" reaches them
 // whatever prefix the gateway or proxy puts in front (the pages use relative links throughout).
 export const API = "../";
-// The gateway answers with the session's CSRF token (SEC-09). It is at the site's root.
-export const SESSION_URL = "/lti/session";
+// The session's CSRF token (SEC-09) comes from the same service, under the same prefix: relative, never "/lti/..."
+// from the site's root, which would drop a path prefix a gateway or proxy puts in front.
+export const SESSION_URL = `${API}lti/session`;
 export const CSRF_HEADER = "X-LearnOps-CSRF";
 
 export class ApiError extends Error {
