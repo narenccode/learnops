@@ -13,9 +13,14 @@ to the database, so nothing is stored.
 models. Their generated JSON Schemas are passed to the B5 task registry. Extra fields are rejected;
 the schemas contain no learner identity or Moodle IDs, and model output has no total-grade field.
 
-This is schema groundwork only. It does not register or call `grade_draft`, implement criterion-level
-evidence validation, or start a draft worker. Those pieces remain separately gated by the grading
-design's dependencies.
+`grading.draft_validation.validate_grade_draft` checks that response criteria match the input,
+scores are within each criterion's range, and evidence IDs and optional quotes resolve to the supplied
+check or excerpt text. Failed and errored checks become mentor-attention flags. Q25's whole-number
+rule and failed-check cap remain open and are not applied; a full score on a criterion with a failed
+check is marked unavailable.
+
+This is still groundwork only: it does not register or call `grade_draft`, add the prompt, persist
+drafts, or start a draft worker. The worker remains gated by the grading design's dependencies.
 
 ## Submission content (PRD B1.5)
 
