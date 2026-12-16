@@ -31,6 +31,7 @@ from .. import __version__, messages
 from .auth import GatewaySessions
 from .config import WebSettings
 from .fetch_route import Fetches, PostgresFetches, add_fetch_route
+from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
 from .course_access import (
     CourseAccess,
     CourseLinks,
@@ -73,6 +74,7 @@ def create_app(
     heartbeats: Heartbeats | None = None,
     course_links: CourseLinks | None = None,
     fetches: Fetches | None = None,
+    jobs: Jobs | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -94,6 +96,8 @@ def create_app(
         fetches = PostgresFetches(
             settings.database_url, settings.database_timeout_seconds, settings.queue
         )
+    if jobs is None and settings.database_url:
+        jobs = PostgresJobs(settings.database_url, settings.database_timeout_seconds)
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
         configure_logging(settings.log_level)
@@ -184,6 +188,7 @@ def create_app(
     app.state.require_course_access = require_course_access
     app.state.require_csrf = require_csrf
     add_fetch_route(app, fetches)
+    add_jobs_routes(app, jobs)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

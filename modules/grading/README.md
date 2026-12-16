@@ -266,7 +266,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
-- **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's
+- **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
+  type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
+  heartbeat. It never returns the job payload or lease owner. The response is not cached.
+- **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
+  job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
+  409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
+- **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
