@@ -7,6 +7,16 @@ Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 `grading` schema and its job queue tables) exist. There is no web page or worker yet, and nothing writes
 to the database, so nothing is stored.
 
+## Draft task schemas (FR-G-03 groundwork)
+
+`grading.draft_schemas` defines the module-private `GradeDraftInputV1` and `GradeDraftV1` Pydantic
+models. Their generated JSON Schemas are passed to the B5 task registry. Extra fields are rejected;
+the schemas contain no learner identity or Moodle IDs, and model output has no total-grade field.
+
+This is schema groundwork only. It does not register or call `grade_draft`, implement criterion-level
+evidence validation, or start a draft worker. Those pieces remain separately gated by the grading
+design's dependencies.
+
 ## Submission content (PRD B1.5)
 
 ```python
