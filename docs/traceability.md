@@ -2367,13 +2367,21 @@ tests.
 
 ## Video pages: the front-end setup (`modules/video/frontend/`, `video/web.py`), UI-01 to UI-07 (part), Release 3
 
-Setup and an empty page only; no upload, status or lesson page yet. **NOT VERIFIED:** the Docker build, a browser
+Setup, the upload form and the status list; the lesson page has steps and retry only. **NOT VERIFIED:** the pages against a running service and a real tusd, the Docker build, a browser
 at the UI-02 sizes, a screen reader and the load time.
 
 | Rule | PRD | Test(s) |
 |---|---|---|
 | The page has a title, a main area and a link to skip to it; its text comes from one strings file | UI-03, UI-07 | `frontend/src/App.test.tsx` (`npm test`) |
 | The page title and the message for a browser without JavaScript come from the same strings file, and the message is in the HTML itself | UI-03, UI-07 | `frontend/src/htmlStrings.test.ts` (`npm test`) |
+| The upload form checks the file, numbers and titles in that order, makes the lesson, and finds it again after a reload | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
+| Files go up in parts with the CSRF header and carry on from the saved offset; a lost answer to creation is not repeated, a lost answer to a part is settled by reading the server's offset with HEAD; the service's message is shown | FR-V-01, SEC-09 | `frontend/src/tus.test.ts` |
+| The session address is relative, so a path prefix in front of the service is kept | SEC-09 | `frontend/src/api.test.ts` |
+| The server's upload offset must be present, a whole number and not beyond the file; otherwise the upload stops with a clear error and the saved address is kept | FR-V-01 | `frontend/src/tus.test.ts` |
+| A saved upload address is dropped only when the server says it is gone (404, 410); a server error or a refusal keeps it and shows the error | FR-V-01 | `frontend/src/tus.test.ts` |
+| When the answer to creating a lesson was lost, the one matching lesson still waiting for its file is found in the list; anything unclear is left to the person | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
+| The list shows state in words, refreshes while work is running, and offers retry only for a failed lesson | FR-V-10, UI-03 | `frontend/src/pages/pages.test.tsx` |
+| Addresses name only a real lesson id; anything else is "missing" | SEC-05 | `frontend/src/router.test.ts` |
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
@@ -2602,6 +2610,21 @@ No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
 | A video the server cuts short, or a download over 4 hours, is a failed try, never a lesson | FR-V-09, C4.8 | `test_a_video_cut_short_is_an_error_not_a_lesson`, `test_a_whole_video_or_one_with_no_usable_length_is_accepted`, `test_a_download_that_takes_too_long_is_stopped`, `test_a_chunked_answer_cut_short_is_a_failed_try_not_a_crash` |
 | A download that keeps failing is given up on after 3 tries, with its part-written file deleted; `--check` lists those and lessons left `uploading` over a day | FR-V-09, C4.8 | `test_a_download_that_always_fails_is_given_up_after_three_tries`, `test_check_lists_what_was_given_up_and_what_is_stuck`, `test_three_failed_downloads_give_the_recording_up`, `test_a_reset_recording_is_tried_again_and_a_queued_one_closes_its_row`, `test_a_lesson_left_uploading_for_a_day_is_listed_unless_given_up` |
 | Polls on a timer, waits longer while unreachable, and keeps the last successful poll | FR-V-09, C4.8 | `test_watching_backs_off_while_unreachable_and_recovers`, `test_the_last_successful_poll_is_recorded_and_shown`, `test_one_row_holds_the_last_successful_poll`, `test_watching_refuses_a_dry_run_or_a_bad_interval` |
+
+## Video: smoke test (OPS-01), Release 3
+
+| Rule | PRD | Test(s) in `modules/video/tests/smoke/` |
+|---|---|---|
+| A full run passes and removes the lesson it created | OPS-01 | `test_a_full_run_passes_and_removes_what_it_created` |
+| Without the speech service, captions and what needs them are `not run` and do not fail; with it expected, they do | OPS-01 | `test_without_the_speech_service_captions_and_what_needs_them_are_not_run`, `test_when_captions_are_expected_the_speech_failure_is_a_failure` |
+| A failed step fails, later steps are `not run`, cleanup still runs; the time limit fails | OPS-01 | `test_a_failed_transcode_fails_and_the_steps_after_it_are_not_run`, `test_an_overall_time_limit_fails_and_still_cleans_up`, `test_a_service_that_does_not_answer_health_is_a_fail_and_creates_nothing` |
+| A refused session or missing setting is exit 2 and every step `not run`; nothing is created | OPS-01 | `test_a_refused_session_or_setup_means_the_test_could_not_run`, `test_a_missing_setting_is_exit_2_and_not_run_and_changes_nothing`, `test_a_bad_setting_is_exit_2` |
+| A failed cleanup is a fail | OPS-01 | `test_a_failed_cleanup_is_a_fail`, `test_a_lesson_still_listed_after_removal_is_a_failed_cleanup` |
+| Requests carry the session, `Origin` and CSRF token; the upload follows only the path of `Location` | SEC-09, OPS-01 | `test_the_requests_carry_the_session_the_origin_and_the_csrf_token`, `test_the_upload_names_the_lesson_and_follows_only_the_path_of_the_location` |
+| The result is one JSON object with no address, token or path | OPS-01 | `test_the_last_line_is_one_json_object_with_no_address_token_or_path` |
+| `--check`, `--dry-run` run no step | C-05 | `test_check_and_dry_run_run_no_step_and_say_not_run`, `test_help_and_unknown_options_do_not_start_anything` |
+
+**NOT VERIFIED:** against the real service; every test uses a fake one.
 
 ## Video: ffmpeg in the image and the input limit (FR-V-03), Release 3
 

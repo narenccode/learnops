@@ -330,8 +330,12 @@ with `python -m video.retention --apply` after the retention period.
 ## Pages (front end, PRD C4.4)
 
 The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
-**This is the setup and an empty page** (a title, a skip link and a sentence): the upload, status and lesson
-pages come in later pull requests.
+Pages so far (`#/upload`, `#/lessons`, `#/lessons/<id>`): the upload form (FR-V-02, with the camera and screen
+files), the status list with retry (FR-V-10) and a lesson page with its steps and retry. They call the service's own
+routes with relative links, send the CSRF token from `/lti/session` on every change, and send files in 90 MB parts
+with a small tus client (`src/tus.ts`) that carries on after a reload. The usual npm tus client is not used: one of
+its packages has no licence on the registry, which the C-11 check refuses. The chapters, slides, captions preview,
+approve and snippet controls of the lesson page come in the next pull request.
 
 ```powershell
 cd modules/video/frontend
@@ -581,6 +585,30 @@ finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
   `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
 WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
 - **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
+
+## Smoke test (OPS-01)
+
+`python -m video.smoke` runs one lesson through a running Video service the way a mentor would, for the
+integration harness. **NOT VERIFIED:** it has only run against a fake service; the first real run is on the lab
+tools host.
+
+Steps: `/health` answers; a lesson is created; the test video uploads; transcode finishes; captions, chapters,
+slides and `lesson.json`; the lesson is in the status list; the lesson it created is removed with `video remove`
+(it stays in the trash for 30 days).
+
+Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
+launch; the CSRF token is worked out from it.
+
+The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.
+It holds no address, token or path. Exit codes: **0** pass, **1** fail (a required step failed, the time limit ran
+out or the cleanup failed; the steps after it are `not run`), **2** not run (a setting or the session is missing or
+refused; every step is `not run`). A step that needs the speech service (captions, chapters, slides, `lesson.json`)
+is `not run`, and does not fail the test, until `VIDEO_SMOKE_CAPTIONS=true`.
+
+`--check` and `--dry-run` run no step: they print the same JSON with `not run` and exit 0 when the settings are
+complete, 2 when not. **Undo:** the test removes its own lesson; restore it within 30 days with
+`python -m video.retention --restore FOLDER`.
 
 ## Logs
 
