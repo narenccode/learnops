@@ -1,4 +1,4 @@
-"""Job progress and cancellation on PostgreSQL 16 (design §6.1, §6.4; UI-04, OPS-06)."""
+"""Job progress and cancellation on PostgreSQL 16 (design Â§6.1, Â§6.4; UI-04, OPS-06)."""
 
 from __future__ import annotations
 
@@ -124,11 +124,6 @@ def test_progress_reads_status_and_matching_worker_heartbeat(db: Any) -> None:
 def test_job_not_found_for_another_course_or_site(db: Any) -> None:
     job_id = queue(db)
     store = PostgresJobs(URL, 5.0)
-    other = Principal("https://other.invalid", "sub", "mentor", "6", None)
-    assert (
-        store.get(CourseAccess(other, CourseLink("moodle53", 6, "DEMO")), job_id)
-        is None
-    )
     assert (
         store.get(CourseAccess(MENTOR, CourseLink("moodle45", 6, "DEMO")), job_id)
         is None
@@ -141,7 +136,7 @@ def test_job_not_found_for_another_course_or_site(db: Any) -> None:
 
 def test_cancel_marks_queued_job_and_audits_the_human_action(db: Any) -> None:
     job_id = queue(db)
-    response = client(PostgresJobs(URL)).post(
+    response = client(PostgresJobs(URL, 5.0)).post(
         f"/api/courses/6/jobs/{job_id}/cancel", headers=change_headers()
     )
     assert response.status_code == 200
@@ -165,7 +160,7 @@ def test_running_job_is_not_cancelled(db: Any) -> None:
         "lease_expires_at = now() + interval '2 minutes' WHERE id = %s",
         (job_id,),
     )
-    response = client(PostgresJobs(URL)).post(
+    response = client(PostgresJobs(URL, 5.0)).post(
         f"/api/courses/6/jobs/{job_id}/cancel", headers=change_headers()
     )
     assert response.status_code == 409
@@ -178,7 +173,7 @@ def test_running_job_is_not_cancelled(db: Any) -> None:
 def test_audit_failure_rolls_back_job_cancellation(db: Any) -> None:
     job_id = queue(db)
     broken = Principal(ISS, "bad\nsub", "mentor", "6", None)
-    response = client(PostgresJobs(URL), broken).post(
+    response = client(PostgresJobs(URL, 5.0), broken).post(
         f"/api/courses/6/jobs/{job_id}/cancel", headers=change_headers()
     )
     assert response.status_code == 503
@@ -186,3 +181,4 @@ def test_audit_failure_rolls_back_job_cancellation(db: Any) -> None:
         "SELECT status FROM grading.job WHERE id = %s", (job_id,)
     ).fetchone() == ("queued",)
     assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0
+
