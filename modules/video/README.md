@@ -330,6 +330,8 @@ with `python -m video.retention --apply` after the retention period.
 ## Pages (front end, PRD C4.4)
 
 The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
+Each file box on the upload form takes a video dropped on it or chosen with the file chooser (the chooser stays for the keyboard and screen readers). One video at a time, ending in mp4, mov, mkv or webm; anything else is refused in words. The ending is only a first check: the service checks the content (SEC-05).
+
 Three pages (`#/upload`, `#/lessons`, `#/lessons/<id>`): the upload form (FR-V-02 with the camera and screen
 files), the status list with retry (FR-V-10) and the lesson page with its steps, chapters with editable titles
 (FR-V-05), slide thumbnails, a captions preview, approve / discard a waiting version / process again

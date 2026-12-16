@@ -155,3 +155,16 @@ textarea {
   max-width: 40rem;
   font: inherit;
 }
+
+.drop-zone {
+  border: 2px dashed #5f6673;
+  border-radius: 6px;
+  padding: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.drop-zone.dragging {
+  border-style: solid;
+  border-color: #14213d;
+  background: #eef1f6;
+}
