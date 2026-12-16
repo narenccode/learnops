@@ -2382,6 +2382,9 @@ at the UI-02 sizes, a screen reader and the load time.
 | When the answer to creating a lesson was lost, the one matching lesson still waiting for its file is found in the list; anything unclear is left to the person | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
 | The list shows state in words, refreshes while work is running, and offers retry only for a failed lesson | FR-V-10, UI-03 | `frontend/src/pages/pages.test.tsx` |
 | Addresses name only a real lesson id; anything else is "missing" | SEC-05 | `frontend/src/router.test.ts` |
+| A draft offers Approve and no snippet; an approved lesson gives the snippet; a waiting version offers approve-new and discard; Process again only for an administrator | FR-V-11, FR-V-13, C-09 | `frontend/src/pages/lesson.test.tsx` |
+| Saving sends only the titles in order, never the times; a refusal shows the service's words as an alert | FR-V-05, UI-05 | `frontend/src/pages/lesson.test.tsx` |
+| Media addresses are built only from a relative path inside the lesson folder | C-08, SEC-05 | `frontend/src/pages/lesson.test.tsx` (`mediaUrl`) |
 | A video dropped on a file box is taken and named, the browser does not open it, and each box keeps its own file | FR-V-01, FR-V-02, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
 | Nothing, several files or a file that is not mp4, mov, mkv or webm is refused in words, and the last good file is kept | FR-V-01, UI-05 | `frontend/src/pages/dropFiles.test.tsx` |
 | Dragging over a box marks it, and leaving or dropping clears the mark; the file chooser still works | UI-03, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
