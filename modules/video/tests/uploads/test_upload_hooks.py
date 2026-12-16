@@ -127,6 +127,40 @@ def test_a_lesson_gets_one_file_per_role(
     assert "ChangeFileInfo" in hooks.handle(made, create(role="camera"))
 
 
+@pytest.mark.parametrize("role", ["camera", "screen"])
+@pytest.mark.parametrize("filename", ["a.mov", "a.mkv", "a.webm"])
+def test_a_camera_or_screen_video_must_be_an_mp4(
+    uploads: FakeUploads, store: LocalStore, role: str, filename: str
+) -> None:
+    answer = hooks.handle(make(uploads, store), create(role=role, filename=filename))
+    assert refused(answer) == 400 and not uploads.rows
+    assert "mp4" in answer["HTTPResponse"]["Body"]
+
+
+@pytest.mark.parametrize("role", ["camera", "screen"])
+def test_a_camera_or_screen_mp4_is_accepted_and_the_lecture_keeps_all_four_types(
+    uploads: FakeUploads, store: LocalStore, role: str
+) -> None:
+    made = make(uploads, store)
+    assert "ChangeFileInfo" in hooks.handle(made, create(role=role, filename="a.MP4"))
+    for name in ("a.mov", "a.mkv", "a.webm"):
+        assert "ChangeFileInfo" in hooks.handle(
+            make(FakeUploads(), store), create(filename=name)
+        )
+
+
+def test_a_camera_file_renamed_to_another_type_after_the_start_is_refused_at_the_end(
+    uploads: FakeUploads, store: LocalStore
+) -> None:
+    made = make(uploads, store)
+    tus_id = str(hooks.handle(made, create(role="camera"))["ChangeFileInfo"]["ID"])
+    store.put_bytes(f"tus/{tus_id}", MP4)
+    hooks.handle(
+        made, finish(tus_id, "other.mov")
+    )  # the declared name changed between start and finish
+    assert uploads.rows[tus_id].state == "aborted" and not uploads.finished
+
+
 def finish(tus_id: str, filename: str = "lecture.mp4") -> dict[str, Any]:
     return {
         "Type": "post-finish",

@@ -146,7 +146,7 @@ def _pre_create(
     ):
         return _reject(400, upload_messages.BAD_FORM)
     try:
-        checks.check_declared(meta.get("filename", ""), size, hooks.limits)
+        checks.check_declared(meta.get("filename", ""), size, hooks.limits, role)
     except UploadRefused as refused:
         return _reject(400, str(refused))
     if not access.may_create(who, hooks.uploads.lesson(lesson_id)):
@@ -182,7 +182,7 @@ def _finish(hooks: Hooks, tus_id: str, meta: Mapping[str, Any]) -> None:
     target = ""
     try:
         extension = checks.check_declared(
-            str(meta.get("filename", "")), 1, hooks.limits
+            str(meta.get("filename", "")), 1, hooks.limits, row.role
         )
         target = key + extension
         if hooks.store.exists(temp):

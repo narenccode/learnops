@@ -1,6 +1,10 @@
 """User-facing messages for refused uploads (PRD UI-05, design section 10)."""
 
 BAD_TYPE = "Only mp4, mov, mkv and webm videos are accepted. Choose another file."
+TRACK_NOT_MP4 = (
+    "Camera and screen videos must be mp4 files, because they are listed with the lesson without being converted. "
+    "Export the video as mp4 and choose it again."
+)
 EMPTY = "The file is empty. Choose another file."
 TOO_LARGE = (
     "The file is larger than the limit of {limit}. Make it smaller and upload it again."

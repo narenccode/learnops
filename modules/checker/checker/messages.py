@@ -36,7 +36,11 @@ PLAN_ROLES = (
     "visitor, the three test accounts and the administrator on 5 screen sizes, and check the "
     "texts in {expectations}. Nothing is opened now."
 )
-PLAN_INTEGRATION = "`checker integration` would run the integration harness."
+PLAN_INTEGRATION = (
+    "`checker integration` would check the B8.2 sample package, restore the backup given with --backup into a new course, "
+    "enrol the learner and mentor test accounts, run the role tests (--expectations: "
+    "{expectations}; none means the B8.2 sample file) and write one report. Nothing is opened now."
+)
 PLAN_INTEGRATION_UNDO = (
     "`checker integration --undo` would remove what run {undo} recorded."
 )
@@ -468,6 +472,45 @@ RUNS_GONE = "The stored run {run_id} is not kept."
 # --- Trust for the lab's certificate authority (checker.lab_tls). Never format the path in.
 TLS_NO_FILE = "{name} is set, but no file exists there. Give the path of the CA file the guide sent you."
 TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of the CA file the guide sent you."
+
+# --- The integration harness (checker.integration, FR-C-08). Never format the address in.
+HELP_BACKUP = "the .mbz backup the harness restores into a new course"
+INTEGRATION_NO_BACKUP = "Give the backup to restore with --backup <file.mbz>."
+INTEGRATION_BAD_TIMEOUT = "{name} must be a whole number of seconds above 0."
+INTEGRATION_BAD_ID = "A run id looks like integration-20261211T101500Z-1a2b3c."
+INTEGRATION_BAD_RECORD = "The run record {path} cannot be read as the harness wrote it. Nothing was deleted; check the course list in Moodle."
+INTEGRATION_TITLE = "Integration run {run_id} on Moodle 5.3"
+INTEGRATION_STAGE = "{name}: {status}. {detail}"
+INTEGRATION_RESULT = "Result: {result}. Delete what this run made with `checker integration --undo {run_id}`."
+INTEGRATION_LEFT = "Course {name} of run {run_id} is not deleted yet."
+INTEGRATION_NOT_FOUND = "No course {name} was found. Check the course list in Moodle."
+INTEGRATION_DELETED = "Deleted the course {name}."
+INTEGRATION_BY_HAND = (
+    "Course {name} was not deleted: {reason}. Run --undo again, or delete it in Moodle."
+)
+INTEGRATION_NO_COURSE_ID = (
+    "the restore completed, but no course with the new short name was found"
+)
+INTEGRATION_WRONG_DELETE_PAGE = (
+    "the delete page did not name this course, so nothing was deleted"
+)
+STAGE_BUILD = (
+    "Course Studio cannot generate a .mbz before Release 2; the given backup is used."
+)
+STAGE_CHECK = (
+    "B8.2 sample package: {errors} errors, {warnings} warnings, {not_checked} not checked. "
+    "See check.json."
+)
+STAGE_COURSE = "Course {name}."
+STAGE_ENROLLED = (
+    "Learner as Student, mentor as Teacher; the non-member is not enrolled."
+)
+STAGE_ROLE_RUN = "Role run {run}."
+STAGE_SCREENSHOT = "See failure.png and failure-controls.txt in the run folder."
+STAGE_AFTER_FAILURE = "The {name} stage failed."
+STAGE_GRADING = "The grading assistant arrives in Release 4."
+STAGE_VIDEO = "The video pipeline arrives in Release 3."
+
 
 ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."
 

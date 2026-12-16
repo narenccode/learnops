@@ -95,6 +95,52 @@ COLUMNS: dict[str, set[str]] = {
         "duration_ms",
         "created_at",
     },
+    # Design §5.2: drafts, the mentor's approval events and the write attempts.
+    "draft_set": {
+        "id",
+        "version_id",
+        "check_run_id",
+        "model_call_id",
+        "prompt_version",
+        "status",
+        "reason_code",
+        "created_at",
+    },
+    "draft": {
+        "id",
+        "draft_set_id",
+        "criterion_key",
+        "score",
+        "evidence",
+        "feedback",
+        "status",
+        "flags",
+    },
+    "approval": {
+        "id",
+        "version_id",
+        "draft_set_id",
+        "criterion_key",
+        "action",
+        "based_on_event_id",
+        "approver_sub",
+        "before",
+        "after",
+        "created_at",
+    },
+    "write_attempt": {
+        "id",
+        "version_id",
+        "draft_set_id",
+        "idempotency_key",
+        "status",
+        "intended",
+        "moodle_snapshot",
+        "previous_state",
+        "error_code",
+        "created_at",
+        "finished_at",
+    },
 }
 STATE_LISTS: dict[tuple[str, str], set[str]] = {
     ("job", "status"): {"queued", "running", "done", "failed", "cancelled"},
@@ -118,6 +164,17 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
     # PRD C3.5: the six checks; an unknown name is an error (module rule 3).
     ("submission_check", "check_name"): set(KNOWN_CHECKS),
     ("submission_check", "result"): {"pass", "fail", "error"},
+    ("draft_set", "status"): {"ok", "unavailable", "discarded"},
+    ("draft", "status"): {"ok", "flagged", "unavailable"},
+    ("approval", "action"): {"approve", "edit", "reject", "revoke"},
+    ("write_attempt", "status"): {
+        "intent",
+        "written",
+        "unknown",
+        "conflict",
+        "refused",
+        "mismatch",
+    },
 }
 TIME_COLUMNS = {
     (table, column)
@@ -173,7 +230,14 @@ def _created(sql: str) -> set[str]:
     }
     found |= {
         f"constraint:{table}.{c}"
-        for table, c in re.findall(r"ALTER TABLE ([\w.]+) ADD CONSTRAINT (\w+)", sql)
+        for table, c in re.findall(
+            r"ALTER\s+TABLE\s+([\w.]+)\s+ADD\s+CONSTRAINT\s+(\w+)", sql
+        )
+    }
+    found |= {f"function:{f}" for f in re.findall(r"CREATE FUNCTION ([\w.]+)\(", sql)}
+    found |= {
+        f"trigger:{table}.{t}"
+        for t, table in re.findall(r"CREATE TRIGGER (\w+) .*? ON ([\w.]+)", sql)
     }
     return found
 
@@ -185,7 +249,14 @@ def _dropped(sql: str) -> set[str]:
     found |= {f"index:{i}" for i in re.findall(r"DROP INDEX ([\w.]+)", sql)}
     found |= {
         f"constraint:{table}.{c}"
-        for table, c in re.findall(r"ALTER TABLE ([\w.]+) DROP CONSTRAINT (\w+)", sql)
+        for table, c in re.findall(
+            r"ALTER\s+TABLE\s+([\w.]+)\s+DROP\s+CONSTRAINT\s+(\w+)", sql
+        )
+    }
+    found |= {f"function:{f}" for f in re.findall(r"DROP FUNCTION ([\w.]+)\(", sql)}
+    found |= {
+        f"trigger:{table}.{t}"
+        for t, table in re.findall(r"DROP TRIGGER (\w+) ON ([\w.]+)", sql)
     }
     return found
 
@@ -309,7 +380,9 @@ def test_no_url_columns_no_grants_and_only_the_grading_schema() -> None:
     for table, body in _table_bodies().items():
         for column in _column_types(body):
             assert "url" not in column.lower(), f"{table}.{column}"
-    assert "GRANT" not in sql.upper() and "REVOKE" not in sql.upper()
+    # Statements only: 'revoke' is also one of the approval actions, inside quotes.
+    statements = re.sub(r"'[^']*'", "''", sql).upper()
+    assert not re.search(r"\b(GRANT|REVOKE)\b", statements)
     for name in re.findall(r"(?:TABLE|INDEX \w+ ON|REFERENCES) (\w+)\.", sql):
         assert name == "grading"
 
@@ -326,6 +399,10 @@ def test_no_url_columns_no_grants_and_only_the_grading_schema() -> None:
         "submission_excerpt",
         "check_run",
         "submission_check",
+        "draft_set",
+        "draft",
+        "approval",
+        "write_attempt",
     ],
 )
 def test_each_storage_table_has_a_generated_uuid_key(table: str) -> None:
@@ -417,3 +494,68 @@ def test_a_check_is_one_per_key_says_why_unless_it_passed_and_keeps_short_eviden
         r"CHECK (check_key ~ '^[1-9][0-9]{0,2}\.[1-9][0-9]{0,1}$')"
         in columns["check_key"]
     )
+
+
+# --- drafts, approvals and write attempts (design §5.2, §5.3, §10.1) ------------------------------
+
+
+def test_a_draft_is_one_per_criterion_and_has_a_score_only_when_available() -> None:
+    body = _body("draft")
+    assert "UNIQUE (draft_set_id, criterion_key)" in body
+    assert "CHECK ((status = 'unavailable') = (score IS NULL))" in body
+    assert "CHECK (score >= 0)" in _column_types(_table_bodies()["draft"])["score"]
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "CONSTRAINT draft_score_finite_check CHECK (score IS NULL OR score < 'Infinity'::numeric)"
+        in sql
+    )
+    assert (
+        "CONSTRAINT draft_score_has_evidence CHECK ( (score IS NULL) OR jsonb_array_length(evidence) > 0)"
+        in sql
+    )
+    assert "CHECK ((status = 'ok') = (reason_code IS NULL))" in _body("draft_set")
+    assert "CONSTRAINT draft_set_id_version_unique UNIQUE (id, version_id)" in _body(
+        "draft_set"
+    )
+    assert (
+        "CONSTRAINT draft_set_check_run_version_fk FOREIGN KEY (check_run_id, version_id)"
+        in _body("draft_set")
+    )
+
+
+def test_approvals_are_append_only_and_one_per_prior_event() -> None:
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "CREATE TRIGGER approval_append_only BEFORE UPDATE OR DELETE ON grading.approval"
+        in sql
+    )
+    assert (
+        "CREATE TRIGGER approval_no_truncate BEFORE TRUNCATE ON grading.approval" in sql
+    )
+    assert re.search(
+        r"CREATE UNIQUE INDEX approval_one_per_prior_event ON grading\.approval "
+        r"\(draft_set_id, criterion_key, coalesce\(based_on_event_id, "
+        r"'00000000-0000-0000-0000-000000000000'::uuid\)\)",
+        sql,
+    )
+    columns = _column_types(_table_bodies()["approval"])
+    assert columns["based_on_event_id"] == "uuid"
+    assert columns["approver_sub"].startswith("text NOT NULL")
+    assert "FOREIGN KEY (draft_set_id, version_id)" in _body("approval")
+    assert "FOREIGN KEY (draft_set_id, criterion_key)" in _body("approval")
+    assert "FOREIGN KEY (based_on_event_id, draft_set_id, criterion_key)" in _body(
+        "approval"
+    )
+
+
+def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written() -> (
+    None
+):
+    body = _body("write_attempt")
+    assert "idempotency_key text NOT NULL UNIQUE" in body
+    assert "CHECK ((status = 'intent') = (finished_at IS NULL))" in body
+    assert (
+        "CHECK ( status NOT IN ('refused', 'conflict', 'mismatch') OR error_code IS NOT NULL)"
+        in body
+    )
+    assert "FOREIGN KEY (draft_set_id, version_id)" in body
