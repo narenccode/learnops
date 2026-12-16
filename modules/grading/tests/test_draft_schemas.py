@@ -1,4 +1,4 @@
-"""Private grade_draft schemas and code-side validation (design §4.3(d), §9.5)."""
+"""Private grade_draft schemas and code-side validation (design Â§4.3(d), Â§9.5)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from grading.draft_schemas import (
     GradeDraftV1,
 )
 from grading.draft_validation import validate_grade_draft
+from grading.messages import DRAFT_REASON_TEXT
 
 
 def check_input(
@@ -83,6 +84,23 @@ def test_generated_schemas_are_valid_closed_json_schemas() -> None:
     assert "total" not in GRADE_DRAFT_OUTPUT_V1_SCHEMA["properties"]
 
 
+def test_unavailable_draft_reasons_have_safe_user_facing_text() -> None:
+    expected = {
+        "criterion_set_invalid",
+        "criterion_set_mismatch",
+        "score_out_of_range",
+        "evidence_set_invalid",
+        "evidence_not_found",
+        "failed_check_full_score",
+    }
+
+    assert set(DRAFT_REASON_TEXT) == expected
+    assert all(
+        "{" not in message and "}" not in message
+        for message in DRAFT_REASON_TEXT.values()
+    )
+
+
 def test_input_schema_rejects_identity_and_unknown_fields() -> None:
     payload = {
         "assignment_idnumber": "wk-02-task",
@@ -146,6 +164,13 @@ def test_mismatched_or_duplicate_criteria_are_unavailable() -> None:
     assert mismatch.total is None and duplicate.total is None
 
 
+def test_empty_criteria_never_produces_a_zero_grade() -> None:
+    result = validate_grade_draft(task_input(), response())
+
+    assert result.criteria == ()
+    assert result.total is None
+
+
 def test_score_above_marking_table_maximum_is_unavailable() -> None:
     result = validate_grade_draft(
         task_input(criterion_input(points=5)), response(criterion_output(score=5.5))
@@ -200,6 +225,75 @@ def test_evidence_quotes_must_be_exact_substrings() -> None:
     )
 
 
+def test_excerpt_evidence_is_scoped_to_its_own_criterion() -> None:
+    source = task_input(
+        criterion_input(
+            "first",
+            checks=[],
+            excerpts=[{"excerpt_id": "shared", "source": "readme", "text": "alpha"}],
+        ),
+        criterion_input(
+            "second",
+            checks=[],
+            excerpts=[{"excerpt_id": "shared", "source": "report", "text": "beta"}],
+        ),
+    )
+    output = response(
+        criterion_output(
+            "first",
+            evidence=[{"kind": "excerpt", "id": "shared", "quote": "beta"}],
+        ),
+        criterion_output(
+            "second",
+            evidence=[{"kind": "excerpt", "id": "shared", "quote": "beta"}],
+        ),
+    )
+
+    result = validate_grade_draft(source, output)
+
+    assert result.criteria[0].reason_code == "evidence_not_found"
+    assert result.criteria[1].status == "ok"
+    assert result.total is None
+
+
+def test_duplicate_excerpt_ids_within_a_criterion_are_refused() -> None:
+    source = task_input(
+        criterion_input(
+            checks=[],
+            excerpts=[
+                {"excerpt_id": "same", "source": "readme", "text": "alpha"},
+                {"excerpt_id": "same", "source": "report", "text": "beta"},
+            ],
+        )
+    )
+    output = response(
+        criterion_output(evidence=[{"kind": "excerpt", "id": "same", "quote": "alpha"}])
+    )
+
+    result = validate_grade_draft(source, output)
+
+    assert result.criteria[0].reason_code == "evidence_set_invalid"
+    assert result.total is None
+
+
+@pytest.mark.parametrize("quote", ["", "   ", "\n\t"])
+def test_empty_or_whitespace_quotes_are_refused(quote: str) -> None:
+    source = task_input(
+        criterion_input(
+            checks=[],
+            excerpts=[{"excerpt_id": "e1", "source": "report", "text": "Any content."}],
+        )
+    )
+    output = response(
+        criterion_output(evidence=[{"kind": "excerpt", "id": "e1", "quote": quote}])
+    )
+
+    result = validate_grade_draft(source, output)
+
+    assert result.criteria[0].reason_code == "evidence_not_found"
+    assert result.total is None
+
+
 def test_failed_check_forbids_full_marks_but_flags_a_partial_score() -> None:
     source = task_input(criterion_input(checks=[check_input(result="fail")]))
 
@@ -223,3 +317,4 @@ def test_check_error_is_a_mentor_attention_flag() -> None:
     assert result.criteria[0].status == "ok"
     assert result.criteria[0].flags == ("check_error",)
     assert result.criteria[0].needs_mentor_attention
+
