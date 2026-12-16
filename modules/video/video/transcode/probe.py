@@ -3,9 +3,11 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from . import messages
 from .errors import TranscodeError
+from .limits import INPUT_LIMITS
 from .runner import Runner
 
 
@@ -16,6 +18,16 @@ class MediaInfo:
     video_codec: str
     audio_codec: str | None
     duration_s: float
+    pix_fmt: str
+    sample_aspect_ratio: str  # "" when ffprobe does not state it
+    rotation: int  # degrees a player is told to turn the picture
+
+
+def _rotation(video: dict[str, Any]) -> int:
+    for data in video.get("side_data_list", []):
+        if "rotation" in data:
+            return int(data["rotation"])
+    return int(video.get("tags", {}).get("rotate", 0))
 
 
 def parse_probe(text: str) -> MediaInfo:
@@ -31,6 +43,9 @@ def parse_probe(text: str) -> MediaInfo:
             str(video["codec_name"]),
             str(audio["codec_name"]) if audio else None,
             duration,
+            str(video.get("pix_fmt", "")),
+            str(video.get("sample_aspect_ratio", "")),
+            _rotation(video),
         )
     except StopIteration:
         raise TranscodeError(messages.ERR_NO_VIDEO) from None
@@ -43,7 +58,7 @@ def parse_probe(text: str) -> MediaInfo:
 
 def probe(runner: Runner, ffprobe: str, path: Path) -> MediaInfo:
     command = [
-        ffprobe, "-v", "error", "-print_format", "json",
+        ffprobe, "-v", "error", *INPUT_LIMITS, "-print_format", "json",
         "-show_streams", "-show_format", str(path),
     ]  # fmt: skip
     result = runner.run(command)

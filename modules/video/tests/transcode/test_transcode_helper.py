@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from video.transcode import messages
 from video.transcode.errors import TranscodeError
+from video.transcode.limits import INPUT_LIMITS
 from video.transcode.probe import MediaInfo, parse_probe, probe
 from video.transcode.runner import SubprocessRunner
 
@@ -19,7 +20,7 @@ def test_parse_probe_reads_codecs_size_and_duration() -> None:
     result = parse_probe(
         probe_json(width=1280, height=720, video="h264", audio="aac", duration=61.5)
     )
-    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5)
+    assert result == MediaInfo(1280, 720, "h264", "aac", 61.5, "yuv420p", "1:1", 0)
 
 
 def test_parse_probe_allows_no_audio() -> None:
@@ -52,7 +53,7 @@ def test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output() -> None:
     assert (info.width, info.height) == (1280, 720)
     assert runner.commands == [
         [
-            "ffprobe", "-v", "error", "-print_format", "json",
+            "ffprobe", "-v", "error", *INPUT_LIMITS, "-print_format", "json",
             "-show_streams", "-show_format", "in.mov",
         ]
     ]  # fmt: skip

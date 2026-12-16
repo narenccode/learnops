@@ -1,7 +1,8 @@
-"""Studio web service (skeleton): GET /health, a request id on every request, and the access log.
+"""Studio web service: GET /health, a request id on every request, the access log, and the session.
 
 Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
-No LTI, no database and no package routes yet; they come in later pull requests.
+Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). The package routes
+that read (`studio.packages_web`) come with this service; the ones that write come in a later pull request.
 """
 
 import logging
@@ -11,12 +12,24 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
+from studio import messages
+from studio.auth import (
+    SESSION_COOKIE,
+    AccessRefused,
+    GatewaySessions,
+    Principal,
+    SessionSource,
+)
 from studio.config import Settings, load_or_exit
+from studio.course_access import CourseLinks
+from studio.db import PostgresCourseLinks, PostgresPackages, read_only_connection
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
+from studio.packages_web import PackageSource, add_package_routes
 
 SERVICE_NAME = "studio-web"
 REQUEST_ID_HEADER = "X-Request-Id"
@@ -26,8 +39,47 @@ VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 log = logging.getLogger("studio.web")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+class Course(BaseModel):
+    id: str
+    title: str | None = None
+
+
+class SessionView(BaseModel):
+    """What the front end may know about the session. No name, email, `sub` or cookie."""
+
+    role: str
+    course: Course
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    sessions: SessionSource | None = None,
+    course_links: CourseLinks | None = None,
+    packages: PackageSource | None = None,
+) -> FastAPI:
+    """`sessions`, `course_links` and `packages` are for tests; the service asks the gateway named by
+    STUDIO_LTI_GATEWAY_URL, reads `shared.course_link` from STUDIO_DATABASE_URL and reads packages from
+    that database and the folder STUDIO_STORAGE_ROOT."""
     settings = settings or load_or_exit(os.environ)
+    if sessions is None and settings.lti_gateway_url:
+        sessions = GatewaySessions(
+            settings.lti_gateway_url,
+            timeout_seconds=settings.lti_gateway_timeout_seconds,
+        )
+    if course_links is None and settings.database_url:
+        url, timeout = settings.database_url, settings.database_timeout_seconds
+        course_links = PostgresCourseLinks(
+            lambda: read_only_connection(url, timeout_seconds=timeout)
+        )
+    if packages is None and settings.database_url and settings.storage:
+        from media_storage.config import create_store
+
+        url, timeout = settings.database_url, settings.database_timeout_seconds
+        packages = PostgresPackages(
+            lambda: read_only_connection(url, timeout_seconds=timeout),
+            create_store(settings.storage),
+        )
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
     if not logging.getLogger(LOGGER_NAME).handlers:
@@ -37,6 +89,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="LearnOps Course Studio", docs_url=None, redoc_url=None, openapi_url=None
     )
+
+    app.state.course_links = course_links
+    app.state.packages = packages
 
     @app.middleware("http")
     async def request_log(
@@ -70,11 +125,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
         if error_type:
             extra["error_type"] = error_type
+        principal = getattr(request.state, "principal", None)
+        if (
+            principal is not None
+        ):  # who and where, from a checked session; never a name or email
+            extra["user"] = principal.sub
+            extra["course"] = principal.context_id
         log.info("request", extra=extra)
         return response
+
+    @app.exception_handler(AccessRefused)
+    async def access_refused(_request: Request, refused: AccessRefused) -> JSONResponse:
+        response = JSONResponse(
+            {"error": refused.code, "message": refused.message},
+            status_code=refused.status,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def require_principal(request: Request) -> Principal:
+        """The checked session of this request, or a refusal (SEC-02). Used by every route but /health."""
+        if sessions is None:
+            raise AccessRefused(
+                503, "gateway_not_configured", messages.GATEWAY_NOT_CONFIGURED
+            )
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if not cookie:
+            raise AccessRefused(401, "session_ended", messages.SESSION_ENDED)
+        principal = sessions.session(cookie)
+        request.state.principal = principal
+        return principal
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
         return health_payload(SERVICE_NAME)
 
+    @app.get("/api/session", response_model=SessionView)
+    def session_view(principal: Principal = Depends(require_principal)) -> JSONResponse:
+        view = SessionView(
+            role=principal.role,
+            course=Course(id=principal.context_id, title=principal.context_title),
+        )
+        response = JSONResponse(view.model_dump(exclude_none=True))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    add_package_routes(app, require_principal)
     return app

@@ -331,7 +331,7 @@ With a CK-04 finding on week 3, `unreachable_explained` holds one entry instead 
 {"item": {"section": 3, "idnumber": "wk-03", "title": "Week 3"}, "explained_by": ["CK-04"]}
 ```
 
-**Why items are `not checked` (Proposal, review A5; §12 item 19).** Every `not_checked` entry carries a `reason_code` besides its text reason. The codes are a Proposal: `grade_condition`, `grade_based_completion`, `hidden_item`, `unsupported_condition`, `null_value`, `package_model_lacks_data`, `media_refs_absent`, `ungraded_assignment` and `protected_item`. The CLI and web summary lines show how many items are `not checked` for each code, for example "2 not checked: 1 grade_based_completion, 1 package_model_lacks_data". **Known limitation:** on a real course whose completion is graded (`use_grade`, `pass_grade`), a mentor gives the grade, so the simulation cannot judge it and CK-01 reports less there; the count per code makes that visible instead of hiding it.
+**Why items are `not checked` (Proposal, review A5; §12 item 19).** Every `not_checked` entry carries a `reason_code` besides its text reason. The codes are a Proposal: `grade_condition`, `grade_based_completion`, `hidden_item`, `unsupported_condition`, `null_value`, `package_model_lacks_data`, `course_too_large` (CK-01 only), `media_refs_absent`, `ungraded_assignment` and `protected_item`. The CLI and web summary lines show how many items are `not checked` for each code, for example "2 not checked: 1 grade_based_completion, 1 package_model_lacks_data". **Known limitation:** on a real course whose completion is graded (`use_grade`, `pass_grade`), a mentor gives the grade, so the simulation cannot judge it and CK-01 reports less there; the count per code makes that visible instead of hiding it.
 
 **The run date** used by the availability evaluator is in the report header and in `input.run_date` (§3.5, §6.2).
 
@@ -348,12 +348,14 @@ compare with this rule; decision 0003 #17 and #25 still say `cannot judge` for C
 
 ### 3.7 Course-model comparison (FR-C-05) (Proposal, review A9; §12 item 30)
 
-Module 1's reverse-import test builds a course, checks it, imports it back and compares the two models, so the comparison needs a definition. All of it is a Proposal until FR-C-05's pull request.
+Module 1's reverse-import test builds a course, checks it, imports it back and compares the two models, so the comparison needs a definition. Student 1 confirmed it on 8 December 2026 with the two changes written into it below.
 
 - **Input:** two B2 course models (JSON, validated against the schema first).
 - **Matching:** **sections by `number`** and **activities by `idnumber`**, never by `cmid` and never by position inside a section (decision 0003 #4 and #14). A section has no `idnumber` in an `.mbz` model (Moodle's `course_sections` has no such field), so its `number` is its identity, as in a restore and a reverse import; a package model's section `idnumber`, when both sides have one, is compared as an ordinary field. **When a section number differs** between the two models, the section is reported as `removed` at the old number and `added` at the new one: sections are never paired by title, and the activities inside it are reported as `moved` (their `idnumber` is found in the other model under another section number). An activity with no `idnumber` in a model cannot be matched: it is listed under `unmatched` for that model, and the comparison never guesses a match.
-- **Compared:** type, title, `visible`, the `number` of the section that holds the item, `availability` and `completion` (each `cm` turned into an `idnumber` inside its own model), `grade_item` (`max_grade` and grading type), `marking_workflow`, `marking_table` (`present`, `points_total`), `course.total_points`, the protected-item flag, and the course-completion and badge criteria (by `{type, idnumber}`). The sequence of `idnumber` values in a section is compared too, and a change of order is reported as `moved`.
-- **Ignored:** `cmid` and every other numeric id, timestamps, and `source` (kind, file name, hash). Points are compared as exact decimals (§3.2, §12 item 27).
+- **Compared, for sections:** `title`, `visible`, `availability` (B1 puts a week's unlock rule on its section) and `idnumber` where both models are packages. **Also:** `course.fullname`, `course.completion_enabled`, and `media_refs` when both models come from the same kind of input.
+- **Not compared** (listed with a reason, and not a difference): a value one model does not state (`visible`, `completion_enabled`, `marking_workflow`, course completion, badges, an absent optional field), media between different kinds of input, an unlock reference that names no single activity, and database ids inside a condition.
+- **Compared, for activities:** type, title, `visible`, the `number` of the section that holds the item, `availability` and `completion` (each `cm` turned into an `idnumber` inside its own model), `grade_item` (`max_grade` and grading type), `marking_workflow`, `marking_table` (`present`, `points_total`), `course.total_points`, the protected-item flag, and the course-completion and badge criteria (by `{type, idnumber}`). The sequence of `idnumber` values in a section is compared too, and a change of order is reported as `moved`.
+- **Ignored:** `cmid` and every other database id, and `source` (kind, file name, hash). A date inside an `availability` condition is part of the rule and **is** compared. Points are compared as exact decimals (§3.2, §12 item 27).
 - **Output:** a text report and JSON: `{"differences": [{"kind": "added|removed|changed|moved", "item": {"section": 2, "idnumber": "wk-02-task", "title": "Week 2 task"}, "field": "grade_item.max_grade", "a": 25, "b": 20}], "unmatched": {"a": [], "b": []}, "summary": {"differences": 1, "unmatched": 0}}`.
 - **Exit code (OPS-05):** `0` when there is no difference and nothing is unmatched, `1` when there is any difference or any unmatched item, `2` when the comparison could not run (an unreadable or invalid model).
 
@@ -387,6 +389,7 @@ Records an individual course-checking or comparison run.
 | input | JSON | Input type and safe reference to the source package or backup |
 | version | String | Checker version used |
 | results | JSON | Findings, rule IDs, severity, messages and fix hints |
+| lti_iss | String, nullable | The LTI issuer of the Moodle site. Stored with `lti_context`, because a context id means nothing without its issuer (B3 §7); a web request must match both. Null for a CLI run |
 | lti_context | String, nullable | The LTI context id (B3) of the course the run belongs to (review A7). Set for a web run, null for a CLI run. A web request may read a run only when this equals the context of its LTI session (SEC-02) |
 | started_by_sub | String, nullable | The LTI `sub` of the mentor who started a web run (pseudonymous; no name or email, B3 §10.1); null for a CLI run |
 | run_date | Date | The run date the availability evaluator used (`--as-of`, §3.5) |
@@ -451,7 +454,7 @@ Proposed command structure:
 
 ```text
 checker check <input> [--reference-model <path>] [--as-of <date>] [--config <file>]
-checker diff <model-a> <model-b> [--config <file>]
+checker diff <model-a> <model-b> [--json] [--config <file>]
 checker roles [--config <file>]
 checker integration [--config <file>]
 checker integration --undo <run-id> [--config <file>]
@@ -526,10 +529,17 @@ that first reads it). Names use the `CHECKER_` prefix, so nothing collides with 
 | `CHECKER_MAX_UPLOAD_MB` | Size limit of an uploaded `.mbz` or package (SEC-05) | `50` | FR-C-01, FR-C-09 |
 | `CHECKER_MAX_UNPACKED_MB`, `CHECKER_MAX_ARCHIVE_ENTRIES` | Zip-bomb limits when a backup is unpacked (§9.2) | `500`, `20000` | FR-C-01 |
 | `CHECKER_ARTEFACT_DIR` | Role-test screenshots and harness reports | `/var/lib/learnops/checker/artefacts` | FR-C-06, FR-C-08 |
+| `CHECKER_B83_DIR` | Tests only: folder with the `.mbz` files of the `testdata-b8-3-v1` release; unset, those tests are skipped | (unset) | PRD C2.7 |
 | `CHECKER_MOODLE53_URL` | The Moodle 5.3 lab site for role tests and the harness. Moodle 5.3 is the only supported version (decision 0017), so there is no second site variable | `https://moodle53.lab.invalid` | FR-C-06, FR-C-08 |
 | `CHECKER_TEST_ACCOUNTS_FILE` | Path to the file with the fixed test accounts' usernames and passwords; the file lives outside the repository (C-06) | `/run/secrets/checker_test_accounts.yaml` | FR-C-06 |
+| `CHECKER_LAB_CA_FILE` | Only when the lab answers on https with its own certificate authority: the CA file the guide gave out. Outside the repository, never printed (C-06) | (empty) | FR-C-06, FR-C-08 |
 | `CHECKER_HARNESS_TIMEOUT_SECONDS` | Limit for one harness stage | `1800` | FR-C-08 |
 | `CHECKER_TEMPLATE_MODEL` | **Not used.** The guide decided there is no default (§12 item 21); the checker ignores it | (not listed: there is no default) | — |
+
+**Trust for the lab's CA (FR-C-06).** Python checks the lab's certificate against `CHECKER_LAB_CA_FILE` only. Chromium cannot read a CA
+file from a flag, so it is started with `--ignore-certificate-errors-spki-list` for two keys: the CA's and the key of the certificate the
+lab sent, which Python has first checked against the file. That accepts any certificate that carries one of those keys, whatever its host
+name or dates: a wider trust than Python's, accepted for the lab only, and never set when no file is given. Not for a production site.
 
 **CK-07's reference model is given per run.** As decision 0003 #21 says, a run names it with
 `--reference-model <path>`; there is **no default**. Without the option, CK-07's comparison is `not
@@ -554,6 +564,8 @@ expectations:
 ```
 
 - Every role has at least one `must_not_see` entry: negative checks are mandatory (PRD FR-C-07, C2.7).
+- Every role also has at least one `must_see` entry, and both kinds are needed on all three screen
+  profiles: a page that failed to load must not pass because nothing forbidden is on it.
 - An entry is the visible text or accessible name of an element; how it is matched is decided with the Playwright runner.
 - **Schema location (Proposal):** `modules/checker/schemas/role-expectations.v1.schema.json`, in the module and not in `contracts/`, because only Module 2 reads the file. If another module ever needs it, it becomes a contract through `/contract-change`.
 

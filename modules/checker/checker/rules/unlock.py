@@ -18,10 +18,12 @@ Node = tuple[
 ]  # section position, activity position (SECTION for the section itself)
 SECTION = -1
 # Moodle's `e` values (decision 0022): 1 complete, 2 passed, 3 failed. 0 waits for "not complete".
+PREVIOUS = PREVIOUS_ACTIVITY
 
 
 @dataclass(frozen=True)
 class Wait:
+    condition: object  # the condition as it stands in the model
     holder: Node
     cm: object  # as written
     target: Node | None  # None: no activity of the model
@@ -57,7 +59,14 @@ def waits(model: Mapping[str, Any]) -> list[Wait]:
                 wanted = resolve_previous_cmid(dict(model), node[0], position)
             target = by_cmid.get(wanted) if type(wanted) is int else None
             found.append(
-                Wait(node, cm, target, condition.get("e"), id(condition) in required)
+                Wait(
+                    condition,
+                    node,
+                    cm,
+                    target,
+                    condition.get("e"),
+                    id(condition) in required,
+                )
             )
     return found
 
