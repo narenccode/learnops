@@ -1,4 +1,4 @@
-"""Job progress and cancellation on PostgreSQL 16 (design Â§6.1, Â§6.4; UI-04, OPS-06)."""
+"""Job progress and cancellation on PostgreSQL 16 (design §6.1, §6.4; UI-04, OPS-06)."""
 
 from __future__ import annotations
 
@@ -181,4 +181,3 @@ def test_audit_failure_rolls_back_job_cancellation(db: Any) -> None:
         "SELECT status FROM grading.job WHERE id = %s", (job_id,)
     ).fetchone() == ("queued",)
     assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0
-
