@@ -167,14 +167,39 @@ def test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row(
     fetch(db, FakeMoodle())
     again = fetch(db, FakeMoodle())
     assert (again.stored, again.already_stored) == (0, 1)
+    assert versions(db)[0][3] == "fetched"
     resubmitted = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
     newer = fetch(db, FakeMoodle(rows=[resubmitted]))
     assert newer.stored == 1
-    assert [row[2] for row in versions(db)] == ["0:1795610928", "1:1795700000"]
+    stored = versions(db)
+    assert [(row[2], row[3]) for row in stored] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
     # One table, one snapshot, used by both versions.
     assert (
         db.execute("SELECT count(*) FROM grading.marking_table_snapshot").fetchone()[0]
         == 1
+    )
+
+
+def test_a_late_older_snapshot_is_kept_stale_and_does_not_start_checks(db: Any) -> None:
+    confirm(db)
+    latest = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
+    assert fetch(db, FakeMoodle(rows=[latest])).stored == 1
+    runs_before = db.execute("SELECT count(*) FROM grading.check_run").fetchone()[0]
+
+    older = fetch(db, FakeMoodle(rows=[submission(21)]))
+
+    assert older.stored == 1
+    stored = versions(db)
+    assert [(row[2], row[3]) for row in stored] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
+    assert (
+        db.execute("SELECT count(*) FROM grading.check_run").fetchone()[0]
+        == runs_before
     )
 
 
@@ -193,6 +218,43 @@ def test_two_fetches_at_once_store_each_version_once(db: Any) -> None:
         thread.join(20)
     assert sorted(r.stored for r in results) == [0, 1]
     assert len(versions(db)) == 1
+
+
+def test_concurrent_different_versions_leave_only_the_latest_current(db: Any) -> None:
+    confirm(db)
+    ready = threading.Barrier(2)
+    older = submission(21)
+    newer = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
+    errors: list[Exception] = []
+
+    class SynchronizedMoodle(FakeMoodle):
+        def call(self, settings: Any, function: str, params: Any) -> Any:
+            result = super().call(settings, function, params)
+            if function == "mod_assign_get_submissions":
+                ready.wait(timeout=20)
+            return result
+
+    def one(rows: list[dict[str, Any]]) -> None:
+        try:
+            with connect() as own:
+                fetch(own, SynchronizedMoodle(rows=rows))
+        except Exception as error:  # noqa: BLE001 - surface thread failures in the test
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=one, args=([older],)),
+        threading.Thread(target=one, args=([newer],)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(25)
+    assert not any(thread.is_alive() for thread in threads)
+    assert errors == []
+    assert [(row[2], row[3]) for row in versions(db)] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
 
 
 # --- the worker runs a queued fetch (T02, T20) --------------------------------------------------

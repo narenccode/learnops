@@ -211,6 +211,17 @@ def _store(
     by_user = {s.user_id: s for s in submissions}
     new = old = 0
     with database.transaction():
+        # Serialize version changes for this confirmed assignment. Without this lock, two fetches
+        # that observe different attempts at once could each leave their version non-stale.
+        confirmed = database.execute(
+            "SELECT id FROM grading.assignment_key WHERE site_id = %s AND "
+            "moodle_course_id = %s AND b1_idnumber = %s FOR UPDATE",
+            (site_id, course_id, idnumber),
+        ).fetchone()
+        if confirmed is None:
+            raise RuntimeError(
+                "confirmed assignment disappeared before its fetch was stored"
+            )
         database.execute(
             "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, "
             "assignment_idnumber, table_hash, parsed) VALUES (%s, %s, %s, %s, %s::jsonb) "
@@ -254,16 +265,32 @@ def _store(
                 old += 1
             else:
                 new += 1
-                _start_checks(
-                    database,
-                    settings,
-                    job,
-                    site_id,
-                    course_id,
-                    inserted[0],
-                    table,
-                    plan,
+                latest = database.execute(
+                    "SELECT id FROM grading.submission_version WHERE site_id = %s AND "
+                    "moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
+                    "ORDER BY split_part(version_key, ':', 1)::bigint DESC, "
+                    "split_part(version_key, ':', 2)::bigint DESC LIMIT 1",
+                    (site_id, course_id, idnumber, submission.user_id),
+                ).fetchone()[0]
+                database.execute(
+                    "UPDATE grading.submission_version SET state = 'stale' WHERE site_id = %s "
+                    "AND moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
+                    "AND id <> %s AND state <> 'stale'",
+                    (site_id, course_id, idnumber, submission.user_id, latest),
                 )
+                # An out-of-order Moodle response is retained as history but does not start work
+                # that could later be drafted or written as if it were current.
+                if inserted[0] == latest:
+                    _start_checks(
+                        database,
+                        settings,
+                        job,
+                        site_id,
+                        course_id,
+                        inserted[0],
+                        table,
+                        plan,
+                    )
     return new, old
 
 
