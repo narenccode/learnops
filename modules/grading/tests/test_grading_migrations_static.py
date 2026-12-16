@@ -230,7 +230,9 @@ def _created(sql: str) -> set[str]:
     }
     found |= {
         f"constraint:{table}.{c}"
-        for table, c in re.findall(r"ALTER TABLE ([\w.]+) ADD CONSTRAINT (\w+)", sql)
+        for table, c in re.findall(
+            r"ALTER\s+TABLE\s+([\w.]+)\s+ADD\s+CONSTRAINT\s+(\w+)", sql
+        )
     }
     found |= {f"function:{f}" for f in re.findall(r"CREATE FUNCTION ([\w.]+)\(", sql)}
     found |= {
@@ -247,7 +249,9 @@ def _dropped(sql: str) -> set[str]:
     found |= {f"index:{i}" for i in re.findall(r"DROP INDEX ([\w.]+)", sql)}
     found |= {
         f"constraint:{table}.{c}"
-        for table, c in re.findall(r"ALTER TABLE ([\w.]+) DROP CONSTRAINT (\w+)", sql)
+        for table, c in re.findall(
+            r"ALTER\s+TABLE\s+([\w.]+)\s+DROP\s+CONSTRAINT\s+(\w+)", sql
+        )
     }
     found |= {f"function:{f}" for f in re.findall(r"DROP FUNCTION ([\w.]+)\(", sql)}
     found |= {
@@ -500,7 +504,23 @@ def test_a_draft_is_one_per_criterion_and_has_a_score_only_when_available() -> N
     assert "UNIQUE (draft_set_id, criterion_key)" in body
     assert "CHECK ((status = 'unavailable') = (score IS NULL))" in body
     assert "CHECK (score >= 0)" in _column_types(_table_bodies()["draft"])["score"]
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "CONSTRAINT draft_score_finite_check CHECK (score IS NULL OR score < 'Infinity'::numeric)"
+        in sql
+    )
+    assert (
+        "CONSTRAINT draft_score_has_evidence CHECK ( (score IS NULL) OR jsonb_array_length(evidence) > 0)"
+        in sql
+    )
     assert "CHECK ((status = 'ok') = (reason_code IS NULL))" in _body("draft_set")
+    assert "CONSTRAINT draft_set_id_version_unique UNIQUE (id, version_id)" in _body(
+        "draft_set"
+    )
+    assert (
+        "CONSTRAINT draft_set_check_run_version_fk FOREIGN KEY (check_run_id, version_id)"
+        in _body("draft_set")
+    )
 
 
 def test_approvals_are_append_only_and_one_per_prior_event() -> None:
@@ -509,6 +529,9 @@ def test_approvals_are_append_only_and_one_per_prior_event() -> None:
         "CREATE TRIGGER approval_append_only BEFORE UPDATE OR DELETE ON grading.approval"
         in sql
     )
+    assert (
+        "CREATE TRIGGER approval_no_truncate BEFORE TRUNCATE ON grading.approval" in sql
+    )
     assert re.search(
         r"CREATE UNIQUE INDEX approval_one_per_prior_event ON grading\.approval "
         r"\(draft_set_id, criterion_key, coalesce\(based_on_event_id, "
@@ -516,8 +539,13 @@ def test_approvals_are_append_only_and_one_per_prior_event() -> None:
         sql,
     )
     columns = _column_types(_table_bodies()["approval"])
-    assert columns["based_on_event_id"] == "uuid REFERENCES grading.approval (id)"
+    assert columns["based_on_event_id"] == "uuid"
     assert columns["approver_sub"].startswith("text NOT NULL")
+    assert "FOREIGN KEY (draft_set_id, version_id)" in _body("approval")
+    assert "FOREIGN KEY (draft_set_id, criterion_key)" in _body("approval")
+    assert "FOREIGN KEY (based_on_event_id, draft_set_id, criterion_key)" in _body(
+        "approval"
+    )
 
 
 def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written() -> (
@@ -530,3 +558,4 @@ def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written
         "CHECK ( status NOT IN ('refused', 'conflict', 'mismatch') OR error_code IS NOT NULL)"
         in body
     )
+    assert "FOREIGN KEY (draft_set_id, version_id)" in body

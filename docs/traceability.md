@@ -2573,10 +2573,10 @@ these tables yet.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
-| FR-G-03 (foundation), module rule 4: one draft per criterion; a score only when the draft is available, never negative; an unusable draft set says why | `test_a_draft_is_one_per_criterion_and_has_a_score_only_when_available`; live: `test_a_draft_is_one_per_criterion_and_scored_only_when_available`, `test_a_draft_set_says_why_unless_it_is_usable` | — | Apply |
-| FR-G-07, design §5.3: approval events are append-only (a trigger refuses update and delete) and record who and what changed | `test_approvals_are_append_only_and_one_per_prior_event`; live: `test_approval_events_cannot_be_changed_or_deleted` | — | Apply |
+| FR-G-03 (foundation), module rule 4: one draft per criterion; a scored draft has finite nonnegative score and evidence; an unusable draft set says why | `test_a_draft_is_one_per_criterion_and_has_a_score_only_when_available`; live: `test_a_draft_is_one_per_criterion_and_scored_only_when_available`, `test_a_draft_set_says_why_unless_it_is_usable` | — | Apply |
+| FR-G-07, design §5.3: approval events are append-only (triggers refuse update, delete and truncate), tied to their version, draft and criterion, and record who and what changed | `test_approvals_are_append_only_and_one_per_prior_event`; live: `test_approval_events_cannot_be_changed_or_deleted`, `test_approval_must_match_the_draft_set_version_and_criterion` | — | Apply |
 | FR-G-05, design §5.3: two mentors acting on the same prior event cannot both succeed | `test_approvals_are_append_only_and_one_per_prior_event`; live: `test_two_mentors_cannot_both_act_on_the_same_prior_event` | — | Analyse |
-| FR-G-06 (foundation), design §10.1, B4 R11: one write attempt per idempotency key; `intent` until it ends; a refusal, conflict or mismatch says why | `test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written`; live: `test_a_write_attempt_is_once_per_key_and_ends_with_a_reason` | — | Apply |
+| FR-G-06 (foundation), design §10.1, B4 R11: one write attempt per idempotency key, tied to the matching draft set and version; `intent` until it ends; a refusal, conflict or mismatch says why | `test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written`; live: `test_a_write_attempt_is_once_per_key_and_ends_with_a_reason`, `test_write_attempt_must_match_the_draft_set_version` | — | Apply |
 | OPS-07: the down drops exactly what the up created, the trigger and function included | `test_each_down_drops_exactly_what_its_up_creates`; live: `test_down_removes_the_schema_and_up_applies_again` | — | Apply |
 
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4

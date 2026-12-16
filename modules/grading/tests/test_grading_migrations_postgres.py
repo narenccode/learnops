@@ -501,8 +501,12 @@ def _draft_set(conn: Any, version: uuid.UUID | None = None, **change: Any) -> uu
 
 
 DRAFT_INSERT = (
-    "INSERT INTO grading.draft (draft_set_id, criterion_key, score, status) "
-    "VALUES (%s, %s, %s, %s)"
+    "INSERT INTO grading.draft (draft_set_id, criterion_key, score, status, evidence) "
+    'VALUES (%s, %s, %s, %s, \'[{"kind":"test"}]\'::jsonb)'
+)
+DRAFT_EMPTY_EVIDENCE_INSERT = (
+    "INSERT INTO grading.draft (draft_set_id, criterion_key, score, status, evidence) "
+    "VALUES (%s, %s, %s, %s, '[]'::jsonb)"
 )
 APPROVAL_INSERT = (
     "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
@@ -533,6 +537,19 @@ def test_a_draft_is_one_per_criterion_and_scored_only_when_available(conn: Any) 
         _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", -1, "ok"])
         == "draft_score_check"
     )
+    for special in ("NaN", "Infinity"):
+        assert (
+            _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", special, "ok"])
+            == "draft_score_finite_check"
+        )
+    assert (
+        _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", "-Infinity", "ok"])
+        == "draft_score_check"
+    )
+    assert (
+        _rule_refusing(conn, DRAFT_EMPTY_EVIDENCE_INSERT, [drafts, "3", 1, "ok"])
+        == "draft_score_has_evidence"
+    )
     assert _rule_refusing(conn, DRAFT_INSERT, [drafts, "0", 1, "ok"]) == (
         "draft_criterion_key_check"
     )
@@ -550,8 +567,21 @@ def test_a_draft_set_says_why_unless_it_is_usable(conn: Any) -> None:
     _draft_set(conn, status="unavailable", reason_code="model_unavailable")
 
 
+def test_draft_set_check_run_must_belong_to_the_same_version(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    check_run = conn.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id",
+        [version_a],
+    ).fetchone()[0]
+    with pytest.raises(psycopg.errors.ForeignKeyViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _draft_set(conn, version_b, check_run_id=check_run)
+    assert raised.value.diag.constraint_name == "draft_set_check_run_version_fk"
+
+
 def test_approval_events_cannot_be_changed_or_deleted(conn: Any) -> None:
     drafts = _draft_set(conn)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
     version = conn.execute(
         "SELECT version_id FROM grading.draft_set WHERE id = %s", [drafts]
     ).fetchone()[0]
@@ -565,6 +595,9 @@ def test_approval_events_cannot_be_changed_or_deleted(conn: Any) -> None:
         with pytest.raises(psycopg.errors.RaiseException):  # type: ignore[union-attr]
             with conn.transaction():
                 conn.execute(statement, [event])
+    with pytest.raises(psycopg.errors.RaiseException):  # type: ignore[union-attr]
+        with conn.transaction():
+            conn.execute("TRUNCATE grading.approval")
     assert conn.execute(
         "SELECT action FROM grading.approval WHERE id = %s", [event]
     ).fetchone() == ("approve",)
@@ -572,12 +605,14 @@ def test_approval_events_cannot_be_changed_or_deleted(conn: Any) -> None:
 
 def test_two_mentors_cannot_both_act_on_the_same_prior_event(conn: Any) -> None:
     drafts = _draft_set(conn)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
     version = conn.execute(
         "SELECT version_id FROM grading.draft_set WHERE id = %s", [drafts]
     ).fetchone()[0]
     first = conn.execute(
         APPROVAL_INSERT, [version, drafts, "1", "approve", None]
     ).fetchone()[0]
+    conn.execute(DRAFT_INSERT, [drafts, "2", 5, "ok"])
     # A second first decision on the same criterion is refused...
     assert _rule_refusing(
         conn, APPROVAL_INSERT, [version, drafts, "1", "edit", None]
@@ -589,10 +624,27 @@ def test_two_mentors_cannot_both_act_on_the_same_prior_event(conn: Any) -> None:
     ) == ("approval_one_per_prior_event")
     assert _rule_refusing(
         conn, APPROVAL_INSERT, [version, drafts, "1", "edit", uuid.uuid4()]
-    ) == ("approval_based_on_event_id_fkey")
+    ) == ("approval_based_on_event_same_criterion_fk")
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "2", "edit", first]
+    ) == ("approval_based_on_event_same_criterion_fk")
     assert _rule_refusing(
         conn, APPROVAL_INSERT, [version, drafts, "2", "maybe", None]
     ) == ("approval_action_check")
+
+
+def test_approval_must_match_the_draft_set_version_and_criterion(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    drafts = _draft_set(conn, version_a)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
+    assert (
+        _rule_refusing(conn, APPROVAL_INSERT, [version_b, drafts, "1", "approve", None])
+        == "approval_draft_set_version_fk"
+    )
+    assert (
+        _rule_refusing(conn, APPROVAL_INSERT, [version_a, drafts, "2", "approve", None])
+        == "approval_draft_criterion_fk"
+    )
 
 
 def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason(conn: Any) -> None:
@@ -630,4 +682,17 @@ def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason(conn: Any) -> No
             "refused_state_unknown",
             "2026-12-16",
         ],
+    )
+
+
+def test_write_attempt_must_match_the_draft_set_version(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    drafts = _draft_set(conn, version_a)
+    assert (
+        _rule_refusing(
+            conn,
+            WRITE_INSERT,
+            [version_b, drafts, f"write:{version_b}:event", "intent", None, None],
+        )
+        == "write_attempt_draft_set_version_fk"
     )
