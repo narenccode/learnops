@@ -95,7 +95,7 @@ def assert_expected(variant: dict[str, Any], found: list[tuple[str, Any]]) -> No
     rule, element = variant["expected"]["rule"], variant["expected"]["element"]
     named = names(found)
     if element in COURSE_LEVEL:
-        hit = {found for found in named if found == (rule, None)}
+        hit: set[tuple[str, str | None]] = {f for f in named if f == (rule, None)}
     elif element in SECTION_TITLES:
         start = SECTION_TITLES[element]
         hit = {(r, n) for r, n in named if r == rule and n and n.startswith(start)}
