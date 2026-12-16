@@ -7,12 +7,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from video import __version__
 from video.config import Settings
 from video.logs import configure_logging
-from video.web import create_app
+from video.web import _serve_pages, create_app
 
 
 @pytest.fixture
@@ -146,3 +147,24 @@ def test_the_image_user_does_not_reuse_a_group_of_the_base_image() -> None:
     }  # fmt: skip
     assert created[-1] == user
     assert user not in system_groups
+
+
+def test_the_built_pages_are_served_at_app_when_a_folder_is_set(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("outside", encoding="utf-8")
+    pages = tmp_path / "dist"
+    pages.mkdir()
+    (pages / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"VIDEO_STATIC_DIR": str(pages)})
+    client = TestClient(app)
+    assert "<title>pages</title>" in client.get("/app/").text
+    assert client.get("/app/..%2fsecret.txt").status_code == 404
+    assert client.get("/app/missing.js").status_code == 404
+
+
+def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> None:
+    for env in ({}, {"VIDEO_STATIC_DIR": ""}, {"VIDEO_STATIC_DIR": str(tmp_path)}):
+        app = FastAPI()
+        _serve_pages(app, env)
+        assert TestClient(app).get("/app/").status_code == 404

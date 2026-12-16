@@ -1,5 +1,14 @@
 # Video: one image for the web service and the worker (compose.yaml picks the command).
 # Build from the repository root:  docker build -f modules/video/Dockerfile .
+# The pages are built in their own stage, so the final image holds only the built files, not Node.
+FROM node:22-slim AS pages
+WORKDIR /pages
+COPY modules/video/frontend/package.json modules/video/frontend/package-lock.json ./
+# Exactly what the lock file says, and no install scripts of any package.
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY modules/video/frontend ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -22,6 +31,10 @@ COPY contracts /contracts
 # The session client of a tool behind the gateway (SEC-02), and the gateway's CSRF check (SEC-09).
 COPY libs/gateway_session ./gateway_session
 COPY libs/lti ./lti
+
+# The built pages, which video-web serves at /app/ (VIDEO_STATIC_DIR).
+COPY --from=pages /pages/dist /srv/video-pages
+ENV VIDEO_STATIC_DIR=/srv/video-pages
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home --user-group learnops
