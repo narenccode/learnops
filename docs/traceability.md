@@ -2625,3 +2625,16 @@ No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
 | `--check`, `--dry-run` run no step | C-05 | `test_check_and_dry_run_run_no_step_and_say_not_run`, `test_help_and_unknown_options_do_not_start_anything` |
 
 **NOT VERIFIED:** against the real service; every test uses a fake one.
+
+## Video: ffmpeg in the image and the input limit (FR-V-03), Release 3
+
+The Video image has the pinned LGPL ffmpeg build of decision 0026 (lab and test data only), and every ffmpeg and ffprobe call on an
+upload allows only local MP4, MOV, Matroska and WebM files. The five command lines and the limit were run on the real build in this
+image on a laptop with generated clips. **NOT VERIFIED:** on the `tools` host, on a real lecture, picture quality and speed (G-7).
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The image builds ffmpeg only from the pinned file, checked by its SHA-256, https only; it takes out ffmpeg, ffprobe and the licence text and refuses links and paths that leave the archive | FR-V-03, C-11 | `modules/video/tests/test_video_fetch_ffmpeg.py` |
+| The Dockerfile names the pinned LGPL build (never `latest`), copies it before the user is dropped with the licence text, sets `FFMPEG_PATH`, `FFPROBE_PATH` and `libopenh264`, and has no `libx264` and no distribution ffmpeg | FR-V-03, C-11 | `test_ffmpeg_is_the_pinned_lgpl_build_with_its_hash`, `test_ffmpeg_comes_from_its_own_stage_through_the_checking_script`, `test_the_image_points_the_pipeline_at_the_build_and_its_h264_encoder`, `test_ffmpeg_is_added_before_the_user_is_dropped` |
+| Every ffmpeg and ffprobe command that reads an upload carries `-protocol_whitelist file -format_whitelist mov,matroska,webm` before its input, from one shared constant | FR-V-03, SEC-05 | `modules/video/tests/transcode/test_input_limits.py` |
+| In the built image, ffmpeg has no GPL or non-free option, has the two encoders, and refuses an AVI, an HLS playlist and an ffconcat list (runs only with `DOCKER_IMAGE_TESTS=1`) | FR-V-03, C-11 | `test_the_image_has_the_lgpl_ffmpeg_and_refuses_other_inputs` |
