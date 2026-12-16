@@ -184,14 +184,16 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
   later, so today a fetch stores nothing unless a row is added by hand on a test database.
 - its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
 - one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
-  the same version is stored once (a job may run more than once); a resubmission is a new row.
+  the same version is stored once (a job may run more than once); a resubmission is a new row, and older
+  versions are marked stale without deleting their history. An out-of-order older snapshot is stored as stale
+  and does not start checks.
   `moodle_snapshot` holds the attempt, time modified, status, marking state, which parts were found and the
   `cmid`: never submission text.
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
 an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
-`GRADING_RETENTION_DAYS`, design Q34); marking an older version stale (FR-G-08); queuing the check and draft
-jobs that follow. **Undo** of what a fetch stored, for one course (a test or lab database only):
+`GRADING_RETENTION_DAYS`, design Q34); queuing the check and draft jobs that follow. **Undo** of what a fetch
+stored, for one course (a test or lab database only):
 `DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
 `DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
 (a version that a later job names must have that job removed first).
