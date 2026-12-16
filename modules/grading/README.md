@@ -127,7 +127,9 @@ local server with a certificate authority made for the test.
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
 tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
-`submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
+`submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), drafts,
+the mentor's approval events and write attempts (`draft_set`, `draft`, `approval` (append-only), `write_attempt`;
+nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
@@ -172,14 +174,16 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
   later, so today a fetch stores nothing unless a row is added by hand on a test database.
 - its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
 - one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
-  the same version is stored once (a job may run more than once); a resubmission is a new row.
+  the same version is stored once (a job may run more than once); a resubmission is a new row, and older
+  versions are marked stale without deleting their history. An out-of-order older snapshot is stored as stale
+  and does not start checks.
   `moodle_snapshot` holds the attempt, time modified, status, marking state, which parts were found and the
   `cmid`: never submission text.
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
 an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
-`GRADING_RETENTION_DAYS`, design Q34); marking an older version stale (FR-G-08); queuing the check and draft
-jobs that follow. **Undo** of what a fetch stored, for one course (a test or lab database only):
+`GRADING_RETENTION_DAYS`, design Q34); queuing the check and draft jobs that follow. **Undo** of what a fetch
+stored, for one course (a test or lab database only):
 `DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
 `DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
 (a version that a later job names must have that job removed first).
@@ -266,7 +270,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
-- **Not yet:** no pages, no other course routes, no Compose service. Settings: the queue's
+- **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
+  type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
+  heartbeat. It never returns the job payload or lease owner. The response is not cached.
+- **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
+  job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
+  409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
+- **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 

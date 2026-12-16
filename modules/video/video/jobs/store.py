@@ -36,6 +36,14 @@ class Job:
         return self.kind == "reprocess"
 
 
+# The completed upload of an optional role, if any (FR-V-02). `{role}` is a fixed word from this file.
+_OPTIONAL_KEY = (
+    "(SELECT u.storage_key FROM video.upload u WHERE u.lesson_id = l.id "
+    "AND u.role = '{role}' AND u.state = 'complete' "
+    "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1)"
+)
+
+
 class JobStore:
     def __init__(self, database: Database) -> None:
         self._db = database
@@ -65,11 +73,15 @@ class JobStore:
             "SELECT l.id, l.course_slug, l.lesson_id, l.title, l.iss, l.lti_context_id, "
             "(SELECT u.storage_key FROM video.upload u WHERE u.lesson_id = l.id "
             "AND u.role = 'main' AND u.state = 'complete' "
-            "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1), l.review_state = 'approved' "
+            "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1), l.review_state = 'approved', "
+            + _OPTIONAL_KEY.format(role="camera")
+            + ", "
+            + _OPTIONAL_KEY.format(role="screen")
+            + " "
             "FROM video.lesson l WHERE l.id = %s",
             (lesson_id,),
         ).fetchone()
-        return Lesson(str(row[0]), *row[1:])
+        return Lesson(str(row[0]), *row[1:8], camera_key=row[8], screen_key=row[9])
 
     def succeeded_steps(self, job_id: str) -> set[str]:
         rows = self._db.execute(

@@ -10,7 +10,7 @@ build) is answered.
 
 ## Install
 Needs ffmpeg and ffprobe. They run as separate programs and are not linked or added to
-`requirements.txt`. Use the build the guide approves (Q10); `libx264` is GPL and is not approved.
+`requirements.txt`. Use the build the guide approves (decision 0026, in the Docker image); `libx264` is GPL and is not approved.
 
 ## Configure
 Environment variables: `FFMPEG_H264_ENCODER` (required, no default), `FFMPEG_PATH`, `FFPROBE_PATH`,
