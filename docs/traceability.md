@@ -2382,6 +2382,9 @@ at the UI-02 sizes, a screen reader and the load time.
 | When the answer to creating a lesson was lost, the one matching lesson still waiting for its file is found in the list; anything unclear is left to the person | FR-V-02 | `frontend/src/pages/pages.test.tsx` |
 | The list shows state in words, refreshes while work is running, and offers retry only for a failed lesson | FR-V-10, UI-03 | `frontend/src/pages/pages.test.tsx` |
 | Addresses name only a real lesson id; anything else is "missing" | SEC-05 | `frontend/src/router.test.ts` |
+| A video dropped on a file box is taken and named, the browser does not open it, and each box keeps its own file | FR-V-01, FR-V-02, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
+| Nothing, several files or a file that is not mp4, mov, mkv or webm is refused in words, and the last good file is kept | FR-V-01, UI-05 | `frontend/src/pages/dropFiles.test.tsx` |
+| Dragging over a box marks it, and leaving or dropping clears the mark; the file chooser still works | UI-03, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |

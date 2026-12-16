@@ -1,9 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import { ApiError, getJson, postJson } from "../api";
 import { fill, strings } from "../strings";
 import type { Lesson, NewLesson } from "../types";
 import { upload } from "../tus";
+import { pickDropped } from "./dropFiles";
 
 const ENDPOINT = "../uploads/";
 const ROLES = ["main", "camera", "screen"] as const;
@@ -32,7 +33,7 @@ export function UploadPage() {
     lessonNumber: "",
     lessonTitle: "",
   });
-  const files = useRef<Partial<Record<Role, File>>>({});
+  const [files, setFiles] = useState<Partial<Record<Role, File>>>({});
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ export function UploadPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const wrong = problem(form, files.current.main);
+    const wrong = problem(form, files.main);
     if (wrong !== null) {
       setMessage(wrong);
       return;
@@ -59,7 +60,7 @@ export function UploadPage() {
       // The lesson is created (or found again, when the same upload is resumed) before any file goes up.
       const lesson = await createOrFind(form);
       for (const role of ROLES) {
-        const file = files.current[role];
+        const file = files[role];
         if (file === undefined) continue;
         await upload({
           endpoint: ENDPOINT,
@@ -116,17 +117,14 @@ export function UploadPage() {
           <input autoComplete="off" {...text("lessonTitle")} />
         </label>
         {ROLES.map((role) => (
-          <label key={role}>
-            {label(role)}
-            <input
-              type="file"
-              accept=".mp4,.mov,.mkv,.webm,video/*"
-              onChange={(event) => {
-                const picked = event.target.files?.[0];
-                files.current = { ...files.current, [role]: picked };
-              }}
-            />
-          </label>
+          <FileBox
+            key={role}
+            id={`file-${role}`}
+            label={label(role)}
+            file={files[role]}
+            disabled={busy}
+            onFile={(picked) => setFiles((now) => ({ ...now, [role]: picked }))}
+          />
         ))}
         <p role="alert" className="problem">
           {message}
@@ -144,6 +142,71 @@ export function UploadPage() {
         </p>
       )}
     </section>
+  );
+}
+
+interface FileBoxProps {
+  id: string;
+  label: string;
+  file: File | undefined;
+  disabled: boolean;
+  onFile: (file: File) => void;
+}
+
+/** One file box: the file chooser (kept for the keyboard and for screen readers) inside a box a file can be dropped on. */
+function FileBox({ id, label, file, disabled, onFile }: FileBoxProps) {
+  const [over, setOver] = useState(false);
+  const [error, setError] = useState("");
+
+  function take(files: ArrayLike<File> | null | undefined) {
+    const picked = pickDropped(files);
+    if (picked.file) {
+      setError("");
+      onFile(picked.file);
+    } else setError(picked.error ?? "");
+  }
+
+  // The browser would otherwise open a dropped file and leave the page, so every drag over the box is taken over.
+  const allow = (event: DragEvent) => {
+    event.preventDefault();
+    if (!disabled) setOver(true);
+  };
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div
+        data-testid="drop-zone"
+        className={over ? "drop-zone dragging" : "drop-zone"}
+        onDragEnter={allow}
+        onDragOver={allow}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          if (!disabled) take(event.dataTransfer.files);
+        }}
+      >
+        <p className="hint">{strings.dropHint}</p>
+        <input
+          id={id}
+          type="file"
+          disabled={disabled}
+          accept=".mp4,.mov,.mkv,.webm,video/*"
+          onChange={(event) => {
+            if (event.target.files?.length) take(event.target.files);
+          }}
+        />
+        <p role="status" aria-live="polite">
+          {file ? fill(strings.chosenFile, { name: file.name }) : ""}
+        </p>
+        <p role="alert" className="problem">
+          {error}
+        </p>
+      </div>
+    </div>
   );
 }
 
