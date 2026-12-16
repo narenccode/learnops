@@ -5,10 +5,14 @@ import { strings } from "./strings";
 // HTML itself: without JavaScript the React bundle never runs.
 export function fillHtml(html: string): string {
   return html.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
-    if (!Object.hasOwn(strings, name)) {
-      throw new Error(`index.html uses {{${name}}}, which is not in src/strings.ts`);
+    // Only plain text strings: a group of strings (such as the state names) is not a placeholder.
+    const value: unknown = Object.hasOwn(strings, name)
+      ? (strings as Record<string, unknown>)[name]
+      : undefined;
+    if (typeof value !== "string") {
+      throw new Error(`index.html uses {{${name}}}, which is not a text in src/strings.ts`);
     }
-    return escapeHtml(strings[name as keyof typeof strings]);
+    return escapeHtml(value);
   });
 }
 
