@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from video.lessons.routes import LessonForm
     from video.review.routes import Review
     from video.status.repository import Lessons
+    from video.uploads.checks import UploadLimits
     from video.uploads.repository import Uploads
 
 SERVICE_NAME = "video-web"
@@ -128,8 +129,9 @@ def create_app(
     uploads: "Uploads | None" = None,
     form: "LessonForm | None" = None,
     review: "Review | None" = None,
+    upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
-    """`status`, `uploads`, `form` and `review` are for tests; the service builds them from the environment."""
+    """`status`, `uploads`, `form`, `review` and `upload_limits` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -191,7 +193,9 @@ def create_app(
         from video.lessons.routes import add_lesson_route
         from video.review.routes import add_review_routes
         from video.status.routes import add_status_routes
+        from video.uploads.checks import UploadLimits
         from video.uploads.routes import add_upload_auth
+        from video.uploads.settings_route import add_upload_settings_route
 
         add_status_routes(app, *parts)
         add_lesson_route(app, parts[0], form or _postgres_form(os.environ), parts[2])
@@ -200,6 +204,9 @@ def create_app(
         )
         add_review_routes(
             app, parts[0], review or _postgres_review(os.environ), parts[2]
+        )
+        add_upload_settings_route(
+            app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )
 
     _serve_pages(app, os.environ)

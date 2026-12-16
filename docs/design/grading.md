@@ -318,15 +318,17 @@ check_run(id pk, version_id fk, job_id, created_at)
 submission_check(id pk, check_run_id fk, check_key, check_name, check_arg,
   result in (pass, fail, error), reason_code, evidence, learner_originated, duration_ms;
   unique (check_run_id, check_key))
-draft_set(id pk, version_id fk, check_run_id fk, model_call_id fk shared.model_calls,
-  prompt_version, status in (ok, unavailable, discarded), reason_code, created_at)
-draft(id pk, draft_set_id fk, criterion_key, score, evidence jsonb, feedback,
+draft_set(id pk, version_id fk, check_run_id fk to the same version, model_call_id fk shared.model_calls,
+  prompt_version, status in (ok, unavailable, discarded), reason_code, created_at;
+  unique (id, version_id))
+draft(id pk, draft_set_id fk, criterion_key, score finite and nonnegative when present,
+  evidence jsonb, feedback,
   status in (ok, flagged, unavailable), flags jsonb; unique (draft_set_id, criterion_key))
 approval(id pk, version_id fk, draft_set_id fk, criterion_key,
-  action in (approve, edit, reject, revoke), based_on_event_id fk null, approver_sub,
+  action in (approve, edit, reject, revoke), based_on_event_id fk to the same draft and criterion, approver_sub,
   before jsonb, after jsonb, created_at;
   unique index on (draft_set_id, criterion_key, coalesce(based_on_event_id, zero uuid)))
-write_attempt(id pk, version_id fk, draft_set_id fk, idempotency_key unique,
+write_attempt(id pk, version_id fk, draft_set_id fk to the same version, idempotency_key unique,
   status in (intent, written, unknown, conflict, refused, mismatch),
   intended jsonb, moodle_snapshot jsonb, previous_state jsonb, error_code, created_at, finished_at)
 similarity_fingerprint(id pk, version_id fk, kind in (code, report), method_version, fingerprint jsonb, status)
@@ -356,7 +358,7 @@ shared.course_link  -- the shared schema is Module 2's; the columns are recorded
 
 ### 5.3 Rules
 
-- **Append-only approvals.** The application role has no UPDATE or DELETE grant on `grading.approval` (the PRD's table, kept as append-only events), and a trigger rejects both. The unique index gives optimistic concurrency: two mentors acting on the same prior event cannot both succeed; the second gets a "changed by someone else, reload" response.
+- **Append-only approvals.** The application role has no UPDATE, DELETE or TRUNCATE grant on `grading.approval` (the PRD's table, kept as append-only events), and triggers reject all three operations. Composite foreign keys keep each approval and write attempt tied to its draft set's version; approvals also reference an existing criterion draft, and any prior event must belong to the same draft set and criterion. The unique index gives optimistic concurrency: two mentors acting on the same prior event cannot both succeed; the second gets a "changed by someone else, reload" response.
 - **Claiming a job:** select one row with status `queued` and `run_after <= now()`, or status `running` and `lease_expires_at < now()`, with `FOR UPDATE SKIP LOCKED`; set lease owner and expiry in the same transaction. Workers extend the lease with a heartbeat. A lease expiry returns the job to the pool; `attempts >= max_attempts` marks it `failed` with `error_code`. **A `write` job is the exception:** it is never returned to the pool by a lease expiry or a backoff, and its `max_attempts` is 1. If its worker dies or Moodle does not answer, the attempt becomes `unknown` and the mentor decides (§10.1; B4 R8, R11).
 - **Job types and idempotency keys** (one key per job; queuing the same key returns the existing job):
 
