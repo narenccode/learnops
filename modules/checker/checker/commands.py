@@ -73,7 +73,11 @@ COMMANDS: tuple[Command, ...] = (
         help=messages.HELP_INTEGRATION_COMMAND,
         requirement="FR-C-08",
         plan=messages.PLAN_INTEGRATION,
-        options=(Option("undo", messages.HELP_UNDO),),
+        options=(
+            Option("backup", messages.HELP_BACKUP),
+            Option("expectations", messages.HELP_EXPECTATIONS),
+            Option("undo", messages.HELP_UNDO),
+        ),
     ),
     Command(
         words=("runs", "delete"),

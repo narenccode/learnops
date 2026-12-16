@@ -24,14 +24,14 @@ Or with Docker, from the repository root: `docker compose up video-web video-wor
 
 Copy `.env.example` to `.env` (never commit `.env`). The Video variables start with `VIDEO_`:
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `VIDEO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `VIDEO_WEB_PORT` | `8010` | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
-| `VIDEO_WORKER_POLL_SECONDS` | `5` | how often the worker looks for a due job |
-| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000` | longest one job step may run |
-| `VIDEO_DATABASE_URL` | none | the module's database account; without it the worker takes no jobs |
-| `VIDEO_WORKER_HEALTH_PORT` | `8001` | inside the worker container; not published |
+| Variable                     | Default | Meaning                                                                                                             |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `VIDEO_LOG_LEVEL`            | `INFO`  | `DEBUG`, `INFO`, `WARNING` or `ERROR`                                                                               |
+| `VIDEO_WEB_PORT`             | `8010`  | port on the tools host; published on `127.0.0.1` only (Studio takes 8000; inside the container the port stays 8000) |
+| `VIDEO_WORKER_POLL_SECONDS`  | `5`     | how often the worker looks for a due job                                                                            |
+| `VIDEO_STEP_TIMEOUT_SECONDS` | `9000`  | longest one job step may run                                                                                        |
+| `VIDEO_DATABASE_URL`         | none    | the module's database account; without it the worker takes no jobs                                                  |
+| `VIDEO_WORKER_HEALTH_PORT`   | `8001`  | inside the worker container; not published                                                                          |
 
 A wrong value stops the service with exit code 2 and one JSON log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without repeating
@@ -74,9 +74,10 @@ is no `--dry-run`, `--check` or `--config`; to undo it, revert its pull request.
 `FFPROBE_PATH` and `FFMPEG_TIMEOUT_SECONDS` (default 7200), are read by `transcode/settings.py`,
 which the transcode step uses too.
 
-**NOT VERIFIED on a real ffmpeg build.** The tests use a fake runner (and Python itself as the
-program for the time-limit test). ffmpeg is not installed by `requirements.txt`; the build to use
-waits for design question Q10.
+The unit tests use a fake runner (and Python itself as the program for the time-limit test). ffmpeg is not
+installed by `requirements.txt`; the Docker image has the build of decision 0026 (see "As a service"), where the five
+command lines and the input limit were also run on the real build with generated clips. **NOT VERIFIED:** on the `tools` host
+and on a real lecture.
 
 ## Captions step (FR-V-04)
 
@@ -253,9 +254,23 @@ recording every step in `video.step`.
 - **Image test** (builds the image, so it runs only when asked):
   `DOCKER_IMAGE_TESTS=1 python -m pytest modules/video/tests/test_video_image.py`. It starts every step in the
   built image and runs the chapters step to a written file with the fake model provider.
-- **ffmpeg is not in the image** (design question Q10: no build is approved), so transcode and slides stop
-  there with their own message.
-- **NOT VERIFIED:** on the `tools` host, and with a real speech service or model.
+- **ffmpeg is in the image** (FR-V-03, decision 0026): the pinned LGPL static build (`ffmpeg-n8.1.3-1018-g945159fc5b`,
+  with libopenh264 and the native AAC encoder), unmodified and run as a separate program. A build stage
+  (`modules/video/docker/fetch_ffmpeg.py`) downloads it over https, refuses it unless its SHA-256 matches, and takes out
+  only `ffmpeg`, `ffprobe` and the licence text (`/usr/share/doc/video-ffmpeg/LICENSE.txt`). The image sets
+  `FFMPEG_PATH`, `FFPROBE_PATH` and `FFMPEG_H264_ENCODER=libopenh264`, so nothing is needed in `.env`. To change the
+  build, change `FFMPEG_URL` and `FFMPEG_SHA256` in the Dockerfile together (they are `ARG`s, so `--build-arg` also works),
+  and update decision 0026. **Undo:** revert the pull request; the image then has no ffmpeg.
+  **For the lab and the test data only** (the guide, 8 December): the release has no source archive, so do not hand this
+  image to anyone, and the H.264 patent point is open for real learners.
+- **The input limit:** every ffmpeg and ffprobe call that reads an upload carries
+  `-protocol_whitelist file -format_whitelist mov,matroska,webm` (`video/transcode/limits.py`), so an upload can only be a
+  local MP4, MOV, Matroska or WebM file. An AVI, an HLS playlist (which could name a web address) and an ffconcat
+  list are refused with "Format not on whitelist". A refused file ends the step as a failed step with the usual safe message.
+- **Checked on the real build, in this image, on a laptop:** `ffmpeg -version` (no `--enable-gpl`, no `--enable-nonfree`),
+  both encoders, the five command lines (transcode, remux, poster, audio, slides) on a generated 6-second clip, and the
+  input limit (MP4, MOV, MKV and WebM allowed; AVI, HLS and ffconcat refused). **NOT VERIFIED:** on the `tools` host, on a real
+  lecture, picture quality and speed (G-7), and with a real speech service or model.
 
 ## Lesson names and record (part of FR-V-02)
 
@@ -312,18 +327,57 @@ copies of them), the proxy example, the shared folder's permissions, a 4 GB uplo
 the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
 with `python -m video.retention --apply` after the retention period.
 
+## Pages (front end, PRD C4.4)
+
+The pages are React and TypeScript (strict), built with Vite to static files, in `modules/video/frontend/`.
+Each file box on the upload form takes a video dropped on it or chosen with the file chooser (the chooser stays for the keyboard and screen readers). One video at a time, ending in mp4, mov, mkv or webm; anything else is refused in words. The ending is only a first check: the service checks the content (SEC-05).
+
+Three pages (`#/upload`, `#/lessons`, `#/lessons/<id>`): the upload form (FR-V-02 with the camera and screen
+files), the status list with retry (FR-V-10) and the lesson page with its steps, chapters with editable titles
+(FR-V-05), slide thumbnails, a captions preview, approve / discard a waiting version / process again
+(administrator only, FR-V-11, C-09) and a copy-snippet button for an approved lesson (FR-V-13). Media addresses are
+put together from `media_base_url` and `folder` of the lesson detail (C-08); without them the page says to ask the
+administrator to set `MEDIA_BASE_URL`. There is no summary page: the design has no summary route (see the pull request). They call the service's own
+routes with relative links, send the CSRF token from `/lti/session` on every change, and send files in
+90 MB parts with a small tus client (`src/tus.ts`) that carries on after a reload. The usual npm tus client is
+not used: one of its packages has no licence on the registry, which the C-11 check refuses.
+
+```powershell
+cd modules/video/frontend
+npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
+npm run dev                  # local page with reload
+npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
+```
+
+- **Vulnerability scan:** CI runs `npm audit --audit-level=critical` on the lock file (the guide's request with the
+  first lock file, #366). It needs the npm registry, so it runs in CI and when you run it by hand, not offline.
+- **Packages** are pinned exactly in `package.json` and `package-lock.json`. The licence rule and the check of
+  every package's licence are in #366 (PRD C-11); this pull request cannot merge before it. `lightningcss`
+  (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
+  only), which the check refuses unless the guide lists it. Add a package only after reading #366.
+- **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
+  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
+  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
+  JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
+  `npm run dev` and in the build, so the message is in the HTML and shows without the React bundle. **NOT VERIFIED:** the Docker build (not run here), a browser
+  at 375x812 and at 125 % and 150 % zoom (UI-02), a screen reader (UI-03), and the 2 s load time (UI-06).
+- **Undo:** delete `modules/video/frontend/`; the service then serves no pages.
+
 ## Review routes (FR-V-05, FR-V-11, FR-V-13, C-09)
 
 The web routes for the steps a mentor takes after processing (`video.review`). They call the code behind the
 command line tools, so the rules are the same:
 
-| Route | Who | What |
-|---|---|---|
-| `PATCH /lessons/{id}/chapters` | mentor, administrator | `{"titles": [...]}`: new titles in order; times never change; audited |
-| `GET /lessons/{id}/snippet` | mentor, administrator | the relative path and the HTML to paste; refused while the lesson is an AI draft |
-| `POST /lessons/{id}/approve` | mentor, administrator | approve the first run, or swap in a waiting version |
-| `POST /lessons/{id}/discard-pending` | mentor, administrator | drop a waiting version |
-| `POST /lessons/{id}/reprocess` | **administrator only** | queue a re-process; the new version waits for approval |
+| Route                                | Who                    | What                                                                             |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `PATCH /lessons/{id}/chapters`       | mentor, administrator  | `{"titles": [...]}`: new titles in order; times never change; audited            |
+| `GET /lessons/{id}/snippet`          | mentor, administrator  | the relative path and the HTML to paste; refused while the lesson is an AI draft |
+| `POST /lessons/{id}/approve`         | mentor, administrator  | approve the first run, or swap in a waiting version                              |
+| `POST /lessons/{id}/discard-pending` | mentor, administrator  | drop a waiting version                                                           |
+| `POST /lessons/{id}/reprocess`       | **administrator only** | queue a re-process; the new version waits for approval                           |
 
 The course always comes from the session; a lesson of another course is "not found". Every change needs the
 CSRF header. The service needs the same media settings as the worker (`MEDIA_STORAGE`, `MEDIA_ROOT` or the S3
@@ -349,7 +403,6 @@ space or control character, and a host name and port that parse; a malformed val
 the page should then say so ("ask your administrator to set `MEDIA_BASE_URL`", UI-05). The list does not carry
 these two. The media server must allow the Moodle site and this tool to read the files (CORS), as for the snippet.
 Signing is `none`, so anyone who knows a path can open the file (design section 9).
-
 
 With `VIDEO_LTI_GATEWAY_URL`, `GATEWAY_BASE_URL` (the address users open) and `VIDEO_DATABASE_URL` set, the web
 service answers:
@@ -525,17 +578,42 @@ It has no port and no health check, because it is a loop and not a server; `--ch
 at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
 running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
 been started against a real BigBlueButton or on the tools host (needs the lab).
+
 - `--check` also lists recordings given up on and lessons still `uploading` after 24 hours (a download that was
   interrupted, perhaps for a recording since removed from BigBlueButton). Such a lesson keeps its lesson number
   until someone acts.
 - **Find a lesson's id** from the recording id (`--check` shows both the recording and the folder):
   `SELECT id FROM video.lesson WHERE source_ref = '<recording id>';`
 - **Retry a recording given up on** (after fixing the cause): `UPDATE video.job SET state = 'queued', attempts = 0,
-  finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
+finished_at = NULL WHERE kind = 'bbb_intake' AND lesson_id = '<lesson id>';`
 - **Remove a lesson that never finished** (no file was queued, so no upload or process job exists):
   `DELETE FROM video.job WHERE lesson_id = '<lesson id>' AND kind = 'bbb_intake'; DELETE FROM video.lesson
-  WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
+WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/` from the media store if it is there.
 - **Undo of a queued recording:** set the lesson's `removed_at`; the downloaded file is deleted by retention (FR-V-15).
+
+## Smoke test (OPS-01)
+
+`python -m video.smoke` runs one lesson through a running Video service the way a mentor would, for the
+integration harness. **NOT VERIFIED:** it has only run against a fake service; the first real run is on the lab
+tools host.
+
+Steps: `/health` answers; a lesson is created; the test video uploads; transcode finishes; captions, chapters,
+slides and `lesson.json`; the lesson is in the status list; the lesson it created is removed with `video remove`
+(it stays in the trash for 30 days).
+
+Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
+launch; the CSRF token is worked out from it.
+
+The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.
+It holds no address, token or path. Exit codes: **0** pass, **1** fail (a required step failed, the time limit ran
+out or the cleanup failed; the steps after it are `not run`), **2** not run (a setting or the session is missing or
+refused; every step is `not run`). A step that needs the speech service (captions, chapters, slides, `lesson.json`)
+is `not run`, and does not fail the test, until `VIDEO_SMOKE_CAPTIONS=true`.
+
+`--check` and `--dry-run` run no step: they print the same JSON with `not run` and exit 0 when the settings are
+complete, 2 when not. **Undo:** the test removes its own lesson; restore it within 30 days with
+`python -m video.retention --restore FOLDER`.
 
 ## Logs
 
