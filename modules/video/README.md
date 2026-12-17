@@ -345,9 +345,12 @@ changing the setting needs a restart of `video-web` and no new build. If the pag
 guessing a size could break the proxy limit. A value above 95 or not a whole number stops `video-web` at start.
 Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
 set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
-**NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
-copies of them), the proxy example, the shared folder's permissions, a 4 GB upload, a resume after a restart, and
-the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
+**Lab, 17 December 2026:** `tusd` v2.10.1 started with the flags in `compose.yaml` once `-progress-hooks-interval`
+was written as a time with a unit (`5s`); a bare `5000` made it print its help and stop. Compose now also gives the
+worker and the web service the database address, the media folder and its owner (before, the worker started but took
+no jobs). **NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
+copies of them; the hook service needs the gateway, which was not running), the proxy example, a 4 GB upload, a
+resume after a restart. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
 with `python -m video.retention --apply` after the retention period.
 
 ## Pages (front end, PRD C4.4)
@@ -390,7 +393,11 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   embedding it would force `SameSite=None` (SEC-09). So `frame-ancestors` stays `'self'`: the pages cannot be shown
   inside a Moodle frame. Register the tool in Moodle to open in a new window. `VIDEO_FRAME_ANCESTORS` exists only for a
   later decision to embed; leave it empty. **The launch address must end in `/app/`.**
-- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files. The Python
+  stages use the Bookworm-specific tag `python:3.12-slim-bookworm` (OpenSSL 3.0). It is still a moving tag, not an
+  immutable pin (pin by digest if an exact image is wanted). On the lab network the TLS start of the plain
+  `python:3.12-slim` (OpenSSL 3.5) timed out, so `pip` and the ffmpeg download failed (17 December 2026). The cause is
+  not known: ask whoever runs the network before going back to the plain tag.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
   `npm run dev` and in the build, so the message is in the HTML and shows without the React bundle. **NOT VERIFIED:** the Docker build (not run here), a browser

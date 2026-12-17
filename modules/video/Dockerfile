@@ -14,14 +14,17 @@ RUN npm run build
 # checks its SHA-256 and takes out ffmpeg, ffprobe and the licence text. Never the rolling "latest" build.
 # The release has no source archive; if this image is ever handed to someone, the LGPL conditions need the
 # source (decision 0026, "Where the source is"), and the H.264 patent point is open for real learners.
-FROM python:3.12-slim AS ffmpeg
+# `-bookworm` selects the Debian Bookworm variant on purpose (a Bookworm-specific tag, not an immutable pin: the tag
+# still moves with Python and Debian updates). The plain `python:3.12-slim` now has OpenSSL 3.5, whose larger TLS start
+# was dropped on the lab network (handshake timeouts in `pip` and in the ffmpeg download); OpenSSL 3.0 worked.
+FROM python:3.12-slim-bookworm AS ffmpeg
 ARG FFMPEG_URL=https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz
 ARG FFMPEG_SHA256=254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e
 COPY modules/video/docker/fetch_ffmpeg.py /fetch_ffmpeg.py
 RUN FFMPEG_URL="$FFMPEG_URL" FFMPEG_SHA256="$FFMPEG_SHA256" FFMPEG_OUT=/out python /fetch_ffmpeg.py \
     && chmod 0755 /out/bin/ffmpeg /out/bin/ffprobe
 
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
