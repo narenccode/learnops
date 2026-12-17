@@ -345,9 +345,12 @@ changing the setting needs a restart of `video-web` and no new build. If the pag
 guessing a size could break the proxy limit. A value above 95 or not a whole number stops `video-web` at start.
 Both upload services run as `VIDEO_UID:VIDEO_GID`, which must own `VIDEO_MEDIA_DIR`. S3 media storage is **not
 set up for uploads**: the hook service needs `MEDIA_STORAGE=local`, and tusd's own S3 settings are not added.
-**NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
-copies of them), the proxy example, the shared folder's permissions, a 4 GB upload, a resume after a restart, and
-the hook flags of the pinned version. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
+**Lab, 17 December 2026:** `tusd` v2.10.1 started with the flags in `compose.yaml` once `-progress-hooks-interval`
+was written as a time with a unit (`5s`); a bare `5000` made it print its help and stop. Compose now also gives the
+worker and the web service the database address, the media folder and its owner (before, the worker started but took
+no jobs). **NOT VERIFIED:** a real `tusd` talking to the hooks (the payloads follow its documentation, the tests use
+copies of them; the hook service needs the gateway, which was not running), the proxy example, a 4 GB upload, a
+resume after a restart. **Undo:** stop an upload with the tus `DELETE`; a finished file is removed
 with `python -m video.retention --apply` after the retention period.
 
 ## Pages (front end, PRD C4.4)
@@ -379,10 +382,48 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
   only), which the check refuses unless the guide lists it. Add a package only after reading #366.
 - **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
-  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
-  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
-  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
-- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`.**
+  The service redirects `/app` to `/app/` itself. Behind a proxy that serves Video under a prefix and removes it (the
+  trailing slash in `proxy_pass`), set `VIDEO_ROOT_PATH` (e.g. `/video`) and `VIDEO_FORWARDED_ALLOW_IPS` (the address the proxy
+  reaches the container from; for nginx on the host, the Compose network's gateway address, which
+  `docker network inspect <network> --format '{{(index .IPAM.Config 0).Gateway}}'` prints; never `*`). Compose passes them to
+  `uvicorn` (`--root-path`, `--forwarded-allow-ips`), so the redirect keeps the prefix and the `https` scheme. Both are off by
+  default. The proxy must replace the client's `X-Forwarded-*` headers, never append. The block used on the lab, in its own
+  file `/etc/nginx/snippets/learnops-video.conf` (pages and launch only; the upload route is not in it):
+
+  ```
+  location /video/ {
+      proxy_pass http://127.0.0.1:8010/;
+      proxy_http_version 1.1;
+      proxy_set_header Host              $host;
+      proxy_set_header X-Forwarded-For   $remote_addr;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-Host  $host;
+      proxy_set_header X-Real-IP         $remote_addr;
+      proxy_set_header Forwarded         "";
+      proxy_read_timeout 300s;
+      proxy_send_timeout 300s;
+  }
+  ```
+
+  **Verified on the lab tools machine, 17 December 2026:** through nginx, `/video/health` and `/video/app/` answered 200 and
+  `/video/app` redirected to `https://<host>/video/app/` (without the two settings it redirected to `http://<host>/app/`).
+  A mentor launch from the lab Moodle through the gateway opened the Video app at `/video/app/` the same day (by hand; the
+  learner refusal is not yet run). **NOT VERIFIED:** uploads behind the prefix: `/uploads-auth` and `video-tusd` still expect
+  `/uploads/` without a prefix, so the upload route needs separate work.
+- **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
+  and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
+  an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
+  **Launch: a new window (the guide's decision, issue 112, 17 December 2026).** The supported launch opens the Video
+  tool in a separate tab or window, as for every baseline tool, because that keeps the session cookie first-party;
+  embedding it would force `SameSite=None` (SEC-09). So `frame-ancestors` stays `'self'`: the pages cannot be shown
+  inside a Moodle frame. Register the tool in Moodle to open in a new window. `VIDEO_FRAME_ANCESTORS` exists only for a
+  later decision to embed; leave it empty. **The launch address must end in `/app/`.**
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files. The Python
+  stages use the Bookworm-specific tag `python:3.12-slim-bookworm` (OpenSSL 3.0). It is still a moving tag, not an
+  immutable pin (pin by digest if an exact image is wanted). On the lab network the TLS start of the plain
+  `python:3.12-slim` (OpenSSL 3.5) timed out, so `pip` and the ffmpeg download failed (17 December 2026). The cause is
+  not known: ask whoever runs the network before going back to the plain tag.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
   `npm run dev` and in the build, so the message is in the HTML and shows without the React bundle. **NOT VERIFIED:** the Docker build (not run here), a browser

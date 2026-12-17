@@ -1432,6 +1432,7 @@ failed to build (`useradd video`: the base image already has that group), which 
 | Rule | PRD | Test(s) |
 |---|---|---|
 | `compose.yaml` has `video-web` and `video-worker`, each with a health check; only the web port is published, on `127.0.0.1` only; no secret in the file | OPS-01 | `test_compose_has_a_video_web_and_a_video_worker_service`, `test_both_services_have_a_health_check`, `test_only_the_web_service_publishes_a_port_and_only_on_localhost`, `test_no_secret_value_is_written_into_the_compose_file`, `test_the_host_port_default_does_not_collide_with_studio` |
+| `video-web` can sit behind a proxy that serves it under a path prefix: `VIDEO_ROOT_PATH` and `VIDEO_FORWARDED_ALLOW_IPS` go to `uvicorn`, off by default, never `*` | OPS-01 | `test_the_path_prefix_and_the_trusted_proxy_are_optional_settings`, `test_forwarded_headers_are_never_trusted_from_every_address`; by hand on the tools machine, 17 December 2026: `/video/app` redirected to `https://<host>/video/app/`, `/video/app/` and `/video/health` answered 200 through nginx and a mentor launch from Moodle through the gateway opened the Video app at `/video/app/` (**NOT VERIFIED:** the learner refusal, uploads behind the prefix) |
 | Configuration comes from `VIDEO_*` environment variables with safe defaults; a bad value is refused with a message that names the variable and says what to set; other modules' variables are ignored | OPS-02, UI-05 | `test_defaults_when_nothing_is_set`, `test_values_are_read_from_the_environment`, `test_a_bad_value_is_refused_and_the_message_names_the_variable`, `test_an_empty_value_counts_as_not_set`, `test_other_modules_variables_are_ignored` |
 | Every `VIDEO_*` variable the code or Compose reads is in `.env.example`, and none is a secret | OPS-02, C-06 | `test_every_variable_the_module_reads_is_in_env_example`, `test_env_example_holds_no_secret_for_this_module` |
 | The web service and the worker answer `GET /health` with status, service and version | OPS-03 | `test_health_returns_status_service_and_version`, `test_the_worker_health_route_reports_status_service_and_version`, `test_the_worker_health_server_answers_only_health` |
@@ -1624,6 +1625,35 @@ restored into Moodle; decision 0019 shows only that Moodle keeps the attribute a
 | No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
 | HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
 
+## FR-S-06: the `.mbz` writer (`modules/studio/studio/backup`), Release 2, part 1
+
+Demo step: build the B8.2 sample course to a `.mbz`, list its files, open `moodle_backup.xml` and one `module.xml`, then
+build it again and show the same bytes. Bloom level: Apply. This is the library only (no job, build record, route or
+command; those are later slices of FR-S-06, and `sections-only` is FR-S-07). **NOT VERIFIED:** the file has not been restored
+into Moodle; the harness does that (design row 16).
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A gzip tar, `.ARCHIVE_INDEX` first with the right count, sizes and folders, members in one fixed order, every file well-formed XML | FR-S-06, C1.5, decision 0028 | `test_the_archive_index_comes_first_and_counts_every_other_entry`, `test_the_index_gives_each_file_its_size_and_each_folder_a_question_mark`, `test_the_members_follow_one_fixed_order_with_a_folder_before_what_it_holds`, `test_every_file_is_well_formed_xml` |
+| The same package and time give the same bytes; another time does not; the gzip header carries no time or name | FR-S-06 | `test_the_same_package_and_time_give_the_same_bytes`, `test_another_time_gives_other_bytes`, `test_the_gzip_header_holds_no_time_or_name` |
+| The course-level files, section 0 and each section's and activity's files are present; sections keep their numbers and list their activities in order | C1.5, decision 0028 | `test_the_course_level_files_are_all_present`, `test_each_section_and_each_activity_has_its_files`, `test_section_zero_is_written_and_the_package_sections_keep_their_numbers`, `test_a_section_lists_its_activities_in_order_in_sequence` |
+| Course names, section titles and activities in `moodle_backup.xml`; no site address; completion tracking on | C1.5, C-08 | `test_the_backup_xml_names_each_section_by_its_title_and_lists_each_activity`, `test_the_backup_xml_carries_the_course_names_and_no_site_address`, `test_the_course_file_names_the_course_and_turns_completion_on` |
+| `module.xml` keeps Moodle's element order and the `idnumber`; completion is automatic on submit | C1.5, B1.2 rule 5 | `test_module_xml_keeps_moodles_element_order_and_the_idnumber`, `test_a_submit_completion_is_automatic_and_other_activities_have_none` |
+| An assignment has its points, marking workflow, the chosen submission types, a grade item with the `idnumber` and maximum, and its marking table | C1.5, B1.2 rule 4, B1.3 | `test_the_assignment_has_points_marking_workflow_and_its_submission_types`, `test_only_the_chosen_submission_types_are_enabled`, `test_the_grade_item_has_the_idnumber_and_the_maximum`, `test_the_assignment_text_holds_the_marking_table` |
+| A page and a label hold clean HTML | C1.5, SEC-05 | `test_a_page_holds_clean_html_and_the_standard_display_options`, `test_a_label_holds_its_text_as_its_intro`, `test_a_script_in_a_body_is_not_written` |
+| A section opens after the previous task is complete, or on a start date in the given time zone; the first section is open; an unknown zone is refused | B1.2 rule 2 | `test_a_section_with_an_unlock_rule_requires_that_activity_to_be_complete`, `test_the_first_section_is_open`, `test_a_start_date_becomes_a_date_condition_in_the_given_time_zone`, `test_an_unknown_time_zone_is_refused` |
+| A protected `idnumber`, a package with errors, an `h5p` or `url` activity, `sections-only` mode and a wrong marking table are refused by name; nothing is written | B1.4, C1.8, UI-05 | `test_a_protected_idnumber_is_refused_in_full_mode`, `test_a_package_with_validation_errors_is_not_built`, `test_an_h5p_activity_is_refused_by_name`, `test_a_url_activity_is_refused_until_b1_says_where_its_address_comes_from`, `test_sections_only_mode_is_not_built_yet`, `test_a_marking_table_that_does_not_add_up_is_refused` |
+| Special characters in a title stay text; a character XML cannot hold is refused | SEC-05 | `test_special_characters_in_a_title_stay_text`, `test_a_character_xml_cannot_hold_is_refused_by_name` |
+| A package whose assignments' points do not add up to `total_points` (100 when absent) is refused, with both numbers, together with any other problem; only assignments count and the sum is exact. The rule is `check_points_total` in `libs/contracts/course_rules.py`; `validate_package` does not call it (B8.3's CK-03 variant stays a valid B1 package and `points_total_not_checked` stays in the report). Agreed with the peer on #393 | B1.2 rule 3, FR-S-06 | `test_a_package_whose_points_do_not_add_up_is_refused`, `test_the_points_problem_is_named_with_the_other_problems` (Studio); `test_the_example_course_adds_up`, `test_a_total_that_differs_from_the_sum_is_reported`, `test_an_absent_total_means_100`, `test_only_assignments_count`, `test_an_assignment_without_points_counts_as_zero`, `test_the_sum_is_exact`, `test_every_other_total_is_reported`, `test_the_validator_does_not_call_it` (`libs/contracts/tests/test_points_total.py`) |
+
+### Not met yet, and not verified
+
+- A restore on Moodle 5.3: whether `.ARCHIVE_INDEX` is needed, whether a `nodeUID` is needed in the availability JSON, and whether
+  the placeholder `original_wwwroot` is accepted. Section numbers are written as the package gives them; a full build of B8.2 has
+  no sections 1 to 3, and the harness will show whether Moodle accepts that.
+- The `url` activity: B1 has no field for its web address, so a `url` activity is refused until the guide says where it comes from.
+- The build job, the `studio.build` rows, `studio build`, `sections-only` (FR-S-07) and build history (FR-S-09): later slices.
+
 ## Course Studio database tables (`modules/studio/migrations`), Release 2
 
 PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the
@@ -1752,7 +1782,7 @@ CI).
 
 ## FR-S-05 (part): a body as safe HTML (`modules/studio/studio/page_html.py`), Release 2
 
-**FR-S-05 is not complete:** there is no preview route or tab, and no week view. Demo step: render the B8.2 week 1
+**FR-S-05 is not complete:** there is no preview tab. The routes that use this renderer are in the next section. Demo step: render the B8.2 week 1
 task, then add a script to it and show what was removed. Bloom level: Apply. **NOT VERIFIED:** the result has not
 been compared with how Moodle shows the same page. Tests: `modules/studio/tests/test_page_html.py`.
 
@@ -1763,6 +1793,24 @@ been compared with how Moodle shows the same page. Tests: `modules/studio/tests/
 | Media addresses stay as written | C-08 | `test_media_references_stay_as_written` |
 | The marking table keeps its attribute and comments; a wrong, missing or hidden table is reported | FR-S-04, B1.3 | `test_the_marking_table_keeps_its_attribute_and_comments`, `test_a_link_defined_after_the_table_still_works`, `test_a_wrong_or_missing_table_is_reported_not_repaired`, `test_a_table_swallowed_by_unclosed_html_is_reported`, `test_a_page_without_points_needs_no_table` |
 
+## FR-S-05, FR-S-01 (part): outline and preview routes (`modules/studio/studio/preview_web.py`), Release 2
+
+**FR-S-05 and FR-S-01 are not complete:** there is no preview tab and no editor; the front end is not built. Demo
+step: with a package stored, open `GET /api/packages/{id}/preview/4` as a mentor of the course and show week 1 of
+the B8.2 course as HTML, then the same address as a mentor of another course (403). Bloom level: Apply.
+**NOT VERIFIED:** the preview has not been compared with how Moodle shows the same page, no browser or live Moodle
+launch was used, and no real stored package on a database was read (the tests use a fake store holding real zips).
+Tests: `modules/studio/tests/test_studio_preview_web.py`, `modules/studio/tests/test_package_members.py`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A mentor of the course or an administrator reads; a learner and another course's mentor are refused before the zip is read; an unknown or badly written id is 404; a package without a version is 404; answers are not cached | FR-S-10, SEC-02, EXT-07 | `test_a_learner_is_refused_before_anything_is_read`, `test_a_mentor_of_another_course_is_refused_before_the_zip_is_read`, `test_an_unknown_or_badly_written_id_answers_404`, `test_a_package_without_a_version_answers_404`, `test_the_answers_are_never_cached` |
+| The outline lists weeks and activities in order with no body text, and reads only `course.yaml` | FR-S-01 | `test_the_outline_lists_sections_and_activities_in_order`, `test_the_outline_holds_no_body_text_or_file_names`, `test_the_outline_reads_only_course_yaml` |
+| A week is rendered as a learner sees it, with its marking table; only that week's files are read | FR-S-05 | `test_a_week_is_rendered_as_a_learner_sees_it`, `test_the_preview_reads_only_the_course_file_and_that_weeks_bodies` |
+| A week not in the package, or written in a way other than plain digits, is 404 | FR-S-05 | `test_a_section_that_is_not_in_the_package_answers_404` |
+| Script is removed and listed; a wrong table, a missing, too large or non-text body is a problem of that activity and the rest is shown | FR-S-05, SEC-05, UI-05 | `test_script_in_a_body_is_removed_and_listed`, `test_a_wrong_marking_table_is_a_problem_of_that_activity_only`, `test_a_body_file_that_is_missing_is_a_problem_of_that_activity`, `test_a_body_over_the_size_cap_is_a_problem_of_that_activity`, `test_a_body_that_is_not_utf8_text_is_a_problem_of_that_activity`, `test_points_matter_only_for_an_assignment` |
+| A `course.yaml` or a stored file that cannot be read answers 422 with what to do; a failing store keeps its status; the temporary copy is removed | UI-05, OPS-08 | `test_a_course_file_that_cannot_be_read_answers_422_with_what_to_do`, `test_a_stored_file_that_is_not_a_zip_answers_422`, `test_a_failing_store_answers_with_the_stores_status`, `test_the_temporary_copy_is_removed_after_each_answer` |
+| A single file is read from a stored zip without unpacking it, with the same checks as an import and a size cap | SEC-05, FR-S-02 | `test_package_members.py` (all) |
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
@@ -2349,6 +2397,20 @@ lease keeper not started, the stop ignored, the lost-lease guard removed) each f
 | OPS-06, design §6.4: a failed job and a lost lease are audited as `system:grading-<kind>` with ids only, never the payload | `test_a_failed_job_is_failed_and_audited_without_its_payload`; live: `test_a_failed_job_is_audited_with_ids_only`, `test_a_worker_that_lost_its_lease_does_not_finish_the_job` | — | Apply |
 | OPS-06, design §6.4: a job whose expired lease exhausts its attempts is audited as `job.failed` with ids and `attempts_exhausted`, in the same transaction as its failed state | live: `test_an_expired_job_with_no_attempts_left_fails` | — | Apply |
 
+## Grading: FR-G-01 on the Moodle 5.3 lab (lab run L5, 17 Dec 2026)
+
+By hand, test data only, over HTTPS with the lab CA; recorded in `modules/grading/README.md` and
+`libs/moodle_ws/README.md`. The grading database was a local throwaway PostgreSQL 16 with one assignment confirmed
+by hand (the confirmation page does not exist yet).
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-01, B1.3, EXT-09: the marking table pasted into Moodle's editor is read; a maximum grade that is not its total is refused | 1 criterion, 10 points; at 20, `grade_scale_mismatch` | `test_fetch.py`, `test_fetch_cli.py` | Apply |
+| FR-G-01, B1.5: repository, demo and `report.md` are found and the report file is downloaded; without it, `field_missing` | found; `field_missing` | `test_fetch_cli.py` | Apply |
+| FR-G-01, design §5.2, §5.4: the fetch worker stores one version, one snapshot and one check run and queues `http_check`; a second fetch stores nothing new | `done`; 1, 1, 1; no duplicates | `test_fetch_job_postgres.py`, `test_http_check_job_postgres.py` | Apply |
+| Design Q50 (lab check 11): a suspended learner is not fetched | left out | — (Moodle's behaviour) | Apply |
+| B4, `libs/moodle_ws` course lookup: a shortname Moodle returns HTML-escaped is the course asked for | `T&1` refused before the fix (returned `T&amp;1`) | `test_a_shortname_moodle_returns_html_escaped_is_the_course_asked_for` | Analyse |
+
 ## Grading: the fetch job (`modules/grading/grading/jobs/fetch_job.py`), Release 4
 
 Tests in `modules/grading/tests/test_fetch_job.py` (no database: the scripted fake Moodle of `test_fetch_cli.py`) and
@@ -2419,6 +2481,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
+| Page responses carry nosniff, a Content-Security-Policy (own scripts and styles; media only from an https `MEDIA_BASE_URL`), no-cache for the page and long caching for hashed files; by default no site may frame them | SEC-05 | `tests/test_video_pages.py` (`frame-ancestors` for an LTI launch inside Moodle is a question for the guide) |
 
 ## Video uploads (`modules/video/video/uploads/`, `libs/media_storage`), FR-V-01 and FR-V-02 (part), Release 3
 
@@ -2753,3 +2816,17 @@ panel, build and keyboard move are later pull requests.
 | Strict types, lint and format pass; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run format:check`, the licence check |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_studio_web.py` (`test_the_built_pages_are_served_at_app...`, `test_no_pages_are_served...`) |
 | The pages are built in a Node stage from the lock file; Node is not in the final image | OPS-01 | `test_studio_dockerfile.py` |
+| The outline lists each week with its activities (kind, idnumber, points), says when a week or the package is empty, and shows the service's refusal as an alert; it has its own address, only for a real id | FR-S-05, UI-05 | `frontend/src/pages/outline.test.tsx`, `frontend/src/router.test.ts` |
+| The week preview shows each activity in a frame with no script and a title naming the item, lists the problems with what to fix (and the row), names what was removed, says when a week or an activity is empty, and shows the service's refusal as an alert; it opens only for a real id and a plain week number | FR-S-05, UI-03, UI-05, SEC-05 | `frontend/src/pages/preview.test.tsx` |
+| Each activity has Up and Down buttons named by the item; the first cannot go up and the last cannot go down; the pressed button keeps keyboard focus, the new place is announced, and the first order can be put back; nothing is sent to the server | UI-03, UI-04 | `frontend/src/pages/outline.test.tsx`, `frontend/src/reorder.test.ts` |
+
+## Video: lab fixes found on the tools machine (OPS-01, OPS-10), Release 3
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The worker has the database address, the media settings, the media folder and its owner, so it can take a job | OPS-01, OPS-10 | `modules/video/tests/test_video_compose.py` (`test_the_worker_has_what_it_needs_to_take_a_job`) |
+| The web service shares the media folder and its owner with the worker | OPS-01, FR-V-11 | `test_the_web_service_shares_the_media_folder_and_its_owner` |
+| tusd reads `-progress-hooks-interval` as a time with a unit | FR-V-01, OPS-01 | `test_tusd_progress_interval_is_a_time_with_a_unit` |
+| The Python image stages use the Bookworm base, whose OpenSSL the lab network accepts | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (`test_the_python_stages_use_the_bookworm_base_…`) |
+
+**NOT VERIFIED:** a rebuild of the image from this change on the lab (the lab ran the same base through a local tag).

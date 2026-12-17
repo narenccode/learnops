@@ -39,6 +39,38 @@ def test_the_host_port_default_does_not_collide_with_studio() -> None:
     assert ports == ["127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"]
 
 
+def test_the_worker_has_what_it_needs_to_take_a_job() -> None:
+    """Found on the lab: with only the log settings the worker started but took no jobs (OPS-10)."""
+    worker = services()["video-worker"]
+    env = worker["environment"]
+    assert isinstance(env, dict)
+    assert env["VIDEO_DATABASE_URL"] == "${VIDEO_DATABASE_URL:-}"
+    assert env["MEDIA_STORAGE"] == "local"
+    assert env["MEDIA_ROOT"] == "/srv/learnops-media"
+    assert worker["volumes"] == ["${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"]
+    assert worker["user"] == "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+
+
+def test_the_web_service_shares_the_media_folder_and_its_owner() -> None:
+    """Approving a lesson moves files, so the pages' service writes the same folder as the worker."""
+    web = services()["video-web"]
+    env = web["environment"]
+    assert isinstance(env, dict)
+    assert (
+        env["MEDIA_STORAGE"] == "local" and env["MEDIA_ROOT"] == "/srv/learnops-media"
+    )
+    assert web["volumes"] == ["${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"]
+    assert web["user"] == "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+
+
+def test_tusd_progress_interval_is_a_time_with_a_unit() -> None:
+    """tusd v2 reads this flag as a duration: a bare `5000` made it print its help and stop (lab, 17 Dec)."""
+    command = services()["video-tusd"]["command"]
+    assert isinstance(command, list)
+    flags = dict(str(c).lstrip("-").split("=", 1) for c in command if "=" in str(c))
+    assert re.fullmatch(r"\d+(ms|s|m)", flags["progress-hooks-interval"])
+
+
 def secret_line_is_clean(line: str) -> bool:
     """A line that names a secret may only pass a variable through: `${NAME}` or `${NAME:-}`.
 
@@ -97,3 +129,23 @@ def test_tusd_sends_the_session_and_page_headers_to_the_hooks_and_nothing_else()
     assert (
         "-disable-download" in command
     )  # tusd serves no file back; a second layer behind the proxy check
+
+
+def test_the_path_prefix_and_the_trusted_proxy_are_optional_settings() -> None:
+    # The service sits behind a proxy under a prefix on the lab; with nothing set it behaves as before:
+    # no prefix, and uvicorn's own default of trusting forwarded headers only from localhost.
+    env = services()["video-web"]["environment"]
+    assert isinstance(env, dict)
+    assert env["UVICORN_ROOT_PATH"] == "${VIDEO_ROOT_PATH:-}"
+    assert (
+        env["UVICORN_FORWARDED_ALLOW_IPS"] == "${VIDEO_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    )
+
+
+def test_forwarded_headers_are_never_trusted_from_every_address() -> None:
+    text = (REPO / "compose.yaml").read_text(encoding="utf-8")
+    assert "FORWARDED_ALLOW_IPS: *" not in text
+    assert (
+        "FORWARDED_ALLOW_IPS: '*'" not in text
+        and 'FORWARDED_ALLOW_IPS: "*"' not in text
+    )

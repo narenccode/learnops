@@ -153,9 +153,9 @@ def test_a_course_with_another_id_is_refused(settings: SiteSettings) -> None:
         ("DEMO-AI-101", "DEMO-AI-102"),
         ("DEMO-AI-101", "demo-ai-101"),
         ("DEMO-AI-101", "DEMO-AI-101 "),
-        # The 5.3 source formats the returned shortname, so "&" may come back as an entity.
-        # It is refused rather than decoded on a guess.
-        ("R&D", "R&amp;D"),
+        # Decoded, it is still another course.
+        ("R&D", "R&amp;E"),
+        ("R&D", "R&amp;amp;D"),
     ],
 )
 def test_a_course_with_another_shortname_is_refused(
@@ -166,6 +166,20 @@ def test_a_course_with_another_shortname_is_refused(
         find_course(client_for(settings, transport), shortname=asked)
     assert asked not in str(caught.value)
     assert returned not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("asked", "returned"),
+    [("T&1", "T&amp;1"), ("A<B", "A&lt;B"), ("C>D", "C&gt;D")],
+)
+def test_a_shortname_moodle_returns_html_escaped_is_the_course_asked_for(
+    settings: SiteSettings, asked: str, returned: str
+) -> None:
+    # Lab, 17 Dec 2026: Moodle 5.3 returned the shortname `T&1` as `T&amp;1`.
+    transport = FakeTransport(answer=answer({**ROW, "shortname": returned}))
+    course = find_course(client_for(settings, transport), shortname=asked)
+    assert course is not None and course.id == ROW["id"]
+    assert course.shortname == returned  # Moodle's display text, as before
 
 
 @pytest.mark.parametrize(

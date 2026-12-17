@@ -107,12 +107,39 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+ZIP_MEMBER_MISSING = (
+    "The package has no file {entry}. Add it to the package, or change the course.yaml entry "
+    "that names it."
+)
+ZIP_MEMBER_TOO_LARGE = (
+    "The file {entry} is larger than {limit}, so it is not shown in the preview. Split it into "
+    "smaller files."
+)
 
+# --- the outline and the preview of a stored package (preview_web.py, FR-S-05) ---------------------
+PREVIEW_SECTION_NOT_FOUND = (
+    "This package has no week {section}. Choose one of the weeks in the outline."
+)
+PREVIEW_COURSE_UNREADABLE = (
+    "The stored course.yaml cannot be read ({reason}). Open the package in the editor or run "
+    "studio validate on it, fix that, and save a new version."
+)
+PREVIEW_REASON_NOT_TEXT = "it is not text"
+PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
+PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+PREVIEW_BODY_HINT = (
+    "Fix the file named in course.yaml and save a new version; the other activities are shown "
+    "as they are."
+)
+PREVIEW_BODY_NOT_TEXT = (
+    "The file {entry} is not text in UTF-8, so it is not shown. Save it as UTF-8 text."
+)
 # --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
     "Close the HTML tag above the marking table, or remove it.",
 )
+
 
 # --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
 CONFIG_STORAGE_ONLY_LOCAL = (
@@ -231,3 +258,34 @@ CLI_RESULT_CLEAN = (
 )
 CLI_RESULT_ONE = "Result: 1 B1 error found."
 CLI_RESULT_MANY = "Result: {count} B1 errors found."
+
+
+# The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
+BUILD_NOT_BUILT = "The package was not built. {reasons}"
+BUILD_REASON = "{message} {hint}"
+BUILD_SECTIONS_ONLY = (
+    "The package is set to sections-only mode, which Studio cannot build yet. "
+    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+)
+BUILD_H5P = (
+    "h5p activity `{idnumber}` is not supported until Release 5. "
+    "Remove it from the package to build the rest."
+)
+BUILD_URL = (
+    "URL activity `{idnumber}` cannot be built yet, because the course package format does not "
+    "say where a web address comes from. Remove it from the package for now."
+)
+BUILD_TABLE_PROBLEM = "Assignment `{idnumber}`: {message} {hint}"
+BUILD_PAGE_PROBLEM = "`{idnumber}`: {message} {hint}"
+BUILD_BAD_CHARACTER = (
+    "{place} holds a character that a Moodle backup cannot store (code U+{code:04X}). "
+    "Remove it and build again."
+)
+BUILD_UNKNOWN_TIMEZONE = (
+    "The time zone '{name}' is not known, so the dates in the package could not be set. "
+    "Use a name such as Asia/Kolkata or UTC."
+)
+BUILD_BAD_DATE = (
+    "Section {number} has the start date '{value}', which is not a day in the calendar. "
+    "Write it as YYYY-MM-DD, for example 2026-12-19."
+)
