@@ -385,6 +385,14 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
   absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
   proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+- **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
+  and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
+  an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
+  **Launch: a new window (the guide's decision, issue 112, 17 December 2026).** The supported launch opens the Video
+  tool in a separate tab or window, as for every baseline tool, because that keeps the session cookie first-party;
+  embedding it would force `SameSite=None` (SEC-09). So `frame-ancestors` stays `'self'`: the pages cannot be shown
+  inside a Moodle frame. Register the tool in Moodle to open in a new window. `VIDEO_FRAME_ANCESTORS` exists only for a
+  later decision to embed; leave it empty. **The launch address must end in `/app/`.**
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files. The Python
   stages use `python:3.12-slim-bookworm` (OpenSSL 3.0): on the lab network the TLS start of the unpinned image's OpenSSL
   3.5 timed out, so `pip` and the ffmpeg download failed (17 December 2026). The cause is not known: ask whoever runs the
