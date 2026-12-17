@@ -11,6 +11,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY modules/studio/studio ./studio
 # Shared libraries the web service imports at start-up.
 COPY libs/gateway_session ./gateway_session
+# A save checks its CSRF token and Origin with the gateway's own function (SEC-09). Importing it loads the whole
+# `lti` package, so all of libs/lti is copied. The audit entry of a save is written by libs/audit_log (OPS-06).
+COPY libs/lti ./lti
+COPY libs/audit_log ./audit_log
 # Shared libraries the module imports (storage adapter, FR-S-02, and the key rules it uses, C-06).
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
