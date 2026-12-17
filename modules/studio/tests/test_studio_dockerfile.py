@@ -78,3 +78,24 @@ def test_the_store_imports_and_finds_its_schemas_from_only_the_files_the_image_c
     )
     assert result.returncode == 0, result.stderr[-800:]
     assert result.stdout.strip() == "checked True"  # an empty folder is not a package
+
+
+def test_the_web_service_imports_from_only_the_files_the_image_copies(
+    tmp_path: Path,
+) -> None:
+    """`studio.web` loads the gateway client, the CSRF check (all of `lti`) and the audit writer."""
+    app = _image_files(tmp_path)
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1])\n"
+        "import studio.web, studio.packages_web, studio.db\n"
+        "import lti.gateway.csrf, audit_log\n"
+        "print('imported')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code, str(app)],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stderr[-800:]
+    assert result.stdout.strip() == "imported"

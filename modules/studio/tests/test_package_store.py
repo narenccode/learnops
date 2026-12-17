@@ -493,3 +493,27 @@ def test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved(
         )
     assert second.value.code == "read_failed"
     assert count(db, "package_version") == 2  # also saved
+
+
+@pytest.mark.parametrize(
+    ("slug", "good"),
+    [
+        ("intro-course", True),
+        ("a", True),
+        ("a1-b2-c3", True),
+        ("x" * 5000, True),  # B1 gives the slug a pattern and no length
+        ("", False),
+        ("Upper", False),
+        ("a--b", False),
+        ("-a", False),
+        ("a-", False),
+        ("a b", False),
+        ("a_b", False),
+        ("a/b", False),
+        ("a\n", False),  # `$` would let a trailing newline through; fullmatch does not
+    ],
+)
+def test_the_slug_rule_is_the_b1_form_and_nothing_more(slug: str, good: bool) -> None:
+    from studio.package_store import valid_slug
+
+    assert valid_slug(slug) is good

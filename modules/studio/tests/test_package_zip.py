@@ -11,7 +11,13 @@ from pathlib import Path
 import pytest
 
 from studio import package_zip
-from studio.package_zip import Limits, ZipRefused, export_zip, import_zip
+from studio.package_zip import (
+    Limits,
+    ZipRefused,
+    export_zip,
+    import_zip,
+    unpack_zip,
+)
 
 SAMPLE = Path(__file__).resolve().parents[3] / "testdata/b8-2-sample-course/package"
 COURSE = (SAMPLE / "course.yaml").read_bytes()
@@ -296,3 +302,58 @@ def test_a_file_name_that_is_not_utf8_is_refused_on_export(
     found = {"course.yaml": folder / "course.yaml", bad: folder / "course.yaml"}
     monkeypatch.setattr(package_zip, "_folder_files", lambda _root: found)
     assert export_refused(tmp_path, folder) == "unsafe_entry"
+
+
+# --- unpack_zip: the same unpacking and the same refusals, without the B1 check (design item 36) ----------
+
+
+def test_unpack_zip_gives_the_same_files_as_import_zip(tmp_path: Path) -> None:
+    export_zip(SAMPLE, tmp_path / "course.zip")
+    assert unpack_zip(tmp_path / "course.zip", tmp_path / "out") is None
+    assert files(tmp_path / "out") == files(SAMPLE)
+
+
+def test_unpack_zip_does_not_validate_so_a_package_in_progress_is_unpacked(
+    tmp_path: Path,
+) -> None:
+    archive = make_zip(tmp_path, {"course.yaml": b"this: is\nnot: a valid course\n"})
+    unpack_zip(archive, tmp_path / "out")
+    assert files(tmp_path / "out") == {
+        "course.yaml": b"this: is\nnot: a valid course\n"
+    }
+    assert not import_zip(
+        archive, tmp_path / "other"
+    ).ok  # the check is still there for the others
+
+
+@pytest.mark.parametrize(
+    ("entries", "code"),
+    [
+        ({"weeks/a.md": b"x"}, "no_course_yaml"),
+        ({"course.yaml": COURSE, "../escape.md": b"x"}, "unsafe_entry"),
+        ({"course.yaml": COURSE, "a.md": b"x", "b.md": b"x"}, "too_many_entries"),
+    ],
+)
+def test_unpack_zip_refuses_what_import_zip_refuses_and_leaves_nothing(
+    tmp_path: Path, entries: dict[str, bytes], code: str
+) -> None:
+    archive = make_zip(tmp_path, entries)
+    before = set(tmp_path.rglob("*"))
+    with pytest.raises(ZipRefused) as caught:
+        unpack_zip(archive, tmp_path / "out", limits=Limits(max_entries=2))
+    assert caught.value.code == code
+    assert set(tmp_path.rglob("*")) == before
+
+
+def test_unpack_zip_refuses_a_file_that_is_not_a_zip_and_a_target_with_files(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "bad.zip").write_bytes(b"not a zip")
+    with pytest.raises(ZipRefused) as caught:
+        unpack_zip(tmp_path / "bad.zip", tmp_path / "out")
+    assert caught.value.code == "not_a_zip"
+    (tmp_path / "full").mkdir()
+    (tmp_path / "full" / "keep.md").write_text("mine", encoding="utf-8")
+    with pytest.raises(ZipRefused) as caught:
+        unpack_zip(make_zip(tmp_path, {"course.yaml": COURSE}), tmp_path / "full")
+    assert caught.value.code == "target_not_empty"
