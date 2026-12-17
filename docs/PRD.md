@@ -615,7 +615,8 @@ Key fields: course (shortname, completion enabled), sections (number, idnumber, 
 availability rules), activities (type, idnumber, visibility, availability rules, completion rule,
 grade item and max grade, marking-workflow flag, presence of a marking table), course completion
 criteria, badges (criteria), H5P activities (graded or not). An assignment whose grade is None has no grade item in the model
-(`grade_item` is null), even when Moodle keeps a text-type grade item for its feedback (B1.2 rule 4).
+(`grade_item` is null), even when Moodle keeps a text-type grade item for its feedback (B1.2 rule 4). A grade item may say
+its grade type, point or scale (optional); a scale's maximum grade is not points.
 The schema in `/contracts/course-model.v1.json`
 is the authority; availability rules are kept in Moodle's own availability JSON form so no
 information is lost.
