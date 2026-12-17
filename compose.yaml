@@ -46,6 +46,11 @@ services:
       VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
       VIDEO_LTI_GATEWAY_URL: ${VIDEO_LTI_GATEWAY_URL:-}
       GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      # Behind a reverse proxy that serves Video under a path prefix (README, "Serving"): the prefix without
+      # a trailing slash (e.g. /video; empty = no prefix), and the address the proxy reaches this container from,
+      # so that uvicorn trusts X-Forwarded-Proto from it and from no one else. Both are read by uvicorn itself.
+      UVICORN_ROOT_PATH: ${VIDEO_ROOT_PATH:-}
+      UVICORN_FORWARDED_ALLOW_IPS: ${VIDEO_FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Approving a lesson moves files, so this service shares the media folder and its owner with the worker.
       MEDIA_STORAGE: local
       MEDIA_ROOT: /srv/learnops-media
