@@ -1,0 +1,28 @@
+import { PackageList } from "./pages/PackageList";
+import { PackagePage } from "./pages/PackagePage";
+import { useRoute } from "./router";
+import { strings } from "./strings";
+
+export function App() {
+  const route = useRoute();
+  return (
+    <>
+      <a className="skip-link" href="#content">
+        {strings.skipToContent}
+      </a>
+      <header className="page-header">
+        <h1>{strings.appName}</h1>
+        <nav aria-label={strings.appName}>
+          <a href="#/packages" aria-current={route.page === "packages" ? "page" : undefined}>
+            {strings.navPackages}
+          </a>
+        </nav>
+      </header>
+      <main id="content" className="page-main">
+        {route.page === "packages" && <PackageList />}
+        {route.page === "package" && <PackagePage id={route.id} />}
+        {route.page === "missing" && <p>{strings.notFound}</p>}
+      </main>
+    </>
+  );
+}

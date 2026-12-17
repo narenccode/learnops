@@ -2,7 +2,7 @@
 
 Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
 Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). The package routes
-that read (`studio.packages_web`) come with this service; the ones that write come in a later pull request.
+(`studio.packages_web`) come with this service: list, open, export and create. Saving a new version comes later.
 """
 
 import logging
@@ -10,7 +10,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -26,7 +27,12 @@ from studio.auth import (
 )
 from studio.config import Settings, load_or_exit
 from studio.course_access import CourseLinks
-from studio.db import PostgresCourseLinks, PostgresPackages, read_only_connection
+from studio.db import (
+    PostgresCourseLinks,
+    PostgresPackages,
+    read_only_connection,
+    writable_connection,
+)
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 from studio.packages_web import PackageSource, add_package_routes
@@ -49,6 +55,18 @@ class SessionView(BaseModel):
 
     role: str
     course: Course
+
+
+def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
+    """Serve the built pages at /app/ when `STUDIO_STATIC_DIR` names a folder that holds them (the Docker
+    image does). The pages use relative links, so a path prefix in front of the service works; the launch
+    address must end in `/app/`. The files are the same for everyone: the data they load comes from the
+    routes above, which check the session."""
+    raw = env.get("STUDIO_STATIC_DIR", "").strip()
+    if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/app", StaticFiles(directory=raw, html=True), name="pages")
 
 
 def create_app(
@@ -79,6 +97,7 @@ def create_app(
         packages = PostgresPackages(
             lambda: read_only_connection(url, timeout_seconds=timeout),
             create_store(settings.storage),
+            lambda: writable_connection(url, timeout_seconds=timeout),
         )
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -170,5 +189,6 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    add_package_routes(app, require_principal)
+    add_package_routes(app, require_principal, settings)
+    _serve_pages(app, os.environ)
     return app

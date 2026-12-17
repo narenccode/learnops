@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from audit_log import AuditEntry, AuditError, record
 from fastapi import Request
 from media_storage.base import MediaStore
 
@@ -22,13 +23,16 @@ from studio import messages
 from studio.auth import AccessRefused
 from studio.course_access import CourseLink, CourseLinks
 from studio.package_store import (
+    Author,
     Package,
     PackageStoreError,
     Version,
+    create_package,
     export_version,
     find_package,
     list_packages,
 )
+from studio.package_zip import Limits
 
 # Parameters only: the issuer and the context id come from a session, but never go into the text.
 FIND_COURSE_LINK = (
@@ -46,6 +50,21 @@ def read_only_connection(
         autocommit=True,
         connect_timeout=max(1, math.ceil(timeout_seconds)),
         options=f"-c default_transaction_read_only=on -c statement_timeout={milliseconds}",
+    )
+
+
+def writable_connection(
+    url: str, *, timeout_seconds: float
+) -> "psycopg.Connection[Any]":
+    """A connection for the routes that save: the same limits as the read-only one, and it can write.
+
+    Only `PostgresPackages.create` uses it, and only inside a transaction of its own."""
+    milliseconds = max(1, math.ceil(timeout_seconds * 1000))
+    return psycopg.connect(
+        url,
+        autocommit=True,
+        connect_timeout=max(1, math.ceil(timeout_seconds)),
+        options=f"-c statement_timeout={milliseconds}",
     )
 
 
@@ -73,16 +92,21 @@ class PostgresCourseLinks:
 
 
 class PostgresPackages:
-    """The packages routes' source: the store's read functions on a read-only connection.
+    """The packages routes' source: the store's read functions on a read-only connection, and its
+    writes on a connection of their own.
 
     One short connection per call, like `PostgresCourseLinks`. A database that cannot be reached, or that
     is cut off by the timeout, is `database_unavailable`; the text of the error can hold the database
     address, so it is not kept."""
 
     def __init__(
-        self, connect: Callable[[], AbstractContextManager[Any]], store: MediaStore
+        self,
+        connect: Callable[[], AbstractContextManager[Any]],
+        store: MediaStore,
+        connect_write: Callable[[], AbstractContextManager[Any]] | None = None,
     ) -> None:
         self._connect = connect
+        self._connect_write = connect_write
         self._store = store
 
     def find(self, package_id: uuid.UUID) -> Package | None:
@@ -100,9 +124,59 @@ class PostgresPackages:
                 connection, self._store, package.course_link_id, package.id, destination
             )
 
-    def _open(self) -> AbstractContextManager[Any]:
+    def create(
+        self,
+        course_link_id: uuid.UUID,
+        slug: str,
+        folder: Path,
+        author: Author,
+        *,
+        context_id: str,
+        limits: Limits = Limits(),
+    ) -> Package:
+        """Store `folder` as version 1 of a new package, and write the audit entry in the same
+        transaction (PRD OPS-06). If the entry cannot be written nothing is stored."""
+        if self._connect_write is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+
+        def audit(
+            connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
+        ) -> None:
+            entry = AuditEntry(
+                module="studio",
+                actor=author.sub,
+                action="package.create",
+                iss=author.iss,
+                lti_context_id=context_id,
+                object_ids={"package_id": str(package_id), "version": number},
+            )
+            try:
+                record(connection, entry)
+            except AuditError:
+                # The error holds no value or database text; the code says what happened.
+                raise PackageStoreError(
+                    "audit_failed", messages.STORE_AUDIT_FAILED
+                ) from None
+
+        with self._open(self._connect_write) as connection:
+            return create_package(
+                connection,
+                self._store,
+                course_link_id,
+                slug,
+                folder,
+                author,
+                limits=limits,
+                before_commit=audit,
+            )
+
+    def _open(
+        self, connect: Callable[[], AbstractContextManager[Any]] | None = None
+    ) -> AbstractContextManager[Any]:
         try:
-            return self._connect()
+            return (connect or self._connect)()
         except (psycopg.Error, OSError):  # a timeout is an OSError too
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED

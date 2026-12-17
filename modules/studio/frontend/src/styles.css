@@ -1,0 +1,128 @@
+/* Plain layout in a Bootstrap-compatible style, so the adopting site can restyle it (UI-01). One column
+   that reflows from 1366 px down to a 375 px phone with no horizontal scrolling (UI-02). Dark text on
+   white and a visible focus ring (UI-03). */
+:root {
+  color: #1f2430;
+  background: #ffffff;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.page-header,
+.page-main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  background: #ffffff;
+  padding: 0.5rem 1rem;
+}
+
+:focus-visible {
+  outline: 3px solid #0b5fff;
+  outline-offset: 2px;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+nav a[aria-current="page"] {
+  font-weight: bold;
+  text-decoration: none;
+  border-bottom: 3px solid #0b5fff;
+}
+
+label {
+  display: block;
+  margin: 0.75rem 0;
+  font-weight: 600;
+}
+
+input {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 2.75rem; /* a touch target of 44 px (UI-02) */
+  padding: 0.4rem;
+  font: inherit;
+}
+
+button,
+.actions a {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+}
+
+.problem {
+  color: #8a1c1c;
+}
+
+.hint,
+small {
+  color: #4a5160;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table.packages {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.packages th,
+table.packages td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #c9ced8;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.failure {
+  border: 2px solid #8a1c1c;
+  padding: 0.75rem;
+}
