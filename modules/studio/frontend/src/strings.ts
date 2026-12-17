@@ -42,6 +42,18 @@ export const strings = {
   moveButtonUp: "Up",
   moveButtonDown: "Down",
   moved: "Moved {title} to place {place} of {total}.",
+  previewWeek: "Preview week {number}",
+  backToOutline: "Back to the outline",
+  previewTitle: "Week {number}: {title}, as a learner sees it",
+  previewApprox:
+    "This is an approximate view: Moodle may draw a page a little differently. It shows the stored version, not changes you have not saved.",
+  previewEmpty: "This week has no activities to show.",
+  previewNoBody: "This activity has no text yet.",
+  previewFrameTitle: "Preview of {title}",
+  problemsHeading: "Things to fix in {title}",
+  problemRow: "Row {row}: {message} {hint}",
+  problemPlain: "{message} {hint}",
+  removedNote: "These parts are not allowed and are left out of the preview: {names}.",
   orderNotSaved:
     "You changed the order here. It is not saved yet: saving comes later, so this order is lost when you leave the page.",
   resetOrder: "Put the activities back in their first order",
