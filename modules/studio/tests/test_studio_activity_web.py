@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import secrets
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -295,15 +296,15 @@ def test_text_that_is_not_json_is_a_400(renderer: TestClient) -> None:
     assert response.status_code == 400
 
 
-def test_the_text_is_capped_at_one_stored_body_and_the_cap_is_named(
+def test_the_text_is_capped_far_below_a_stored_body_and_the_cap_is_named(
     renderer: TestClient,
 ) -> None:
-    ok = render(renderer, {"text": "a" * (1024 * 1024)})
+    ok = render(renderer, {"text": "a" * (64 * 1024)})
     assert ok.status_code == 200
-    big = render(renderer, {"text": "a" * (1024 * 1024 + 1)})
+    big = render(renderer, {"text": "a" * (64 * 1024 + 1)})
     assert big.status_code == 413
     assert big.json()["error"] == "render_too_large"
-    assert "1024 KB" in big.json()["message"]
+    assert "64 KB" in big.json()["message"]
 
 
 def test_a_request_far_over_the_cap_is_refused_from_its_announced_size(
@@ -329,3 +330,70 @@ def test_the_text_is_never_written_to_the_log(log_stream: io.StringIO) -> None: 
     mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/p1")
     assert marker not in log_stream.getvalue()
     assert CSRF not in log_stream.getvalue()
+
+
+def test_a_lone_surrogate_is_a_400_not_a_500(renderer: TestClient) -> None:
+    """`\ud800` is valid JSON but cannot be written back as UTF-8, so the answer would have failed."""
+    response = renderer.post(
+        RENDER,
+        content=b'{"text": "a\\ud800b"}',
+        headers={**HEADERS, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"] == "bad_request"
+
+
+def test_text_of_many_four_byte_characters_is_counted_in_bytes(
+    renderer: TestClient,
+) -> None:
+    assert (
+        render(renderer, {"text": "\U0001f600" * (16 * 1024)}).status_code == 200
+    )  # exactly 64 KB
+    assert render(renderer, {"text": "\U0001f600" * (16 * 1024 + 1)}).status_code == 413
+
+
+def test_only_a_few_renders_run_at_once_and_the_next_is_told_to_wait(
+    log_stream: io.StringIO,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from studio import activity_web
+
+    started, release = threading.Semaphore(0), threading.Event()
+    real = activity_web.render_page
+
+    def slow(text: str, **kwargs: Any) -> Any:
+        started.release()
+        release.wait(10)
+        return real(text, **kwargs)
+
+    monkeypatch.setattr(activity_web, "render_page", slow)
+    client, _ = small({"course.yaml": course_yaml(page("p1", "a.md")), "a.md": b"x"})
+    answers: list[int] = []
+
+    def send() -> None:
+        answers.append(
+            render(mentor(TestClient(client.app)), {"text": "hi"}).status_code
+        )
+
+    running = [
+        threading.Thread(target=send)
+        for _ in range(activity_web.MAX_CONCURRENT_RENDERS)
+    ]
+    for thread in running:
+        thread.start()
+    for _ in running:
+        assert started.acquire(timeout=10)  # every slot is busy
+    busy = render(mentor(client), {"text": "hi"})
+    assert busy.status_code == 429
+    assert busy.json()["error"] == "render_busy"
+    assert (
+        "try again" in busy.json()["message"].lower()
+        or "choose preview" in busy.json()["message"].lower()
+    )
+    release.set()
+    for thread in running:
+        thread.join(10)
+    assert answers == [200] * activity_web.MAX_CONCURRENT_RENDERS
+    assert (
+        render(mentor(client), {"text": "hi"}).status_code == 200
+    )  # the slots are free again

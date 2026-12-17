@@ -7,12 +7,15 @@ the course link, a stored version) because it shares their code (`preview_web.re
 `POST /api/render` turns the text in the body into the learner-view HTML with the same cleaning as the
 preview, so the editor can show what a draft will look like before it is saved. Every save is a new version,
 so nothing is stored here. It needs the staff role and the CSRF token and Origin of a change (SEC-09), and the
-text is capped at the size of one stored body (`MAX_BODY_BYTES`). The text is never logged.
+text is capped at `MAX_RENDER_BYTES`, far below a stored body, because the render is plain Python that takes
+longer than linearly on some inputs (400 KB of `[` took 11 s), and at most `MAX_CONCURRENT_RENDERS` run at once.
+The text is never logged.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 
 from fastapi import Depends, FastAPI, Request
@@ -36,7 +39,12 @@ from studio.preview_web import (
 )
 
 # The request may be a little larger than the text: JSON escapes characters and has its own punctuation.
-MAX_REQUEST_BYTES = 4 * MAX_BODY_BYTES
+# A page body is a few KB; text typed into an editor is not a stored file. The render is pure Python and holds the
+# interpreter lock, so one request must stay short and the number at once must stay small (SEC-05).
+MAX_RENDER_BYTES = 64 * 1024
+MAX_CONCURRENT_RENDERS = 2
+# The request is a little larger than the text: JSON escapes characters (up to six bytes for one) and has its own punctuation.
+MAX_REQUEST_BYTES = 8 * MAX_RENDER_BYTES
 _MB = 1024 * 1024
 
 
@@ -94,6 +102,8 @@ def _body_text(package: PackageReader, path: str) -> str:
 def _announced_size(request: Request) -> None:
     """Read the body only if it says how large it is and stays within the cap; a chunked body is as long
     as it likes, whatever it says, so it is refused."""
+    # The server enforces Content-Length itself, so a chunked body without one is refused by the digit check; the
+    # explicit Transfer-Encoding test matters only when a client sends both headers.
     length = request.headers.get("content-length", "")
     if "transfer-encoding" in request.headers or not (
         length.isascii() and length.isdigit()
@@ -104,7 +114,7 @@ def _announced_size(request: Request) -> None:
 
 
 def _too_large() -> AccessRefused:
-    limit = f"{MAX_BODY_BYTES // 1024} KB"
+    limit = f"{MAX_RENDER_BYTES // 1024} KB"
     return AccessRefused(
         413, "render_too_large", messages.RENDER_TOO_LARGE.format(limit=limit)
     )
@@ -139,7 +149,13 @@ def _parse(raw: bytes) -> tuple[str, int | None]:
         not isinstance(points, int) or isinstance(points, bool) or points < 0
     ):
         raise _bad_request()
-    if len(text.encode("utf-8", errors="surrogatepass")) > MAX_BODY_BYTES:
+    try:
+        size = len(text.encode("utf-8"))
+    except (
+        UnicodeEncodeError
+    ):  # a lone surrogate is valid JSON but cannot be written back as UTF-8
+        raise _bad_request() from None
+    if size > MAX_RENDER_BYTES:
         raise _too_large()
     return text, points
 
@@ -148,6 +164,8 @@ def add_activity_routes(
     app: FastAPI, require_principal: Callable[..., Principal], settings: Settings
 ) -> None:
     """Add the two routes. `require_principal` is the service's session check (SEC-02)."""
+    # How many renders may run at once in this service; another is refused at once, not queued.
+    gate = threading.BoundedSemaphore(MAX_CONCURRENT_RENDERS)
 
     @app.get("/api/packages/{package_id}/activities/{idnumber}")
     def activity_route(
@@ -185,9 +203,14 @@ def add_activity_routes(
         _same_site(principal, request, settings)
         _announced_size(request)
         text, points = _parse(await _read_request(request))
-        rendered = await run_in_threadpool(
-            lambda: render_page(text, assignment_points=points)
-        )
+        if not gate.acquire(blocking=False):
+            raise AccessRefused(429, "render_busy", messages.RENDER_BUSY)
+        try:
+            rendered = await run_in_threadpool(
+                lambda: render_page(text, assignment_points=points)
+            )
+        finally:
+            gate.release()
         return _json(
             Rendered(
                 html=rendered.html,

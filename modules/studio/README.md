@@ -322,8 +322,11 @@ activity's file. A body that is missing, larger than 1 MiB or not text is refuse
 `POST /api/render` takes `{"text": "...", "assignment_points": 25}` (the points are optional, for a graded
 assignment) and returns `{html, problems, removed}` with the same cleaning as the week preview. **Nothing is
 stored**, and no package is read. It needs the mentor or administrator role and the CSRF token and Origin of any
-change (SEC-09); the text is capped at 1 MiB (413 names the limit); the text is never logged. **Not built:** a rate
-limit on this route (a render of 1 MiB of Markdown takes a moment of CPU in a thread of the service).
+change (SEC-09). Because the render is plain Python and takes longer than linearly on some inputs (400 KB of `[`
+took 11 s on a reviewer's machine), **the text is capped at 64 KB** (413 names the limit; a page body is a few KB)
+and **at most two renders run at once** in a service: the next one is refused at once with 429 and a message that says
+to wait a few seconds. A text with a lone surrogate (valid JSON that cannot be written as UTF-8) is a 400. The text
+is never logged. (The week preview reads a stored body of up to 1 MiB and has the same cost; that is not changed here.)
 
 ## Pages (front end, PRD C1; UI-01 to UI-07, part)
 

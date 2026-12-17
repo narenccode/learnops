@@ -2841,3 +2841,4 @@ panel, build and keyboard move are later pull requests.
 | The read has the checks of the outline: no session 401, a learner 403, another course's mentor 403, an unknown or badly written id 404, always `no-store` | FR-S-10, SEC-02, EXT-07 | `tests/test_studio_activity_web.py` |
 | Unsaved text is rendered with the preview's cleaning (no script, event handler or `javascript:` link), with marking-table problems and what was removed; nothing is stored and no package is read | FR-S-05 | `tests/test_studio_activity_web.py` |
 | A render needs the staff role first, then the CSRF token and Origin, then a length within the cap, then a well-formed body; the text and the token are never logged | SEC-09, SEC-05, OPS-04 | `tests/test_studio_activity_web.py` |
+| The render text is capped at 64 KB counted in bytes; a lone surrogate is a 400, not a 500; at most two renders run at once and the next gets a 429 that says to wait | SEC-05 | `tests/test_studio_activity_web.py` |
