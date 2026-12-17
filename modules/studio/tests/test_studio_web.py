@@ -114,3 +114,32 @@ def test_the_image_starts_uvicorn_without_its_own_access_log() -> None:
     # uvicorn's access line prints the raw path and query string, which OPS-04 forbids in logs.
     dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile"
     assert "--no-access-log" in dockerfile.read_text(encoding="utf-8")
+
+
+def test_the_built_pages_are_served_at_app_when_a_folder_is_set(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    (tmp_path / "secret.txt").write_text("outside", encoding="utf-8")
+    pages = tmp_path / "dist"
+    pages.mkdir()
+    (pages / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"STUDIO_STATIC_DIR": str(pages)})
+    client = TestClient(app)
+    assert "<title>pages</title>" in client.get("/app/").text
+    assert client.get("/app/..%2fsecret.txt").status_code == 404
+    assert client.get("/app/missing.js").status_code == 404
+    assert client.post("/app/").status_code == 405
+
+
+def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    for env in ({}, {"STUDIO_STATIC_DIR": ""}, {"STUDIO_STATIC_DIR": str(tmp_path)}):
+        app = FastAPI()
+        _serve_pages(app, env)
+        assert TestClient(app).get("/app/").status_code == 404

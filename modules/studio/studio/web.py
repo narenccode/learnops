@@ -10,7 +10,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -54,6 +55,18 @@ class SessionView(BaseModel):
 
     role: str
     course: Course
+
+
+def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
+    """Serve the built pages at /app/ when `STUDIO_STATIC_DIR` names a folder that holds them (the Docker
+    image does). The pages use relative links, so a path prefix in front of the service works; the launch
+    address must end in `/app/`. The files are the same for everyone: the data they load comes from the
+    routes above, which check the session."""
+    raw = env.get("STUDIO_STATIC_DIR", "").strip()
+    if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/app", StaticFiles(directory=raw, html=True), name="pages")
 
 
 def create_app(
@@ -177,4 +190,5 @@ def create_app(
         return response
 
     add_package_routes(app, require_principal, settings)
+    _serve_pages(app, os.environ)
     return app
