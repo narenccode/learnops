@@ -102,6 +102,8 @@ last two they answer 503 and say which to set. Nothing is written: the database 
 | `GET /api/packages` | The packages of the **launch course**, by name, each with its current version (`number`, `content_hash`, `created_at`) or `null` if it has none. An administrator gets the launch course too. A course that is not in `shared.course_link` is 403 `course_not_linked`. |
 | `GET /api/packages/{id}` | The same fields for one package. |
 | `GET /api/packages/{id}/export` | The current version as the zip that was stored, `attachment; filename="<name>-v<number>.zip"`. The zip is checked against its saved SHA-256 first; a copy that no longer matches is never sent. |
+| `GET /api/packages/{id}/outline` | The weeks and their activities of the current version, in order: week `number`, `title`, `idnumber`, and each activity's `type`, `idnumber`, `title` and `points`. No body text. |
+| `GET /api/packages/{id}/preview/{section}` | One week as a learner sees it. `{section}` is the week **number** (digits only, no leading zero). Each activity has its `html` (Pages and Assignments; the marking table is drawn by the shared renderer), the marking-table `problems` and what the cleaning `removed`. |
 
 - **Another course's package:** 403 `other_course` for a mentor; an administrator reaches any package. An id
   that does not exist, or is not a lower-case hyphenated UUID, is 404 `not_found`.
@@ -111,8 +113,16 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   and tells the mentor to ask the LearnOps administrator, who can restore the packages from the backup.
 - **The download** is copied to a folder of its own under the tool host's temporary folder and removed when the
   answer has been sent, or at once if the copy fails.
-- **Not done:** saving a new version of a package (the next pull request), validation on save, and the
-  preview and the editor. No route is run against a live Moodle launch.
+- **Outline and preview (FR-S-05, FR-S-01):** the stored zip is copied to a folder of its own, checked as an import
+  is checked, and only `course.yaml` and the body files of the one week are read from it: nothing is unpacked
+  (up to 200 MB). Each body is capped at 1 MiB. A body that is missing, too large, damaged or not UTF-8 text is a
+  `problems` entry on that activity, with what to do next, and the other activities are still shown. A
+  `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
+  404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
+  cached.
+- **Not done:** saving a new version of a package, validation on save, the preview tab and the editor (the
+  front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
+  route is run against a live Moodle launch.
 
 **Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
 `STUDIO_DATABASE_URL` and they answer 503.
@@ -196,8 +206,8 @@ Checks a course package against B1 and prints each error with what to do next. R
 
 ## Page HTML (FR-S-05, library only)
 
-`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. No route calls it: there is no
-preview route or tab yet.
+`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. The preview route above uses it;
+there is no preview tab yet.
 
 - Headings, lists, links, tables, code, images, video and audio are kept. Media addresses stay as written (C-08).
 - Scripts, styles, event handlers, frames, forms and addresses other than `http`, `https`, `mailto`, relative ones
