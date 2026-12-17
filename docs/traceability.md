@@ -2753,3 +2753,14 @@ panel, build and keyboard move are later pull requests.
 | Strict types, lint and format pass; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run format:check`, the licence check |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_studio_web.py` (`test_the_built_pages_are_served_at_app...`, `test_no_pages_are_served...`) |
 | The pages are built in a Node stage from the lock file; Node is not in the final image | OPS-01 | `test_studio_dockerfile.py` |
+
+## Video: lab fixes found on the tools machine (OPS-01, OPS-10), Release 3
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The worker has the database address, the media settings, the media folder and its owner, so it can take a job | OPS-01, OPS-10 | `modules/video/tests/test_video_compose.py` (`test_the_worker_has_what_it_needs_to_take_a_job`) |
+| The web service shares the media folder and its owner with the worker | OPS-01, FR-V-11 | `test_the_web_service_shares_the_media_folder_and_its_owner` |
+| tusd reads `-progress-hooks-interval` as a time with a unit | FR-V-01, OPS-01 | `test_tusd_progress_interval_is_a_time_with_a_unit` |
+| The Python image stages use the Bookworm base, whose OpenSSL the lab network accepts | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (`test_the_python_stages_use_the_bookworm_base_…`) |
+
+**NOT VERIFIED:** a rebuild of the image from this change on the lab (the lab ran the same base through a local tag).
