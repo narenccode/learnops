@@ -77,4 +77,3 @@ def run_grade_draft(task_input: GradeDraftInputV1) -> GradeDraftRun:
         prompt_version=str(result.meta["prompt_version"]),
         meta=dict(result.meta),
     )
-

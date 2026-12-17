@@ -276,6 +276,24 @@ def test_duplicate_excerpt_ids_within_a_criterion_are_refused() -> None:
     assert result.total is None
 
 
+def test_duplicate_check_ids_within_a_criterion_are_refused() -> None:
+    source = task_input(
+        criterion_input(
+            checks=[
+                check_input(check_id="same", evidence="first"),
+                check_input(check_id="same", evidence="second"),
+            ]
+        )
+    )
+    output = response(criterion_output(evidence=[{"kind": "check", "id": "same"}]))
+
+    result = validate_grade_draft(source, output)
+
+    assert result.criteria[0].status == "unavailable"
+    assert result.criteria[0].reason_code == "evidence_set_invalid"
+    assert result.total is None
+
+
 @pytest.mark.parametrize("quote", ["", "   ", "\n\t"])
 def test_empty_or_whitespace_quotes_are_refused(quote: str) -> None:
     source = task_input(
@@ -317,4 +335,3 @@ def test_check_error_is_a_mentor_attention_flag() -> None:
     assert result.criteria[0].status == "ok"
     assert result.criteria[0].flags == ("check_error",)
     assert result.criteria[0].needs_mentor_attention
-

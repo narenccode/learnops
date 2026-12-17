@@ -2,11 +2,15 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: FR-G-01 fetch path and part of FR-G-02 exist.** The submission-content reader, the
-`grading fetch` command, fetch and `http_check` workers, the web fetch route, and database storage for
-submission versions and check results are merged. The draft schemas and one-call model task are
-implemented as FR-G-03 groundwork. The grading draft worker, draft persistence, review UI and grade
-write worker are not built yet; sandbox checks still depend on the sandbox host and review.
+**Status: FR-G-01 fetch path implemented; full live-lab flow still needs verification.** The Moodle client,
+typed assignment and submission reads, report-file download, submission-content reader, `grading fetch`
+command, fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the
+read functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019). The complete
+`grading fetch` flow has not yet been run against the lab. Current unit tests use fictional response
+shapes rather than captured lab responses; do not treat them as recorded fixtures. The draft schemas and
+one-call model task are implemented as FR-G-03 groundwork. The grading draft worker, draft persistence,
+review UI and grade write worker are not built yet; sandbox checks still depend on the sandbox host and
+review.
 
 ## Draft task schemas (FR-G-03 groundwork)
 
@@ -25,7 +29,6 @@ this validator.
 This remains groundwork: it does not build task inputs from stored excerpts and check results, persist
 drafts, or start a draft worker. Those steps depend on the retention configuration for excerpts and
 the sandbox checks; learner content must not be kept in a job payload as a substitute.
-
 ## Submission content (PRD B1.5)
 
 ```python

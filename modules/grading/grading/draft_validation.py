@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -76,6 +75,11 @@ def validate_grade_draft(
         if len({excerpt.excerpt_id for excerpt in criterion.excerpts})
         != len(criterion.excerpts)
     }
+    duplicate_check_ids = {
+        criterion.key
+        for criterion in task_input.criteria
+        if len({check.check_id for check in criterion.checks}) != len(criterion.checks)
+    }
     check_by_criterion = {
         criterion.key: criterion.checks for criterion in task_input.criteria
     }
@@ -87,16 +91,11 @@ def validate_grade_draft(
     results: list[CriterionDraft] = []
     for key in expected:
         item = response_by_key[key]
-        if key in duplicate_excerpt_ids:
+        if key in duplicate_excerpt_ids or key in duplicate_check_ids:
             results.append(_unavailable(key, "evidence_set_invalid"))
             continue
         score = item.score
-        if (
-            isinstance(score, bool)
-            or not math.isfinite(score)
-            or score < 0
-            or score > points_by_criterion[key]
-        ):
+        if isinstance(score, bool) or score < 0 or score > points_by_criterion[key]:
             results.append(_unavailable(key, "score_out_of_range"))
             continue
 
@@ -146,4 +145,3 @@ def validate_grade_draft(
         else None
     )
     return DraftValidation(tuple(results), total)
-
