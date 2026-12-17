@@ -161,9 +161,12 @@ class SmokeRun:
         )
         # Only the path of the Location is used: the answer cannot send the test to another host.
         path = urlsplit(started.headers.get("location", "")).path
-        if started.status != 201 or not path.startswith("/uploads/"):
+        prefix = self.s.prefix
+        if started.status != 201 or not path.startswith(f"{prefix}/uploads/"):
             self.fail("upload", messages.UPLOAD_FAILED)
             return
+        # The client puts the prefix in front of every path itself, so the Location's own one comes off.
+        path = path.removeprefix(prefix)
         offset = 0
         with self.s.video.open("rb") as handle:
             while offset < size:

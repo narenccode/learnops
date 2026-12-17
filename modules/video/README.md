@@ -339,6 +339,42 @@ location /uploads/ {
 }
 ```
 
+**Behind a path prefix (the lab serves Video under `/video/`).** Set `VIDEO_ROOT_PATH=/video` (see "Serving") **and**
+`VIDEO_TUSD_BASE_PATH=/video/uploads/`, so that `/uploads-auth` strips the prefix before it looks the upload up and `tusd`
+builds its upload addresses with it (`-behind-proxy` supplies the host and `https`). The upload location is **not** stripped:
+`proxy_pass` has no path, so `tusd` sees the same address the browser used. The page already uses a relative address
+(`../uploads/`), so it needs no setting. The sibling of the page block in "Serving", in the same file:
+
+```
+location = /video-uploads-auth {
+    internal;
+    proxy_pass http://127.0.0.1:8010/uploads-auth;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;
+}
+location /video/uploads/ {
+    auth_request /video-uploads-auth;
+    client_max_body_size 100m;
+    proxy_request_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header Forwarded         "";
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+    proxy_pass http://127.0.0.1:8020;
+}
+```
+
+**NOT VERIFIED** on the lab until the first upload through it: the proxy block, the `Location` that `tusd` returns, a 700 MB
+and a 4 GB upload, and a resume after a restart of `video-tusd`. The smoke test accepts a base address with the prefix
+(`VIDEO_SMOKE_BASE_URL=https://tools.example/video`).
+
 `UPLOAD_CHUNK_MB` (default 90, at most 95) is the size of each part the browser sends, to stay under that 100 MB limit. The page
 asks the service for it (`GET /upload-settings`, any signed-in session, answer `{chunk_bytes, max_bytes}`) before every upload, so
 changing the setting needs a restart of `video-web` and no new build. If the page cannot read it, nothing is sent, because
@@ -666,7 +702,7 @@ slides and `lesson.json`; the lesson is in the status list; the lesson it create
 (it stays in the trash for 30 days).
 
 Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
-They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request, and may end in the path prefix the proxy serves Video under (`https://tools.example/video`); plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
 launch; the CSRF token is worked out from it.
 
 The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.

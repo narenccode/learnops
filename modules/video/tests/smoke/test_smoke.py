@@ -269,6 +269,8 @@ def test_a_missing_setting_is_exit_2_and_not_run_and_changes_nothing(
         ("VIDEO_SMOKE_BASE_URL", "http://127.0.0.1.example"),
         ("VIDEO_SMOKE_BASE_URL", "http://localhost.example:8000"),
         ("VIDEO_SMOKE_BASE_URL", "not a url"),
+        ("VIDEO_SMOKE_BASE_URL", "https://tools.example/video?x=1"),
+        ("VIDEO_SMOKE_BASE_URL", "https://tools.example/video#x"),
         ("VIDEO_SMOKE_TIMEOUT_SECONDS", "0"),
         ("VIDEO_SMOKE_TIMEOUT_SECONDS", "x"),
         ("VIDEO_SMOKE_CAPTIONS", "maybe"),
@@ -353,3 +355,52 @@ def test_a_cleanup_that_cannot_be_checked_is_not_a_pass(
     assert code == 1 and result["status"] == "fail"
     assert states(result)["cleanup"] == "fail"
     assert removals.folders == [FOLDER]
+
+
+def test_a_path_prefix_in_the_base_address_is_kept_and_the_origin_has_no_path(
+    tmp_path: Path,
+) -> None:
+    from video.smoke.settings import SmokeSettings
+
+    plain = SmokeSettings.from_env(env(tmp_path))
+    assert (plain.base_url, plain.origin, plain.prefix) == (BASE, BASE, "")
+    prefixed = SmokeSettings.from_env(
+        env(tmp_path, VIDEO_SMOKE_BASE_URL=BASE + "/video/")
+    )
+    assert prefixed.base_url == BASE + "/video"  # every request goes under the prefix
+    assert prefixed.origin == BASE  # the Origin header is scheme and host only
+    assert prefixed.prefix == "/video"
+
+
+def test_behind_a_prefix_the_upload_follows_the_location_without_the_prefix(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The client adds the prefix to every path itself, so the Location's own prefix must be taken off:
+    # otherwise the PATCH would go to /video/video/uploads/... .
+    service = FakeService("ready")
+    service.prefix = "/video"
+    code, result, _removals, _out = run(
+        tmp_path,
+        service,
+        capsys,
+        VIDEO_SMOKE_CAPTIONS="true",
+        VIDEO_SMOKE_BASE_URL=BASE + "/video",
+    )
+    assert code == 0 and result["status"] == "pass"
+    patch = next(r for r in service.requests if r[0] == "PATCH")
+    assert patch[1] == service.location
+    assert service.received == service.length
+    writes = [r for r in service.requests if r[0] in ("POST", "PATCH")]
+    assert all(r[2]["Origin"] == BASE for r in writes)
+
+
+def test_a_location_outside_the_prefix_fails_the_upload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    service = FakeService(
+        "ready"
+    )  # answers /uploads/..., but the test runs under /video
+    code, result, _removals, _out = run(
+        tmp_path, service, capsys, VIDEO_SMOKE_BASE_URL=BASE + "/video"
+    )
+    assert code == 1 and states(result)["upload"] == "fail"

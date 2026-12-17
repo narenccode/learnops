@@ -27,6 +27,7 @@ class FakeService:
     create_status: int = 201
     create_error: str = ""
     location: str = "/uploads/0123456789abcdef0123456789abcdef"
+    prefix: str = ""  # a proxy path prefix: the Location it returns starts with it
     in_list: bool = True
     still_listed_after_removal: bool = False
     requests: list[tuple[str, str, dict[str, str], bytes]] = field(default_factory=list)
@@ -61,7 +62,9 @@ class FakeService:
         if method == "POST" and path == "/uploads/":
             self.length = int(headers["Upload-Length"])
             return reply(
-                201, None, {"Location": "http://other-host.invalid" + self.location}
+                201,
+                None,
+                {"Location": "http://other-host.invalid" + self.prefix + self.location},
             )
         if method == "PATCH" and path == self.location:
             self.received += len(body)

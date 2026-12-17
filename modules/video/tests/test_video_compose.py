@@ -149,3 +149,11 @@ def test_forwarded_headers_are_never_trusted_from_every_address() -> None:
         "FORWARDED_ALLOW_IPS: '*'" not in text
         and 'FORWARDED_ALLOW_IPS: "*"' not in text
     )
+
+
+def test_the_upload_path_of_tusd_follows_the_prefix_setting() -> None:
+    # Behind a prefix (/video/uploads/) tusd must build its upload addresses with it; with nothing set the
+    # default stays /uploads/, as before.
+    command = services()["video-tusd"]["command"]
+    assert isinstance(command, list)
+    assert "-base-path=${VIDEO_TUSD_BASE_PATH:-/uploads/}" in command
