@@ -63,8 +63,8 @@ FETCH_QUEUED: Final = (
     "'cancelled' (see the module README)."
 )
 FETCH_ALREADY_QUEUED: Final = (
-    "A fetch of course {course_id} on {site} was already asked for this hour (job {id}, "
-    "{status}); nothing new was queued."
+    "A fetch of course {course_id} on {site} is already {status} (job {id}); "
+    "nothing new was queued."
 )
 ERR_COURSE_NOT_FOUND: Final = (
     "The course was not found, or the service account cannot see it. Check the short name and "
@@ -136,6 +136,18 @@ STATUS_TEXT: Final = {
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
 
+
+# Stable, safe text for an unavailable draft criterion (UI-05). These strings never include
+# learner excerpts, model output or evidence values.
+DRAFT_REASON_TEXT: Final = {
+    "criterion_set_invalid": "The draft criteria could not be matched safely. Grade this submission manually.",
+    "criterion_set_mismatch": "The draft did not cover the assignment criteria exactly. Grade this submission manually.",
+    "score_out_of_range": "A draft score was outside the criterion's allowed range. Grade this criterion manually.",
+    "evidence_set_invalid": "The supplied evidence identifiers were ambiguous. Grade this criterion manually.",
+    "evidence_not_found": "The draft referred to evidence that could not be verified. Grade this criterion manually.",
+    "failed_check_full_score": "A required check failed, so the draft cannot award full marks. Review this criterion manually.",
+}
+
 # --- the job queue (design §6.3) ---------------------------------------------------------------
 
 QUEUE_SETTING_RANGE: Final = (
@@ -202,6 +214,14 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant does not know its public address, so it cannot accept changes.",
         "The tool administrator sets GATEWAY_BASE_URL.",
     ),
+    "job_not_found": (
+        "This job was not found for the current course.",
+        "Open the grading assistant from the course that started the job.",
+    ),
+    "job_not_cancellable": (
+        "This job is no longer waiting, so it could not be cancelled.",
+        "Only a queued job can be cancelled here. Refresh its status.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
@@ -221,7 +241,7 @@ WORKER_HELP: Final = (
     "would claim; --check tests the settings, the database and Moodle for the queued jobs."
 )
 WORKER_BAD_USAGE: Final = (
-    "Those options were not understood. Use: python -m grading.worker fetch "
+    "Those options were not understood. Use: python -m grading.worker fetch|http_check "
     "[--dry-run | --check] [--config FILE]."
 )
 WORKER_NO_DATABASE: Final = (
@@ -233,7 +253,7 @@ WORKER_DATABASE_DOWN: Final = (
     "database is running."
 )
 WORKER_DRY_RUN: Final = (
-    "Dry run: {count} fetch job(s) would be claimed; nothing was claimed."
+    "Dry run: {count} {kind} job(s) would be claimed; nothing was claimed."
 )
 WORKER_DRY_RUN_JOB: Final = (
     "  job {id}: course {course} on {site}, attempt {attempt} of {most}"
@@ -243,3 +263,7 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued fetch jobs."
+WORKER_CHECK_OK_HTTP: Final = (
+    "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
+    "reaches Moodle; it tests demo links from the lab's tools host."
+)

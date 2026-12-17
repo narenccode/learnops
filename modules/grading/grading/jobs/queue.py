@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal, Protocol
 from uuid import UUID
 
+from audit_log import AuditEntry, record
+
 from .. import messages
 
 JobType = Literal["fetch", "check", "http_check", "draft", "similarity", "write"]
@@ -153,7 +155,8 @@ class JobQueue:
         while True:
             with self._db.transaction():
                 row = self._db.execute(
-                    "SELECT id, status, attempts, max_attempts FROM grading.job "
+                    "SELECT id, status, attempts, max_attempts, type, site_id, "
+                    "moodle_course_id FROM grading.job "
                     "WHERE type = ANY(%s) AND ("
                     "(status = 'queued' AND run_after <= now()) OR "
                     "(status = 'running' AND lease_expires_at < now() AND type <> 'write')) "
@@ -162,9 +165,25 @@ class JobQueue:
                 ).fetchone()
                 if row is None:
                     return None
-                job_id, status, attempts, max_attempts = row
+                job_id, status, attempts, max_attempts, type_, site_id, course_id = row
                 if status == "running" and attempts >= max_attempts:
                     self._end(job_id, "failed", EXHAUSTED)
+                    worker_kind = worker.split("@", 1)[0] if "@" in worker else type_
+                    record(
+                        self._db,
+                        AuditEntry(
+                            module="grading",
+                            actor=f"system:grading-{worker_kind}",
+                            action="job.failed",
+                            object_ids={
+                                "job": str(job_id),
+                                "site": site_id,
+                                "course": course_id,
+                                "attempt": attempts,
+                                "error": EXHAUSTED,
+                            },
+                        ),
+                    )
                     continue  # look for another job
                 claimed = self._db.execute(
                     "UPDATE grading.job SET status = 'running', attempts = attempts + 1, "
@@ -214,6 +233,16 @@ class JobQueue:
             f"WHERE {_HELD}",
             (retry, retry, retry_after_s or 0, retry, error_code, *_fence(claim)),
         )
+
+    def active(self, type_: JobType, site_id: str, course_id: int) -> Job | None:
+        """The oldest job of this type and course that is still queued or running, if any."""
+        row = self._db.execute(
+            f"SELECT {_COLUMNS} FROM grading.job WHERE type = %s AND site_id = %s AND "
+            "moodle_course_id = %s AND status IN ('queued', 'running') "
+            "ORDER BY created_at LIMIT 1",
+            (type_, site_id, course_id),
+        ).fetchone()
+        return None if row is None else _job(row)
 
     def heartbeat(self, worker: str, host: str) -> None:
         """Record that `worker` on `host` is alive (design §5.2; /health, PRD OPS-03)."""

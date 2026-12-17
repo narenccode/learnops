@@ -24,16 +24,29 @@ HELP_MODEL_A = "first course model (JSON)"
 HELP_MODEL_B = "second course model (JSON)"
 HELP_UNDO = "remove what the run with this id created"
 HELP_RUN_ID = "id of the stored run"
+HELP_EXPECTATIONS = "role-expectations YAML file of the course (design 6.5)"
+HELP_COURSE = (
+    "shortname of the lab course to test; default: the course named in the file"
+)
 
 PLAN_CHECK = "`checker check` would check {input} (reference model: {reference_model}, date: {as_of})."
 PLAN_DIFF = "`checker diff` would compare {model_a} with {model_b}."
-PLAN_ROLES = "`checker roles` would run the role tests on the lab site."
-PLAN_INTEGRATION = "`checker integration` would run the integration harness."
+PLAN_ROLES = (
+    "`checker roles` would open the course {course} as the "
+    "visitor, the three test accounts and the administrator on 5 screen sizes, and check the "
+    "texts in {expectations}. Nothing is opened now."
+)
+PLAN_INTEGRATION = (
+    "`checker integration` would check the B8.2 sample package, restore the backup given with --backup into a new course, "
+    "enrol the learner and mentor test accounts, run the role tests (--expectations: "
+    "{expectations}; none means the B8.2 sample file) and write one report. Nothing is opened now."
+)
 PLAN_INTEGRATION_UNDO = (
     "`checker integration --undo` would remove what run {undo} recorded."
 )
 PLAN_RUNS_DELETE = "`checker runs delete` would delete the stored run {run_id}."
 VALUE_NOT_GIVEN = "none"
+ROLES_COURSE_FROM_FILE = "named in the expectations file"
 VALUE_TODAY = "today"
 
 DRY_RUN = (
@@ -375,6 +388,10 @@ ACCOUNTS_PLAN_REMOVE = "Would delete these test accounts: {names}. Nothing was c
 ACCOUNTS_NONE = "none"
 ACCOUNTS_NO_VARIABLE = "Set the environment variable {name} and run the command again."
 ACCOUNTS_BAD_ADDRESS = "{name} must be the lab site's address, starting with http:// or https://, with no user name, password or query in it."
+ROLES_ARTEFACT_IN_REPOSITORY = (
+    "{name} points inside the repository. Screenshots and results must stay outside it: "
+    "choose another path."
+)
 ACCOUNTS_IN_REPOSITORY = "{name} points inside the repository. Passwords must stay outside it: choose another path."
 ACCOUNTS_PLAIN_HTTP = "Note: the site uses plain http, so passwords are not encrypted on the way. Test accounts only."
 ACCOUNTS_BAD_RECORD = "The record file {path} cannot be read as this script wrote it. Restore it, or delete the test accounts in Moodle by hand and remove the file."
@@ -419,6 +436,81 @@ BUILD_BAD_MODEL = (
     "The model builder made a course model that does not match B2. This is a defect in the "
     "checker, not in your course. Report it with the package you were checking."
 )
+
+# --- Role tests (checker.roles, FR-C-06). Never format the address or a password in.
+ROLES_NO_ACCOUNT = "The test account {name} is not recorded. Run `python -m checker.accounts` first (see modules/checker/README.md, 'Test accounts')."
+ROLES_CANNOT_SIGN_IN = "The test account {name} cannot sign in. Run `python -m checker.accounts --check` and fix it as that command says."
+ROLES_STEP_FAILED = "the browser step '{step}' failed ({kind})"
+ROLES_PASS = "pass"
+ROLES_FAIL = "FAIL"
+ROLES_ERROR = "ERROR"
+ROLES_TITLE = "Role tests on Moodle 5.3, course {course}"
+ROLES_PROBLEM = "{role}, {profile}: {problem}"
+ROLES_MUST_SEE = "'{text}' should be visible but is not"
+ROLES_MUST_NOT = "'{text}' should not be on the page but is"
+ROLES_NOT_PROVEN = "Not proven: no page of this run showed '{text}', so \"nobody sees it\" proves nothing. Check its spelling in the expectations file."
+ROLES_SUMMARY = (
+    "{total} checks: {passed} passed, {failed} failed, {errors} errors, {unproven} not proven. "
+    "Run {run_id}. Screenshots of failures and results.json are in the role-runs folder of "
+    "CHECKER_ARTEFACT_DIR; remove them with `checker runs delete {run_id}`."
+)
+ROLES_CHECK_RECORDED = "{name}: recorded."
+ROLES_CHECK_MISSING = "{name}: not recorded. Run `python -m checker.accounts`."
+ROLES_CHECK_SITE_OK = "The lab site answers."
+ROLES_CHECK_SITE_DOWN = (
+    "The lab site does not answer. Check CHECKER_MOODLE53_URL and the network."
+)
+ROLES_CHECK_NOTE = (
+    "Nothing was signed in. `python -m checker.accounts --check` tests the accounts."
+)
+RUNS_BAD_ID = "A run id looks like roles-20261209T101500Z-1a2b3c."
+RUNS_NONE = "No stored run has the id {run_id}. Nothing was deleted."
+RUNS_DELETED = "Deleted the stored run {run_id}."
+RUNS_STILL = "The stored run {run_id} is still kept."
+RUNS_GONE = "The stored run {run_id} is not kept."
+
+# --- Trust for the lab's certificate authority (checker.lab_tls). Never format the path in.
+TLS_NO_FILE = "{name} is set, but no file exists there. Give the path of the CA file the guide sent you."
+TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of the CA file the guide sent you."
+
+# --- The integration harness (checker.integration, FR-C-08). Never format the address in.
+HELP_BACKUP = "the .mbz backup the harness restores into a new course"
+INTEGRATION_NO_BACKUP = "Give the backup to restore with --backup <file.mbz>."
+INTEGRATION_BAD_TIMEOUT = "{name} must be a whole number of seconds above 0."
+INTEGRATION_BAD_ID = "A run id looks like integration-20261211T101500Z-1a2b3c."
+INTEGRATION_BAD_RECORD = "The run record {path} cannot be read as the harness wrote it. Nothing was deleted; check the course list in Moodle."
+INTEGRATION_TITLE = "Integration run {run_id} on Moodle 5.3"
+INTEGRATION_STAGE = "{name}: {status}. {detail}"
+INTEGRATION_RESULT = "Result: {result}. Delete what this run made with `checker integration --undo {run_id}`."
+INTEGRATION_LEFT = "Course {name} of run {run_id} is not deleted yet."
+INTEGRATION_NOT_FOUND = "No course {name} was found. Check the course list in Moodle."
+INTEGRATION_DELETED = "Deleted the course {name}."
+INTEGRATION_BY_HAND = (
+    "Course {name} was not deleted: {reason}. Run --undo again, or delete it in Moodle."
+)
+INTEGRATION_NO_COURSE_ID = (
+    "the restore completed, but no course with the new short name was found"
+)
+INTEGRATION_WRONG_DELETE_PAGE = (
+    "the delete page did not name this course, so nothing was deleted"
+)
+STAGE_BUILD = (
+    "Course Studio cannot generate a .mbz before Release 2; the given backup is used."
+)
+STAGE_CHECK = (
+    "B8.2 sample package: {errors} errors, {warnings} warnings, {not_checked} not checked. "
+    "See check.json."
+)
+STAGE_COURSE = "Course {name}."
+STAGE_ENROLLED = (
+    "Learner as Student, mentor as Teacher; the non-member is not enrolled."
+)
+STAGE_ROLE_RUN = "Role run {run}."
+STAGE_SCREENSHOT = "See failure.png and failure-controls.txt in the run folder."
+STAGE_AFTER_FAILURE = "The {name} stage failed."
+STAGE_GRADING = "The grading assistant arrives in Release 4."
+STAGE_VIDEO = "The video pipeline arrives in Release 3."
+
 
 ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."
 

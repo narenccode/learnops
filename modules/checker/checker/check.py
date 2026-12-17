@@ -77,6 +77,12 @@ def run_check(settings: Mapping[str, ConfigValue]) -> int:
     return report.exit_code
 
 
+def package_report(folder: Path) -> Report:
+    """The report of one package folder, dated today in the site time zone."""
+    timezone = _timezone()
+    return _check(folder, timezone, _run_date(None, timezone), None)
+
+
 def _check(
     folder: Path,
     timezone: str,

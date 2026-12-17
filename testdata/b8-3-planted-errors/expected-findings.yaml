@@ -1,7 +1,7 @@
 # B8.3 expected findings (PRD B8.3, C2.3, C2.7). One entry per planted error.
 # Source of the mapping: docs/design/checker.md section 11.3 (design-owner confirmed, #148).
-# These entries say what a future checker SHOULD report. No checker exists yet, so nothing here
-# proves detection. Each variant changes one thing from its applicable baseline: B8.2 for all variants except CK-07 and the proposed CK-08 case, which use the merged course with the B8.1 template. B8.2 itself is never changed.
+# These entries say what the checker must report; detection is asserted in
+# modules/checker/tests/test_planted_errors.py (the backup variants only where CHECKER_B83_DIR is set). Each variant changes one thing from its applicable baseline: B8.2 for all variants except CK-07 and the proposed CK-08 case, which use the merged course with the B8.1 template. B8.2 itself is never changed.
 #
 # Fields
 #   id              unique variant id (package variants: also the folder name)
@@ -26,8 +26,8 @@ version: 1
 # DESIGN-OWNER CONFIRMED, 26 November 2026. All 14 mappings were approved by
 # Shraddha (@shraddha0103) in the PR #148 approval comment linked below.
 # This confirms the expected-finding mapping only; it does not prove checker detection
-# or completion of the 100 % target. CK-08 and CK-12 remain separately unassertable
-# until their fixture/extractor prerequisites are implemented and verified.
+# or completion of the 100 % target. CK-08 and CK-12 became assertable on 14 December 2026,
+# when their fixture and extractor prerequisites were met.
 # The guide's decisions on items 12, 13, 17 and 22 remain recorded below:
 #   item 12  severity: all thirteen rules are error
 #   item 13  report the root cause once: an item unreachable because of CK-04, CK-05 or CK-13 is still
@@ -158,7 +158,7 @@ variants:
     synthetic: true
     path: null
     element: course-completion-criteria
-    assertable: false   # fixture built 30 Nov 2026 (scripted edit, issue #232 point 4); no checker yet; also_expected [] (the guide answered #256 question 1: CK-10 does not apply to the ungraded tpl-sample-task)
+    assertable: true    # fixture built 30 Nov 2026 (scripted edit, issue #232 point 4); checked 14 Dec 2026: CK-07 stays silent; also_expected [] (the guide answered #256 question 1: CK-10 does not apply to the ungraded tpl-sample-task)
     planted_change: "Scripted, repeatable edit (approved in principle by the guide, issue #232 point 4): after merging with the B8.1 template, edit the `.mbz` completion-criterion XML so one criterion uses a `cmid` absent from the merged course model; `idnumber` remains absent and no activity is deleted. This is a backup-edit exception, not a Moodle setting."
     expected: {rule: CK-08, element: course-completion-criteria, severity: error}
     reason: "The criterion's cmid is not the cmid of any activity in the same (merged) course model; the criterion is resolved with that model's own cmid values only, never against the B8.1 reference model, so it does not resolve. Unresolved criterion references are CK-08's; CK-07 leaves an unresolved criterion alone, so only CK-08 fires (design section 3.4)."
@@ -213,8 +213,8 @@ variants:
     expected: {rule: CK-12, element: wk-01-guide, severity: error}
     reason: "Media must be a relative path, not a full fixed URL (PRD C-08)."
     also_expected: []
-    assertable: false   # CK-12 scope is decided (issue #232, point 6); the shared extractor (FR-C-01) is not implemented, so the finding is not asserted yet
-    notes: "v1 scope decided by the guide (issue #232, point 6; checker design section 12 item 19): embedded Markdown images and HTML img/video/audio/source/track references in activity bodies; data: URIs are not flagged; @@PLUGINFILE@@ references pass; ordinary links (including PDFs) and iframe embeds are not in scope and not checked in v1. Extraction, as confirmed by Akshita as the affected M1 owner (issue #232): every in-scope reference is listed in media_refs as written, including relative paths, @@PLUGINFILE@@ references and data: URIs; the guide's text does not state this listing in so many words. CK-12 flags only the decided full fixed URL forms (http://, https:// and protocol-relative //host/), so relative paths, @@PLUGINFILE@@ references and data: URIs are listed and not flagged; other URI schemes are an open decision. The shared test vectors are in contracts/test-vectors/media-refs.v1.json; the builder's media_refs extraction is not built and Akshita's formal approval of the B2 contract change is given on the pull request, so nothing is verified end to end. This variant plants the URL in the source file only, so its expected finding is not asserted yet."
+    assertable: true    # CK-12 scope is decided (issue #232, point 6); the extractor (FR-C-01) is built, asserted since 14 Dec 2026
+    notes: "v1 scope decided by the guide (issue #232, point 6; checker design section 12 item 19): embedded Markdown images and HTML img/video/audio/source/track references in activity bodies; data: URIs are not flagged; @@PLUGINFILE@@ references pass; ordinary links (including PDFs) and iframe embeds are not in scope and not checked in v1. Extraction, as confirmed by Akshita as the affected M1 owner (issue #232): every in-scope reference is listed in media_refs as written, including relative paths, @@PLUGINFILE@@ references and data: URIs; the guide's text does not state this listing in so many words. CK-12 flags only the decided full fixed URL forms (http://, https:// and protocol-relative //host/), so relative paths, @@PLUGINFILE@@ references and data: URIs are listed and not flagged; other URI schemes are an open decision. The shared test vectors are in contracts/test-vectors/media-refs.v1.json; the package builder extracts it, and modules/checker/tests/test_planted_errors.py asserts the finding."
 
   - id: ck-13-unlock-without-completion
     rule: CK-13

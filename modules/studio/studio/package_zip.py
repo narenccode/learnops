@@ -42,7 +42,7 @@ _MB = 1024 * 1024
 
 @dataclass(frozen=True)
 class Limits:
-    """SEC-05 limits. The numbers are the design's proposal (§12 item 30, not decided yet)."""
+    """SEC-05 limits. The numbers are decided by the owner and the peer (§12 item 30); they stay settings."""
 
     max_upload_bytes: int = 50 * _MB
     max_unzipped_bytes: int = 200 * _MB
@@ -59,6 +59,23 @@ class ZipRefused(Exception):
         self.code = code
 
 
+def unpack_zip(archive: Path, target: Path, *, limits: Limits = Limits()) -> None:
+    """Unpack `archive` into `target` (new or empty), with every check of the zip itself and no B1 check.
+
+    For a save that must not wait for validation (design section 12 item 36: the worker validates).
+    A refused zip raises `ZipRefused` and leaves nothing behind."""
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise ZipRefused("target_not_empty", messages.ZIP_TARGET_NOT_EMPTY)
+    if archive.stat().st_size > limits.max_upload_bytes:
+        raise _upload_too_large(limits)
+    try:
+        handle = zipfile.ZipFile(archive)
+    except _UNREADABLE as error:
+        raise ZipRefused("not_a_zip", messages.ZIP_NOT_A_ZIP) from error
+    with handle:
+        _unpack(handle, _entries(handle.infolist(), limits), target)
+
+
 def import_zip(
     archive: Path,
     target: Path,
@@ -70,16 +87,7 @@ def import_zip(
 
     A package with B1 errors is still unpacked, so that it can be corrected; the report lists
     them. A refused zip raises `ZipRefused` and leaves nothing behind."""
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
-        raise ZipRefused("target_not_empty", messages.ZIP_TARGET_NOT_EMPTY)
-    if archive.stat().st_size > limits.max_upload_bytes:
-        raise _upload_too_large(limits)
-    try:
-        handle = zipfile.ZipFile(archive)
-    except _UNREADABLE as error:
-        raise ZipRefused("not_a_zip", messages.ZIP_NOT_A_ZIP) from error
-    with handle:
-        _unpack(handle, _entries(handle.infolist(), limits), target)
+    unpack_zip(archive, target, limits=limits)
     return validate_package(DirectorySource(target), config=config)
 
 

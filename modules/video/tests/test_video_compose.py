@@ -1,5 +1,6 @@
 """OPS-01: one `docker compose up` starts the Video services, with their health checks."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -38,10 +39,67 @@ def test_the_host_port_default_does_not_collide_with_studio() -> None:
     assert ports == ["127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"]
 
 
+def test_the_worker_has_what_it_needs_to_take_a_job() -> None:
+    """Found on the lab: with only the log settings the worker started but took no jobs (OPS-10)."""
+    worker = services()["video-worker"]
+    env = worker["environment"]
+    assert isinstance(env, dict)
+    assert env["VIDEO_DATABASE_URL"] == "${VIDEO_DATABASE_URL:-}"
+    assert env["MEDIA_STORAGE"] == "local"
+    assert env["MEDIA_ROOT"] == "/srv/learnops-media"
+    assert worker["volumes"] == ["${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"]
+    assert worker["user"] == "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+
+
+def test_the_web_service_shares_the_media_folder_and_its_owner() -> None:
+    """Approving a lesson moves files, so the pages' service writes the same folder as the worker."""
+    web = services()["video-web"]
+    env = web["environment"]
+    assert isinstance(env, dict)
+    assert (
+        env["MEDIA_STORAGE"] == "local" and env["MEDIA_ROOT"] == "/srv/learnops-media"
+    )
+    assert web["volumes"] == ["${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"]
+    assert web["user"] == "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+
+
+def test_tusd_progress_interval_is_a_time_with_a_unit() -> None:
+    """tusd v2 reads this flag as a duration: a bare `5000` made it print its help and stop (lab, 17 Dec)."""
+    command = services()["video-tusd"]["command"]
+    assert isinstance(command, list)
+    flags = dict(str(c).lstrip("-").split("=", 1) for c in command if "=" in str(c))
+    assert re.fullmatch(r"\d+(ms|s|m)", flags["progress-hooks-interval"])
+
+
+def secret_line_is_clean(line: str) -> bool:
+    """A line that names a secret may only pass a variable through: `${NAME}` or `${NAME:-}`.
+
+    A default after `:-` (`${NAME:-hunter2}`) is a written value, so it is refused.
+    """
+    upper = line.upper().replace("VIDEO_", "")
+    if not any(word in upper for word in ("SECRET", "PASSWORD", "TOKEN")):
+        return True
+    value = line.split(":", 1)[1].strip() if ":" in line else ""
+    return (
+        value in ("", "|", ">")
+        or re.fullmatch(r"\$\{[A-Z0-9_]+(:-)?\}", value) is not None
+    )
+
+
 def test_no_secret_value_is_written_into_the_compose_file() -> None:
     text = (REPO / "compose.yaml").read_text(encoding="utf-8")
-    for word in ("SECRET", "PASSWORD", "TOKEN"):
-        assert word not in text.upper().replace("VIDEO_", ""), word
+    for line in text.splitlines():
+        assert secret_line_is_clean(line), line
+
+
+def test_the_secret_check_refuses_a_written_default_or_value() -> None:
+    assert secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET:-}")
+    assert secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET}")
+    assert not secret_line_is_clean(
+        "      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-hunter2}"
+    )
+    assert not secret_line_is_clean("      BBB_SECRET: hunter2")
+    assert not secret_line_is_clean("      BBB_SECRET: ${BBB_SECRET:-}hunter2")
 
 
 def test_the_upload_server_is_pinned_and_only_the_proxy_can_reach_it() -> None:

@@ -80,7 +80,7 @@ def test_a_job_that_succeeds_makes_the_lesson_ready_and_is_audited(db: Any) -> N
         "ready",
         "1.0.0",
     )
-    assert row(db, "SELECT count(*) FROM video.step WHERE state = 'succeeded'") == (6,)
+    assert row(db, "SELECT count(*) FROM video.step WHERE state = 'succeeded'") == (7,)
     actions = db.execute(
         "SELECT action, actor, iss, lti_context_id FROM shared.audit_log ORDER BY id"
     ).fetchall()
@@ -118,6 +118,38 @@ def test_the_lesson_read_holds_the_finished_main_upload(db: Any) -> None:
         job is not None
         and store.lesson(job.lesson_id).source_key == ".pending/uploads/a"
     )
+
+
+def add_optional_upload(db: Any, role: str, key: str, state: str = "complete") -> None:
+    db.execute(
+        "INSERT INTO video.upload (lesson_id, tus_id, role, size_bytes, offset_bytes, storage_key, "
+        "state, iss, lti_context_id, completed_at) SELECT id, gen_random_uuid()::text, %s, 1, 1, %s, %s, "
+        "'https://moodle.invalid', '42', now() FROM video.lesson",
+        (role, key, state),
+    )
+
+
+def test_the_lesson_read_holds_the_finished_camera_and_screen_uploads(db: Any) -> None:
+    add_job(db)
+    add_optional_upload(db, "camera", ".pending/uploads/cam")
+    add_optional_upload(db, "screen", ".pending/uploads/scr")
+    job = JobStore(db).claim("w1")
+    assert job is not None
+    lesson = JobStore(db).lesson(job.lesson_id)
+    assert (lesson.camera_key, lesson.screen_key) == (
+        ".pending/uploads/cam",
+        ".pending/uploads/scr",
+    )
+    assert lesson.source_key == ".pending/uploads/a"
+
+
+def test_an_unfinished_or_missing_optional_upload_is_none(db: Any) -> None:
+    add_job(db)
+    add_optional_upload(db, "camera", ".pending/uploads/cam", state="in_progress")
+    job = JobStore(db).claim("w1")
+    assert job is not None
+    lesson = JobStore(db).lesson(job.lesson_id)
+    assert (lesson.camera_key, lesson.screen_key) == (None, None)
 
 
 def test_two_workers_never_claim_the_same_job(db: Any) -> None:

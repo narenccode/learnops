@@ -24,7 +24,9 @@ LESSON = {
     "failed_step": "transcribe",
     "error": "No speech. Try again.",
 }
-TOKEN = csrf_token("abc")  # the token of the session cookie the test client sends
+# Not hex: a random request id is hex and could contain the text, which made the log test flaky.
+COOKIE = "session-cookie-zq"
+TOKEN = csrf_token(COOKIE)  # the token of the session cookie the test client sends
 HEADER = {"X-LearnOps-CSRF": TOKEN, "Origin": BASE}
 
 
@@ -67,7 +69,7 @@ def client(
     )
     made = TestClient(app, base_url="https://testserver")
     if cookie:
-        made.cookies.set(SESSION_COOKIE, "abc")
+        made.cookies.set(SESSION_COOKIE, COOKIE)
     return made
 
 
@@ -173,7 +175,7 @@ def test_the_request_log_names_the_user_and_course_and_never_the_cookie() -> Non
         logger.setLevel(previous)
     record = [r for r in records if r.getMessage() == "request"][-1]
     assert (record.user, record.course) == ("7", "42")
-    assert "abc" not in json.dumps({k: str(v) for k, v in record.__dict__.items()})
+    assert COOKIE not in json.dumps({k: str(v) for k, v in record.__dict__.items()})
 
 
 @pytest.mark.parametrize("bad", ["not-an-id", "{%s}" % LESSON_ID, LESSON_ID + "x"])

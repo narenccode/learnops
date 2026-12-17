@@ -44,7 +44,7 @@ PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 | `checker check <package-folder or .mbz> [--json] [--as-of <date>] [--target-points <number>]` | Check a course package folder or a Moodle backup; text or JSON report; exit `0` no error finding, `1` an error finding, `2` could not run (including a backup that cannot be read). Needs `SITE_TIMEZONE`; a backup is limited by `CHECKER_MAX_UNPACKED_MB` and `CHECKER_MAX_ARCHIVE_ENTRIES`. A backup holds no target for graded points: give it with `--target-points`, or CK-03 is `not checked` (never a pass). `--reference-model` follows | FR-C-03, FR-C-04 |
 | `checker diff <model-a> <model-b>` | Compare two course models | FR-C-05 |
 | `checker roles` | Run the role tests | FR-C-06, FR-C-07 |
-| `checker integration [--undo <run-id>]` | Run the harness, or undo a run | FR-C-08 |
+| `checker integration --backup <file.mbz>` or `--undo <run-id>` | Run the harness, or undo a run | FR-C-08 |
 | `checker runs delete <run-id>` | Delete a stored run | FR-C-04, FR-C-06 |
 
 ## Configure
@@ -67,7 +67,61 @@ One YAML file per course says what each role must see and must not see:
 [`schemas/role-expectations.v1.schema.json`](schemas/role-expectations.v1.schema.json). Every one of the
 five roles needs both kinds of check on all three screen profiles (`phone`, `laptop`, `half-screen`); an
 entry without `screens` counts for all three. A file with an unknown key, a wrong type, a YAML alias or more
-than 64 KiB is refused. No command reads the file yet: the role-test runner (FR-C-06) is not built.
+than 64 KiB is refused.
+
+## Role tests (FR-C-06)
+
+Needs the three test accounts above, and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
+
+```
+PYTHONPATH=modules/checker python -m checker roles --expectations modules/checker/expectations/b8-2-sample-course.yaml --dry-run
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --check
+PYTHONPATH=modules/checker python -m checker roles --expectations <file> --course <lab course shortname>
+PYTHONPATH=modules/checker python -m checker runs delete <run-id>
+```
+
+The run signs in as the three test accounts and, in a visible window, as you (the administrator, by hand). Then
+it opens the course page as each of the five roles (the visitor without signing in) at five window sizes: 375×812;
+1366×768 at 100 %, 125 % and 150 % zoom; 683×768. That is 25 checks. No data is changed on the lab (the sign-in of the
+three test accounts is a login form post). A text in `must_see` has to be visible; a text in `must_not_see` must be nowhere in the page, a
+collapsed menu included. A check that fails is tried once more, then fails with a screenshot. A `must_not_see`
+text that no page of the run showed is reported as "not proven" (a typo would otherwise pass).
+
+`results.json` and the screenshots go to `CHECKER_ARTEFACT_DIR/role-runs/<run-id>/`. They hold neither the lab
+address nor a password, but a screenshot can show the test accounts' names: do not share them. `--check` reads the
+expectations file and the record file and asks the lab's login page whether it answers; it opens no browser and
+signs nothing in (`python -m checker.accounts --check` tests the accounts). Exit codes: `0` all passed, `1`
+something failed, was not proven or is missing, `2` error. **Undo:** `checker runs delete <run-id>` removes one run's
+folder; with `--check` it exits `1` while the folder exists. The database row of design 5.2 comes with the checker's
+database; until then a run is the folder. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by
+the module owner, on a course restored from the B8.2 sample backup: 11 December 2026, 25 of 25 (after one expectation
+fix); 15 December 2026, over https with the lab's certificate authority, three runs: 24 of 25 twice (one timeout each),
+then 25 of 25 once the runner waited up to 60 seconds for a step and read a page once its content was loaded.
+
+## Integration harness (FR-C-08, version 1)
+
+Needs what the role tests need, `SITE_TIMEZONE`, and a `.mbz` backup of the B8.2 sample course.
+
+```
+PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz> --dry-run
+PYTHONPATH=libs:modules/checker python -m checker integration --check
+PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz>
+PYTHONPATH=libs:modules/checker python -m checker integration --undo <run-id>
+```
+
+You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
+(`check.json`; an error finding fails the run), then restores the backup into a **new** course
+(`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
+it (default: the B8.2 expectations) and writes `report.json` and `report.txt` to
+`CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run yet are listed as "not run": the Studio
+build, and the grading and video smoke tests. `CHECKER_HARNESS_TIMEOUT_SECONDS` (default
+1800) is how long to wait for one restore page. Exit codes: `0` every stage that ran passed, `1` a stage failed,
+`2` error. **Undo:** `--undo <run-id>` deletes exactly the courses in that run's record, then the run's files and
+role run; with `--check` it exits `1` while the run is there. A course it cannot delete is named, and the run is
+kept. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by the module owner, on the branch
+before merge: 11 December 2026, before the check stage was added (restore, enrol, 25 of 25 role checks, `--undo`);
+15 December 2026, over https with the temporary merged-baseline backup: check, restore, enrol and role tests passed
+and the run was undone. Not yet run on the merged code.
 
 ## Test accounts (FR-C-06)
 
@@ -80,7 +134,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 playwright install --with-deps chromium
 ```
 
-Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository), then from the root:
+Set `CHECKER_MOODLE53_URL` and `CHECKER_TEST_ACCOUNTS_FILE` (a path outside the repository). If the lab uses
+https with its own certificate authority, also set `CHECKER_LAB_CA_FILE` to the CA file the guide sent you
+(outside the repository; never printed). Python then trusts that file only, and Chromium is told to accept
+chains that contain that CA's public key. Then from the root:
 
 ```
 PYTHONPATH=modules/checker python -m checker.accounts --dry-run
@@ -130,8 +187,11 @@ command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m 
 
 ## Undo
 
-Nothing to undo: `checker check` only reads the package and prints. The undo commands
-(`checker integration --undo`, `checker runs delete`) are parsed but not built (design §6.3).
+`checker runs delete <run-id>` removes one role run; `checker integration --undo <run-id>` removes what one
+harness run made (design §6.3); `python -m checker.accounts --remove` deletes the test accounts. The other
+commands change nothing.
+
+Nothing to undo: `checker check` only reads the package and prints.
 
 ## The check worker (FR-C-09, part)
 
