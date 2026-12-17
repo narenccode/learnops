@@ -218,6 +218,50 @@ UPLOAD_GATEWAY_URL_NOT_SET = (
     "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
     "the LearnOps administrator to set it to the address users open."
 )
+ACTIVITY_BAD_BASE = (
+    "The save did not say which version you opened. Reload the package in Course Studio, open the "
+    "activity again and save from there."
+)
+ACTIVITY_LENGTH_REQUIRED = (
+    "The text did not say how large it is, so it was not read and nothing was saved. Save it again "
+    "from Course Studio."
+)
+ACTIVITY_TEXT_TOO_LARGE = (
+    "The text is larger than {limit}. Split it over more than one activity, or remove what the "
+    "course does not need, and save again."
+)
+ACTIVITY_TEXT_NOT_UTF8 = (
+    "The text is not valid UTF-8 text, so nothing was saved. Save it again from Course Studio, or "
+    "remove any special characters that came from another program."
+)
+ACTIVITY_NOT_FOUND = (
+    "No activity with the idnumber {idnumber} is in this package. Open the outline again and choose "
+    "the activity from there."
+)
+ACTIVITY_PROTECTED = (
+    "The activity {idnumber} is a protected item (the final project, the course feedback or an item "
+    "your site protects). Course Studio never changes it; change it in Moodle."
+)
+ACTIVITY_NO_BODY = (
+    "The activity {idnumber} has no text file in course.yaml, so there is nothing to save the text "
+    "into. Add a body file to the activity first."
+)
+ACTIVITY_DUPLICATE = (
+    "More than one activity in this package has the idnumber {idnumber}, so Course Studio cannot tell "
+    "which one to change. Give each activity its own idnumber in course.yaml and save a new version."
+)
+ACTIVITY_BODY_SHARED = (
+    "The text file of the activity {idnumber} is also used by another activity, so saving here would "
+    "change both. Give each activity its own file in course.yaml and save a new version."
+)
+ACTIVITY_BODY_UNSAFE = (
+    "The text file named for the activity {idnumber} is not a file inside the package, so it was not "
+    "changed. Fix the path in course.yaml and save a new version."
+)
+ACTIVITY_BODY_MISSING = (
+    "The text file named for the activity {idnumber} is not in the package, so it was not changed. "
+    "Add the file or fix the path in course.yaml and save a new version."
+)
 CONFIG_BAD_LIMIT = (
     "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
     "{default}, or remove it to use {default}."
