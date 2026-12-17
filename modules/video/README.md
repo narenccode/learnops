@@ -394,9 +394,10 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   inside a Moodle frame. Register the tool in Moodle to open in a new window. `VIDEO_FRAME_ANCESTORS` exists only for a
   later decision to embed; leave it empty. **The launch address must end in `/app/`.**
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files. The Python
-  stages use `python:3.12-slim-bookworm` (OpenSSL 3.0): on the lab network the TLS start of the unpinned image's OpenSSL
-  3.5 timed out, so `pip` and the ffmpeg download failed (17 December 2026). The cause is not known: ask whoever runs the
-  network before dropping the pin.
+  stages use the Bookworm-specific tag `python:3.12-slim-bookworm` (OpenSSL 3.0). It is still a moving tag, not an
+  immutable pin (pin by digest if an exact image is wanted). On the lab network the TLS start of the plain
+  `python:3.12-slim` (OpenSSL 3.5) timed out, so `pip` and the ffmpeg download failed (17 December 2026). The cause is
+  not known: ask whoever runs the network before going back to the plain tag.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in
   `npm run dev` and in the build, so the message is in the HTML and shows without the React bundle. **NOT VERIFIED:** the Docker build (not run here), a browser
