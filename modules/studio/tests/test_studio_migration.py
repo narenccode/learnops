@@ -1,0 +1,285 @@
+"""The `studio` schema migration (PRD OPS-07, §C1.5; Studio design §5).
+
+The SQL runs only when TEST_DATABASE_URL names an empty PostgreSQL 16 database, like the tests of
+`libs/db_migrate`. Without the variable those tests are skipped and show nothing about the SQL.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from db_migrate.discovery import discover
+from db_migrate.postgres import open_store
+from db_migrate.runner import down, pending, up
+from db_migrate.tests.test_postgres import require_empty
+
+REPO = Path(__file__).resolve().parents[3]
+URL = os.environ.get("TEST_DATABASE_URL", "")
+AREAS = ("shared", "studio")
+
+needs_database = pytest.mark.skipif(
+    not URL, reason="TEST_DATABASE_URL is not set: SQL not tested"
+)
+
+HASH = "a" * 64
+ISS = "https://moodle.invalid"
+
+
+def migrations() -> list[Any]:
+    return [m for m in discover(REPO) if m.area in AREAS]
+
+
+def revert(area: str) -> None:
+    with open_store(URL, write=True) as store:
+        while down(store, migrations(), area) is not None:
+            pass
+
+
+def test_the_runner_finds_the_studio_migration_after_the_shared_ones() -> None:
+    labels = [f"{m.area}/{m.name}" for m in migrations()]
+    assert labels[-1] == "studio/0001_packages_and_builds"
+    assert [m.area for m in migrations()][:-1] == ["shared"] * (len(labels) - 1)
+
+
+@pytest.fixture
+def empty() -> Iterator[Any]:
+    """A connection to a database checked to be empty, and left empty again."""
+    import psycopg
+
+    with psycopg.connect(URL, autocommit=True) as connection:
+        require_empty(
+            connection
+        )  # before the `try`: a refused database is never cleaned
+        try:
+            yield connection
+        finally:
+            revert("studio")
+            revert("shared")
+            connection.execute("DROP TABLE IF EXISTS shared.schema_migration")
+            connection.execute("DROP SCHEMA IF EXISTS shared")
+
+
+@pytest.fixture
+def db(empty: Any) -> Any:
+    with open_store(URL, write=True) as store:
+        up(store, migrations())
+    return empty
+
+
+def one(db: Any, sql: str, *values: object) -> Any:
+    row = db.execute(sql, values).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def course(db: Any, number: int = 7) -> Any:
+    return one(
+        db,
+        "INSERT INTO shared.course_link (iss, lti_context_id, site_id, moodle_course_id) "
+        "VALUES (%s, %s, 'moodle53', %s) RETURNING id",
+        ISS,
+        str(number),
+        number,
+    )
+
+
+def package(db: Any, link: Any, slug: str = "build-ai-assistant") -> Any:
+    return one(
+        db,
+        "INSERT INTO studio.package (course_link_id, slug) VALUES (%s, %s) RETURNING id",
+        link,
+        slug,
+    )
+
+
+def version(db: Any, package_id: Any, **change: Any) -> Any:
+    values = {
+        "package_id": package_id,
+        "version_no": 1,
+        "content_hash": HASH,
+        "storage_path": "packages/p1/1.zip",
+        "author_iss": ISS,
+        "author_sub": "u1",
+        **change,
+    }
+    return one(
+        db,
+        f"INSERT INTO studio.package_version ({', '.join(values)}) "  # noqa: S608 - fixed names
+        f"VALUES ({', '.join(['%s'] * len(values))}) RETURNING id",
+        *values.values(),
+    )
+
+
+def build(db: Any, version_id: Any, **change: Any) -> Any:
+    values = {
+        "package_version_id": version_id,
+        "mode": "full",
+        "requested_by_iss": ISS,
+        "requested_by_sub": "u1",
+        **change,
+    }
+    return one(
+        db,
+        f"INSERT INTO studio.build ({', '.join(values)}) "  # noqa: S608 - fixed names
+        f"VALUES ({', '.join(['%s'] * len(values))}) RETURNING id",
+        *values.values(),
+    )
+
+
+def refused() -> Any:
+    import psycopg
+
+    return pytest.raises(psycopg.errors.IntegrityError)
+
+
+@needs_database
+def test_up_down_up_and_down_removes_only_the_studio_schema(empty: Any) -> None:
+    schemas = "SELECT count(*) FROM pg_namespace WHERE nspname = %s"
+    with open_store(URL, write=True) as store:
+        up(store, migrations())
+    revert("studio")
+    assert one(empty, schemas, "studio") == 0
+    assert one(empty, schemas, "shared") == 1
+    assert one(empty, "SELECT count(*) FROM shared.course_link") == 0
+    with open_store(URL, write=True) as store:
+        assert [m.area for m in pending(store, migrations())] == ["studio"]
+        up(store, migrations())
+    assert one(empty, schemas, "studio") == 1
+
+
+@needs_database
+def test_a_package_a_version_and_a_build_can_be_stored(db: Any) -> None:
+    package_id = package(db, course(db))
+    version_id = version(db, package_id)
+    db.execute(
+        "UPDATE studio.package SET current_version_id = %s WHERE id = %s",
+        (version_id, package_id),
+    )
+    build_id = build(db, version_id)
+    row = db.execute(
+        "SELECT state, restore_state, mbz_path FROM studio.build WHERE id = %s",
+        (build_id,),
+    ).fetchone()
+    assert row == ("queued", "pending", None)
+
+
+@needs_database
+def test_a_slug_is_used_once_per_course(db: Any) -> None:
+    link = course(db)
+    package(db, link)
+    package(db, course(db, 8))  # the same slug in another course is allowed
+    with refused():
+        package(db, link)
+
+
+@needs_database
+@pytest.mark.parametrize("slug", ["", "Upper", "two--hyphens", "-lead", "a b", "end\n"])
+def test_a_slug_that_b1_forbids_is_refused(db: Any, slug: str) -> None:
+    with refused():
+        package(db, course(db), slug)
+
+
+@needs_database
+def test_a_course_link_that_has_a_package_cannot_be_deleted(db: Any) -> None:
+    link = course(db)
+    package(db, link)
+    with refused():
+        db.execute("DELETE FROM shared.course_link WHERE id = %s", (link,))
+
+
+@needs_database
+def test_the_current_version_belongs_to_its_package(db: Any) -> None:
+    link = course(db)
+    first, second = package(db, link), package(db, link, "other")
+    other_version = version(db, second)
+    with refused():
+        db.execute(
+            "UPDATE studio.package SET current_version_id = %s WHERE id = %s",
+            (other_version, first),
+        )
+
+
+@needs_database
+def test_a_version_number_is_used_once_per_package(db: Any) -> None:
+    package_id = package(db, course(db))
+    version(db, package_id)
+    version(db, package_id, version_no=2)
+    with refused():
+        version(db, package_id)
+
+
+@needs_database
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"version_no": 0},
+        {"content_hash": "A" * 64},
+        {"content_hash": "a" * 63},
+        {"author_iss": ""},
+        {"author_sub": ""},
+    ],
+)
+def test_a_version_with_a_wrong_value_is_refused(
+    db: Any, change: dict[str, Any]
+) -> None:
+    with refused():
+        version(db, package(db, course(db)), **change)
+
+
+BAD_PATHS = [
+    "",
+    "/abs/file",
+    "https://example.invalid/file",
+    "C:/file",
+    "a\\b",
+    "../file",
+    "a/../file",
+    "a/./file",
+    "a//file",
+    "a/",
+]
+
+
+@needs_database
+@pytest.mark.parametrize("path", BAD_PATHS)
+def test_a_storage_path_is_relative(db: Any, path: str) -> None:
+    with refused():
+        version(db, package(db, course(db)), storage_path=path)
+
+
+@needs_database
+@pytest.mark.parametrize("path", BAD_PATHS)
+def test_an_mbz_path_is_relative(db: Any, path: str) -> None:
+    version_id = version(db, package(db, course(db)))
+    with refused():
+        build(db, version_id, state="generated", mbz_path=path)
+
+
+@needs_database
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"mode": "partial"},
+        {"state": "done"},
+        {"restore_state": "unknown"},
+        {"state": "generated"},  # a generated build has its file
+        {"requested_by_iss": ""},
+        {"requested_by_sub": ""},
+    ],
+)
+def test_a_build_with_a_wrong_value_is_refused(db: Any, change: dict[str, Any]) -> None:
+    version_id = version(db, package(db, course(db)))
+    with refused():
+        build(db, version_id, **change)
+
+
+@needs_database
+def test_a_generated_build_with_its_file_is_stored(db: Any) -> None:
+    version_id = version(db, package(db, course(db)))
+    for mode in ("full", "sections-only"):
+        build(db, version_id, mode=mode, state="generated", mbz_path="builds/1.mbz")

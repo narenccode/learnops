@@ -1,0 +1,233 @@
+"""Every user-facing string of the module lives here (PRD UI-05, root CLAUDE.md section 6).
+
+Each message says what happened and what to do next.
+"""
+
+CONFIG_BAD_LOG_LEVEL = (
+    "{name} is '{value}', which is not a log level. "
+    "Set it to one of DEBUG, INFO, WARNING or ERROR, or remove it to use INFO."
+)
+CONFIG_BAD_PORT = (
+    "{name} is '{value}', which is not a port number. "
+    "Set it to a whole number from 1 to 65535, or remove it to use {default}."
+)
+CONFIG_BAD_SECONDS = (
+    "{name} is '{value}', which is not a number of seconds above zero. "
+    "Set it to a positive number such as 5, or remove it to use {default}."
+)
+
+WORKER_NO_ARGUMENTS = (
+    "The build worker takes no arguments, so it did not start (got {count}; their text is not "
+    "repeated because it can hold a secret). Run `python -m studio.worker` without arguments and "
+    "set its options with STUDIO_ variables."
+)
+WORKER_HEALTH_PORT_UNAVAILABLE = (
+    "The build worker could not open its health port {port}, so it did not start. "
+    "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
+)
+
+CONFIG_BAD_URL = (
+    "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "
+    "for example http://gateway:8000, or remove it."
+)
+
+CONFIG_BAD_DATABASE_URL = (
+    "{name} is not a PostgreSQL address (its text is not repeated here because it can hold a "
+    "password). Set it to a postgresql:// address, or remove it."
+)
+
+HEALTH_OK = "ok"
+
+SESSION_ENDED = "Your session has ended or was not found. Open Course Studio again from your course in Moodle."
+NOT_ALLOWED = "Course Studio is not available to you. Use your course in Moodle."
+WRONG_TOOL = (
+    "Your session was opened for a different tool. Open Course Studio again from your course in "
+    "Moodle."
+)
+GATEWAY_NOT_CONFIGURED = (
+    "Course Studio cannot check your Moodle sign-in because STUDIO_LTI_GATEWAY_URL is not set. "
+    "Ask the LearnOps administrator to set it."
+)
+GATEWAY_DOWN = (
+    "Course Studio could not check your Moodle sign-in just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+GATEWAY_BAD_ANSWER = (
+    "The sign-in service gave an answer that Course Studio cannot use, so nothing was opened. "
+    "Tell the LearnOps administrator."
+)
+GATEWAY_NOT_SET_UP = (
+    "Course Studio is not registered with the sign-in service yet. Ask the LearnOps administrator "
+    "to finish the Moodle tool setup."
+)
+DATABASE_NOT_CONFIGURED = (
+    "Course Studio cannot reach its database because STUDIO_DATABASE_URL is not set. Ask the "
+    "LearnOps administrator to set it."
+)
+DATABASE_DOWN = (
+    "Course Studio could not reach its database just now, so nothing was changed. Try again in "
+    "a minute, and tell the LearnOps administrator if it keeps happening."
+)
+COURSE_NOT_LINKED = (
+    "This course is not set up for Course Studio yet. Open Course Studio again from the course in "
+    "Moodle; if it is still refused, ask the LearnOps administrator."
+)
+OTHER_COURSE = "This package belongs to a different course. Open Course Studio from that course in Moodle."
+
+ZIP_NOT_A_ZIP = (
+    "The file is not a zip archive. Export the course package as a zip and try again."
+)
+ZIP_DAMAGED = "The zip is damaged and could not be unpacked. Create the zip again."
+ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and create the zip again."
+ZIP_TOO_MANY_FILES = (
+    "The package has more than {limit} files. Remove files the course does not need and create "
+    "the zip again."
+)
+ZIP_UNSAFE = (
+    "The package holds a link, or a file name that could leave the package folder or cannot be "
+    "stored on every system ({entry}). Rename or remove it and create the zip again."
+)
+ZIP_PATH_TOO_LONG = (
+    "A file name in the package is longer than {bytes} bytes or has more than {depth} levels of "
+    "folders ({entry}). Shorten the name or move the file up, and create the zip again."
+)
+ZIP_DUPLICATE = (
+    "Two entries of the package would be the same file ({entry}), because capital letters do not "
+    "tell file names apart on every system. Rename one of them."
+)
+ZIP_ENCRYPTED = "The zip is protected with a password. Create it again without one."
+ZIP_COMPRESSION = (
+    "The zip uses a compression method that is not supported. Create it again with the normal "
+    "zip tool of your computer."
+)
+ZIP_NO_COURSE = (
+    "The zip has no course.yaml at the top or in its one folder, so it is not a course package. "
+    "Create the zip from the package folder."
+)
+ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
+ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
+ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+
+# --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
+PAGE_TABLE_HIDDEN = (
+    "The marking table cannot be shown, because HTML before it is not closed.",
+    "Close the HTML tag above the marking table, or remove it.",
+)
+
+# --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
+CONFIG_STORAGE_ONLY_LOCAL = (
+    "STUDIO_STORAGE_STORAGE is not 'local'. Release 2 keeps packages in a folder only. "
+    "Set STUDIO_STORAGE_STORAGE to 'local' (or remove it) and set STUDIO_STORAGE_ROOT."
+)
+STORE_SLUG_BAD = (
+    "The package name must use lowercase letters and digits, with single hyphens between "
+    "words, for example intro-course. Choose another name."
+)
+STORE_SLUG_TAKEN = (
+    "This course already has a package with that name. Open it, or choose another name."
+)
+STORE_CONFLICT = (
+    "Someone saved this package after you opened it, so your save was not stored. "
+    "Open the latest version, make your change again and save."
+)
+STORE_NOT_FOUND = (
+    "That package or version was not found in this course. Go back to the list of packages "
+    "and open it from there."
+)
+STORE_STORAGE_FAILED = (
+    "The package could not be stored just now, so nothing was saved and the earlier version is "
+    "unchanged. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+STORE_CONTENT_CHANGED = (
+    "The stored copy of this version no longer matches what was saved, so it was not used. "
+    "Tell the LearnOps administrator, who can restore the packages from the backup."
+)
+STORE_READBACK_FAILED = (
+    "The package was saved, but Course Studio could not read it back just now. Open the list of "
+    "packages again to see it."
+)
+STORE_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
+    "minute, and tell the LearnOps administrator if it keeps happening."
+)
+
+# Reading stored packages (the package routes). The store's own messages speak of saving, so a read
+# says what was not shown instead (PRD UI-05).
+PACKAGES_NOT_CONFIGURED = (
+    "Course Studio cannot read packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+PACKAGES_DATABASE_READ_FAILED = (
+    "Course Studio could not reach its database just now, so the packages cannot be shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_STORAGE_READ_FAILED = (
+    "Course Studio could not read the stored package just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+PACKAGES_FAILED = (
+    "Course Studio could not read the package. Try again in a minute, and tell the LearnOps "
+    "administrator if it keeps happening."
+)
+
+# Creating a package from an upload (the create route; PRD UI-05, SEC-05, SEC-09, OPS-06).
+STORE_AUDIT_FAILED = (
+    "The package was not saved because the record of who saved it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_NOT_CONFIGURED_TO_SAVE = (
+    "Course Studio cannot save packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+UPLOAD_CSRF_REFUSED = (
+    "This save did not come from Course Studio's own page, so nothing was saved. Open Course "
+    "Studio again from the course in Moodle and save from there."
+)
+UPLOAD_LENGTH_REQUIRED = (
+    "The upload did not say how large it is, so it was not read and nothing was saved. Upload the "
+    "zip as one file from Course Studio."
+)
+UPLOAD_GATEWAY_URL_NOT_SET = (
+    "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
+    "the LearnOps administrator to set it to the address users open."
+)
+CONFIG_BAD_LIMIT = (
+    "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
+    "{default}, or remove it to use {default}."
+)
+
+
+# --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
+CLI_USAGE = (
+    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Check the command and try again."
+)
+CLI_CONFIG_NOT_YET = (
+    "The --config option is not available in this version of studio validate. "
+    "Run the command without it."
+)
+CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
+CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
+CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
+CLI_BAD_PROTECTED = (
+    "STUDIO_PROTECTED_IDNUMBERS is not valid: {reason} Set it to a comma-separated list of "
+    "idnumbers such as final-project,course-feedback, or remove it."
+)
+CLI_UNEXPECTED = (
+    "Course Studio could not finish checking this package ({error}), so nothing was judged. "
+    "Check that course.yaml is an ordinary file, and tell the LearnOps administrator if it keeps happening."
+)
+CLI_DRY_RUN = "Dry run: this command only reads the package, so nothing is changed."
+CLI_PACKAGE = "Package: {name}"
+CLI_ERROR = "Error {number}: {message}"
+CLI_WHAT_TO_DO = "  What to do: {hint}"
+CLI_RULES_NOT_RUN = (
+    "Not checked: the course rules (FR-S-03, for example that every week has a task). "
+    "They are not part of this command yet."
+)
+CLI_RESULT_CLEAN = (
+    "Result: no B1 errors found. This is not a full check: see the lines that say "
+    '"Not checked".'
+)
+CLI_RESULT_ONE = "Result: 1 B1 error found."
+CLI_RESULT_MANY = "Result: {count} B1 errors found."

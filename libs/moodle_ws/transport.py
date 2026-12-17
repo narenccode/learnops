@@ -1,8 +1,7 @@
 """How the client reaches Moodle.
 
-Only the Protocol exists. A real transport needs the endpoint, how the token is sent and the response
-format, none of which B4 records until the lab checks in contracts/moodle-ws.v1.md §5 are done. A
-real transport maps Moodle's answers to the classes in errors.py and alone calls Token.reveal().
+The Protocol every transport implements; http_transport.py has the real one. A transport maps
+Moodle's answers to the classes in errors.py and alone sends the token.
 """
 
 from __future__ import annotations

@@ -285,8 +285,8 @@ def test_a_test_cannot_open_a_network_connection() -> None:
         socket.socket()
 
 
-def test_there_is_no_real_transport_yet() -> None:
-    with pytest.raises(NotSupported, match="No real Moodle transport"):
+def test_a_client_without_a_transport_is_refused() -> None:
+    with pytest.raises(NotSupported, match="No Moodle transport was given"):
         create_client(Site.MOODLE45)
 
 

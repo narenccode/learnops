@@ -60,12 +60,30 @@ OUTCOME_REFUSED_OUT_OF_RANGE: Final = (
     "grade and approve it again."
 )
 OUTCOME_REFUSED_STATE_UNKNOWN: Final = (
-    "The learner's current grading state could not be read, so nothing was sent: LearnOps cannot "
-    "show the grade is not locked. Check the learner in Moodle."
+    "The learner's current grading state or latest attempt could not be confirmed, so nothing was "
+    "sent: LearnOps cannot show the grade is not locked, or the draft is not for the latest "
+    "attempt. Check the learner in Moodle."
 )
 OUTCOME_REFUSED_WORKFLOW_OFF: Final = (
     "Marking workflow is off for this assignment, so nothing was sent: the grade could be shown "
     "to the learner at once. Turn marking workflow on in Moodle first."
+)
+OUTCOME_REFUSED_ALREADY_GRADED: Final = "This learner already has a grade in Moodle, so LearnOps did not write. Check it in Moodle."
+OUTCOME_REFUSED_COMMENTS_OFF: Final = (
+    "This assignment does not accept feedback comments, so nothing was sent. Turn them on in "
+    "Moodle, or grade it there."
+)
+OUTCOME_REFUSED_GROUP_MODE: Final = (
+    "This course or assignment uses separate groups, which LearnOps cannot read yet, so nothing "
+    "was sent. Grade it in Moodle."
+)
+FLAT_PARAMETER_NAMES: Final = (
+    "A grade write takes plugindata as a mapping, and no parameter name with [ or ], so nothing "
+    "was sent to Moodle. Pass the feedback inside a plugindata mapping."
+)
+WRITE_CONTEXT_REQUIRED: Final = (
+    "A grade write needs the write context of its own assignment, from read_write_context(), so "
+    "nothing was sent to Moodle. Read it for this assignment and pass it."
 )
 OUTCOME_NEEDS_MENTOR_CONFIRMATION: Final = (
     "Moodle did not confirm the write, but reading it back shows the grade that was sent. It was "
@@ -99,9 +117,7 @@ ALLOW_LIST_INVALID: Final = "The B4 allow-list file {file} does not match its sc
 ALLOW_LIST_DUPLICATE: Final = (
     "The B4 allow-list file {file} lists '{function}' twice. Remove the duplicate."
 )
-VERSION_NOT_SUPPORTED: Final = (
-    "That is not a version B4 supports, so nothing was sent. Use Moodle 4.5 or 5.3."
-)
+VERSION_NOT_SUPPORTED: Final = "That is not a version B4 supports, so nothing was sent. LearnOps supports Moodle 5.3 only."
 TOKEN_NOT_PICKLABLE: Final = (
     "A Token cannot be pickled. Read it from the environment instead."
 )
@@ -130,8 +146,42 @@ LOG_NOT_CLEANED: Final = (
     "A log entry could not be cleaned, so it was removed. Check the calling code."
 )
 NOT_INTEGRATED: Final = (
-    "No real Moodle transport exists yet: it waits for the lab checks in contracts/moodle-ws.v1.md "
-    "§5. Pass a transport in tests."
+    "No Moodle transport was given, so nothing can be sent. Pass HttpTransport(), or a fake "
+    "transport in tests."
 )
+TRANSPORT_PARAMETER_REFUSED: Final = (
+    "A parameter cannot be sent to Moodle in its form fields, so nothing was sent. Use lists "
+    "instead of sets."
+)
+INVALID_LIMIT: Final = "{variable} must be a number greater than 0 (whole for bytes). Correct it or leave it unset."
 UNREACHABLE: Final = "Moodle site '{site}' did not answer. Try again in a few minutes."
 UNEXPECTED: Final = "Moodle site '{site}' gave an answer that could not be understood. Ask your administrator."
+COURSE_LOOKUP_ARGUMENTS: Final = (
+    "A course lookup needs exactly one of a course id (a whole number from 1) or a shortname that "
+    "is not blank, so nothing was sent to Moodle. Pass one of them."
+)
+COURSE_ANSWER_INVALID: Final = (
+    "Moodle's answer to the course lookup could not be understood, or was not the course asked "
+    "for. Ask your administrator."
+)
+DOWNLOAD_ARGUMENTS: Final = (
+    "A file download needs the file's path on the site, starting webservice/pluginfile.php/, "
+    "and a size limit of 1 byte or more, so nothing was sent to Moodle. Pass the path Moodle "
+    "gave for the file."
+)
+DOWNLOAD_NOT_SUPPORTED: Final = (
+    "This transport cannot download files, so nothing was sent. Use HttpTransport, or a fake "
+    "transport with a download method in tests."
+)
+ASSIGNMENT_READ_ARGUMENTS: Final = (
+    "Reading assignments needs a course id, and reading submissions a list of different "
+    "assignment ids, each a whole number from 1, so nothing was sent to Moodle. Pass them."
+)
+READ_ANSWER_INVALID: Final = (
+    "Moodle's answer about assignments or submissions could not be understood, so none of it was "
+    "used. Ask your administrator."
+)
+FILE_NOT_FOUND: Final = (
+    "Moodle site '{site}' has no file at that path any more, so nothing was downloaded. Fetch the "
+    "submission again."
+)

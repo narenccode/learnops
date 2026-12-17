@@ -15,11 +15,13 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
+from urllib.parse import unquote
 
 from . import messages
 from .allowlist import AllowList, load_allowlist
 from .config import Site, SiteSettings, load_site
 from .errors import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -36,7 +38,7 @@ from .grades import parse_grade
 from .transport import MoodleTransport
 
 if TYPE_CHECKING:  # grade_write imports this module, so only for the type
-    from .grade_write import WriteResult
+    from .grade_write import WriteContext, WriteResult
 
 SAVE_GRADE: Final = "mod_assign_save_grade"
 # Removed from B4 by the guide's findings (PR #64). Refused here even if an allow-list file still
@@ -51,6 +53,8 @@ GRADE_PARAMETER: Final = "grade"  # PRD B4 parameter table
 PINNED_ZERO_PARAMETERS: Final = ("applytoall", "addattempt")
 READY_FOR_RELEASE: Final = "readyforrelease"
 RELEASED: Final = "released"
+# Submitted files are served here, with the token in the address (B4 §2, lab check 10).
+FILE_PREFIX: Final = "webservice/pluginfile.php/"
 MAX_DEPTH: Final = 32  # a local safety limit on nesting, not a Moodle rule
 _PLAIN_VALUES: Final = (str, int, float, bool, type(None))
 _PLAIN_KEYS: Final = (str, int)
@@ -61,6 +65,7 @@ _PUBLIC_MESSAGES: Final = {
     TokenInvalid.code: messages.TOKEN_REJECTED,
     PermissionDenied.code: messages.PERMISSION_REFUSED,
     NotSupported.code: messages.SITE_CANNOT_DO_THIS,
+    FileNotFound.code: messages.FILE_NOT_FOUND,
 }
 
 
@@ -135,6 +140,32 @@ def _check_draft_rule(function: str, params: dict[str, Any]) -> None:
         )
 
 
+def is_site_relative_path(value: object) -> bool:
+    """The one path rule of the library, for a path that the token may be sent to (PRD C-08):
+    printable ASCII only; no query, fragment, backslash or scheme; no empty, `.` or `..` part,
+    also percent-encoded (`%2e%2e`); no encoded slash or backslash (`%2f`, `%5c`), which no file
+    name holds. Used by the file download and by the submission read (review on #322)."""
+    if not isinstance(value, str) or not value:
+        return False
+    if any(not 33 <= ord(char) < 127 or char in "?#\\" for char in value):
+        return False
+    lowered = value.lower()
+    if "://" in value or "%2f" in lowered or "%5c" in lowered:
+        return False
+    parts = [*value.split("/"), *unquote(value).split("/")]
+    return all(part not in ("", ".", "..") for part in parts)
+
+
+def is_file_path(value: object) -> bool:
+    """A file path for the download: under FILE_PREFIX and safe by is_site_relative_path. It is
+    joined to the site address, so it can never name another host."""
+    return (
+        isinstance(value, str)
+        and value.startswith(FILE_PREFIX)
+        and is_site_relative_path(value)
+    )
+
+
 def is_explicit_attempt(value: object) -> bool:
     """B4 R2: an attempt number is a whole number from 0; never -1 ("latest") and never bool."""
     return type(value) is int and value >= 0
@@ -199,11 +230,11 @@ class MoodleClient:
 
         mod_assign_save_grade is checked like any call and then refused: a grade write is sent
         only through grade_write.write_draft_grade, which runs the checks call() cannot run alone
-        (maximum grade, locked state, marking workflow) and reads the result back."""
+        (maximum grade, locked state, marking workflow, B4 R16 to R18) and reads the result back."""
         return self._send(function, _copy_params(params))
 
     def write_draft_grade(
-        self, params: Mapping[str, Any], max_grade: object
+        self, params: Mapping[str, Any], max_grade: object, context: WriteContext
     ) -> WriteResult:
         """Write one mentor-approved draft grade, at most once, and read it back (B4 §3, §3a).
 
@@ -230,7 +261,43 @@ class MoodleClient:
                 failure = _failure_for(error, settings)
             raise failure  # outside the except block, as in _send
 
-        return grade_write._checked_write(self, params, max_grade, send_once)
+        return grade_write._checked_write(self, params, max_grade, context, send_once)
+
+    def download(
+        self, path: str, max_bytes: int, expected_size: int | None = None
+    ) -> bytes:
+        """The bytes of one submitted file, at most `max_bytes` (B4 §2 "Submission files").
+
+        `path` is relative to the site, as Moodle gave it. `expected_size` is the size Moodle
+        listed for the file; if given, any other length is refused (on the lab, 8 Dec 2026, an
+        error answer of 125 bytes came back for a 66-byte file). Errors carry a fixed message and
+        never the address, which holds the token."""
+        if not is_file_path(path) or type(max_bytes) is not int or max_bytes <= 0:
+            raise InvalidParameters(messages.DOWNLOAD_ARGUMENTS)
+        if expected_size is not None and (
+            type(expected_size) is not int or expected_size < 0
+        ):
+            raise InvalidParameters(messages.DOWNLOAD_ARGUMENTS)
+        download = getattr(self._transport, "download", None)
+        if not callable(download):
+            raise NotSupported(messages.DOWNLOAD_NOT_SUPPORTED)
+        settings = self._settings
+        failure: MoodleError | None = None
+        data: object = None
+        try:
+            if expected_size is None:
+                data = download(settings, path, max_bytes)
+            else:  # lets the transport tell the file from an error answer (review on #403)
+                data = download(settings, path, max_bytes, expected_size=expected_size)
+        except Exception as error:
+            failure = _failure_for(error, settings)
+        if failure is not None:
+            raise failure  # outside the except block, as in _send
+        if not isinstance(data, bytes) or (
+            expected_size is not None and len(data) != expected_size
+        ):
+            raise UnexpectedResponse(messages.UNEXPECTED.format(site=settings.site))
+        return data
 
     def _send(self, function: str, values: dict[str, Any]) -> Any:
         settings = self._settings

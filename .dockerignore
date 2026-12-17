@@ -1,0 +1,11 @@
+# Keep the Docker build context small: the images need only requirements.txt, the module folder and the libs/ folders they import.
+.git
+.venv
+**/__pycache__
+testdata
+docs
+**/node_modules
+**/dist
+.env
+.env.*
+!.env.example
