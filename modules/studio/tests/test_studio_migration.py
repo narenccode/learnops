@@ -42,8 +42,8 @@ def revert(area: str) -> None:
 
 def test_the_runner_finds_the_studio_migration_after_the_shared_ones() -> None:
     labels = [f"{m.area}/{m.name}" for m in migrations()]
-    assert labels[-1] == "studio/0001_packages_and_builds"
-    assert [m.area for m in migrations()][:-1] == ["shared"] * (len(labels) - 1)
+    assert labels[-2:] == ["studio/0001_packages_and_builds", "studio/0002_build_lease"]
+    assert [m.area for m in migrations()][:-2] == ["shared"] * (len(labels) - 2)
 
 
 @pytest.fixture
@@ -147,7 +147,7 @@ def test_up_down_up_and_down_removes_only_the_studio_schema(empty: Any) -> None:
     assert one(empty, schemas, "shared") == 1
     assert one(empty, "SELECT count(*) FROM shared.course_link") == 0
     with open_store(URL, write=True) as store:
-        assert [m.area for m in pending(store, migrations())] == ["studio"]
+        assert [m.area for m in pending(store, migrations())] == ["studio"] * 2
         up(store, migrations())
     assert one(empty, schemas, "studio") == 1
 
@@ -282,4 +282,83 @@ def test_a_build_with_a_wrong_value_is_refused(db: Any, change: dict[str, Any]) 
 def test_a_generated_build_with_its_file_is_stored(db: Any) -> None:
     version_id = version(db, package(db, course(db)))
     for mode in ("full", "sections-only"):
-        build(db, version_id, mode=mode, state="generated", mbz_path="builds/1.mbz")
+        build(
+            db,
+            version_id,
+            mode=mode,
+            state="generated",
+            mbz_path="builds/1.mbz",
+            mbz_sha256=HASH,
+        )
+
+
+def _after(minutes: int) -> Any:
+    import datetime
+
+    return datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        minutes=minutes
+    )
+
+
+@needs_database
+def test_a_running_build_has_a_worker_and_a_lease(db: Any) -> None:
+    version_id = version(db, package(db, course(db)))
+    with refused():
+        build(db, version_id, state="running")
+    with refused():
+        build(db, version_id, state="running", claimed_by="worker-a")
+    with refused():
+        build(db, version_id, state="running", lease_expires_at=_after(1))
+    build(
+        db,
+        version_id,
+        state="running",
+        claimed_by="worker-a",
+        lease_expires_at=_after(1),
+    )
+
+
+@needs_database
+def test_a_generated_build_has_the_hash_of_its_file(db: Any) -> None:
+    version_id = version(db, package(db, course(db)))
+    with refused():
+        build(db, version_id, state="generated", mbz_path="builds/1.mbz")
+    with refused():
+        build(
+            db,
+            version_id,
+            state="generated",
+            mbz_path="builds/1.mbz",
+            mbz_sha256="not a hash",
+        )
+
+
+@needs_database
+def test_a_build_starts_unclaimed_with_no_attempts(db: Any) -> None:
+    build_id = build(db, version(db, package(db, course(db))))
+    row = db.execute(
+        "SELECT claimed_by, lease_expires_at, heartbeat_at, attempts, mbz_sha256 "
+        "FROM studio.build WHERE id = %s",
+        (build_id,),
+    ).fetchone()
+    assert row == (None, None, None, 0, None)
+
+
+@needs_database
+def test_the_lease_migration_goes_down_and_up_and_keeps_the_builds(db: Any) -> None:
+    build_id = build(db, version(db, package(db, course(db))))
+    columns = (
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_schema = 'studio' AND table_name = 'build' AND column_name = ANY(%s)"
+    )
+    added = ["claimed_by", "lease_expires_at", "heartbeat_at", "attempts", "mbz_sha256"]
+    assert one(db, columns, added) == 5
+    with open_store(URL, write=True) as store:
+        reverted = down(store, migrations(), "studio")
+        assert reverted is not None and reverted.name == "0002_build_lease"
+    assert one(db, columns, added) == 0
+    assert one(db, "SELECT count(*) FROM studio.build WHERE id = %s", build_id) == 1
+    with open_store(URL, write=True) as store:
+        assert [m.name for m in pending(store, migrations())] == ["0002_build_lease"]
+        up(store, migrations())
+    assert one(db, columns, added) == 5
