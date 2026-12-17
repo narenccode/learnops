@@ -49,3 +49,18 @@ test("a session that has ended says to open Studio again", async () => {
   );
   await expect(postJson("api/packages")).rejects.toThrow(/Open Studio again/);
 });
+
+test("a failed read of the session is tried again next time, not remembered", async () => {
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      if (!String(url).includes("lti/session")) return json({ ok: true });
+      reads += 1;
+      return reads === 1 ? json({}, 503) : json({ csrf_token: "second" });
+    }),
+  );
+  await expect(postJson("api/packages")).rejects.toThrow();
+  await postJson("api/packages");
+  expect(reads).toBe(2);
+});
