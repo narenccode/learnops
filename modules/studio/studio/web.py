@@ -2,7 +2,7 @@
 
 Run: `uvicorn studio.web:create_app --factory --host 0.0.0.0 --port 8000` (the Docker image does).
 Every route except /health needs a session of the LTI gateway (`studio.auth`, FR-S-10). The package routes
-that read (`studio.packages_web`) come with this service; the ones that write come in a later pull request.
+(`studio.packages_web`) come with this service: list, open, export and create. Saving a new version comes later.
 """
 
 import logging
@@ -26,7 +26,12 @@ from studio.auth import (
 )
 from studio.config import Settings, load_or_exit
 from studio.course_access import CourseLinks
-from studio.db import PostgresCourseLinks, PostgresPackages, read_only_connection
+from studio.db import (
+    PostgresCourseLinks,
+    PostgresPackages,
+    read_only_connection,
+    writable_connection,
+)
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 from studio.packages_web import PackageSource, add_package_routes
@@ -80,6 +85,7 @@ def create_app(
         packages = PostgresPackages(
             lambda: read_only_connection(url, timeout_seconds=timeout),
             create_store(settings.storage),
+            lambda: writable_connection(url, timeout_seconds=timeout),
         )
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -171,6 +177,6 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    add_package_routes(app, require_principal)
-    add_preview_routes(app, require_principal)
+    add_package_routes(app, require_principal, settings)
+    add_preview_routes(app, require_principal, settings)
     return app

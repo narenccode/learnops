@@ -450,6 +450,20 @@ def test_a_stored_file_that_is_not_a_zip_answers_422(log_stream: io.StringIO) ->
     assert response.json()["error"] == "package_unreadable"
 
 
+def test_the_preview_uses_the_limits_of_the_settings(sample_zip: bytes) -> None:
+    """A package is checked with the limits its upload was accepted under, not with the defaults."""
+    tight = Settings.from_env({"STUDIO_MAX_ZIP_ENTRIES": "3"})
+    app = create_app(
+        tight,
+        sessions=FakeSessions(),
+        course_links=FakeLinks(),
+        packages=ZipPackages(sample_zip),
+    )
+    response = mentor(TestClient(app, raise_server_exceptions=False)).get(OUTLINE)
+    assert response.status_code == 422
+    assert response.json()["error"] == "package_unreadable"
+
+
 def test_a_failing_store_answers_with_the_stores_status(
     sample: tuple[TestClient, ZipPackages],
 ) -> None:

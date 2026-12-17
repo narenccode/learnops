@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 from studio import messages
 from studio.auth import AccessRefused, Principal
+from studio.config import Settings
 from studio.package_zip import PackageReader, ZipRefused, open_package
 from studio.packages_web import (
     _json,
@@ -269,9 +270,10 @@ def _section_number(text: str) -> int | None:
 
 
 def add_preview_routes(
-    app: FastAPI, require_principal: Callable[..., Principal]
+    app: FastAPI, require_principal: Callable[..., Principal], settings: Settings
 ) -> None:
-    """Add the outline and preview routes. `require_principal` is the service's session check."""
+    """Add the outline and preview routes. `require_principal` is the service's session check.
+    A package is checked with the limits of `settings`, the ones its upload was accepted under."""
 
     def with_course(
         package_id: str,
@@ -289,7 +291,7 @@ def add_preview_routes(
             destination = Path(folder) / "package.zip"
             _read(lambda: source.export(found, destination))
             try:
-                with open_package(destination) as package:
+                with open_package(destination, limits=settings.limits()) as package:
                     return _json(use(package, read_course(package)))
             except ZipRefused as refused:
                 raise AccessRefused(422, "package_unreadable", str(refused)) from None
