@@ -17,6 +17,20 @@ are in `docs/releases/`.
 
 See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the lab.
 
+## Release 2 (in preparation; not tagged) — Course Studio
+
+### Added
+
+- Course packages: zip import and export, stored versions, and routes to list, read, export and create a package from an uploaded zip.
+- `studio validate`: checks a package against B1.
+- The marking table as HTML, and safe HTML for Page and Assignment bodies.
+- A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
+- The front-end setup: session, package list and package page, served at `/app/`.
+
+### Known limitations
+
+See `docs/releases/r2.md`: no editor, no build route, no restore on Moodle 5.3, and validation checks B1 only.
+
 ## Release 0 (in preparation; not tagged or accepted)
 
 Written 28 November 2026 from the contents of `main` (`8ac213e`) and updated on 1 December 2026 after decision 0023. "On main" means merged, not accepted: the
