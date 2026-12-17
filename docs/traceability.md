@@ -1624,6 +1624,35 @@ restored into Moodle; decision 0019 shows only that Moodle keeps the attribute a
 | No table, an unreadable table or a wrong points total is refused with what to do | B1.3, UI-05 | `test_points_that_do_not_add_up_are_refused`, `test_a_body_without_a_table_is_refused`, `test_an_unreadable_table_keeps_its_own_problem` |
 | HTML with the markup an editor adds still reads; a changed shape is refused, not repaired; broken HTML gives an answer, not a crash; a footer row is refused and script or style text is not cell text (peer review of #314) | B1.3 | `test_html_as_an_editor_may_store_it_still_reads`, `test_html_without_a_marked_table_has_none`, `test_a_changed_table_is_refused_not_repaired`, `test_broken_html_is_an_answer_not_a_crash`, `test_a_row_in_the_table_footer_is_refused_not_counted`, `test_an_empty_table_footer_changes_nothing`, `test_script_and_style_text_is_not_cell_text` |
 
+## FR-S-06: the `.mbz` writer (`modules/studio/studio/backup`), Release 2, part 1
+
+Demo step: build the B8.2 sample course to a `.mbz`, list its files, open `moodle_backup.xml` and one `module.xml`, then
+build it again and show the same bytes. Bloom level: Apply. This is the library only (no job, build record, route or
+command; those are later slices of FR-S-06, and `sections-only` is FR-S-07). **NOT VERIFIED:** the file has not been restored
+into Moodle; the harness does that (design row 16).
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A gzip tar, `.ARCHIVE_INDEX` first with the right count, sizes and folders, members in one fixed order, every file well-formed XML | FR-S-06, C1.5, decision 0028 | `test_the_archive_index_comes_first_and_counts_every_other_entry`, `test_the_index_gives_each_file_its_size_and_each_folder_a_question_mark`, `test_the_members_follow_one_fixed_order_with_a_folder_before_what_it_holds`, `test_every_file_is_well_formed_xml` |
+| The same package and time give the same bytes; another time does not; the gzip header carries no time or name | FR-S-06 | `test_the_same_package_and_time_give_the_same_bytes`, `test_another_time_gives_other_bytes`, `test_the_gzip_header_holds_no_time_or_name` |
+| The course-level files, section 0 and each section's and activity's files are present; sections keep their numbers and list their activities in order | C1.5, decision 0028 | `test_the_course_level_files_are_all_present`, `test_each_section_and_each_activity_has_its_files`, `test_section_zero_is_written_and_the_package_sections_keep_their_numbers`, `test_a_section_lists_its_activities_in_order_in_sequence` |
+| Course names, section titles and activities in `moodle_backup.xml`; no site address; completion tracking on | C1.5, C-08 | `test_the_backup_xml_names_each_section_by_its_title_and_lists_each_activity`, `test_the_backup_xml_carries_the_course_names_and_no_site_address`, `test_the_course_file_names_the_course_and_turns_completion_on` |
+| `module.xml` keeps Moodle's element order and the `idnumber`; completion is automatic on submit | C1.5, B1.2 rule 5 | `test_module_xml_keeps_moodles_element_order_and_the_idnumber`, `test_a_submit_completion_is_automatic_and_other_activities_have_none` |
+| An assignment has its points, marking workflow, the chosen submission types, a grade item with the `idnumber` and maximum, and its marking table | C1.5, B1.2 rule 4, B1.3 | `test_the_assignment_has_points_marking_workflow_and_its_submission_types`, `test_only_the_chosen_submission_types_are_enabled`, `test_the_grade_item_has_the_idnumber_and_the_maximum`, `test_the_assignment_text_holds_the_marking_table` |
+| A page and a label hold clean HTML | C1.5, SEC-05 | `test_a_page_holds_clean_html_and_the_standard_display_options`, `test_a_label_holds_its_text_as_its_intro`, `test_a_script_in_a_body_is_not_written` |
+| A section opens after the previous task is complete, or on a start date in the given time zone; the first section is open; an unknown zone is refused | B1.2 rule 2 | `test_a_section_with_an_unlock_rule_requires_that_activity_to_be_complete`, `test_the_first_section_is_open`, `test_a_start_date_becomes_a_date_condition_in_the_given_time_zone`, `test_an_unknown_time_zone_is_refused` |
+| A protected `idnumber`, a package with errors, an `h5p` or `url` activity, `sections-only` mode and a wrong marking table are refused by name; nothing is written | B1.4, C1.8, UI-05 | `test_a_protected_idnumber_is_refused_in_full_mode`, `test_a_package_with_validation_errors_is_not_built`, `test_an_h5p_activity_is_refused_by_name`, `test_a_url_activity_is_refused_until_b1_says_where_its_address_comes_from`, `test_sections_only_mode_is_not_built_yet`, `test_a_marking_table_that_does_not_add_up_is_refused` |
+| Special characters in a title stay text; a character XML cannot hold is refused | SEC-05 | `test_special_characters_in_a_title_stay_text`, `test_a_character_xml_cannot_hold_is_refused_by_name` |
+| A package whose assignments' points do not add up to `total_points` (100 when absent) is refused, with both numbers, together with any other problem; only assignments count and the sum is exact. The rule is `check_points_total` in `libs/contracts/course_rules.py`; `validate_package` does not call it (B8.3's CK-03 variant stays a valid B1 package and `points_total_not_checked` stays in the report). Agreed with the peer on #393 | B1.2 rule 3, FR-S-06 | `test_a_package_whose_points_do_not_add_up_is_refused`, `test_the_points_problem_is_named_with_the_other_problems` (Studio); `test_the_example_course_adds_up`, `test_a_total_that_differs_from_the_sum_is_reported`, `test_an_absent_total_means_100`, `test_only_assignments_count`, `test_an_assignment_without_points_counts_as_zero`, `test_the_sum_is_exact`, `test_every_other_total_is_reported`, `test_the_validator_does_not_call_it` (`libs/contracts/tests/test_points_total.py`) |
+
+### Not met yet, and not verified
+
+- A restore on Moodle 5.3: whether `.ARCHIVE_INDEX` is needed, whether a `nodeUID` is needed in the availability JSON, and whether
+  the placeholder `original_wwwroot` is accepted. Section numbers are written as the package gives them; a full build of B8.2 has
+  no sections 1 to 3, and the harness will show whether Moodle accepts that.
+- The `url` activity: B1 has no field for its web address, so a `url` activity is refused until the guide says where it comes from.
+- The build job, the `studio.build` rows, `studio build`, `sections-only` (FR-S-07) and build history (FR-S-09): later slices.
+
 ## Course Studio database tables (`modules/studio/migrations`), Release 2
 
 PRD OPS-07, §C1.5; supports FR-S-02 and FR-S-09, which are **not implemented**: no service reads or writes the

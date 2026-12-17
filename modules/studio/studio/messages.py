@@ -114,6 +114,7 @@ PAGE_TABLE_HIDDEN = (
     "Close the HTML tag above the marking table, or remove it.",
 )
 
+
 # --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
 CONFIG_STORAGE_ONLY_LOCAL = (
     "STUDIO_STORAGE_STORAGE is not 'local'. Release 2 keeps packages in a folder only. "
@@ -231,3 +232,34 @@ CLI_RESULT_CLEAN = (
 )
 CLI_RESULT_ONE = "Result: 1 B1 error found."
 CLI_RESULT_MANY = "Result: {count} B1 errors found."
+
+
+# The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
+BUILD_NOT_BUILT = "The package was not built. {reasons}"
+BUILD_REASON = "{message} {hint}"
+BUILD_SECTIONS_ONLY = (
+    "The package is set to sections-only mode, which Studio cannot build yet. "
+    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+)
+BUILD_H5P = (
+    "h5p activity `{idnumber}` is not supported until Release 5. "
+    "Remove it from the package to build the rest."
+)
+BUILD_URL = (
+    "URL activity `{idnumber}` cannot be built yet, because the course package format does not "
+    "say where a web address comes from. Remove it from the package for now."
+)
+BUILD_TABLE_PROBLEM = "Assignment `{idnumber}`: {message} {hint}"
+BUILD_PAGE_PROBLEM = "`{idnumber}`: {message} {hint}"
+BUILD_BAD_CHARACTER = (
+    "{place} holds a character that a Moodle backup cannot store (code U+{code:04X}). "
+    "Remove it and build again."
+)
+BUILD_UNKNOWN_TIMEZONE = (
+    "The time zone '{name}' is not known, so the dates in the package could not be set. "
+    "Use a name such as Asia/Kolkata or UTC."
+)
+BUILD_BAD_DATE = (
+    "Section {number} has the start date '{value}', which is not a day in the calendar. "
+    "Write it as YYYY-MM-DD, for example 2026-12-19."
+)
