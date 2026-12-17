@@ -311,6 +311,23 @@ repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its
 taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
 JSON.
 
+## The text of one activity, and a preview of unsaved text (FR-S-01, FR-S-05)
+
+`GET /api/packages/{id}/activities/{idnumber}` returns the Markdown body of one activity of the current version
+(`body`), with its `type`, `title`, `points`, week (`section`), `has_body`, and the `version` number it belongs to,
+which a later save names. The activity is found by `idnumber`; two activities with the same idnumber are refused
+(422) instead of guessed. It has the same checks as the outline route and reads only `course.yaml` and that
+activity's file. A body that is missing, larger than 1 MiB or not text is refused (422), saying which file.
+
+`POST /api/render` takes `{"text": "...", "assignment_points": 25}` (the points are optional, for a graded
+assignment) and returns `{html, problems, removed}` with the same cleaning as the week preview. **Nothing is
+stored**, and no package is read. It needs the mentor or administrator role and the CSRF token and Origin of any
+change (SEC-09). Because the render is plain Python and takes longer than linearly on some inputs (400 KB of `[`
+took 11 s on a reviewer's machine), **the text is capped at 64 KB** (413 names the limit; a page body is a few KB)
+and **at most two renders run at once** in a service: the next one is refused at once with 429 and a message that says
+to wait a few seconds. A text with a lone surrogate (valid JSON that cannot be written as UTF-8) is a 400. The text
+is never logged. (The week preview reads a stored body of up to 1 MiB and has the same cost; that is not changed here.)
+
 ## Pages (front end, PRD C1; UI-01 to UI-07, part)
 
 The editor's pages are React and TypeScript (strict), built with Vite to static files in
