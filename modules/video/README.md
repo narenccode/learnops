@@ -338,10 +338,11 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
   and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
   an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
-  **Question for the guide (decision pending): `frame-ancestors`.** The default is `'self'`, so the pages cannot be
-  shown inside a Moodle frame, only in their own tab or window. If the LTI launch should open inside a Moodle frame,
-  the Moodle site's https address has to be listed in `VIDEO_FRAME_ANCESTORS`. Until he decides, the default is the
-  stricter one. **The launch address must end in `/app/`.**
+  **Launch: a new window (the guide's decision, issue 112, 17 December 2026).** The supported launch opens the Video
+  tool in a separate tab or window, as for every baseline tool, because that keeps the session cookie first-party;
+  embedding it would force `SameSite=None` (SEC-09). So `frame-ancestors` stays `'self'`: the pages cannot be shown
+  inside a Moodle frame. Register the tool in Moodle to open in a new window. `VIDEO_FRAME_ANCESTORS` exists only for a
+  later decision to embed; leave it empty. **The launch address must end in `/app/`.**
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser without
   JavaScript: `index.html` has `{{appName}}` and `{{noScript}}` placeholders that Vite fills from that file, in

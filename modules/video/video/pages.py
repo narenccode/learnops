@@ -5,8 +5,9 @@ service's own scripts and styles, and media from the media server (`MEDIA_BASE_U
 is never cached, so a new build shows at once; the hashed files under `assets/` are cached for a year.
 
 `frame-ancestors` says which sites may show the pages inside a frame. The default is `'self'`: Moodle cannot
-embed them. Whether an LTI launch is shown inside a Moodle frame is a **question for the guide** (README); the
-list is set with `VIDEO_FRAME_ANCESTORS` (sites separated by spaces, each an https address) when he decides.
+embed them. The guide decided (issue 112, 17 December 2026) that the supported launch is a new window, so the
+default stays; `VIDEO_FRAME_ANCESTORS` (sites separated by spaces, each an https address) is only for a later
+decision to embed.
 """
 
 from __future__ import annotations
