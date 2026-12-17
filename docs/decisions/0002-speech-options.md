@@ -252,8 +252,8 @@ each at the same model size first, then at the size that fits the time budget.
 - Metric: word error rate = (substitutions + deletions + insertions) / words in the reference,
   by word-level edit distance. Implementation: **`libs/speech_eval`** (merged in PR #103, commit `e1edd11`; our own code, Apache-2.0,
   no third-party dependency, word-level edit distance; its CLI is `python -m speech_eval`). It has
-  only the test normaliser `unnormalised-whitespace`; the approved normalisation is decided with the
-  first baseline run (App-C 7). `jiwer` (GitHub metadata: Apache-2.0) is not used; it is a possible
+  only the test normaliser `unnormalised-whitespace`; the normalisation for the baseline is fixed in
+  section 7.7 (App-C 7). `jiwer` (GitHub metadata: Apache-2.0) is not used; it is a possible
   cross-check only, and its version and licence would be re-checked before adding it
   (`CLAUDE.md` rule 10).
 - **Pooled WER** = total errors over all lectures / total reference words (not the mean of
@@ -306,6 +306,24 @@ does not prove it: G-7 covers the whole pipeline.
 - **FFmpeg build and configuration:** **not recorded; not needed yet.** The guide's decision of 2026-11-23 says the lab image's
   `ffmpeg -version` lines are needed when the Release 3 pipeline relies on an LGPL build (see `docs/design/video.md`, Q10). Until then
   decision 0013 stands for the demo. Record the version and configuration here and in the release notes when they are sent.
+
+### 7.7 Method fixed for the Release 3 baseline (proposed text, 2026-12-17)
+
+The guide's answer of 15 November ([PR #43, item 3](https://github.com/narenccode/learnops/pull/43#issuecomment-6888762743))
+says a standard normalised WER is acceptable and asks for the normalisation, the tokenisation, the scoring tool (name, version, licence) and the
+aggregation to be fixed **in this record before the baseline**. This section does that. **Status: proposed text** for the owner (Student 4),
+the peer (Harshitha) and the guide to accept; nothing has been measured. The G-6 ceiling is set after the baseline, not here.
+
+| Item | Fixed for the baseline |
+|---|---|
+| Data set | The five B8.5 lectures (451, 441, 462, 538 and 488 s; 2380 s in total), decision 0004. Reference: `testdata/b8-5-lecture-videos/lectures/lecture-NN/transcript.en.txt`, status `checked`. Hypothesis: the `transcript.en.txt` that the Video pipeline writes for the same lecture from the **lab speech endpoint**. B8.5 audio goes only to the lab endpoint. |
+| Normalisation | One versioned function, named `official-v1`, applied to the reference and the hypothesis alike, in this order: (1) Unicode NFKC; (2) lower case; (3) contractions are kept as one word with the apostrophe inside (`isn't`, `it's`), never expanded or split, and a curly apostrophe becomes a straight one; (4) hyphens and slashes become spaces, and all other punctuation is removed (an apostrophe at the start or end of a word too); (5) numbers: the reference is written in spoken form (7.3), and a digit string in the hypothesis is turned into cardinal words by one fixed rule: whole numbers up to 999,999 (`123` becomes `one hundred twenty three`, no "and"), `%` becomes `percent`, a decimal point becomes `point` followed by the digits one by one; anything else (dates, times, ordinals, currency) is left as written, **counted, and listed in the report**; (6) the fillers `um`, `uh`, `erm` and `hmm` are removed; (7) whitespace is collapsed. **Spelling variants** (British and American) are not merged: the reference is compared as written, and the report names any variant list used (none is planned). **To confirm by the owner:** the number rule in (5) is the one choice not taken from an earlier decision. |
+| Tokenisation | After normalisation the text is split on whitespace. One token is one word; there are no sub-word tokens. A reference that is empty after normalisation is refused. |
+| Scoring tool | `libs/speech_eval` (name); the version is the repository commit on `main` when the baseline is run, written in the report (the library has no package version); Apache-2.0 (our own code, no third-party dependency, 7.3). WER = (substitutions + deletions + insertions) / words in the reference, by word-level edit distance. **Gap:** the tool has only the test normaliser `unnormalised-whitespace` and an empty list of official normalisers. `official-v1` with unit tests must be added to it, and approved, before an `official` run; that is a separate Video pull request. |
+| Aggregation | **Micro-average:** substitutions, deletions and insertions are summed over the five lectures and divided by the sum of the reference words. Each lecture is also reported, with its reference word count (7.3). The 95% bootstrap interval of 7.3 is reported as well; the tool does not compute it yet. |
+| Second figure | The WER with Whisper's own English normaliser, for comparison with published figures (7.3). It is never the primary figure. |
+| Reported with every result | The data set, the method name and version (`official-v1`), the date, who measured, the model name, engine, version and compute type from `meta.model`, and the lab endpoint facts (section 3). A run on a fake provider is never reported as a WER. |
+| If the method changes | Rerun the baseline and record the change here (guide, 15 November). |
 
 ## 8. Decision (approved by the guide with two amendments, 2026-11-19)
 
