@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, getJson, postJson, putText } from "../api";
+import { askBeforeLeaving } from "../router";
 import { fill, strings } from "../strings";
 import type { ActivityBody, Rendered, Saved } from "../types";
 import { Preview } from "./ItemPreview";
@@ -24,6 +25,8 @@ function Form({ item }: { item: ActivityBody }) {
   const [failure, setFailure] = useState<{ code: string; message: string } | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [previewFailure, setPreviewFailure] = useState("");
+  // Which preview request is the newest; an older answer that arrives late is ignored.
+  const newest = useRef(0);
 
   const dirty = text !== stored;
   const tooLong = bytes(text) > LIMIT_BYTES;
@@ -35,7 +38,12 @@ function Form({ item }: { item: ActivityBody }) {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    // `beforeunload` only covers closing or reloading the tab; a link or Back inside Studio asks here.
+    askBeforeLeaving(() => window.confirm(strings.leaveAsk));
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      askBeforeLeaving(null);
+    };
   }, [dirty]);
 
   async function save() {
@@ -66,15 +74,19 @@ function Form({ item }: { item: ActivityBody }) {
     setTab("preview");
     setPreviewFailure("");
     setRendered(null);
+    newest.current += 1;
+    const mine = newest.current;
     try {
-      setRendered(
-        await postJson<Rendered>("api/render", {
-          text,
-          assignment_points: item.type === "assignment" ? (item.points ?? 0) : null,
-        }),
-      );
+      // `null` for an assignment without points: the service checks the marking table only for a graded one.
+      const answer = await postJson<Rendered>("api/render", {
+        text,
+        assignment_points: item.type === "assignment" ? item.points : null,
+      });
+      if (mine === newest.current) setRendered(answer);
     } catch (error) {
-      setPreviewFailure(error instanceof ApiError ? error.message : strings.somethingWentWrong);
+      if (mine === newest.current) {
+        setPreviewFailure(error instanceof ApiError ? error.message : strings.somethingWentWrong);
+      }
     }
   }
 
@@ -118,7 +130,10 @@ function Form({ item }: { item: ActivityBody }) {
                 className="item-text"
                 aria-describedby="item-help"
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  newest.current += 1; // a preview of the old text is out of date
+                  setText(event.target.value);
+                }}
               />
             </>
           ) : (

@@ -280,3 +280,83 @@ test("the outline links each activity to its form by idnumber", async () => {
   })) as HTMLAnchorElement;
   expect(link.getAttribute("href")).toBe(`#/packages/${id}/activities/a%20b`);
 });
+
+test("an assignment without points is previewed as ungraded, so no marking table is asked for", async () => {
+  const fetchFn = open(body({ type: "assignment", points: null }));
+  await box();
+  fireEvent.click(screen.getByRole("button", { name: strings.tabPreview }));
+  await waitFor(() => expect(calls(fetchFn, "POST")).toHaveLength(1));
+  const [, init] = calls(fetchFn, "POST")[0] as Call;
+  expect(JSON.parse(String(init?.body))).toEqual({ text: "# Hello", assignment_points: null });
+});
+
+test("a move inside Studio with unsaved text asks first, and staying keeps the text and the address", async () => {
+  const confirmFn = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirmFn);
+  open(body());
+  const field = await box();
+  type(field, "my work");
+  const here = window.location.hash;
+  window.location.hash = `#/packages/${id}/outline`;
+  await waitFor(() => expect(confirmFn).toHaveBeenCalledWith(strings.leaveAsk));
+  await waitFor(() => expect(window.location.hash).toBe(here));
+  expect(((await box()) as HTMLTextAreaElement).value).toBe("my work");
+});
+
+test("choosing to leave goes on, and a form with nothing unsaved never asks", async () => {
+  const confirmFn = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirmFn);
+  open(body(), {}, "wk-01-guide");
+  const field = await box();
+  type(field, "gone");
+  window.location.hash = `#/packages/${id}/outline`;
+  await waitFor(() => expect(screen.queryByLabelText(strings.itemTextLabel)).toBeNull());
+  expect(confirmFn).toHaveBeenCalledTimes(1);
+  cleanup();
+  forgetToken();
+  confirmFn.mockClear();
+  open(body());
+  await box();
+  window.location.hash = `#/packages/${id}/outline`;
+  await waitFor(() => expect(screen.queryByLabelText(strings.itemTextLabel)).toBeNull());
+  expect(confirmFn).not.toHaveBeenCalled();
+});
+
+test("after a save the form is clean again and a move does not ask", async () => {
+  const confirmFn = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirmFn);
+  open(body());
+  type(await box(), "saved text");
+  save();
+  await screen.findByText(fill(strings.savedVersion, { number: 4 }));
+  window.location.hash = `#/packages/${id}/outline`;
+  await waitFor(() => expect(screen.queryByLabelText(strings.itemTextLabel)).toBeNull());
+  expect(confirmFn).not.toHaveBeenCalled();
+});
+
+test("a slow older preview answer does not replace the newer one", async () => {
+  const slow: { resolve: (r: Response) => void } = { resolve: () => undefined };
+  let posts = 0;
+  open(body(), {
+    post: () => {
+      posts += 1;
+      if (posts === 1) {
+        return new Promise<Response>((resolve) => (slow.resolve = resolve));
+      }
+      return json({ html: "<p>NEW</p>", problems: [], removed: [] });
+    },
+  });
+  type(await box(), "first");
+  fireEvent.click(screen.getByRole("button", { name: strings.tabPreview }));
+  await waitFor(() => expect(posts).toBe(1));
+  fireEvent.click(screen.getByRole("button", { name: strings.tabWrite }));
+  type(await box(), "second");
+  fireEvent.click(screen.getByRole("button", { name: strings.tabPreview }));
+  const frame = (await screen.findByTitle(strings.tabPreview)) as HTMLIFrameElement;
+  expect(frame.getAttribute("srcdoc")).toContain("NEW");
+  slow.resolve(new Response(JSON.stringify({ html: "<p>OLD</p>", problems: [], removed: [] })));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(
+    (screen.getByTitle(strings.tabPreview) as HTMLIFrameElement).getAttribute("srcdoc"),
+  ).toContain("NEW");
+});

@@ -46,10 +46,29 @@ export function parse(hash: string): Route {
   return { page: "missing" };
 }
 
+// A page with work that is not saved can ask before the address changes inside Studio (a link, the header, the
+// browser's Back button). `beforeunload` cannot: it only fires when the browser leaves the whole page.
+let leaving: (() => boolean) | null = null;
+
+/** Sets (or, with null, removes) the question asked before the address changes; it returns true to go on. */
+export function askBeforeLeaving(ask: (() => boolean) | null): void {
+  leaving = ask;
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parse(window.location.hash));
   useEffect(() => {
-    const change = () => setRoute(parse(window.location.hash));
+    let shown = window.location.hash;
+    const change = () => {
+      const next = window.location.hash;
+      if (next === shown) return; // the address put back after a "stay" arrives here too
+      if (leaving !== null && !leaving()) {
+        window.location.hash = shown;
+        return;
+      }
+      shown = next;
+      setRoute(parse(next));
+    };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);

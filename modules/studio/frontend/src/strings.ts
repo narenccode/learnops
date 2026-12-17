@@ -71,6 +71,8 @@ export const strings = {
   saving: "Saving…",
   savedVersion: "Saved as version {number}. Later saves build on it.",
   savedSame: "Nothing changed, so no new version was made.",
+  leaveAsk:
+    "You have changes that are not saved. If you leave this page they are lost. Choose OK to leave, or Cancel to stay and save.",
   unsaved: "You have changes that are not saved. Choose Save before you leave this page.",
   tooLong:
     "The text is longer than {limit} KB, so it cannot be saved. Shorten it or split it into two pages.",
