@@ -105,8 +105,14 @@ in memory, its words counted, and never saved or printed. A file Moodle cannot f
 `report_file_not_found`; any other Moodle failure stops the run with exit 2, for example when the
 service lacks "Can download files" (`libs/moodle_ws`). `--check` downloads nothing.
 
-**Not done yet:** suspended
-learners (Moodle leaves their rows out; lab check 11), and storing. **Not run against a Moodle site.**
+**Checked on the Moodle 5.3 lab, 17 Dec 2026** (lab run L5, by hand, test data only, over HTTPS with the lab CA):
+a marking table pasted into the editor was read (1 criterion, 10 points); the repository, demo and `report.md`
+were found; a maximum grade of 20 gave `grade_scale_mismatch`; with the report removed it was `field_missing`; a
+suspended learner is left out, because Moodle leaves the row out (lab check 11). The fetch worker, with a
+confirmed assignment in a local grading database, finished `done` and stored one version, one marking-table
+snapshot and one check run, and queued an `http_check` job; a second fetch stored nothing new. A course
+shortname with `&` was refused until the lookup compared the shortname unescaped (`libs/moodle_ws`).
+**Not run on the lab:** the `http_check` job itself, and the web routes (no LTI registration for grading yet).
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.
 

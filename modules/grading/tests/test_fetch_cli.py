@@ -382,7 +382,7 @@ def test_a_name_the_output_cannot_encode_does_not_stop_the_run() -> None:
     assert (code, err.getvalue()) == (0, "")
     text = raw.getvalue().decode("cp1252")
     assert '"Week 1 ? RAG"' in text
-    assert "Not done in this version" in text  # the run reached its end
+    assert "Suspended learners are not listed" in text  # the run reached its end
 
 
 # --- the report file (B1.5 rule 4) -----------------------------------------------------------

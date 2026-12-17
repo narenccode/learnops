@@ -111,8 +111,8 @@ DRY_RUN_TABLE_PROBLEM: Final = (
 DRY_RUN_TABLE_ROW: Final = ", criterion row {row}"
 DRY_RUN_SUBMISSION: Final = "  learner {user_id}, attempt {attempt}: {status}{parts}"
 DRY_RUN_FOOTER: Final = (
-    "Not done in this version: suspended learners "
-    "(Moodle leaves their rows out) and storing."
+    "Suspended learners are not listed: Moodle leaves their rows out. A dry run stores nothing; "
+    "a fetch without --dry-run queues the fetch worker, which stores."
 )
 STATUS_TEXT: Final = {
     "to_grade": "to grade",
