@@ -23,8 +23,9 @@ setting, run by hand:
 - a wrong token raised `TokenInvalid`;
 - `mod_assign_get_grades` returned a warning (code 3) for each assignment with no grades.
 
-**NOT VERIFIED:** every other error code, HTTPS, a shortname containing `&`, `<` or `>`, and any
-grade write.
+**NOT VERIFIED:** every other error code, and a shortname containing `<` or `>` (handled the same
+way as `&`, not tried on the lab). HTTPS with the lab CA and a shortname with `&` were checked on 17 Dec
+2026 (below); the grade write on 8 Dec (L4).
 
 ## Calling it
 
@@ -71,8 +72,9 @@ service account**. A warning, more than one course, a missing or wrongly typed f
 or shortname than asked for raises `UnexpectedResponse`. Nothing is written to `shared.course_link`.
 
 The answer's shape comes from the Moodle 5.3 source and was accepted on the lab site. That
-source formats the returned names for display, so treat them as untrusted text. A shortname
-containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
+source formats the returned names for display, so treat them as untrusted text. On the lab (17 Dec
+2026) the shortname `T&1` came back as `T&amp;1`: the lookup compares the shortname after undoing that
+HTML escaping, so such a course is found; `Course.shortname` keeps Moodle's display text.
 
 ## Reading assignments and submissions
 
@@ -152,6 +154,12 @@ checked, per-operation timeout, overall deadline, no retry.
 66-byte file came back whole and its size matched. **Not verified:** which HTTP status Moodle gives for
 a missing file (a bad path gave a failure the code reported as unreachable, probably 404), and whether
 Moodle also takes the token outside the address.
+
+**Checked on the 5.3 lab, 17 Dec 2026** (lab run L5, by hand, test data only): every call went over HTTPS,
+with the lab's certificate authority given by `SSL_CERT_FILE`. A submitted `report.md` was downloaded and
+read. The course lookup by the shortname `T&1` was refused with "could not be understood, or was not the
+course asked for", because Moodle returned `T&amp;1`; the lookup now compares the shortname after undoing
+that HTML escaping (tests in `tests/test_courses.py`).
 
 ## What it refuses, before anything is sent
 
