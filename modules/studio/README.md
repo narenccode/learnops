@@ -340,8 +340,14 @@ has **Up and Down buttons**, named by the item, so it can be moved with the keyb
 keeps focus, the new place is announced to a screen reader, and the first and last items cannot go further. **The
 changed order is only held in the page for now** (it says so, and has a button to put the first order back):
 saving is the `PUT` route that is not written yet, so the order is lost when the page is left. Moving whole weeks is
-not built (week numbers are part of the file). The item forms with the Markdown preview, save, the validation
-panel, and build and download come in later pull requests, each waiting for its route.
+not built (week numbers are part of the file). **The week preview** (`#/packages/<id>/weeks/<n>`,
+`GET /api/packages/{id}/preview/{n}`) shows each activity as a learner would see it, in a frame that runs no script
+(`sandbox` with no permissions) and has a title naming the item. The problems of an activity are listed with what to
+fix (and the row of a marking table), and what the cleaning removed is named. It shows the **stored** version. **The
+item form with the Markdown box is not built yet:** no route gives the page the Markdown text of an activity, and none
+renders text that has not been saved, so a box would start empty and could not be previewed or saved (asked of
+Akshita in the pull request). The validation panel and build and download come in later pull requests, each waiting
+for its route.
 
 ```powershell
 cd modules/studio/frontend

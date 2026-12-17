@@ -29,13 +29,13 @@ export function OutlinePage({ id }: { id: string }) {
         (state.data.sections.length === 0 ? (
           <p>{strings.outlineEmpty}</p>
         ) : (
-          <Weeks sections={state.data.sections} />
+          <Weeks packageId={id} sections={state.data.sections} />
         ))}
     </section>
   );
 }
 
-function Weeks({ sections }: { sections: SectionOutline[] }) {
+function Weeks({ packageId, sections }: { packageId: string; sections: SectionOutline[] }) {
   const [first] = useState(() => firstOrder(sections));
   const [orders, setOrders] = useState<Orders>(first);
   const [said, setSaid] = useState("");
@@ -104,6 +104,11 @@ function Weeks({ sections }: { sections: SectionOutline[] }) {
             <h3 id={heading}>
               {fill(strings.weekHeading, { number: section.number, title: section.title })}
             </h3>
+            <p>
+              <a href={`#/packages/${packageId}/weeks/${section.number}`}>
+                {fill(strings.previewWeek, { number: section.number })}
+              </a>
+            </p>
             {ordered.length === 0 ? (
               <p>{strings.weekEmpty}</p>
             ) : (
