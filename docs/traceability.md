@@ -2819,6 +2819,10 @@ panel, build and keyboard move are later pull requests.
 | The outline lists each week with its activities (kind, idnumber, points), says when a week or the package is empty, and shows the service's refusal as an alert; it has its own address, only for a real id | FR-S-05, UI-05 | `frontend/src/pages/outline.test.tsx`, `frontend/src/router.test.ts` |
 | The week preview shows each activity in a frame with no script and a title naming the item, lists the problems with what to fix (and the row), names what was removed, says when a week or an activity is empty, and shows the service's refusal as an alert; it opens only for a real id and a plain week number | FR-S-05, UI-03, UI-05, SEC-05 | `frontend/src/pages/preview.test.tsx` |
 | Each activity has Up and Down buttons named by the item; the first cannot go up and the last cannot go down; the pressed button keeps keyboard focus, the new place is announced, and the first order can be put back; nothing is sent to the server | UI-03, UI-04 | `frontend/src/pages/outline.test.tsx`, `frontend/src/reorder.test.ts` |
+| The item form shows the Markdown of an activity found by idnumber (encoded in the address and the request), says when it has no text file, and shows the service's refusal as an alert | FR-S-01, UI-05 | `frontend/src/pages/item.test.tsx` |
+| Save sends the text as plain text with the CSRF token and the version it was opened at; a real change moves the version on, "no change" keeps it; a version conflict keeps the author's text, stops saving and says to reload; other refusals show the service's message | FR-S-01, UI-05, SEC-09 | `frontend/src/pages/item.test.tsx` |
+| Unsaved changes are named and a move inside Studio asks first (staying keeps the text and the address; leaving goes on; a saved form never asks); a text over 1 MiB (in bytes) is not sent | FR-S-01, UI-05 | `frontend/src/pages/item.test.tsx` |
+| Preview sends the text in the box (with the points of an assignment) and shows the answer in a frame with no script, with the problems and what was removed; it saves nothing; a refused preview says why; an assignment without points is previewed as ungraded; an older answer arriving late is ignored | FR-S-05, UI-05 | `frontend/src/pages/item.test.tsx` |
 
 ## Video: lab fixes found on the tools machine (OPS-01, OPS-10), Release 3
 
@@ -2830,3 +2834,16 @@ panel, build and keyboard move are later pull requests.
 | The Python image stages use the Bookworm base, whose OpenSSL the lab network accepts | OPS-01 | `modules/video/tests/test_video_dockerfile.py` (`test_the_python_stages_use_the_bookworm_base_…`) |
 
 **NOT VERIFIED:** a rebuild of the image from this change on the lab (the lab ran the same base through a local tag).
+
+## Studio: one activity's text and a preview of unsaved text (`modules/studio/studio/activity_web.py`), FR-S-01, FR-S-05, Release 2
+
+**NOT VERIFIED:** both routes against a real PostgreSQL store and a running service with a real gateway session, and the cost of rendering a text of the largest allowed size under load.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The Markdown of one activity is returned with its place, points and the version it belongs to; found by idnumber only, never by position or a near name; only `course.yaml` and that activity's file are read | FR-S-01 | `tests/test_studio_activity_web.py` |
+| An idnumber used twice, a missing, too large or non-text body, and an activity with no body file each get a clear answer, never a guess | FR-S-01, UI-05 | `tests/test_studio_activity_web.py` |
+| The read has the checks of the outline: no session 401, a learner 403, another course's mentor 403, an unknown or badly written id 404, always `no-store` | FR-S-10, SEC-02, EXT-07 | `tests/test_studio_activity_web.py` |
+| Unsaved text is rendered with the preview's cleaning (no script, event handler or `javascript:` link), with marking-table problems and what was removed; nothing is stored and no package is read | FR-S-05 | `tests/test_studio_activity_web.py` |
+| A render needs the staff role first, then the CSRF token and Origin, then a length within the cap, then a well-formed body; the text and the token are never logged | SEC-09, SEC-05, OPS-04 | `tests/test_studio_activity_web.py` |
+| The render text is capped at 64 KB counted in bytes; a lone surrogate is a 400, not a 500; at most two renders run at once and the next gets a 429 that says to wait | SEC-05 | `tests/test_studio_activity_web.py` |
