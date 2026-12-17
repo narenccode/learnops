@@ -2741,3 +2741,19 @@ image on a laptop with generated clips. **NOT VERIFIED:** on the `tools` host, o
 | The page offers mp4 only on the camera and screen boxes and uploads the lecture last | FR-V-02, UI-05 | `modules/video/frontend/src/pages/dropFiles.test.tsx` |
 
 **NOT VERIFIED:** on real recordings or the lab; only fake mp4 files.
+
+## Studio pages: front-end setup, session, package list (`modules/studio/frontend/`, `studio/web.py`), UI-01 to UI-07 (part), Release 2
+
+**NOT VERIFIED:** the Docker build, the pages against a running service, a browser at the UI-02 sizes, keyboard
+and screen-reader use (UI-03), the load time and a real Moodle launch. The outline, item forms, save, validation
+panel, build and keyboard move are later pull requests.
+
+| Rule | PRD | Test(s) |
+|---|---|---|
+| The page has a title, a main area and a link to skip to it; its text comes from one strings file, including the title and the no-JavaScript message | UI-03, UI-07 | `frontend/src/App.test.tsx`, `frontend/src/htmlStrings.test.ts` |
+| The package list shows each package with its version and saved time (UTC), a labelled Open link, an empty-course message and the service's refusal as an alert | FR-S-02, UI-03, UI-05 | `frontend/src/App.test.tsx` |
+| A package page offers the zip only when it has a version; addresses name only a real id, anything else is "missing" | FR-S-02, SEC-05 | `frontend/src/App.test.tsx`, `frontend/src/router.test.ts` |
+| A change sends the session's CSRF token; the session address is relative so a path prefix is kept | SEC-09 | `frontend/src/api.test.ts` |
+| Strict types, lint and format pass; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run format:check`, the licence check |
+| The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_studio_web.py` (`test_the_built_pages_are_served_at_app...`, `test_no_pages_are_served...`) |
+| The pages are built in a Node stage from the lock file; Node is not in the final image | OPS-01 | `test_studio_dockerfile.py` |
