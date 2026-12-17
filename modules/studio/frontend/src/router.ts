@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
-export type Route = { page: "packages" } | { page: "package"; id: string } | { page: "missing" };
+export type Route =
+  | { page: "packages" }
+  | { page: "package"; id: string }
+  | { page: "outline"; id: string }
+  | { page: "missing" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -8,8 +12,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function parse(hash: string): Route {
   const path = hash.replace(/^#/, "").replace(/\/+$/, "");
   if (path === "" || path === "/packages") return { page: "packages" };
-  const match = /^\/packages\/(.+)$/.exec(path);
-  if (match?.[1] !== undefined && UUID.test(match[1])) return { page: "package", id: match[1] };
+  const match = /^\/packages\/([^/]+)(\/outline)?$/.exec(path);
+  if (match?.[1] !== undefined && UUID.test(match[1])) {
+    return match[2] === undefined
+      ? { page: "package", id: match[1] }
+      : { page: "outline", id: match[1] };
+  }
   return { page: "missing" };
 }
 

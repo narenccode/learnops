@@ -26,8 +26,26 @@ export const strings = {
   packageDetailsTitle: "Package {slug}",
   savedAt: "Saved {when}",
   download: "Download the zip",
+  openOutline: "Open the outline",
   outlineSoon:
-    "The outline and the item forms are not on this page yet. Download the zip to work on it outside Studio.",
+    "The item forms and saving are not on these pages yet. Download the zip to work on it outside Studio.",
+
+  outlineTitle: "Outline",
+  backToPackage: "Back to the package",
+  outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
+  weekHeading: "Week {number}: {title}",
+  weekEmpty: "This week has no activities.",
+  activityKind: "{type}, {id}",
+  activityPoints: "{points} points",
+  moveUp: "Move {title} up",
+  moveDown: "Move {title} down",
+  moveButtonUp: "Up",
+  moveButtonDown: "Down",
+  moved: "Moved {title} to place {place} of {total}.",
+  orderNotSaved:
+    "You changed the order here. It is not saved yet: saving comes later, so this order is lost when you leave the page.",
+  resetOrder: "Put the activities back in their first order",
+  orderReset: "The activities are back in their first order.",
 } as const;
 
 export function fill(text: string, values: Record<string, string | number>): string {

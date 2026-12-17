@@ -317,9 +317,14 @@ The editor's pages are React and TypeScript (strict), built with Vite to static 
 `modules/studio/frontend/`. They mirror the setup of Video's pages (same tools, same pinned lock file, same
 licence check). **This first slice has the setup, the session and two screens:** the package list
 (`GET /api/packages`) with an Open link, and a package page (`GET /api/packages/{id}`) with its version and a
-download of the zip (`/api/packages/{id}/export`). The outline, the item forms with the Markdown preview, save,
-the validation panel, build and download, and moving items by keyboard come in later pull requests, each
-waiting for its route.
+download of the zip (`/api/packages/{id}/export`). **The outline** (`#/packages/<id>/outline`,
+`GET /api/packages/{id}/outline`) lists the weeks and their activities (kind, idnumber, points). Each activity
+has **Up and Down buttons**, named by the item, so it can be moved with the keyboard alone: the pressed button
+keeps focus, the new place is announced to a screen reader, and the first and last items cannot go further. **The
+changed order is only held in the page for now** (it says so, and has a button to put the first order back):
+saving is the `PUT` route that is not written yet, so the order is lost when the page is left. Moving whole weeks is
+not built (week numbers are part of the file). The item forms with the Markdown preview, save, the validation
+panel, and build and download come in later pull requests, each waiting for its route.
 
 ```powershell
 cd modules/studio/frontend
