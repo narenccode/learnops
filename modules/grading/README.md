@@ -158,7 +158,9 @@ limits:                          # optional; can only lower the platform limits
   `[` or `{` characters are refused (a repeated command name would silently replace the first; deep nesting makes
   the parser take tens of seconds).
 - **The message names the field and what is allowed, and never repeats a value from the file**, which may hold a
-  secret pasted by mistake. At most 10 problems are shown. With a bad file the `command:` checks of the course
+  secret pasted by mistake. The one exception is a bad command name, which the field path has to show: a
+  newline or other control character in it is shown as `?` and a name over 64 characters is cut. At most 10
+  problems are shown. With a bad file the `command:` checks of the course
   cannot run and need grading by hand; other checks still run.
 - **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
   `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check

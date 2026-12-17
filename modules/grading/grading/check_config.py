@@ -206,9 +206,19 @@ def _load(text: str) -> object:
 _LISTS = frozenset({"argv", "requires", "starter_hashes"})
 
 
+_SHOWN_LONGEST = 64
+
+
+def _shown(name: str) -> str:
+    """A name from the file, made safe to print. A newline or a terminal escape becomes `?` and a long
+    name is cut, so a file cannot write into a log or a screen, or fill it."""
+    clean = "".join(char if char.isprintable() else "?" for char in name)
+    return clean if len(clean) <= _SHOWN_LONGEST else clean[:_SHOWN_LONGEST] + "..."
+
+
 def _path(location: tuple[int | str, ...]) -> str:
     """`commands.setup.argv[1]`: an index counts only inside a list, so a command named `1` is
-    `commands.1`."""
+    `commands.1`. A name from the file is shown through `_shown`."""
     path = ""
     previous: int | str | None = None
     for part in location:
@@ -217,7 +227,8 @@ def _path(location: tuple[int | str, ...]) -> str:
         if type(part) is int and previous in _LISTS:
             path += f"[{part}]"
         else:
-            path += f".{part}" if path else str(part)
+            name = _shown(str(part))
+            path += f".{name}" if path else name
         previous = part
     return path or messages.CHECK_CONFIG_FILE
 

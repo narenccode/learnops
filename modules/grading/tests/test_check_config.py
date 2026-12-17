@@ -140,6 +140,25 @@ def test_a_value_from_the_file_is_never_repeated() -> None:
     assert all(marker not in p.what for p in error.problems)
 
 
+def test_a_bad_command_name_is_made_safe_before_it_is_shown() -> None:
+    """The name is the one thing of the file that the field path has to show, so a newline or a
+    terminal escape in it must not reach a log or a screen, and a long one must not fill them."""
+    base = (
+        "schema: learnops.checks/v1\nimage: python312\ncommands:\n  {name}:\n"
+        "    argv: [make]\n    timeout_s: 5\n"
+    )
+    cases = {
+        '"setup\\n"': "commands.setup?",
+        '"se\\e[31mtup"': "commands.se?[31mtup",
+        '"' + "a" * 80 + '"': "commands." + "a" * 64 + "...",
+    }
+    for key, field in cases.items():
+        error = refused(base.format(name=key))
+        assert error.problems[0].field == field
+        assert "\x1b" not in str(error)
+        assert "setup\n" not in str(error)
+
+
 def test_a_command_word_is_not_repeated_either() -> None:
     word = f"word{secrets.token_hex(6)}"
     text = (
