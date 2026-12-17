@@ -11,7 +11,7 @@ commands a marking table may call: `command:setup` runs the `setup` entry and no
         argv: ["python", "-m", "compileall", "-q", "."]    # a list, never a shell string
         timeout_s: 120
         requires: ["bin:python"]                            # optional
-    starter_hashes: []          # optional: SHA-256 of starter files, for similarity
+    starter_hashes: []          # optional: SHA-256 of the raw bytes of starter files, for similarity
     limits: {memory_mb: 1024}   # optional: can only lower the platform limits
 
 This module is only the format: it turns the text of the file into a `CheckConfig`, or says what is

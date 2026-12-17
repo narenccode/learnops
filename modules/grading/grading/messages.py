@@ -307,7 +307,8 @@ CHECK_CONFIG_HINTS: Final = {
     "timeout_s": "must be a whole number of seconds from 1 to 600",
     "requires": "must be a list whose entries are bin:<program> or python:<package>",
     "starter_hashes": (
-        "must be a list of SHA-256 hashes, each 64 lower-case hexadecimal characters"
+        "must be a list of SHA-256 hashes of the raw bytes of a starter file, each 64 lower-case hexadecimal "
+        "characters"
     ),
     "limits": "must be a mapping with cpus, memory_mb and total_timeout_s, each optional",
     "cpus": "must be 1 or 2 (the platform allows 2)",

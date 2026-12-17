@@ -150,7 +150,8 @@ limits:                          # optional; can only lower the platform limits
 - `commands` has at least one entry. A name starts with a lower-case letter, then lower-case letters, digits, `-`
   and `_` (at most 64). `argv` is a list of 1 to 32 non-empty words without a NUL, never a shell string.
   `timeout_s` is a whole number from 1 to 600. `requires` entries are `bin:<program>` or `python:<package>`.
-- `starter_hashes` are SHA-256 of 64 lower-case hexadecimal characters. `limits` has `cpus` (1 or 2),
+- `starter_hashes` are the SHA-256 of a starter file's **raw bytes** (so a line-ending change gives another hash), each
+  64 lower-case hexadecimal characters. `limits` has `cpus` (1 or 2),
   `memory_mb` (1 to 2048) and `total_timeout_s` (1 to 600): the platform's own limits (PRD C3.5) are the ceiling.
 - **Nothing is repaired or converted:** `"120"` and `true` are not 120. Fields this version does not know are
   ignored. A YAML anchor or alias, a name written twice, a second document, a file over 64 KiB and more than 500
@@ -160,8 +161,8 @@ limits:                          # optional; can only lower the platform limits
   secret pasted by mistake. At most 10 problems are shown. With a bad file the `command:` checks of the course
   cannot run and need grading by hand; other checks still run.
 - **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
-  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Two points are for Student 3: whether the pre-check can
-  test both `bin:` and `python:` entries, and whether `starter_hashes` hash raw bytes or normalised line ends.
+  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
+  tests both `bin:` and `python:` entries (another kind only if B8.4 needs one), and `starter_hashes` hash raw bytes.
   There is nothing to undo: the module only reads text.
 ## Database (design §5)
 

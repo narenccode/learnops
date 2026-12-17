@@ -2623,8 +2623,8 @@ overwriting the result, no checks started, a failing demo retried) each failed a
 There is no loader, no `GRADING_CHECKS_DIR` reading, no image list check and no sandbox. The schema is private to
 Grading, so no contract changed (the guide's ruling on #112, 17 December 2026). Demo step: take `valid/full.yaml`,
 change `timeout_s` to `"120"`, and show the message that names `commands.setup.timeout_s`. Bloom level: Apply.
-**NOT VERIFIED:** nothing was run against a real course file, a lab or a sandbox. Open for Student 3: the `requires`
-pre-check kinds and what `starter_hashes` hash. Tests: `modules/grading/tests/test_check_config.py`; examples:
+**NOT VERIFIED:** nothing was run against a real course file, a lab or a sandbox. Settled with Student 3 on 17 December: the `requires`
+pre-check tests both kinds (another only if B8.4 needs one) and `starter_hashes` hash raw bytes. Tests: `modules/grading/tests/test_check_config.py`; examples:
 `modules/grading/tests/check_config_examples/`.
 
 | What is checked | PRD | Test(s) |
