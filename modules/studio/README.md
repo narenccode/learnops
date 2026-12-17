@@ -311,6 +311,20 @@ repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its
 taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
 JSON.
 
+## The text of one activity, and a preview of unsaved text (FR-S-01, FR-S-05)
+
+`GET /api/packages/{id}/activities/{idnumber}` returns the Markdown body of one activity of the current version
+(`body`), with its `type`, `title`, `points`, week (`section`), `has_body`, and the `version` number it belongs to,
+which a later save names. The activity is found by `idnumber`; two activities with the same idnumber are refused
+(422) instead of guessed. It has the same checks as the outline route and reads only `course.yaml` and that
+activity's file. A body that is missing, larger than 1 MiB or not text is refused (422), saying which file.
+
+`POST /api/render` takes `{"text": "...", "assignment_points": 25}` (the points are optional, for a graded
+assignment) and returns `{html, problems, removed}` with the same cleaning as the week preview. **Nothing is
+stored**, and no package is read. It needs the mentor or administrator role and the CSRF token and Origin of any
+change (SEC-09); the text is capped at 1 MiB (413 names the limit); the text is never logged. **Not built:** a rate
+limit on this route (a render of 1 MiB of Markdown takes a moment of CPU in a thread of the service).
+
 ## Pages (front end, PRD C1; UI-01 to UI-07, part)
 
 The editor's pages are React and TypeScript (strict), built with Vite to static files in

@@ -127,6 +127,18 @@ PREVIEW_COURSE_UNREADABLE = (
 PREVIEW_REASON_NOT_TEXT = "it is not text"
 PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
 PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+# --- one activity's text, and a preview of text that is not saved (activity_web.py, FR-S-01, FR-S-05) ---
+ACTIVITY_NOT_FOUND = "This package has no activity {idnumber}. Choose one of the activities in the outline."
+ACTIVITY_AMBIGUOUS = (
+    "Two activities of this package have the idnumber {idnumber}, so Studio cannot tell which one to "
+    "open. Make every idnumber unique in course.yaml and save a new version."
+)
+RENDER_BAD_REQUEST = (
+    "The text to preview was not sent in the expected form, so nothing was shown. Reload the page and "
+    "try again; tell your administrator if it happens again."
+)
+RENDER_TOO_LARGE = "The text is longer than {limit}, so it was not previewed. Split it into smaller pages."
+RENDER_LENGTH_REQUIRED = "The text did not say how large it is, so it was not read. Reload the page and try again."
 PREVIEW_BODY_HINT = (
     "Fix the file named in course.yaml and save a new version; the other activities are shown "
     "as they are."
