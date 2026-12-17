@@ -126,6 +126,12 @@ function Weeks({ packageId, sections }: { packageId: string; sections: SectionOu
                       </small>
                     </span>
                     <span className="actions">
+                      <a
+                        href={`#/packages/${packageId}/activities/${encodeURIComponent(activity.idnumber)}`}
+                        aria-label={fill(strings.editActivity, { title: activity.title })}
+                      >
+                        {strings.editButton}
+                      </a>
                       <button
                         type="button"
                         data-move={activity.idnumber}

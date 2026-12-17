@@ -55,3 +55,31 @@ export interface Package {
   created_at: string;
   current: Version | null;
 }
+
+/** One activity's Markdown, from `GET /api/packages/{id}/activities/{idnumber}`. `version` is the number to send as
+ * `base` when saving. */
+export interface ActivityBody {
+  package_id: string;
+  version: number;
+  idnumber: string;
+  type: string;
+  title: string;
+  points: number | null;
+  section: { number: number; title: string };
+  has_body: boolean;
+  body: string;
+}
+
+/** The answer of `POST /api/render`: the cleaned HTML of text that is not saved. */
+export interface Rendered {
+  html: string;
+  problems: Problem[];
+  removed: string[];
+}
+
+/** The answer of `PUT /api/packages/{id}/activities/{idnumber}?base=<n>`. */
+export interface Saved {
+  package_id: string;
+  version: Version;
+  changed: boolean;
+}

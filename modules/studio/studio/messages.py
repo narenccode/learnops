@@ -127,6 +127,22 @@ PREVIEW_COURSE_UNREADABLE = (
 PREVIEW_REASON_NOT_TEXT = "it is not text"
 PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
 PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+# --- one activity's text, and a preview of text that is not saved (activity_web.py, FR-S-01, FR-S-05) ---
+ACTIVITY_NOT_FOUND = "This package has no activity {idnumber}. Choose one of the activities in the outline."
+ACTIVITY_AMBIGUOUS = (
+    "Two activities of this package have the idnumber {idnumber}, so Studio cannot tell which one to "
+    "open. Make every idnumber unique in course.yaml and save a new version."
+)
+RENDER_BAD_REQUEST = (
+    "The text to preview was not sent in the expected form, so nothing was shown. Reload the page and "
+    "try again; tell your administrator if it happens again."
+)
+RENDER_BUSY = (
+    "Studio is making other previews right now, so this one was not made. Wait a few seconds and "
+    "choose Preview again."
+)
+RENDER_TOO_LARGE = "The text is longer than {limit}, so it was not previewed. Split it into smaller pages."
+RENDER_LENGTH_REQUIRED = "The text did not say how large it is, so it was not read. Reload the page and try again."
 PREVIEW_BODY_HINT = (
     "Fix the file named in course.yaml and save a new version; the other activities are shown "
     "as they are."
@@ -234,10 +250,6 @@ ACTIVITY_TEXT_NOT_UTF8 = (
     "The text is not valid UTF-8 text, so nothing was saved. Save it again from Course Studio, or "
     "remove any special characters that came from another program."
 )
-ACTIVITY_NOT_FOUND = (
-    "No activity with the idnumber {idnumber} is in this package. Open the outline again and choose "
-    "the activity from there."
-)
 ACTIVITY_PROTECTED = (
     "The activity {idnumber} is a protected item (the final project, the course feedback or an item "
     "your site protects). Course Studio never changes it; change it in Moodle."
@@ -245,10 +257,6 @@ ACTIVITY_PROTECTED = (
 ACTIVITY_NO_BODY = (
     "The activity {idnumber} has no text file in course.yaml, so there is nothing to save the text "
     "into. Add a body file to the activity first."
-)
-ACTIVITY_DUPLICATE = (
-    "More than one activity in this package has the idnumber {idnumber}, so Course Studio cannot tell "
-    "which one to change. Give each activity its own idnumber in course.yaml and save a new version."
 )
 ACTIVITY_BODY_SHARED = (
     "The text file of the activity {idnumber} is also used by another activity, so saving here would "

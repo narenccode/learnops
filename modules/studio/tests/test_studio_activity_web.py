@@ -1,260 +1,241 @@
-"""FR-S-01, FR-S-02, FR-S-10, SEC-02, SEC-05, SEC-09: saving the text of one activity (design section 6).
+"""FR-S-01, FR-S-05: one activity's Markdown text, and the preview of text that is not saved (design section 6).
 
-`PUT /api/packages/{id}/activities/{idnumber}?base=<n>` takes the Markdown of one activity as the raw
-body and stores a new version of the package in which only that activity's body file differs. The order
-of the checks is part of the behaviour: session, role, CSRF token and Origin, the package and its course,
-the version the author opened, the announced size, and only then is the body read.
-
-The session, the course links and the package store are small fakes here, so these tests need no
-database; the SQL is in test_studio_activity_sql.py. Test data only: the B8.2 sample course.
+The session, the course links and the package store are the small fakes of the other route tests, and the
+stored zip is the B8.2 sample course or a small zip made here, so these tests need no database. Test data
+only: made-up issuer, users and courses.
 """
 
 from __future__ import annotations
 
 import io
-import tempfile
-import zipfile
-from collections.abc import Callable, Iterator
-from pathlib import Path
+import secrets
+import threading
+from collections.abc import Iterator
 from typing import Any
-from uuid import UUID
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 from test_studio_packages_create import (
     BASE_URL,
+    CSRF,
     HEADERS,
     SETTINGS_ENV,
-    CSRF,
     SessionsWithToken,
-    as_user,
 )
 from test_studio_packages_web import (
-    EMPTY_PACKAGE,
-    LINK_A,
     PACKAGE_A,
-    PACKAGE_B,
     UNKNOWN,
     FakeLinks,
-    FakePackages,
+    as_user,
     log_stream,  # noqa: F401  (a fixture, used by name)
-    version,
+)
+from test_studio_preview_web import (
+    ZipPackages,
+    course_yaml,
+    page,
+    record_reads,
+    sample,  # noqa: F401  (a fixture, used by name)
+    sample_zip,  # noqa: F401  (a fixture the sample one uses)
+    zip_bytes,
 )
 
-from studio import messages
-from studio.auth import AccessRefused  # noqa: F401
 from studio.config import Settings
-from studio.package_store import Author, Package, PackageStoreError, Version
-from studio.package_zip import Limits, export_zip
-from studio.preview_web import MAX_BODY_BYTES
 from studio.web import create_app
 
-B82 = (
-    Path(__file__).resolve().parents[3] / "testdata" / "b8-2-sample-course" / "package"
-)
-GUIDE = "weeks/01-guide.md"
-TEXT = "# Week 1\n\nA new first paragraph, with an accent: caf\u00e9.\n"
+GUIDE = f"/api/packages/{PACKAGE_A}/activities/wk-01-guide"
+TASK = f"/api/packages/{PACKAGE_A}/activities/wk-01-task"
+RENDER = "/api/render"
 
 
-def package_zip(
-    edit: Callable[[dict[str, Any]], None] | None = None,
-    add: dict[str, bytes] | None = None,
-) -> bytes:
-    """The B8.2 package as a zip; `edit` may change its course.yaml and `add` adds files."""
-    with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp) / "package"
-        import shutil
-
-        shutil.copytree(B82, root)
-        if edit is not None:
-            document = yaml.safe_load(
-                (root / "course.yaml").read_text(encoding="utf-8")
-            )
-            edit(document)
-            (root / "course.yaml").write_text(
-                yaml.safe_dump(document, allow_unicode=True, sort_keys=False),
-                encoding="utf-8",
-            )
-        for name, data in (add or {}).items():
-            (root / name).write_bytes(data)
-        archive = Path(temp) / "package.zip"
-        export_zip(root, archive)
-        return archive.read_bytes()
+def mentor(client: TestClient) -> TestClient:
+    return as_user(client, "mentor-a")
 
 
-def files_of(content: bytes) -> dict[str, bytes]:
-    with zipfile.ZipFile(io.BytesIO(content)) as handle:
-        return {
-            info.filename: handle.read(info)
-            for info in handle.infolist()
-            if not info.is_dir()
-        }
-
-
-class SavingPackages(FakePackages):
-    """The read fake of the other test file, with an export of a real zip and a save."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.zip_bytes = package_zip()
-        self.exported_number = 3  # what the stored current version is called
-        self.saved: list[dict[str, Any]] = []
-        self.save_error: PackageStoreError | None = None
-        self.save_returns = 4
-
-    def export(self, found: Package, destination: Path) -> Version:
-        self.calls.append(("export", found.id))
-        self.destinations.append(destination)
-        destination.write_bytes(self.zip_bytes)
-        return version(found.id, number=self.exported_number)
-
-    def save(
-        self,
-        course_link_id: UUID,
-        package_id: UUID,
-        folder: Path,
-        author: Author,
-        *,
-        base_number: int,
-        context_id: str,
-        limits: Limits | None = None,
-    ) -> Version:
-        files = {
-            path.relative_to(folder).as_posix(): path.read_bytes()
-            for path in folder.rglob("*")
-            if path.is_file()
-        }
-        self.saved.append(
-            {
-                "course_link_id": course_link_id,
-                "package_id": package_id,
-                "folder": folder,
-                "files": files,
-                "author": author,
-                "base_number": base_number,
-                "context_id": context_id,
-                "limits": limits,
-            }
-        )
-        if self.save_error:
-            raise self.save_error
-        return version(package_id, number=self.save_returns)
-
-
-@pytest.fixture
-def packages() -> SavingPackages:
-    return SavingPackages()
-
-
-@pytest.fixture
-def links() -> FakeLinks:
-    return FakeLinks()
-
-
-def make_client(packages: FakePackages | None, links: FakeLinks) -> TestClient:
+def small(entries: dict[str, bytes]) -> tuple[TestClient, ZipPackages]:
+    """A client over a small zip, with the token and Origin checks switched on."""
+    packages = ZipPackages(zip_bytes(entries))
     app = create_app(
         Settings.from_env(SETTINGS_ENV),
         sessions=SessionsWithToken(),
-        course_links=links,
+        course_links=FakeLinks(),
         packages=packages,
     )
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, raise_server_exceptions=False), packages
 
 
 @pytest.fixture
-def client(
-    packages: SavingPackages,
-    links: FakeLinks,
-    log_stream: io.StringIO,  # noqa: F811
-) -> Iterator[TestClient]:
-    yield make_client(packages, links)
+def renderer(log_stream: io.StringIO) -> Iterator[TestClient]:  # noqa: F811
+    client, _ = small({"course.yaml": course_yaml(page("p1", "a.md")), "a.md": b"x"})
+    yield mentor(client)
 
 
-def put(
-    client: TestClient,
-    who: str = "mentor-a",
-    *,
-    package: object = PACKAGE_A,
-    idnumber: str = "wk-01-guide",
-    base: str | None = "3",
-    content: bytes | Iterator[bytes] | None = None,
-    headers: dict[str, str] | None = None,
-) -> Any:
-    as_user(client, who)
-    url = f"/api/packages/{package}/activities/{idnumber}"
-    if base is not None:
-        url += f"?base={base}"
-    return client.put(
-        url,
-        content=TEXT.encode("utf-8") if content is None else content,
-        headers=HEADERS if headers is None else headers,
+# --- GET /api/packages/{id}/activities/{idnumber} ------------------------------------------------
+
+
+def test_the_markdown_of_one_activity_is_returned_with_its_place_and_the_version(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+) -> None:
+    client, _ = sample
+    response = mentor(client).get(GUIDE)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["package_id"] == str(PACKAGE_A)
+    assert body["idnumber"] == "wk-01-guide"
+    assert body["type"] == "page"
+    assert body["section"]["number"] == 4
+    assert (
+        body["version"] == 3
+    )  # the version the fake store holds; a later save names it
+    assert body["has_body"] is True
+    assert "Publish it at a web address" in body["body"]  # the Markdown, not the HTML
+    assert "<p>" not in body["body"]
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_an_assignment_carries_its_points(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+) -> None:
+    client, _ = sample
+    body = mentor(client).get(TASK).json()
+    assert body["type"] == "assignment"
+    assert body["points"] == 25
+
+
+def test_only_course_yaml_and_that_activitys_file_are_read(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = sample
+    names = record_reads(monkeypatch)
+    mentor(client).get(GUIDE)
+    assert names == ["course.yaml", "weeks/01-guide.md"]
+
+
+def test_an_activity_is_found_by_idnumber_never_by_position_or_a_near_name(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+) -> None:
+    client, _ = sample
+    for wrong in (
+        "0",
+        "1",
+        "WK-01-GUIDE",
+        "wk-01-guid",
+        "x" * 500,
+    ):
+        response = mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/{wrong}")
+        assert response.status_code == 404, wrong
+        assert response.json()["error"] == "activity_not_found"
+        assert (
+            "x" * 100 not in response.text
+        )  # a long value is cut, never echoed back in full
+
+
+def test_a_file_name_with_a_slash_never_reaches_the_zip(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = sample
+    names = record_reads(monkeypatch)
+    response = mentor(client).get(
+        f"/api/packages/{PACKAGE_A}/activities/weeks%2f01-guide.md"
     )
-
-
-def exports(packages: SavingPackages) -> list[object]:
-    return [value for call, value in packages.calls if call == "export"]
-
-
-# --- who may save (FR-S-10, SEC-02, EXT-07) ------------------------------------------------------
-
-
-def test_without_a_session_nothing_is_saved(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = client.put(
-        f"/api/packages/{PACKAGE_A}/activities/wk-01-guide?base=3",
-        content=b"x",
-        headers=HEADERS,
-    )
-    assert response.status_code == 401
-    assert response.json()["error"] == "session_ended"
-    assert packages.saved == [] and exports(packages) == []
-
-
-def test_a_learner_is_refused_and_nothing_is_read_or_saved(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, "learner")
-    assert response.status_code == 403
-    assert response.json()["error"] == "not_allowed"
-    assert packages.saved == [] and exports(packages) == []
-
-
-def test_a_mentor_of_another_course_is_refused(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, "mentor-b")
-    assert response.status_code == 403
-    assert packages.saved == [] and exports(packages) == []
-
-
-def test_an_unknown_package_and_a_malformed_id_are_a_404(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    assert put(client, package=UNKNOWN).status_code == 404
-    assert put(client, package="not-a-uuid").status_code == 404
-    assert put(client, package=str(PACKAGE_A).upper()).status_code == 404
-    assert packages.saved == []
-
-
-def test_a_package_without_a_version_is_a_404(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, package=EMPTY_PACKAGE, base="1")
     assert response.status_code == 404
-    assert packages.saved == [] and exports(packages) == []
+    assert "weeks/01-guide.md" not in names
 
 
-def test_a_package_of_another_course_is_a_403_for_a_mentor(
-    client: TestClient, packages: SavingPackages
+def test_an_activity_without_a_body_file_has_an_empty_text(
+    log_stream: io.StringIO,  # noqa: F811
 ) -> None:
-    response = put(client, "mentor-a", package=PACKAGE_B)
-    assert response.status_code == 403
-    assert packages.saved == []
+    yaml = course_yaml("      - type: page\n        idnumber: p1\n        title: Empty")
+    client, _ = small({"course.yaml": yaml})
+    body = mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/p1").json()
+    assert body["body"] == "" and body["has_body"] is False
 
 
-# --- the CSRF token and the Origin (SEC-09) ------------------------------------------------------
+def test_two_activities_with_one_idnumber_are_not_guessed_between(
+    log_stream: io.StringIO,  # noqa: F811
+) -> None:
+    yaml = course_yaml(page("same", "a.md"), page("same", "b.md"))
+    client, _ = small({"course.yaml": yaml, "a.md": b"A", "b.md": b"B"})
+    response = mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/same")
+    assert response.status_code == 422
+    assert response.json()["error"] == "activity_ambiguous"
+    assert "unique" in response.json()["message"]
+
+
+@pytest.mark.parametrize(
+    ("entries", "code"),
+    [
+        ({}, "body_missing"),
+        ({"a.md": b"\xff\xfe\x00bad"}, "body_not_text"),
+        ({"a.md": b"x" * (1024 * 1024 + 1)}, "body_too_large"),
+    ],
+)
+def test_a_body_that_cannot_be_read_says_which_file_and_what_to_do(
+    log_stream: io.StringIO,  # noqa: F811
+    entries: dict[str, bytes],
+    code: str,
+) -> None:
+    client, _ = small({"course.yaml": course_yaml(page("p1", "a.md")), **entries})
+    response = mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/p1")
+    assert response.status_code == 422
+    assert response.json()["error"] == code
+    assert "a.md" in response.json()["message"]
+
+
+def test_the_read_has_the_same_checks_as_the_outline(
+    sample: tuple[TestClient, ZipPackages],  # noqa: F811
+) -> None:
+    client, packages = sample
+    assert client.get(GUIDE).status_code == 401
+    assert as_user(client, "learner").get(GUIDE).status_code == 403
+    assert as_user(client, "mentor-b").get(GUIDE).status_code == 403
+    assert ("export", PACKAGE_A) not in packages.calls
+    assert as_user(client, "admin").get(GUIDE).status_code == 200
+    for bad in (UNKNOWN, "not-an-id", str(PACKAGE_A).upper()):
+        found = mentor(client).get(f"/api/packages/{bad}/activities/wk-01-guide")
+        assert found.status_code == 404
+
+
+# --- POST /api/render ---------------------------------------------------------------------------
+
+
+def render(client: TestClient, payload: Any, **kwargs: Any) -> Any:
+    headers = kwargs.pop("headers", HEADERS)
+    return client.post(RENDER, json=payload, headers=headers, **kwargs)
+
+
+def test_text_is_rendered_with_the_same_cleaning_as_the_preview(
+    renderer: TestClient,
+) -> None:
+    text = '# Hello\n\n<script>alert(1)</script><b onclick="x()">bold</b>\n\n[a](javascript:x)'
+    response = render(renderer, {"text": text})
+    assert response.status_code == 200
+    body = response.json()
+    assert "<h1>Hello</h1>" in body["html"]
+    for forbidden in ("<script", "onclick", 'href="javascript'):
+        assert forbidden not in body["html"]
+    assert body["removed"]  # what the cleaning took out is named
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_a_graded_assignments_marking_table_is_checked_against_its_points(
+    renderer: TestClient,
+) -> None:
+    response = render(renderer, {"text": "No table here.", "assignment_points": 25})
+    assert response.status_code == 200
+    assert response.json()["problems"]  # a graded assignment needs its marking table
+    assert render(renderer, {"text": "No table here."}).json()["problems"] == []
+
+
+def test_nothing_is_stored_and_no_package_is_read(
+    log_stream: io.StringIO,  # noqa: F811
+) -> None:
+    client, packages = small(
+        {"course.yaml": course_yaml(page("p1", "a.md")), "a.md": b"x"}
+    )
+    assert render(mentor(client), {"text": "hello"}).status_code == 200
+    assert packages.calls == []
 
 
 @pytest.mark.parametrize(
@@ -263,359 +244,156 @@ def test_a_package_of_another_course_is_a_403_for_a_mentor(
         {"Origin": BASE_URL},  # no token
         {"X-LearnOps-CSRF": CSRF},  # no Origin
         {"X-LearnOps-CSRF": "x" * len(CSRF), "Origin": BASE_URL},  # wrong token
-        {"X-LearnOps-CSRF": CSRF, "Origin": "https://evil.example.test"},
-        {"X-LearnOps-CSRF": CSRF, "Origin": "null"},
-        {},
+        {"X-LearnOps-CSRF": CSRF, "Origin": "https://evil.example.test"},  # other site
     ],
 )
-def test_a_save_without_the_right_token_and_origin_is_refused(
-    client: TestClient, packages: SavingPackages, headers: dict[str, str]
+def test_a_render_without_the_right_token_and_origin_is_refused(
+    renderer: TestClient, headers: dict[str, str]
 ) -> None:
-    response = put(client, headers=headers)
+    response = render(renderer, {"text": "hi"}, headers=headers)
     assert response.status_code == 403
     assert response.json()["error"] == "csrf_refused"
-    assert packages.saved == [] and exports(packages) == []
 
 
-def test_the_csrf_check_comes_before_the_package_is_looked_up(
-    client: TestClient, packages: SavingPackages
+def test_without_a_session_or_as_a_learner_nothing_is_rendered(
+    renderer: TestClient,
 ) -> None:
-    response = put(client, package=UNKNOWN, headers={})
-    assert response.status_code == 403  # not 404: a forged request learns nothing
-    assert response.json()["error"] == "csrf_refused"
+    renderer.cookies.clear()
+    assert render(renderer, {"text": "hi"}).status_code == 401
+    assert render(as_user(renderer, "learner"), {"text": "hi"}).status_code == 403
+    assert render(as_user(renderer, "admin"), {"text": "hi"}).status_code == 200
 
 
-def test_without_the_gateway_address_a_save_is_refused_with_the_setting_named(
-    packages: SavingPackages,
-    links: FakeLinks,
-    log_stream: io.StringIO,  # noqa: F811
-) -> None:
-    client = TestClient(
-        create_app(
-            Settings.from_env({}),
-            sessions=SessionsWithToken(),
-            course_links=links,
-            packages=packages,
-        ),
-        raise_server_exceptions=False,
-    )
-    response = put(client)
-    assert response.status_code == 503
-    assert response.json()["error"] == "gateway_url_not_set"
-    assert packages.saved == []
-
-
-# --- the version the author opened -----------------------------------------------------------------
+def test_the_role_is_checked_before_the_token(renderer: TestClient) -> None:
+    response = render(as_user(renderer, "learner"), {"text": "hi"}, headers={})
+    assert response.json()["error"] == "not_allowed"
 
 
 @pytest.mark.parametrize(
-    "base", [None, "", "0", "-1", "03", "x", "1.5", " 3", "3 ", "9" * 40, "٣"]
+    "payload",
+    [
+        [],
+        "text",
+        {},
+        {"text": 5},
+        {"text": None},
+        {"text": "x", "assignment_points": "25"},
+        {"text": "x", "assignment_points": True},
+        {"text": "x", "assignment_points": -1},
+        {"text": "x", "assignment_points": 2.5},
+    ],
 )
-def test_a_missing_or_malformed_base_is_a_400(
-    client: TestClient, packages: SavingPackages, base: str | None
+def test_a_body_in_the_wrong_form_is_a_400_with_what_to_do(
+    renderer: TestClient, payload: Any
 ) -> None:
-    response = put(client, base=base)
+    response = render(renderer, payload)
     assert response.status_code == 400
-    assert response.json()["error"] == "bad_base"
-    assert packages.saved == [] and exports(packages) == []
+    assert response.json()["error"] == "bad_request"
 
 
-def test_a_base_that_is_not_the_stored_version_is_a_409_and_nothing_is_saved(
-    client: TestClient, packages: SavingPackages
+def test_text_that_is_not_json_is_a_400(renderer: TestClient) -> None:
+    response = renderer.post(RENDER, content=b"not json", headers=HEADERS)
+    assert response.status_code == 400
+
+
+def test_the_text_is_capped_far_below_a_stored_body_and_the_cap_is_named(
+    renderer: TestClient,
 ) -> None:
-    packages.exported_number = (
-        5  # someone saved twice since the author opened version 3
-    )
-    response = put(client, base="3")
-    assert response.status_code == 409
-    assert response.json()["error"] == "version_conflict"
-    assert response.json()["message"] == messages.STORE_CONFLICT
-    assert packages.saved == []  # the text was not put on top of newer work
+    ok = render(renderer, {"text": "a" * (64 * 1024)})
+    assert ok.status_code == 200
+    big = render(renderer, {"text": "a" * (64 * 1024 + 1)})
+    assert big.status_code == 413
+    assert big.json()["error"] == "render_too_large"
+    assert "64 KB" in big.json()["message"]
 
 
-# --- the body: announced size, size and text (SEC-05) ---------------------------------------------
-
-
-def test_a_body_that_does_not_say_how_large_it_is_is_a_411(
-    client: TestClient, packages: SavingPackages
+def test_a_request_far_over_the_cap_is_refused_from_its_announced_size(
+    renderer: TestClient,
 ) -> None:
-    response = put(client, content=iter([b"# one", b" two"]))  # sent in chunks
+    content = b"{" + b" " * (5 * 1024 * 1024) + b"}"
+    assert renderer.post(RENDER, content=content, headers=HEADERS).status_code == 413
+
+
+def test_a_request_with_no_length_is_a_411(renderer: TestClient) -> None:
+    def chunks() -> Iterator[bytes]:
+        yield b'{"text": "hi"}'
+
+    response = renderer.post(RENDER, content=chunks(), headers=HEADERS)
     assert response.status_code == 411
     assert response.json()["error"] == "length_required"
-    assert packages.saved == [] and exports(packages) == []
 
 
-def test_a_body_over_the_limit_is_a_413_and_is_not_read_or_saved(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, content=b"x" * (MAX_BODY_BYTES + 1))
-    assert response.status_code == 413
-    assert response.json()["error"] == "text_too_large"
-    assert packages.saved == [] and exports(packages) == []
+def test_the_text_is_never_written_to_the_log(log_stream: io.StringIO) -> None:  # noqa: F811
+    client, _ = small({"course.yaml": course_yaml(page("p1", "a.md")), "a.md": b"x"})
+    marker = secrets.token_hex(8)  # made up for each run
+    render(mentor(client), {"text": marker})
+    mentor(client).get(f"/api/packages/{PACKAGE_A}/activities/p1")
+    assert marker not in log_stream.getvalue()
+    assert CSRF not in log_stream.getvalue()
 
 
-def test_a_body_exactly_at_the_limit_is_saved(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, content=b"x" * MAX_BODY_BYTES)
-    assert response.status_code == 200
-    assert len(packages.saved[0]["files"][GUIDE]) == MAX_BODY_BYTES
-
-
-@pytest.mark.parametrize(
-    "data", [b"\xff\xfe not utf-8", b"abc\x00def", "caf\u00e9".encode("latin-1")]
-)
-def test_a_body_that_is_not_clean_utf8_text_is_a_400(
-    client: TestClient, packages: SavingPackages, data: bytes
-) -> None:
-    response = put(client, content=data)
+def test_a_lone_surrogate_is_a_400_not_a_500(renderer: TestClient) -> None:
+    """`\ud800` is valid JSON but cannot be written back as UTF-8, so the answer would have failed."""
+    response = renderer.post(
+        RENDER,
+        content=b'{"text": "a\\ud800b"}',
+        headers={**HEADERS, "Content-Type": "application/json"},
+    )
     assert response.status_code == 400
-    assert response.json()["error"] == "text_not_utf8"
-    assert packages.saved == []
+    assert response.json()["error"] == "bad_request"
 
 
-def test_a_body_longer_than_it_announced_is_still_capped(
-    client: TestClient, packages: SavingPackages
+def test_text_of_many_four_byte_characters_is_counted_in_bytes(
+    renderer: TestClient,
 ) -> None:
-    lying = {
-        **HEADERS,
-        "content-length": "10",
-    }  # says 10 bytes, sends more than the cap
-    response = put(client, content=b"x" * (MAX_BODY_BYTES + 1), headers=lying)
-    assert response.status_code == 413
-    assert response.json()["error"] == "text_too_large"
-    assert packages.saved == []
+    assert (
+        render(renderer, {"text": "\U0001f600" * (16 * 1024)}).status_code == 200
+    )  # exactly 64 KB
+    assert render(renderer, {"text": "\U0001f600" * (16 * 1024 + 1)}).status_code == 413
 
 
-# --- what is saved ----------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("who", ["mentor-a", "admin"])
-def test_a_mentor_and_an_administrator_save_one_activity_and_nothing_else_changes(
-    client: TestClient, packages: SavingPackages, who: str
-) -> None:
-    response = put(client, who)
-    assert response.status_code == 200
-    answer = response.json()
-    assert answer["package_id"] == str(PACKAGE_A)
-    assert answer["version"]["number"] == 4
-    assert answer["changed"] is True
-    assert response.headers["cache-control"] == "no-store"
-    (call,) = packages.saved
-    assert call["course_link_id"] == UUID(LINK_A)  # the course of the launch
-    assert call["package_id"] == PACKAGE_A
-    assert call["base_number"] == 3
-    assert call["context_id"] == "42"
-    assert call["author"].iss == "https://moodle.example.test"
-    assert call["files"][GUIDE] == TEXT.encode("utf-8")
-    original = files_of(packages.zip_bytes)
-    assert {k: v for k, v in call["files"].items() if k != GUIDE} == {
-        k: v for k, v in original.items() if k != GUIDE
-    }
-    assert call["files"][GUIDE] != original[GUIDE]  # the test would be empty otherwise
-
-
-def test_text_is_stored_as_it_was_sent_line_endings_and_a_missing_last_newline_too(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    sent = "line one\r\nline two\r\n\r\nno newline at the end".encode("utf-8")
-    assert put(client, content=sent).status_code == 200
-    assert packages.saved[0]["files"][GUIDE] == sent
-
-
-def test_a_save_that_changed_nothing_says_so(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    packages.save_returns = 3  # the store found the text identical and kept version 3
-    answer = put(client).json()
-    assert answer["version"]["number"] == 3
-    assert answer["changed"] is False
-
-
-def test_the_answer_holds_no_author_no_storage_path_and_no_course_link(
-    client: TestClient,
-) -> None:
-    text = put(client).text
-    assert "author" not in text and "storage" not in text and LINK_A not in text
-    assert "sub" not in text
-
-
-def test_the_unpacked_folder_is_gone_afterwards_and_when_the_save_fails(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    put(client)
-    packages.save_error = PackageStoreError("audit_failed", messages.STORE_AUDIT_FAILED)
-    put(client)
-    assert len(packages.saved) == 2
-    for call in packages.saved:
-        assert isinstance(call["folder"], Path) and not call["folder"].exists()
-    for destination in packages.destinations:
-        assert not destination.exists()
-
-
-@pytest.mark.parametrize(
-    ("code", "status"),
-    [
-        ("version_conflict", 409),
-        ("not_found", 404),
-        ("audit_failed", 503),
-        ("database_unavailable", 503),
-        ("storage_failed", 503),
-        ("read_failed", 500),
-    ],
-)
-def test_a_store_error_becomes_its_status_and_its_sentence(
-    client: TestClient, packages: SavingPackages, code: str, status: int
-) -> None:
-    packages.save_error = PackageStoreError(code, "A sentence that says what to do.")
-    response = put(client)
-    assert response.status_code == status
-    assert response.json()["error"] == code
-    assert response.json()["message"] == "A sentence that says what to do."
-
-
-def test_an_error_code_this_version_does_not_know_is_a_general_500(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    packages.save_error = PackageStoreError("surprise", "db at 10.0.0.5 says no")
-    response = put(client)
-    assert response.status_code == 500
-    assert "10.0.0.5" not in response.text
-
-
-def test_a_service_that_cannot_save_says_which_settings_are_missing(
-    links: FakeLinks,
+def test_only_a_few_renders_run_at_once_and_the_next_is_told_to_wait(
     log_stream: io.StringIO,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = make_client(FakePackages(), links)  # a store that can only read
-    response = put(client)
-    assert response.status_code == 503
-    assert response.json()["error"] == "packages_not_configured"
+    from studio import activity_web
 
+    started, release = threading.Semaphore(0), threading.Event()
+    real = activity_web.render_page
 
-# --- which activity: by idnumber, never by position or name ---------------------------------------
+    def slow(text: str, **kwargs: Any) -> Any:
+        started.release()
+        release.wait(10)
+        return real(text, **kwargs)
 
+    monkeypatch.setattr(activity_web, "render_page", slow)
+    client, _ = small({"course.yaml": course_yaml(page("p1", "a.md")), "a.md": b"x"})
+    answers: list[int] = []
 
-def test_an_idnumber_that_is_not_in_the_package_is_a_404(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    response = put(client, idnumber="wk-09-guide")
-    assert response.status_code == 404
-    assert response.json()["error"] == "activity_not_found"
-    assert packages.saved == []
+    def send() -> None:
+        answers.append(
+            render(mentor(TestClient(client.app)), {"text": "hi"}).status_code
+        )
 
-
-def test_a_title_or_a_position_is_not_an_idnumber(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    assert put(client, idnumber="Week 1 guide").status_code == 404
-    assert put(client, idnumber="0").status_code == 404
-    assert put(client, idnumber="weeks%2F01-guide.md").status_code == 404
-    assert packages.saved == []
-
-
-@pytest.mark.parametrize("idnumber", ["final-project", "course-feedback"])
-def test_a_protected_item_is_refused_before_the_package_is_even_read(
-    client: TestClient, packages: SavingPackages, idnumber: str
-) -> None:
-    response = put(client, idnumber=idnumber)
-    assert response.status_code == 403
-    assert response.json()["error"] == "activity_protected"  # PRD B1.4, never changed
-    assert packages.saved == [] and exports(packages) == []
-
-
-def test_an_activity_without_a_body_file_is_a_409_and_is_not_given_one(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    def drop_body(document: dict[str, Any]) -> None:
-        del document["sections"][0]["activities"][0]["body"]
-
-    packages.zip_bytes = package_zip(drop_body)
-    response = put(client)
-    assert response.status_code == 409
-    assert response.json()["error"] == "activity_no_body"
-    assert packages.saved == []
-
-
-def test_two_activities_with_one_idnumber_are_refused_not_guessed(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    def duplicate(document: dict[str, Any]) -> None:
-        document["sections"][1]["activities"][0]["idnumber"] = "wk-01-guide"
-
-    packages.zip_bytes = package_zip(duplicate)
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["error"] == "activity_duplicate"
-    assert packages.saved == []
-
-
-def test_a_body_file_shared_by_two_activities_is_refused_so_one_edit_cannot_change_two(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    def share(document: dict[str, Any]) -> None:
-        document["sections"][0]["activities"][1]["body"] = GUIDE
-
-    packages.zip_bytes = package_zip(share)
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["error"] == "body_shared"
-    assert packages.saved == []
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        "../escape.md",
-        "weeks/../../escape.md",
-        "/etc/passwd",
-        "C:/Windows/win.ini",
-        "weeks\\01-guide.md",
-        "course.yaml",
-        "weeks",
-    ],
-)
-def test_a_body_path_that_leaves_the_package_or_is_the_course_file_is_refused(
-    client: TestClient, packages: SavingPackages, body: str
-) -> None:
-    def point(document: dict[str, Any]) -> None:
-        document["sections"][0]["activities"][0]["body"] = body
-
-    packages.zip_bytes = package_zip(point)
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["error"] in ("body_path_unsafe", "body_missing")
-    assert packages.saved == []
-
-
-def test_a_body_file_that_is_not_in_the_package_is_refused_and_not_created(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    def point(document: dict[str, Any]) -> None:
-        document["sections"][0]["activities"][0]["body"] = "weeks/99-missing.md"
-
-    packages.zip_bytes = package_zip(point)
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["error"] == "body_missing"
-    assert packages.saved == []
-
-
-def test_a_stored_zip_that_cannot_be_read_is_a_422_with_what_to_do(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    packages.zip_bytes = b"this is not a zip"
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["message"]
-    assert packages.saved == []
-
-
-def test_a_course_file_that_is_not_usable_is_refused_by_the_same_reader_as_the_preview(
-    client: TestClient, packages: SavingPackages
-) -> None:
-    packages.zip_bytes = package_zip(lambda document: document.pop("sections"))
-    response = put(client)
-    assert response.status_code == 422
-    assert response.json()["error"] == "package_unreadable"
-    assert packages.saved == []
+    running = [
+        threading.Thread(target=send)
+        for _ in range(activity_web.MAX_CONCURRENT_RENDERS)
+    ]
+    for thread in running:
+        thread.start()
+    for _ in running:
+        assert started.acquire(timeout=10)  # every slot is busy
+    busy = render(mentor(client), {"text": "hi"})
+    assert busy.status_code == 429
+    assert busy.json()["error"] == "render_busy"
+    assert (
+        "try again" in busy.json()["message"].lower()
+        or "choose preview" in busy.json()["message"].lower()
+    )
+    release.set()
+    for thread in running:
+        thread.join(10)
+    assert answers == [200] * activity_web.MAX_CONCURRENT_RENDERS
+    assert (
+        render(mentor(client), {"text": "hi"}).status_code == 200
+    )  # the slots are free again

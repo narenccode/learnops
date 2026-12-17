@@ -1,7 +1,7 @@
 """FR-S-01, FR-S-02, OPS-06: saving one activity against PostgreSQL 16 and the storage folder (design section 6).
 
 These run only when TEST_DATABASE_URL names an empty PostgreSQL 16 database (see test_studio_migration.py).
-They show what the fakes in test_studio_activity_web.py cannot: that the new version and its audit entry are
+They show what the fakes in test_studio_activity_save_web.py cannot: that the new version and its audit entry are
 one transaction, that a stale `base` and a failed audit entry leave nothing behind (no row and no file),
 that identical text stores nothing, and that of two saves from the same version exactly one wins.
 Test data only.
@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from media_storage.local import LocalStore
 from test_package_store import folder
-from test_studio_activity_web import GUIDE, TEXT, files_of
+from test_studio_activity_save_web import GUIDE, TEXT, files_of
 from test_studio_migration import ISS, needs_database
 from test_studio_packages_create_sql import (  # noqa: F401  (fixtures and helpers, used by name)
     BASE_URL,
