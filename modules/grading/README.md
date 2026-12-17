@@ -7,8 +7,28 @@ typed assignment and submission reads, report-file download, submission-content 
 command, fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the
 read functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019). The complete
 `grading fetch` flow has not yet been run against the lab. Current unit tests use fictional response
-shapes rather than captured lab responses; do not treat them as recorded fixtures.
+shapes rather than captured lab responses; do not treat them as recorded fixtures. The draft schemas and
+one-call model task are implemented as FR-G-03 groundwork. The grading draft worker, draft persistence,
+review UI and grade write worker are not built yet; sandbox checks still depend on the sandbox host and
+review.
 
+## Draft task schemas (FR-G-03 groundwork)
+
+`grading.draft_schemas` defines the module-private `GradeDraftInputV1` and `GradeDraftV1` Pydantic
+models. Their generated JSON Schemas are passed to the B5 task registry. Extra fields are rejected;
+the schemas contain no learner identity or Moodle IDs, and model output has no total-grade field.
+
+`grading.draft_task.task_spec()` registers the module-private schemas and versioned `grade_draft/v1`
+prompt with B5. `run_grade_draft()` makes one `model.run` call per supplied version input; B5 handles
+its one retry for structurally invalid output. `grading.draft_validation.validate_grade_draft` then
+checks criterion matching, score bounds and evidence references/quotes. Failed and errored checks
+become mentor-attention flags. A full score on a criterion with a failed check is unavailable.
+Q25's whole-number and score-cap proposals remain provisional for the pilot and are not enforced in
+this validator.
+
+This remains groundwork: it does not build task inputs from stored excerpts and check results, persist
+drafts, or start a draft worker. Those steps depend on the retention configuration for excerpts and
+the sandbox checks; learner content must not be kept in a job payload as a substitute.
 ## Submission content (PRD B1.5)
 
 ```python

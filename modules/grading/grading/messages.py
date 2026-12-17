@@ -136,6 +136,18 @@ STATUS_TEXT: Final = {
     "state_unknown": "not graded, its marking state is not one a draft can be written over",
 }
 
+
+# Stable, safe text for an unavailable draft criterion (UI-05). These strings never include
+# learner excerpts, model output or evidence values.
+DRAFT_REASON_TEXT: Final = {
+    "criterion_set_invalid": "The draft criteria could not be matched safely. Grade this submission manually.",
+    "criterion_set_mismatch": "The draft did not cover the assignment criteria exactly. Grade this submission manually.",
+    "score_out_of_range": "A draft score was outside the criterion's allowed range. Grade this criterion manually.",
+    "evidence_set_invalid": "The supplied evidence identifiers were ambiguous. Grade this criterion manually.",
+    "evidence_not_found": "The draft referred to evidence that could not be verified. Grade this criterion manually.",
+    "failed_check_full_score": "A required check failed, so the draft cannot award full marks. Review this criterion manually.",
+}
+
 # --- the job queue (design §6.3) ---------------------------------------------------------------
 
 QUEUE_SETTING_RANGE: Final = (
