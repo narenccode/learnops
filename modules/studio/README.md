@@ -274,6 +274,39 @@ repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its
 taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
 JSON.
 
+## Pages (front end, PRD C1; UI-01 to UI-07, part)
+
+The editor's pages are React and TypeScript (strict), built with Vite to static files in
+`modules/studio/frontend/`. They mirror the setup of Video's pages (same tools, same pinned lock file, same
+licence check). **This first slice has the setup, the session and two screens:** the package list
+(`GET /api/packages`) with an Open link, and a package page (`GET /api/packages/{id}`) with its version and a
+download of the zip (`/api/packages/{id}/export`). The outline, the item forms with the Markdown preview, save,
+the validation panel, build and download, and moving items by keyboard come in later pull requests, each
+waiting for its route.
+
+```powershell
+cd modules/studio/frontend
+npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
+npm run dev                  # local page with reload
+npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
+```
+
+- **Serving:** `studio-web` serves the built files at `/app/` when `STUDIO_STATIC_DIR` names the folder (the
+  Docker image sets it). All links are relative, so a path prefix in front of the service works. **The launch
+  address must end in `/app/`:** `/app` without the slash is redirected to an absolute address built from the
+  request, which loses a prefix.
+- **Session:** the pages read `lti/session` of the gateway for the CSRF token and send it as `X-LearnOps-CSRF`
+  on every change (SEC-09). Reads need no token.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser
+  without JavaScript.
+- **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the Node step in
+  `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
+- **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
+  browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
+  reader (UI-03), the load time. No security headers are sent for the pages yet (Video's are in a separate pull
+  request).
+
 ## Run
 
 ```bash
