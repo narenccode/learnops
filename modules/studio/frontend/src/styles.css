@@ -148,6 +148,16 @@ ol.activities li {
   flex: 1 1 14rem;
 }
 
+.item-text {
+  display: block;
+  width: 100%;
+  min-height: 20rem;
+  font:
+    1rem/1.5 ui-monospace,
+    monospace;
+  box-sizing: border-box;
+}
+
 .preview-frame {
   display: block;
   width: 100%;

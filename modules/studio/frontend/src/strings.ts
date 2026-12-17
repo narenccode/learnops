@@ -28,7 +28,7 @@ export const strings = {
   download: "Download the zip",
   openOutline: "Open the outline",
   outlineSoon:
-    "The item forms and saving are not on these pages yet. Download the zip to work on it outside Studio.",
+    "Open the outline and choose Edit on an activity to change its text. Or download the zip to work on it outside Studio.",
 
   outlineTitle: "Outline",
   backToPackage: "Back to the package",
@@ -57,6 +57,31 @@ export const strings = {
   orderNotSaved:
     "You changed the order here. It is not saved yet: saving comes later, so this order is lost when you leave the page.",
   resetOrder: "Put the activities back in their first order",
+  editActivity: "Edit {title}",
+  editButton: "Edit",
+  itemTitle: "Edit {title}",
+  itemWhere: "Week {number}: {title}, {type}, {id}",
+  itemTextLabel: "Text of the activity (Markdown)",
+  itemTextHelp:
+    "Write in Markdown. Choose Preview to see how a learner will see it. Nothing is saved until you choose Save.",
+  tabsLabel: "Write or preview",
+  tabWrite: "Write",
+  tabPreview: "Preview",
+  save: "Save",
+  saving: "Saving…",
+  savedVersion: "Saved as version {number}. Later saves build on it.",
+  savedSame: "Nothing changed, so no new version was made.",
+  unsaved: "You have changes that are not saved. Choose Save before you leave this page.",
+  tooLong:
+    "The text is longer than {limit} KB, so it cannot be saved. Shorten it or split it into two pages.",
+  noBody:
+    "This activity has no text file in the package, so there is nothing to edit here. Download the zip and add one outside Studio.",
+  conflictReload:
+    "Reload the page to see the newest text. Your changes here are kept until you reload, so copy them first.",
+  reload: "Reload the page",
+  previewing: "Making the preview…",
+  previewUnsaved: "This preview shows the text above, saved or not.",
+  protectedNote: "This activity cannot be changed in Studio.",
   orderReset: "The activities are back in their first order.",
 } as const;
 
