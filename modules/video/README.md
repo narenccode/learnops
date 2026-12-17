@@ -382,9 +382,35 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
   only), which the check refuses unless the guide lists it. Add a package only after reading #366.
 - **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
-  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
-  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
-  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`.**
+  The service redirects `/app` to `/app/` itself. Behind a proxy that serves Video under a prefix and removes it (the
+  trailing slash in `proxy_pass`), set `VIDEO_ROOT_PATH` (e.g. `/video`) and `VIDEO_FORWARDED_ALLOW_IPS` (the address the proxy
+  reaches the container from; for nginx on the host, the Compose network's gateway address, which
+  `docker network inspect <network> --format '{{(index .IPAM.Config 0).Gateway}}'` prints; never `*`). Compose passes them to
+  `uvicorn` (`--root-path`, `--forwarded-allow-ips`), so the redirect keeps the prefix and the `https` scheme. Both are off by
+  default. The proxy must replace the client's `X-Forwarded-*` headers, never append. The block used on the lab, in its own
+  file `/etc/nginx/snippets/learnops-video.conf` (pages and launch only; the upload route is not in it):
+
+  ```
+  location /video/ {
+      proxy_pass http://127.0.0.1:8010/;
+      proxy_http_version 1.1;
+      proxy_set_header Host              $host;
+      proxy_set_header X-Forwarded-For   $remote_addr;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-Host  $host;
+      proxy_set_header X-Real-IP         $remote_addr;
+      proxy_set_header Forwarded         "";
+      proxy_read_timeout 300s;
+      proxy_send_timeout 300s;
+  }
+  ```
+
+  **Verified on the lab tools machine, 17 December 2026:** through nginx, `/video/health` and `/video/app/` answered 200 and
+  `/video/app` redirected to `https://<host>/video/app/` (without the two settings it redirected to `http://<host>/app/`).
+  A mentor launch from the lab Moodle through the gateway opened the Video app at `/video/app/` the same day (by hand; the
+  learner refusal is not yet run). **NOT VERIFIED:** uploads behind the prefix: `/uploads-auth` and `video-tusd` still expect
+  `/uploads/` without a prefix, so the upload route needs separate work.
 - **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
   and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
   an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
