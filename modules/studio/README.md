@@ -344,10 +344,18 @@ not built (week numbers are part of the file). **The week preview** (`#/packages
 `GET /api/packages/{id}/preview/{n}`) shows each activity as a learner would see it, in a frame that runs no script
 (`sandbox` with no permissions) and has a title naming the item. The problems of an activity are listed with what to
 fix (and the row of a marking table), and what the cleaning removed is named. It shows the **stored** version. **The
-item form with the Markdown box is not built yet:** no route gives the page the Markdown text of an activity, and none
-renders text that has not been saved, so a box would start empty and could not be previewed or saved (asked of
-Akshita in the pull request). The validation panel and build and download come in later pull requests, each waiting
-for its route.
+item form** (`#/packages/<id>/activities/<idnumber>`, opened by the **Edit** link of each activity in the outline)
+has a plain Markdown box (`GET /api/packages/{id}/activities/{idnumber}`), a **Write / Preview** switch
+(`POST /api/render`, which shows the text in the box, saved or not, in the same no-script frame, with the problems and
+what was removed) and a **Save** button (`PUT /api/packages/{id}/activities/{idnumber}?base=<n>`, the Markdown as
+plain text, with the CSRF token). `base` is the version the text was opened at; after a real change it becomes the new
+version, and after "nothing changed" it stays. A **409 `version_conflict`** shows the service's message, keeps the
+author's text in the box, stops further saves and offers to reload; every other refusal shows the service's own
+message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
+is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
+**Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
+download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell
 cd modules/studio/frontend
