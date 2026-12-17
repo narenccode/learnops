@@ -147,3 +147,11 @@ ol.activities li {
   overflow-wrap: anywhere;
   flex: 1 1 14rem;
 }
+
+.preview-frame {
+  display: block;
+  width: 100%;
+  height: 18rem;
+  border: 1px solid #c9ced8;
+  margin-bottom: 1rem;
+}
