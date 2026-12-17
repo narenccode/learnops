@@ -123,6 +123,46 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
+## The check config (FR-G-02 in part, design §4.3(c), Q33; library only)
+
+`grading.check_config.parse_check_config(text)` turns the text of a course's check config into a `CheckConfig`, or
+raises `CheckConfigError` saying which field to fix. The file is `GRADING_CHECKS_DIR/<site>/<course_shortname>.yaml`
+on the tools host; the course staff or the operator write it, and it is never read from a learner's repository. The
+schema is **private to Grading** (the guide's ruling on #112, 17 December 2026): not a contract, so B1 and
+`contracts/` are unchanged. Examples that a reviewer can read are in `tests/check_config_examples/valid/` and
+`invalid/` (the invalid ones end in `.txt`, so the YAML check of pre-commit passes over files that are broken on purpose; each names the field of its first problem in its first line).
+
+```yaml
+schema: learnops.checks/v1
+image: python312                 # a name from the list of check images, never an image address
+commands:
+  setup:                         # used by `command:setup` in a marking table
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+    requires: ["bin:python"]     # optional
+starter_hashes: []               # optional
+limits:                          # optional; can only lower the platform limits
+  memory_mb: 1024
+```
+
+- `schema` is exactly `learnops.checks/v1`. `image` is 1 to 64 lower-case letters, digits and `. _ -`, so an image
+  address (`/`, `:` or `@`) is refused. Whether the name is in `GRADING_SANDBOX_IMAGE_DIGESTS` is the loader's check.
+- `commands` has at least one entry. A name starts with a lower-case letter, then lower-case letters, digits, `-`
+  and `_` (at most 64). `argv` is a list of 1 to 32 non-empty words without a NUL, never a shell string.
+  `timeout_s` is a whole number from 1 to 600. `requires` entries are `bin:<program>` or `python:<package>`.
+- `starter_hashes` are SHA-256 of 64 lower-case hexadecimal characters. `limits` has `cpus` (1 or 2),
+  `memory_mb` (1 to 2048) and `total_timeout_s` (1 to 600): the platform's own limits (PRD C3.5) are the ceiling.
+- **Nothing is repaired or converted:** `"120"` and `true` are not 120. Fields this version does not know are
+  ignored. A YAML anchor or alias, a name written twice, a second document, a file over 64 KiB and more than 500
+  `[` or `{` characters are refused (a repeated command name would silently replace the first; deep nesting makes
+  the parser take tens of seconds).
+- **The message names the field and what is allowed, and never repeats a value from the file**, which may hold a
+  secret pasted by mistake. At most 10 problems are shown. With a bad file the `command:` checks of the course
+  cannot run and need grading by hand; other checks still run.
+- **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
+  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Two points are for Student 3: whether the pre-check can
+  test both `bin:` and `python:` entries, and whether `starter_hashes` hash raw bytes or normalised line ends.
+  There is nothing to undo: the module only reads text.
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the

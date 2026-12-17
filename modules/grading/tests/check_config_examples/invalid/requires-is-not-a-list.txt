@@ -1,0 +1,8 @@
+# field: commands.setup.requires
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+    requires: bin:python

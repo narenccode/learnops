@@ -1,0 +1,18 @@
+schema: learnops.checks/v1
+image: python312                 # one image for the course
+commands:
+  setup:                         # used by `command:setup` in a marking table
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+    requires: ["bin:python"]
+  tests:
+    argv: ["python", "-m", "pytest", "-q"]
+    timeout_s: 600
+    requires: ["bin:python", "python:pytest"]
+starter_hashes:
+  - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  - 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+limits:
+  cpus: 1
+  memory_mb: 1024
+  total_timeout_s: 300

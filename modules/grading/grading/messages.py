@@ -255,3 +255,62 @@ WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
 )
+
+# --- the course check config (check_config.py, design 4.3(c), Q33) -------------------------------
+# A message names the field and what is allowed, and never repeats a value from the file: the file
+# is written by people and may hold a secret pasted by mistake.
+
+CHECK_CONFIG_INVALID: Final = (
+    "The course's check config cannot be used: {problems} Fix the file and run again; until then "
+    "the command: checks of this course cannot run and need grading by hand."
+)
+CHECK_CONFIG_PROBLEM: Final = "{field}: {what}."
+CHECK_CONFIG_TRUNCATED: Final = "Only the first {limit} problems are shown."
+CHECK_CONFIG_FILE: Final = "file"
+CHECK_CONFIG_FILE_TOO_LARGE: Final = (
+    "it is larger than {limit} KiB; keep only the commands the course needs"
+)
+CHECK_CONFIG_NOT_YAML: Final = "it is not valid YAML (line {line})"
+CHECK_CONFIG_NOT_YAML_NO_LINE: Final = "it is not valid YAML"
+CHECK_CONFIG_DUPLICATE_KEY: Final = (
+    "a name is written twice (line {line}); the second would silently replace the first"
+)
+CHECK_CONFIG_ANCHOR: Final = (
+    "it uses a YAML anchor or alias (line {line}), which a check config does not allow; write the "
+    "value out in full"
+)
+CHECK_CONFIG_TOO_MANY_BRACKETS: Final = (
+    "it holds more than {limit} of the characters [ and {{, which a check config does not need; "
+    "write a long list one entry per line"
+)
+CHECK_CONFIG_SEVERAL_DOCUMENTS: Final = "it holds more than one YAML document; keep one"
+CHECK_CONFIG_ROOT: Final = (
+    "it must be a mapping with the keys schema, image and commands"
+)
+CHECK_CONFIG_REQUIRED: Final = "is required"
+CHECK_CONFIG_NOT_VALID: Final = "is not valid"
+CHECK_CONFIG_HINTS: Final = {
+    "schema": "must be exactly learnops.checks/v1",
+    "image": (
+        "must be the name of a check image (lower-case letters, digits, . _ -, starting with a letter "
+        "or digit), never an image address"
+    ),
+    "commands": "must hold at least one command, each under its own name",
+    "command name": (
+        "a command name starts with a lower-case letter and has only lower-case letters, digits, "
+        "- and _ (at most 64 characters)"
+    ),
+    "command": "must be a mapping with argv and timeout_s, and requires if the command needs a package",
+    "argv": (
+        "must be a list of 1 to 32 non-empty words with no NUL character, never one shell string"
+    ),
+    "timeout_s": "must be a whole number of seconds from 1 to 600",
+    "requires": "must be a list whose entries are bin:<program> or python:<package>",
+    "starter_hashes": (
+        "must be a list of SHA-256 hashes, each 64 lower-case hexadecimal characters"
+    ),
+    "limits": "must be a mapping with cpus, memory_mb and total_timeout_s, each optional",
+    "cpus": "must be 1 or 2 (the platform allows 2)",
+    "memory_mb": "must be a whole number from 1 to 2048 (the platform allows 2048)",
+    "total_timeout_s": "must be a whole number of seconds from 1 to 600 (the platform allows 600)",
+}

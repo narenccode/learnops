@@ -1,0 +1,7 @@
+# field: commands.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+schema: learnops.checks/v1
+image: python312
+commands:
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
