@@ -41,6 +41,7 @@ from moodle_ws import (
     load_site,
 )
 
+from ..excerpts import ExcerptSettings, excerpt, load_excerpt_settings
 from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
 from .queue import (
     Database,
@@ -149,6 +150,7 @@ def fetch_course(
     *,
     job: Job | None = None,
     queue_settings: QueueSettings | None = None,
+    excerpt_settings: ExcerptSettings | None = None,
 ) -> FetchSummary:
     """Read the course and store its confirmed assignments. `keep_going` is asked between
     assignments, so a job that lost its lease stops early. `job` is the fetch job, named by the
@@ -178,6 +180,7 @@ def fetch_course(
             rows.get(assignment.assignment_id, ()),
             job,
             queue_settings or QueueSettings(),
+            excerpt_settings or ExcerptSettings(),
         )
         stored, already = stored + new, already + old
     return FetchSummary(stored, already, sum(1 for a in wanted if a.cmid not in keys))
@@ -201,6 +204,7 @@ def _store(
     submissions: Sequence[Submission],
     job: Job | None,
     settings: QueueSettings,
+    kept: ExcerptSettings,
 ) -> tuple[int, int]:
     """(new versions, versions already stored) for one assignment, in one transaction. A new
     version's checks are started in the same transaction (`_start_checks`)."""
@@ -265,6 +269,7 @@ def _store(
                 old += 1
             else:
                 new += 1
+                _store_report_excerpt(database, inserted[0], plan, kept)
                 latest = database.execute(
                     "SELECT id FROM grading.submission_version WHERE site_id = %s AND "
                     "moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
@@ -292,6 +297,24 @@ def _store(
                         plan,
                     )
     return new, old
+
+
+def _store_report_excerpt(
+    database: Database,
+    version_id: uuid.UUID,
+    plan: SubmissionPlan,
+    kept: ExcerptSettings,
+) -> None:
+    """The report's scrubbed, capped excerpt for a new version (PRD C3.5; design §9.5), deleted by
+    the retention job after `GRADING_RETENTION_DAYS`. Nothing is stored when no report was found."""
+    if plan.report_text is None:
+        return
+    cut = excerpt(plan.report_text, kept.report_max_chars)
+    database.execute(
+        "INSERT INTO grading.submission_excerpt (version_id, source, text, truncated, expires_at) "
+        "VALUES (%s, 'report', %s, %s, now() + make_interval(days => %s))",
+        (version_id, cut.text, cut.truncated, kept.retention_days),
+    )
 
 
 def http_ok_checks(table: MarkingTable) -> list[tuple[str, str | None]]:
@@ -389,6 +412,7 @@ def fetch_handler(
                 keep_going=lambda: not context.lease_lost.is_set(),
                 job=job,
                 queue_settings=load_queue_settings(environ),
+                excerpt_settings=load_excerpt_settings(environ),
             )
         except MoodleUnreachable:
             raise Retry("moodle_unreachable") from None

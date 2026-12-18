@@ -209,9 +209,11 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
   `cmid`: never submission text.
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
-an unknown course or site) fails it with a stable code. **Not yet:** excerpts (their expiry needs
-`GRADING_RETENTION_DAYS`, design Q34); queuing the check and draft jobs that follow. **Undo** of what a fetch
-stored, for one course (a test or lab database only):
+an unknown course or site) fails it with a stable code. Each new version also keeps its report excerpt
+(below). **Not yet:** queuing the draft jobs that follow. **Undo** of what a fetch stored, for one course (a
+test or lab database only):
+`DELETE FROM grading.submission_excerpt WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
+site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
 `DELETE FROM grading.marking_table_snapshot WHERE site_id = 'moodle53' AND moodle_course_id = <id>;`
 (a version that a later job names must have that job removed first).
@@ -232,6 +234,21 @@ The worker's database connections (and `grading fetch`'s) cancel a query after 3
 keepalives, so a query that hangs or a database host that went away cannot hold the worker: the fetch is
 tried again (review on #413). **Undo:** stop the worker (SIGTERM or Ctrl+C); what it stored is removed with
 the SQL above.
+
+**The report excerpt** (`grading/excerpts.py`; PRD C3.5 "What is kept"; design §9.4, §9.5; E6, SEC-07). For each
+new version whose report was found (the online text's `Report:` part, or `report.md` / `report.txt`), the fetch
+worker stores one `grading.submission_excerpt` row in the same transaction as the version:
+- the text is **scrubbed on a best-effort basis** first: email addresses, phone numbers (10 to 15 digits) and
+  URLs that contain credentials (`user:secret@host`, or a query value named like `token`, `key`, `password`)
+  become markers such as `[email removed]`. Names in free text are **not** removed: that cannot be done reliably;
+- then it is **cut at `GRADING_EXCERPT_MAX_CHARS_REPORT`** (default 8000 characters) and a cut excerpt is marked
+  `truncated`, never silently;
+- it **expires after `GRADING_RETENTION_DAYS`** (default 30, decided by the guide, Q34). The job that deletes
+  expired excerpts is not built yet.
+
+The report text itself is held in memory only: it is never printed, logged, or put in `moodle_snapshot`. A
+wrong value in either setting stops the worker at the start. README excerpts come from the sandbox (§9.2), which
+is not built. **Undo:** the fetch's undo SQL above deletes the excerpts first, then the versions.
 
 **The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
 

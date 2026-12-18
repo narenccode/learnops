@@ -35,6 +35,7 @@ from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
+from .excerpts import load_excerpt_settings
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
@@ -114,6 +115,9 @@ def main(
         if not url.startswith(("postgresql://", "postgres://")):
             raise UsageError(messages.WORKER_NO_DATABASE)
         queue_settings = load_queue_settings(env)
+        load_excerpt_settings(
+            env
+        )  # a wrong value stops the worker at the start, not per job
     except (UsageError, SettingsError) as error:
         print(error, file=stderr)
         return EXIT_ERROR
