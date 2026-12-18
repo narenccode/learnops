@@ -286,11 +286,17 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
   so an error that escapes means nothing reached Moodle) ends the attempt `refused`, with the error's class as
   the code (for example `grade_write_not_allowed`). `unknown` is kept for a send whose answer was lost.
 - **An attempt left at `intent`** by a worker that stopped between recording the intent and ending it: when the
-  write worker starts, every such attempt older than twice `WRITE_MAX_RUN_S` (so no live worker holds it)
-  becomes `unknown` (`worker_lost`; the version `write_unknown`; audited), and its running write job, which the
+  write worker starts, every such attempt older than the recovery wait (below) becomes `unknown` (`worker_lost`; the version `write_unknown`; audited), and its running write job, which the
   queue never reclaims, ends `failed` (`worker_lost`). A later job for the same approval finds the attempt: an
   open old one is ended the same way, a recent one is left alone (`in_progress`), and an ended one is never
   written again (`already_ended`). LearnOps never writes again by itself (B4 R11): the mentor decides.
+- **A worker that gave up on a job never sends late.** The runner cannot stop a handler thread past its time
+  limit, so the send is gated: right before `mod_assign_save_grade` the transport checks that the job's lease is
+  still held and that the attempt is still `intent` and younger than `SEND_WINDOW_S` (120 s, database time);
+  otherwise nothing is sent and the attempt ends `refused` (`send_stopped`; queue the write again). A lease lost
+  before the intent records nothing (`lease_lost`). The recovery wait is the send window plus the longest one
+  Moodle call can take (`MOODLE_WS_DEADLINE_S` + `MOODLE_WS_TIMEOUT_S`) plus 60 s: 330 s with the defaults. So no
+  send can still be under way when an attempt is marked `unknown`.
 - `--dry-run` and `--check` list only queued write jobs: a write job is never reclaimed, so a crashed one is not
   shown as one the worker would claim.
 - **Not yet:** the `grading write` command and the web route that queue write jobs, and the review pages that

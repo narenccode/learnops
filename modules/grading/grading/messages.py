@@ -267,3 +267,7 @@ WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
 )
+WRITE_SEND_STOPPED: Final = (
+    "The grade was not sent: this worker lost its job, or the write waited too long after it was "
+    "recorded. Nothing reached Moodle; queue the write again."
+)

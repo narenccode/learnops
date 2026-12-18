@@ -16,6 +16,12 @@ Then, in the order of design §10.1:
    back differs; `refused` with the library's outcome as the reason otherwise.
 
 Every step that ends an attempt is audited as `system:grading-write`. Nothing here releases a grade.
+
+A handler the runner gave up on keeps running (a thread cannot be stopped), so the send is gated
+(review on #468): right before `mod_assign_save_grade` the transport checks that the job's lease is
+held and that the attempt is still `intent` and younger than `SEND_WINDOW_S` (database time).
+Recovery calls an `intent` abandoned only after `lost_after_s`: the window plus the longest one Moodle
+call can take. So no send can still be under way when an attempt is marked `unknown`.
 """
 
 from __future__ import annotations
@@ -23,11 +29,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 from audit_log import AuditEntry, record
 from moodle_ws import (
@@ -37,17 +44,35 @@ from moodle_ws import (
     get_assignments,
     load_site,
 )
+from moodle_ws.allowlist import load_allowlist
+from moodle_ws.client import SAVE_GRADE
+from moodle_ws.config import SiteSettings
 from moodle_ws.grade_write import COMMENT_PLUGIN_DATA, Outcome, read_write_context
+from moodle_ws.http_transport import TransportLimits, load_limits
 
+from .. import messages
 from .queue import Database
 from .runner import Failed, Handler, JobContext
 
 ACTOR: Final = "system:grading-write"
 # Proposed: a few Moodle reads, one write and a read-back.
 WRITE_MAX_RUN_S: Final = 120.0
-# An intent older than this was left by a worker that stopped: the runner ends a job after
-# WRITE_MAX_RUN_S, so no live worker still holds it (design §5.3).
-LOST_AFTER_S: Final = 2 * WRITE_MAX_RUN_S
+# The send may start only this long after the intent was recorded (database time; the gate below).
+SEND_WINDOW_S: Final = WRITE_MAX_RUN_S
+SWEEP_MARGIN_S: Final = 60.0
+
+
+def lost_after_s(limits: TransportLimits) -> float:
+    """How old an `intent` must be before recovery may call it abandoned (review on #468).
+
+    A send starts only inside SEND_WINDOW_S of the intent, and one Moodle call ends within the
+    transport's overall deadline plus one socket timeout (the deadline is checked between reads).
+    Past this, no handler, not even one the runner gave up on, can still be sending."""
+    return SEND_WINDOW_S + limits.deadline_s + limits.timeout_s + SWEEP_MARGIN_S
+
+
+# With the transport's default limits; the worker uses its own (MOODLE_WS_TIMEOUT_S, ..._DEADLINE_S).
+LOST_AFTER_S: Final = lost_after_s(TransportLimits())
 # Moodle's plain-text format for the feedback comment (FORMAT_PLAIN).
 PLAIN_FORMAT: Final = 2
 # Library outcome -> the attempt's status and the version's state. Everything else is refused.
@@ -55,6 +80,47 @@ _ENDED: Final[Mapping[Outcome, tuple[str, str]]] = {
     Outcome.VERIFIED: ("written", "written"),
     Outcome.NEEDS_MENTOR_CONFIRMATION: ("unknown", "write_unknown"),
 }
+
+
+class SendStopped(MoodleError):
+    """The gate's refusal, raised in place of the send: nothing reached Moodle. The library keeps
+    the class and re-raises it as a pre-send refusal, so the attempt ends `refused` (`send_stopped`)."""
+
+    code: ClassVar[str] = "send_stopped"
+
+
+class SendGate:
+    """Opened by `write_version` once the attempt's intent is recorded; checked right before the send."""
+
+    def __init__(self, database: Database, lease_lost: threading.Event) -> None:
+        self.database, self.lease_lost = database, lease_lost
+        self.attempt: uuid.UUID | None = None
+
+    def check(self) -> None:
+        if self.lease_lost.is_set() or self.attempt is None:
+            raise SendStopped(messages.WRITE_SEND_STOPPED)
+        still_open = self.database.execute(
+            "SELECT 1 FROM grading.write_attempt WHERE id = %s AND status = 'intent' "
+            "AND created_at > now() - make_interval(secs => %s)",
+            (self.attempt, SEND_WINDOW_S),
+        ).fetchone()
+        if still_open is None:
+            raise SendStopped(messages.WRITE_SEND_STOPPED)
+
+
+class GatedTransport:
+    """A transport that asks the gate before `mod_assign_save_grade`; every other call passes."""
+
+    def __init__(self, inner: MoodleTransport, gate: SendGate) -> None:
+        self._inner, self._gate = inner, gate
+        self._allowlist = load_allowlist()
+
+    def call(
+        self, settings: SiteSettings, function: str, params: Mapping[str, Any]
+    ) -> Any:
+        if function == self._allowlist.resolve(SAVE_GRADE, settings.moodle_version):
+            self._gate.check()
+        return self._inner.call(settings, function, params)
 
 
 class NotWritable(Exception):
@@ -206,8 +272,13 @@ def write_version(
     site_id: str,
     course_id: int,
     version_id: uuid.UUID,
+    *,
+    gate: SendGate | None = None,
+    lost_after: float = LOST_AFTER_S,
 ) -> str:
-    """Write one approved version and return the attempt's status (design §10.1)."""
+    """Write one approved version and return the attempt's status (design §10.1).
+
+    `gate` is the one `client`'s transport asks before the send (`write_handler` wires both)."""
     approved = approved_version(database, version_id)
     assignment = next(
         (a for a in get_assignments(client, course_id) if a.cmid == approved.cmid), None
@@ -235,13 +306,19 @@ def write_version(
         "comment": approved.comment(),
         "state": "readyforrelease",
     }
+    if gate is not None and gate.lease_lost.is_set():
+        raise NotWritable(
+            "lease_lost"
+        )  # the runner gave up on this job: record nothing
     attempt, existing = _intent(database, approved, intended)
+    if attempt is not None and gate is not None:
+        gate.attempt = attempt
     if attempt is None:
         # This approval has an attempt already: it is never written twice (B4 R8, R11).
         earlier, status, age_s = existing
         if status != "intent":
             return "already_ended"
-        if age_s <= LOST_AFTER_S:
+        if age_s <= lost_after:
             return "in_progress"  # another worker may be sending it right now
         # A worker stopped between recording the intent and ending it: the send may have happened,
         # so the mentor decides (design §5.3, B4 R11).
@@ -394,7 +471,7 @@ def _end(
     return status
 
 
-def end_lost_writes(database: Database) -> int:
+def end_lost_writes(database: Database, lost_after: float = LOST_AFTER_S) -> int:
     """At the write worker's start: end every attempt a stopped worker left at `intent` as `unknown`
     (`worker_lost`; the mentor decides, B4 R11) and fail its write job, which the queue never
     reclaims. Returns how many attempts it ended."""
@@ -403,7 +480,7 @@ def end_lost_writes(database: Database) -> int:
             "UPDATE grading.write_attempt SET status = 'unknown', error_code = 'worker_lost', "
             "finished_at = now() WHERE status = 'intent' AND created_at < now() - "
             "make_interval(secs => %s) RETURNING id, version_id",
-            (LOST_AFTER_S,),
+            (lost_after,),
         ).fetchall()
         for attempt, version in lost:
             database.execute(
@@ -454,13 +531,22 @@ def write_handler(
         if job.version_id is None:
             raise Failed("bad_payload")
         try:
-            client = MoodleClient(load_site(job.site_id, environ), transport())
+            site = load_site(job.site_id, environ)
+            lost_after = lost_after_s(load_limits(environ))
         except MoodleError:
             raise Failed("moodle_site_not_configured") from None
         database = connect()
         try:
+            gate = SendGate(database, context.lease_lost)
+            client = MoodleClient(site, GatedTransport(transport(), gate))
             write_version(
-                client, database, job.site_id, job.moodle_course_id, job.version_id
+                client,
+                database,
+                job.site_id,
+                job.moodle_course_id,
+                job.version_id,
+                gate=gate,
+                lost_after=lost_after,
             )
         except NotWritable as refused:
             raise Failed(refused.code) from None

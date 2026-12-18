@@ -28,14 +28,19 @@ from moodle_ws import (
     find_course,
     load_site,
 )
-from moodle_ws.http_transport import HttpTransport
+from moodle_ws.http_transport import HttpTransport, load_limits
 
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
-from .jobs.write_job import WRITE_MAX_RUN_S, end_lost_writes, write_handler
+from .jobs.write_job import (
+    WRITE_MAX_RUN_S,
+    end_lost_writes,
+    lost_after_s,
+    write_handler,
+)
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
@@ -142,13 +147,19 @@ def main(
         handlers: Any = {"http_check": http_check_handler(lambda: connect(url))}
         limit = HTTP_CHECK_MAX_RUN_S
     elif kind == "write":
+        try:
+            lost_after = lost_after_s(load_limits(env))
+        except (
+            MoodleError
+        ) as error:  # a bad MOODLE_WS_TIMEOUT_S or MOODLE_WS_DEADLINE_S
+            print(str(error), file=stderr)
+            return EXIT_ERROR
         database = _open(url, connect, stderr)
         if database is None:
             return EXIT_ERROR
         with database:
-            end_lost_writes(
-                database
-            )  # attempts a stopped worker left open become unknown
+            # Attempts a stopped worker left open become unknown, once no send can still be running.
+            end_lost_writes(database, lost_after)
         handlers = {"write": write_handler(lambda: connect(url), transport, env)}
         limit = WRITE_MAX_RUN_S
     else:

@@ -476,6 +476,135 @@ def test_the_worker_start_ends_lost_attempts_and_fails_their_jobs(
     ).fetchone() == ("failed", "worker_lost")
 
 
+# --- a handler the runner gave up on never sends (review on #468, vnaags) -----------------------
+
+
+class Scripted:
+    """Moodle behind the real library: the reads before the send answer as a writable, ungraded
+    attempt, and `before_send` runs between them and the send (after the intent is recorded)."""
+
+    def __init__(self, before_send: Any = None) -> None:
+        self.before_send, self.functions = before_send, []
+
+    def call(self, settings: Any, function: str, params: Any) -> Any:
+        self.functions.append(function)
+        if function == "mod_assign_get_submission_status":
+            return {
+                "lastattempt": {
+                    "gradingstatus": "notmarked",
+                    "submission": {"attemptnumber": 0},
+                }
+            }
+        if function == "mod_assign_get_grades":
+            if (
+                self.before_send is not None
+                and "mod_assign_save_grade" not in self.functions
+            ):
+                self.before_send()
+            return {"assignments": [], "warnings": []}
+        if function == "mod_assign_save_grade":
+            return None
+        raise AssertionError(f"unexpected Moodle call: {function}")
+
+
+def gated_write(db: Any, version: uuid.UUID, moodle: Scripted, lost: Any) -> str:
+    from moodle_ws import MoodleClient, load_site
+
+    gate = write_job.SendGate(db, lost)
+    client = MoodleClient(
+        load_site("moodle53", ENV), write_job.GatedTransport(moodle, gate)
+    )
+    return write_job.write_version(client, db, "moodle53", 6, version, gate=gate)
+
+
+def test_an_open_gate_lets_the_one_send_through(database: Any, fake_reads: Any) -> None:
+    import threading
+
+    version, moodle = approved(database), Scripted()
+    gated_write(database, version, moodle, threading.Event())
+    assert moodle.functions.count("mod_assign_save_grade") == 1
+
+
+def test_a_lease_lost_after_the_intent_stops_the_send(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version, lost = approved(database), threading.Event()
+    moodle = Scripted(
+        before_send=lost.set
+    )  # the runner gives up while Moodle is being read
+    assert gated_write(database, version, moodle, lost) == "refused"
+    assert "mod_assign_save_grade" not in moodle.functions
+    assert attempt(database, version)[:2] == ("refused", "send_stopped")
+    assert state(database, version) == "refused"
+
+
+def test_an_intent_older_than_the_send_window_is_never_sent(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version = approved(database)
+
+    def age() -> None:
+        database.execute(
+            "UPDATE grading.write_attempt SET created_at = now() - make_interval(secs => %s) "
+            "WHERE version_id = %s",
+            (write_job.SEND_WINDOW_S + 1, version),
+        )
+
+    moodle = Scripted(before_send=age)
+    assert gated_write(database, version, moodle, threading.Event()) == "refused"
+    assert "mod_assign_save_grade" not in moodle.functions
+    assert attempt(database, version)[:2] == ("refused", "send_stopped")
+
+
+def test_an_attempt_recovery_ended_is_never_sent_and_keeps_its_outcome(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version = approved(database)
+
+    def recovered() -> None:
+        database.execute(
+            "UPDATE grading.write_attempt SET status = 'unknown', error_code = 'worker_lost', "
+            "finished_at = now() WHERE version_id = %s",
+            (version,),
+        )
+
+    moodle = Scripted(before_send=recovered)
+    assert gated_write(database, version, moodle, threading.Event()) == "already_ended"
+    assert "mod_assign_save_grade" not in moodle.functions
+    assert attempt(database, version)[:2] == ("unknown", "worker_lost")
+
+
+def test_a_lease_lost_before_the_intent_records_nothing(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version, lost = approved(database), threading.Event()
+    lost.set()
+    with pytest.raises(write_job.NotWritable) as raised:
+        gated_write(database, version, Scripted(), lost)
+    assert raised.value.code == "lease_lost"
+    assert database.execute(
+        "SELECT count(*) FROM grading.write_attempt WHERE version_id = %s", (version,)
+    ).fetchone() == (0,)
+
+
+def test_recovery_waits_past_the_send_window_and_the_longest_moodle_call() -> None:
+    from moodle_ws.http_transport import TransportLimits
+
+    for limits in (TransportLimits(), TransportLimits(timeout_s=90, deadline_s=600)):
+        wait = write_job.lost_after_s(limits)
+        assert wait > write_job.SEND_WINDOW_S + limits.deadline_s + limits.timeout_s
+    assert write_job.SEND_WINDOW_S >= write_job.WRITE_MAX_RUN_S
+    assert write_job.LOST_AFTER_S == write_job.lost_after_s(TransportLimits())
+
+
 # --- small points of the review on #468 -----------------------------------------------------------
 
 
