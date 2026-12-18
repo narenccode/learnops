@@ -5,7 +5,7 @@ with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.
 
 **Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
 package routes (list, open and export a package, and create one from a zip), the stored packages and versions behind
-them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
+them (PostgreSQL and a storage folder), the commands `studio validate` and `studio build`, JSON logging and configuration. A library that
 turns a page body into HTML exists, and no route calls it. It has **no editor, no way to save a new version of a package,
 no validation on save and no route or command that asks for a build**. The build worker takes a queued build and stores its
 `.mbz` (below), but until a build route exists a build has to be queued by hand. Nothing here proves that a `.mbz` restores,
@@ -201,9 +201,39 @@ Checks a course package against B1 and prints each error with what to do next. R
 - **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
   `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
   reader is shared.
-- Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
+- `import-mbz` comes with its own pull request (FR-S-08).
 
 **Undo:** nothing to undo; the command only reads.
+
+## The command line: `studio build` (FR-S-11, part)
+
+```bash
+python -m studio build <package folder or zip> --output <file.mbz> [--mode full] [--dry-run | --check]
+```
+
+Checks the package against B1, builds its Moodle backup in `full` mode with the same library the worker uses, and writes
+**one new file**, the one named with `--output`. Run it from `modules/studio` with `PYTHONPATH=.:../../libs`.
+
+- **Exit codes (OPS-05):** `0` built (or, with `--dry-run` or `--check`, would build), `1` the package has B1 errors or cannot
+  be built (nothing is written), `2` the command was wrong or the file could not be written.
+- **Never replaces a file.** An `--output` that already exists is refused, as is one in a folder that does not exist; the file is
+  made with "create only", so a file made by someone else a moment earlier is not replaced either. A write that fails (a full
+  disk) removes the half-written file. A zip is unpacked into a temporary folder that is removed afterwards.
+- **`--dry-run`** prints the sections and activities that would be written and the output path, and writes nothing.
+  **`--check`** says whether the package would validate and build, and writes nothing. Both build in memory, so they refuse
+  what a real run would refuse, an existing `--output` included. Using both is refused.
+- **Settings** (environment, as for the worker): `STUDIO_BUILD_TIMEZONE` (the zone a week's `start_date` is a midnight in)
+  and `STUDIO_PROTECTED_IDNUMBERS`. A bad value exits `2` naming the variable. The time in the file is the clock's.
+- **Not offered yet:**
+  - **`--mode sections-only`** is refused with a message (the library builds it only after FR-S-07 merges, and this command
+    opens it only after the harness has shown that a file in that mode merges into the template).
+  - **`--config`** (see above; **OPS-05 is not met** for this command either).
+  - There is **no build record**: that belongs to the web routes and the worker, so the design's "is a build current for the
+    package hash" check is not part of this command. Ask Shraddha or the guide if the design table should say so.
+- **A built file is not a restored file.** The output always says "Not checked" for the restore; only the harness shows that
+  Moodle accepts it (design row 16).
+
+**Undo:** delete the file you wrote with `--output`. Nothing else was written.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -289,7 +319,8 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
-- No route or command queues a build yet (the build route and `studio build` are separate pull requests), so tests
+- No route or command queues a build yet (the build route is a separate pull request, and `studio build` writes a file
+  without a build record), so tests
   and the lab add a `studio.build` row by hand.
 - `sections-only` (FR-S-07), the build history and download (FR-S-09) and the harness's restore result are later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
