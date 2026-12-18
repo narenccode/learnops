@@ -21,7 +21,7 @@ from test_fetch_cli import ENV
 from grading.jobs import write_job
 from grading.jobs.runner import Failed, JobContext
 from grading.jobs.queue import Job
-from moodle_ws import GradeWriteNotAllowed, MoodleUnreachable
+from moodle_ws import GradeBefore, GradeWriteNotAllowed, MoodleUnreachable
 from moodle_ws.grade_write import Outcome, WriteContext, WriteResult
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -83,6 +83,20 @@ def database() -> Iterator[Any]:
 class Assignment:
     def __init__(self, max_grade: int = 10) -> None:
         self.id, self.cmid, self.max_grade = 32, 84, max_grade
+        self.grading_type, self.marking_workflow, self.marking_allocation = (
+            "points",
+            True,
+            0,
+        )
+
+
+class Row:
+    """The learner's submission row as Moodle shows it now (precondition 2)."""
+
+    def __init__(self, user_id: int = 21, attempt_number: int = 0,
+                 time_modified: int = 1796000000, status: str = "submitted") -> None:  # fmt: skip
+        self.user_id, self.attempt_number = user_id, attempt_number
+        self.time_modified, self.status = time_modified, status
 
 
 class Moodle:
@@ -107,11 +121,22 @@ class Moodle:
         )
 
 
+SUBMISSIONS: list[Row] = []
+BEFORE = GradeBefore(None, True, "inmarking")
+
+
 @pytest.fixture
 def fake_reads(monkeypatch: pytest.MonkeyPatch) -> list[Assignment]:
     assignments = [Assignment()]
+    SUBMISSIONS[:] = [Row()]
     monkeypatch.setattr(
         write_job, "get_assignments", lambda client, course: assignments
+    )
+    monkeypatch.setattr(
+        write_job, "get_submissions", lambda client, ids: {ids[0]: list(SUBMISSIONS)}
+    )
+    monkeypatch.setattr(
+        write_job, "read_grade_before", lambda client, assignment, learner: BEFORE
     )
     monkeypatch.setattr(
         write_job,
@@ -138,7 +163,15 @@ def make_version(db: Any, state: str = "approved") -> uuid.UUID:
         "('moodle53', 6, 'week-2', 21, %s, %s::jsonb, %s, %s) RETURNING id",
         (
             f"0:{uuid.uuid4().int % 10**9}",
-            json.dumps({"attempt_number": 0, "cmid": 84}),
+            json.dumps(
+                {
+                    "attempt_number": 0,
+                    "time_modified": 1796000000,
+                    "status": "submitted",
+                    "grading_status": "notmarked",
+                    "cmid": 84,
+                }
+            ),
             snapshot,
             state,
         ),
@@ -715,6 +748,143 @@ def audits(db: Any, version: uuid.UUID) -> int:
             "SELECT count(*) FROM shared.audit_log WHERE object_ids->>'version' = %s",
             (str(version),),
         ).fetchone()[0]
+    )
+
+
+# --- the preconditions checked before the intent (design §10.1; precondition 2, 3, 5, 12) -------
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"attempt_number": 1},  # a new attempt
+        {
+            "time_modified": 1796000999
+        },  # the learner changed the submission after the fetch
+        {"status": "draft"},  # reverted to draft
+    ],
+)
+def test_a_submission_changed_since_the_fetch_makes_the_version_stale(
+    database: Any, fake_reads: Any, changed: dict[str, Any]
+) -> None:
+    version, moodle = approved(database), Moodle()
+    row = Row()
+    for name, value in changed.items():
+        setattr(row, name, value)
+    SUBMISSIONS[:] = [row]
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, moodle)
+    assert raised.value.code == "submission_changed"
+    assert state(database, version) == "stale"  # design §5.4: never written
+    assert moodle.writes == [] and attempt(database, version) is None
+
+
+def test_a_learner_missing_from_moodle_is_a_changed_submission(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    SUBMISSIONS[:] = [Row(user_id=99)]
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert (
+        raised.value.code == "submission_changed"
+        and state(database, version) == "stale"
+    )
+
+
+def test_a_snapshot_without_the_identifying_fields_blocks_the_write(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    database.execute(
+        "UPDATE grading.submission_version SET moodle_snapshot = moodle_snapshot - 'time_modified' "
+        "WHERE id = %s",
+        (version,),
+    )
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "snapshot_incomplete"
+    assert state(database, version) == "approved"
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "code"),
+    [
+        ("grading_type", "scale", "not_graded_in_points"),
+        ("marking_workflow", False, "marking_workflow_off"),
+        ("marking_allocation", 1, "multiple_marking"),
+        (
+            "marking_allocation",
+            None,
+            "multiple_marking",
+        ),  # absent: refused (the guide, 26 Nov)
+    ],
+)
+def test_an_assignment_setting_that_forbids_the_write_sends_nothing(
+    database: Any, fake_reads: Any, setting: str, value: Any, code: str
+) -> None:
+    version, moodle = approved(database), Moodle()
+    setattr(fake_reads[0], setting, value)
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, moodle)
+    assert raised.value.code == code
+    assert moodle.writes == [] and attempt(database, version) is None
+    assert state(database, version) == "approved"
+
+
+def test_the_grade_and_state_before_are_kept_for_the_mentors_undo(
+    database: Any, fake_reads: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    version = approved(database)
+    monkeypatch.setattr(
+        write_job,
+        "read_grade_before",
+        lambda client, assignment, learner: GradeBefore("6.00000", True, "inmarking"),
+    )
+    assert write(database, version, Moodle()) == "written"
+    previous = database.execute(
+        "SELECT previous_state FROM grading.write_attempt WHERE version_id = %s",
+        (version,),
+    ).fetchone()[0]
+    assert previous == {
+        "grade": "6.00000",
+        "grade_read": True,
+        "state": "inmarking",
+        "feedback": "not_readable",
+    }
+
+
+def test_the_handler_fails_a_changed_submission_with_its_code(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version = approved(database)
+    SUBMISSIONS[:] = [Row(time_modified=1)]
+    job = Job(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        "write",
+        "moodle53",
+        6,
+        version,
+        {},
+        "running",
+        1,
+        1,
+        "w",
+        None,
+    )
+    handler = write_job.write_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda: Moodle(),  # type: ignore[arg-type, return-value]
+        ENV,
+    )
+    with pytest.raises(Failed) as raised:
+        handler(JobContext(job, threading.Event()))
+    assert (
+        raised.value.code == "submission_changed"
+        and state(database, version) == "stale"
     )
 
 
