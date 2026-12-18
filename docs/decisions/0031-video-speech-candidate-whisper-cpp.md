@@ -10,7 +10,7 @@ workflow, and nothing here says otherwise.
 | Gate | Status | Stays closed until |
 |---|---|---|
 | 1. Resources | **BLOCKED** | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). |
-| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container, with the HTTP upload and timeout limits recorded as measured or configured values. |
+| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the 97-minute file. |
 | 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
 
 **While any gate is not `VERIFIED`: nothing is installed, and no B8.5 recording is sent to the service.**
@@ -34,9 +34,10 @@ below, unmodified, in a Docker container on the `tools` VM.
 | | |
 |---|---|
 | Engine | whisper.cpp, `examples/server` (`whisper-server`) |
-| Version | tag `v1.9.6` (published 2026-11-23), commit `00c1630c14fc8fc187aa4c5ae3975d81ac2e6517` |
+| Version | tag `v1.9.6` (published 2026-11-23), **commit `96ec4d9823e9d0211944172da35f9f29134af990`**. `refs/tags/v1.9.6` is an annotated tag; its own object id is `00c1630c14fc8fc187aa4c5ae3975d81ac2e6517` and it points to that commit (read with the GitHub API on 2026-12-18). After the checkout, `git rev-parse HEAD` must print the commit, not the tag object. |
 | Licence of the engine | MIT ("Copyright (c) 2023-2026 The ggml authors"), read from `LICENSE` at the tag on 2026-12-18 |
 | Weights, first run | `ggml-small.en.bin` (English only, 466 MiB, 487,614,201 bytes by the Hugging Face file list on 2026-12-18) |
+| Weights checksums to match after download | SHA-256 `c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d` (listed by Hugging Face for this file, size 487,614,201; read from the file's pointer page on 2026-12-18) **and** SHA-1 `db8a495a91d927739e50b3fc1cc4c6b8f6c2d022` (from the project's own `models/README.md` at the tag, a second source). Both must match. |
 | Weights, only if the 30-minute budget (G-7) holds | `ggml-medium.en.bin` (1.5 GiB). No other model without a new approval. |
 | Where the weights come from | <https://huggingface.co/ggerganov/whisper.cpp>, the repository that the project's own `models/README.md` names. One download, on the `tools` VM, by the team. |
 | Licence of the weights | MIT. OpenAI's README says "Whisper's code and model weights are released under the MIT License" (`openai/whisper`, read 2026-12-18); the Hugging Face metadata of `ggerganov/whisper.cpp` also says MIT. I read the model card again at the moment of download and record it here. |
@@ -56,6 +57,9 @@ and approval before anything is installed.
 - No published port, and a Compose network that only the Video worker shares with it (section "Network boundary" below). This matters
   because the server has a `/load` request that loads a model file from a path, no login, and sends `Access-Control-Allow-Origin: *`
   by default (`server.cpp`); its README warns to run it in a sandbox and not with administrator rights.
+- **Binding.** The server listens on `127.0.0.1` by default (`--host`, server README). Inside a container the Video worker can reach it
+  only if it is started with `--host 0.0.0.0`, on the internal `video-speech` network. Because the server has no login, that network
+  boundary (gate 3) is the only protection; without `--host 0.0.0.0` reachability check 1 below would fail.
 - CPU and memory are capped in Compose (section "Resource limits" below).
 - Audio stays on the `tools` VM (decision 0011); nothing goes to a hosted service.
 
@@ -70,9 +74,11 @@ All on 2026-12-18, from the project pages, without downloading any model or imag
 - The tag's commit, and `.devops/main.Dockerfile` at the tag (base `ubuntu:22.04`; downloads `base.en` during the build; installs
   Ubuntu's `ffmpeg`; entry point `bash -c`). This is why we do not use it as it is.
 - `examples/server/README.md` and `server.cpp` at the tag `v1.9.6`: `/inference`, `/load`, `verbose_json`, the word list,
-  `--convert` needs ffmpeg and a temporary file, what is logged, no payload limit set, the warning about uploads and privileges.
+  `--convert` needs ffmpeg and a temporary file, what is logged, no payload limit set, `read_timeout = 600` and `write_timeout = 600`
+  seconds in the server's parameters (lines 66 and 67), applied with `set_read_timeout` and `set_write_timeout` (lines 1264 and 1265;
+  no command-line flag for either), the warning about uploads and privileges.
 - `models/README.md` at the tag: the model table with SHA-1 values (`small.en`: `db8a495a91d927739e50b3fc1cc4c6b8f6c2d022`).
-- Hugging Face file list for `ggerganov/whisper.cpp`: file names and sizes.
+- Hugging Face file list for `ggerganov/whisper.cpp`: file names and sizes, and the SHA-256 of `ggml-small.en.bin` (from its pointer page).
 
 ## Resource limits (gate 1)
 
@@ -83,7 +89,7 @@ The caps are set in the Compose file and are enforced by Docker (`cpus` uses the
 |---|---|---|
 | `cpus` | **N = the VM's core count divided by 2, rounded down, at least 2.** The number is written here from `nproc` before install. | The transcode of the joined lecture used about 477% CPU, so there are at least 5 cores; half stays free for the other services. |
 | `-t` (server threads) | the same N | More threads than the cap only wastes time. |
-| `mem_limit` and `memswap_limit` | **3 GiB for `small.en`; 5 GiB for `medium.en`** | Estimate: model about 852 MB (`small`) or about 2.1 GB (`medium`) (whisper.cpp README memory table); plus the request body, 187 MB for the 97-minute WAV, held twice while the multipart upload is parsed (about 374 MB); plus the decoded audio as 32-bit floats, 5,832.58 s x 16,000 x 4 bytes = about 373 MB. That is about 1.6 GB (`small`) and about 3.2 GB (`medium`), with room for working buffers. |
+| `mem_limit` and `memswap_limit` | **3 GiB for `small.en`; 5 GiB for `medium.en`** | Estimate: model about 852 MB (`small`) or about 2.1 GB (`medium`) (whisper.cpp README memory table); plus the request body, 187 MB for the 97-minute WAV, held twice while the multipart upload is parsed (about 374 MB); plus the decoded audio as 32-bit floats, 5,832.58 s x 16,000 x 4 bytes = about 373 MB. That is about 1.6 GB (`small`: 0.85 + 0.37 + 0.37) and about 2.85 GB (`medium`: 2.1 + 0.37 + 0.37), before working buffers. The 3 GiB and 5 GiB caps leave room for those buffers; the first run measures them. |
 | `pids_limit` | 64 | A server with a few threads needs no more. |
 | Container hardening | `user` not root, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, weights volume `:ro` | Same reason as the network rule. |
 
@@ -96,7 +102,7 @@ The caps are set in the Compose file and are enforced by Docker (`cpus` uses the
 | VM total memory and memory available now (`free -h`) | NOT RECORDED |
 | Memory the other services use now (`docker stats --no-stream`, all running containers) | NOT RECORDED |
 | Capacity check: `mem_limit` + the other services' use stays under the total with a margin, and N cores stay free for them | NOT RECORDED |
-| Memory **estimated** by this record: about 1.6 GB (`small.en`), about 3.2 GB (`medium.en`) | estimate only, from the README table and the audio size |
+| Memory **estimated** by this record: about 1.6 GB (`small.en`), about 2.85 GB (`medium.en`) | estimate only, from the README table and the audio size |
 | Memory **measured** at peak on the 97-minute run (`docker stats`) | NOT MEASURED |
 
 If the capacity check fails, I use `small.en` only and say so. The estimate and the measured peak are kept apart: a measured figure
@@ -112,14 +118,15 @@ the results.
 
 **Status: NOT VERIFIED.** Everything in the middle column was read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18:
 it is a fact about the source, **not** about a running container. The last column says how each row is confirmed before any B8.5
-audio is sent. The effective HTTP upload size and timeouts are not established by the source (it sets none; the HTTP library's
-defaults apply), so the values recorded here must be the ones **measured or configured** on the container, never inferred.
+audio is sent. The source sets no payload limit, so the largest accepted upload is **not known** and is recorded here as
+**measured** on the container, never inferred. It does set a read and a write timeout of **600 seconds each** (no flag to change
+them), which matters for a request that runs for tens of minutes; that figure is recorded next to the measured run time.
 
 | Question | What the source at the tag shows | Confirmed on the container by |
 |---|---|---|
 | Is the uploaded audio kept? | Without `--convert` (we do not use it), the audio is read straight from the request body in memory (`read_audio_data(audio_file.content...)`); no file is written. With `--convert` it writes a temporary `.wav` into `--tmp-dir` and removes it after reading; we do not enable it. | The container has a read-only root filesystem and no writable volume; after one run, `docker diff <container>` lists no new file. |
 | Do logs contain audio or transcript text? | The server prints to stderr the file name, the number of samples, the duration, threads and language (`processing '%s' (%d samples, %.1f sec) ...`), and progress only if `-pp` is given. `print_realtime` is off. No request body is logged. The file name is chosen by the caller, so Video sends a neutral name (`audio.wav`), never a lecture title. | `docker logs` after one run is read and pasted (without the text of the answer) into the results; the nginx logs are not involved because nothing goes through nginx. |
-| Largest accepted upload and request time | `server.cpp` sets no payload limit and no read or write timeout of its own; the HTTP library's defaults apply. Not known from the source. | The first run sends the real 187 MB file; the result (accepted or refused, and after how long) is recorded. Video's client sets its own timeout and I record the value. |
+| Largest accepted upload and request time | `server.cpp` sets **no payload limit** (no `set_payload_max_length`), so the largest accepted upload is not known from the source. It **does** set `read_timeout = 600` and `write_timeout = 600` seconds (lines 66, 67, 1264, 1265), with no command-line flag. | The first run sends the real 187 MB file; the result (accepted or refused, and after how long) is recorded, together with the 600 s timeouts. Video's client sets its own timeout and I record the value. |
 | Cleanup after a failed or interrupted request | With no temporary file there is nothing to clean up; the memory is released when the request ends. | A deliberately interrupted request (client killed halfway) is run once; `docker diff` and memory use afterwards are recorded. |
 | Retention of audio on the VM | The B8.5 lectures stay on `tools` (decision 0011). The pipeline does not extract audio yet (the transcribe step runs on a fake), so no 16 kHz WAV exists. The PR that adds the real transport also adds the audio extraction; it must write the WAV to a temporary folder under the lesson's working folder and delete it when the step ends, also on failure, and a test checks that. FR-V-15 covers raw uploads only, not this file. | The media folder is listed after the run, and the data map entry is written from that listing. |
 
@@ -155,7 +162,8 @@ The compose test in gate 1 also checks that the speech service has no `ports` an
   release; I list them from the image before I ask for the licence reading, as 0026 did.
 - The server's behaviour on the running container (audio kept, logs, upload limit, failed requests): the source says the above;
   the container confirms it (gate 2). The 97-minute WAV is about 187 MB (5,832.58 s at 32,000 bytes a second).
-- The weights' own hash: the SHA-1 above is compared after download, and the SHA-256 I compute is recorded here.
+- The weights' own hash: after download, the SHA-256 I compute is compared with the Hugging Face value in the table above and the
+  SHA-1 with the project's `models/README.md`; both results are recorded here.
 - Voice-activity detection (`--vad`) needs another model file; it is **not used** in the first run. If I test it, I read that file's
   licence first and ask again.
 - Behaviour on a 90-minute recording: nothing is claimed until measured.
