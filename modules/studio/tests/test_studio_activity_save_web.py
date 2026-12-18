@@ -154,9 +154,13 @@ def links() -> FakeLinks:
     return FakeLinks()
 
 
-def make_client(packages: FakePackages | None, links: FakeLinks) -> TestClient:
+def make_client(
+    packages: FakePackages | None,
+    links: FakeLinks,
+    extra_env: dict[str, str] | None = None,
+) -> TestClient:
     app = create_app(
-        Settings.from_env(SETTINGS_ENV),
+        Settings.from_env({**SETTINGS_ENV, **(extra_env or {})}),
         sessions=SessionsWithToken(),
         course_links=links,
         packages=packages,
@@ -525,6 +529,42 @@ def test_a_protected_item_is_refused_before_the_package_is_even_read(
     assert response.status_code == 403
     assert response.json()["error"] == "activity_protected"  # PRD B1.4, never changed
     assert packages.saved == [] and exports(packages) == []
+
+
+SITE_PROTECTED = {"STUDIO_PROTECTED_IDNUMBERS": "capstone-gate, wk-99"}
+
+
+@pytest.mark.parametrize("idnumber", ["capstone-gate", "wk-99"])
+def test_an_item_the_site_protects_is_refused_like_the_two_defaults(
+    packages: SavingPackages, links: FakeLinks, idnumber: str
+) -> None:
+    # STUDIO_PROTECTED_IDNUMBERS adds to the two defaults (PRD B1.4); the save refuses them the
+    # same way, before the package is read, even when the package has no such activity.
+    client = make_client(packages, links, SITE_PROTECTED)
+    response = put(client, idnumber=idnumber)
+    assert response.status_code == 403
+    assert response.json()["error"] == "activity_protected"
+    assert packages.saved == [] and exports(packages) == []
+
+
+@pytest.mark.parametrize("idnumber", ["final-project", "course-feedback"])
+def test_the_two_defaults_stay_protected_when_the_site_adds_more(
+    packages: SavingPackages, links: FakeLinks, idnumber: str
+) -> None:
+    client = make_client(packages, links, SITE_PROTECTED)
+    response = put(client, idnumber=idnumber)
+    assert response.status_code == 403
+    assert response.json()["error"] == "activity_protected"
+    assert packages.saved == []
+
+
+def test_an_item_the_site_does_not_protect_is_still_saved(
+    packages: SavingPackages, links: FakeLinks
+) -> None:
+    client = make_client(packages, links, SITE_PROTECTED)
+    response = put(client)  # wk-01-guide
+    assert response.status_code == 200
+    assert len(packages.saved) == 1
 
 
 def test_an_activity_without_a_body_file_is_a_409_and_is_not_given_one(

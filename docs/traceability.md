@@ -2875,8 +2875,8 @@ panel, build and keyboard move are later pull requests.
 ## FR-S-01 (part), FR-S-02 (part): save the text of one activity (`modules/studio/studio/activity_save_web.py`), Release 2
 
 `PUT /api/packages/{id}/activities/{idnumber}?base=<n>` stores a new version with one body file changed. Not met:
-FR-S-01 (the editor), FR-S-03 (validation on save, design item 36); STUDIO_PROTECTED_IDNUMBERS of a site is not yet
-read by this route. Tests are in `modules/studio/tests/test_studio_activity_save_web.py` (fakes) and
+FR-S-01 (the editor), FR-S-03 (validation on save, design item 36). The idnumbers a site adds with
+STUDIO_PROTECTED_IDNUMBERS are refused like the two fixed ones. Tests are in `modules/studio/tests/test_studio_activity_save_web.py` (fakes) and
 `test_studio_activity_sql.py` (PostgreSQL 16).
 
 | What is shown | Requirement | Test |
@@ -2886,7 +2886,7 @@ read by this route. Tests are in `modules/studio/tests/test_studio_activity_save
 | `base`: malformed is 400, stale is 409 and nothing is saved | FR-S-02 | `test_a_missing_or_malformed_base_is_a_400`, `test_a_base_that_is_not_the_stored_version_is_a_409_and_nothing_is_saved`, `test_a_stale_base_is_a_409_and_adds_nothing` |
 | Body: length required, 1 MiB cap, clean UTF-8 only | SEC-05 | `test_a_body_that_does_not_say_how_large_it_is_is_a_411`, `test_a_body_over_the_limit_is_a_413_and_is_not_read_or_saved`, `test_a_body_that_is_not_clean_utf8_text_is_a_400` |
 | Only the named body file changes; text stored as sent | FR-S-01 | `test_a_mentor_and_an_administrator_save_one_activity_and_nothing_else_changes`, `test_text_is_stored_as_it_was_sent_line_endings_and_a_missing_last_newline_too`, `test_a_saved_activity_is_a_new_version_with_only_that_text_changed` |
-| Activity by idnumber; protected, unknown, duplicate, no body, shared body refused | FR-S-01, PRD B1.4 | `test_an_idnumber_that_is_not_in_the_package_is_a_404`, `test_a_protected_item_is_refused_before_the_package_is_even_read`, `test_two_activities_with_one_idnumber_are_refused_not_guessed`, `test_an_activity_without_a_body_file_is_a_409_and_is_not_given_one`, `test_a_body_file_shared_by_two_activities_is_refused_so_one_edit_cannot_change_two` |
+| Activity by idnumber; protected, unknown, duplicate, no body, shared body refused | FR-S-01, PRD B1.4 | `test_an_idnumber_that_is_not_in_the_package_is_a_404`, `test_a_protected_item_is_refused_before_the_package_is_even_read`, `test_an_item_the_site_protects_is_refused_like_the_two_defaults`, `test_the_two_defaults_stay_protected_when_the_site_adds_more`, `test_an_item_the_site_does_not_protect_is_still_saved`, `test_two_activities_with_one_idnumber_are_refused_not_guessed`, `test_an_activity_without_a_body_file_is_a_409_and_is_not_given_one`, `test_a_body_file_shared_by_two_activities_is_refused_so_one_edit_cannot_change_two` |
 | A body path cannot leave the package or be `course.yaml` | SEC-05 | `test_a_body_path_that_leaves_the_package_or_is_the_course_file_is_refused`, `test_a_body_file_that_is_not_in_the_package_is_refused_and_not_created` |
 | New version and audit entry are one transaction; identical text stores nothing | OPS-06 | `test_the_audit_entry_of_a_save_is_written_with_the_version`, `test_the_same_text_again_stores_nothing_and_writes_no_audit_entry`, `test_an_audit_entry_that_cannot_be_written_stores_nothing`, `test_a_hook_that_refuses_rolls_the_save_back_and_removes_the_file` |
 | Of two saves from one version exactly one wins | FR-S-02 | `test_of_two_saves_from_the_same_version_exactly_one_wins` |

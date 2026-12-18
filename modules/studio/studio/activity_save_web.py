@@ -52,8 +52,7 @@ from studio.activity_web import _find
 from studio.preview_web import MAX_BODY_BYTES, Activity, Section, read_course
 
 # The two idnumbers B1.4 fixes in the schema (PRD B1.4). A site adds more through
-# STUDIO_PROTECTED_IDNUMBERS; those are read by `studio validate` and joined to this list with the
-# Settings that carry them.
+# STUDIO_PROTECTED_IDNUMBERS (`Settings.protected_idnumbers`); the route refuses both lists.
 FIXED_PROTECTED = frozenset({"final-project", "course-feedback"})
 COURSE_FILE = "course.yaml"
 MAX_BASE_DIGITS = 9
@@ -263,7 +262,7 @@ def add_activity_save_routes(
         number = _base_number(base)
         if found.current is None:
             raise _not_found()
-        if idnumber in FIXED_PROTECTED:
+        if idnumber in FIXED_PROTECTED or idnumber in settings.protected_idnumbers:
             text = messages.ACTIVITY_PROTECTED.format(idnumber=_shown(idnumber))
             raise AccessRefused(403, "activity_protected", text)
         data = await _text_of(request)

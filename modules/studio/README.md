@@ -196,7 +196,9 @@ The checks come in this order, and the body is not read until the first seven ha
 3. the CSRF token and the `Origin` (403 `csrf_refused`; 503 `gateway_url_not_set`); 4. the package: an unknown or
 malformed id is 404, a package of another course is 403, a package without a version is 404;
 5. `base` is digits only, from 1, no leading zero (400 `bad_base`); 6. a protected item (`final-project`,
-`course-feedback`) is 403 `activity_protected` (PRD B1.4: Studio never changes it); 7. a `Content-Length` within
+`course-feedback`, or an idnumber the site adds with `STUDIO_PROTECTED_IDNUMBERS`) is 403 `activity_protected`
+(PRD B1.4: Studio never changes it; the idnumber is refused before the package is read, so it does not matter whether
+the package has such an activity); 7. a `Content-Length` within
 1 MiB (411 `length_required`, 413 `text_too_large`). The body must then be UTF-8 without a NUL character (400
 `text_not_utf8`).
 
@@ -213,10 +215,8 @@ malformed id is 404, a package of another course is 403, a package without a ver
   OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) nothing is stored, and the
   zip file made first is removed again.
 - **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
-- **Not done, and not verified:** the protected items a site adds with `STUDIO_PROTECTED_IDNUMBERS` are not yet
-  refused here (the two fixed ones are); validation on save; creating or removing an activity or a body file;
-  autosave; a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use
-  fakes.
+- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
+  a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.
 
 **Undo:** there is no delete route. The earlier version is still stored: the LearnOps administrator makes it current
 again by setting `current_version_id` of the package to that version's row (`studio.package_version`) in the
