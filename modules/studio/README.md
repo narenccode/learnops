@@ -172,7 +172,10 @@ with a cap of its own, so a header that lies cannot let a larger body through.
   is not lost; the worker validates. `studio validate` and the build report the errors.
 - **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
   committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
-  `slug_taken`) nothing is stored, and the zip file made first is removed again.
+  `slug_taken`) nothing is stored, and the zip file made first is removed again. So it is for a database error
+  inside the transaction (503 `database_unavailable`). **An error while COMMIT itself runs keeps the file:** the
+  version may have been committed (the connection was lost after the server wrote it), and a version without its
+  file is unusable, while an orphan file is harmless.
 - **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
   the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
   large upload. The other tests use fakes.
@@ -212,8 +215,10 @@ the package has such an activity); 7. a `Content-Length` within
   The copy that was read must be the version `base` names, and the store checks the same again under a row lock, so
   of two saves from the same version exactly one wins.
 - **One transaction:** the new version and the audit entry (`package.save`: the package id, the version number and the activity's idnumber, never text,
-  OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) nothing is stored, and the
-  zip file made first is removed again.
+  OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) or the database fails inside
+  the transaction (503 `database_unavailable`) nothing is stored, and the zip file made first is removed again.
+  **An error while COMMIT itself runs keeps the file:** the version may have been committed (the connection was
+  lost after the server wrote it), and a version without its file is unusable, while an orphan file is harmless.
 - **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
 - **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
   a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.

@@ -126,6 +126,7 @@ def create_package(
         package_id = uuid4()
         key = version_key(package_id, 1, digest)
         _put(store, key, archive)
+        written = False  # the whole transaction body ran; only COMMIT is left
         try:
             with connection.transaction():
                 connection.execute(
@@ -135,6 +136,7 @@ def create_package(
                 _insert_version(connection, package_id, 1, digest, key, author)
                 if before_commit is not None:
                     before_commit(connection, package_id, 1)
+                written = True
         except PackageStoreError:
             # The hook refused before the commit: nothing was committed.
             _forget(store, key)
@@ -151,6 +153,13 @@ def create_package(
             _forget(store, key)
             raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
         except psycopg.Error:
+            if not written:
+                _forget(
+                    store, key
+                )  # the transaction rolled back: no row refers to the file
+            # An error while COMMIT itself ran may have committed (the connection was lost after the
+            # server wrote it). Then the row exists and needs its file, so the file stays: an orphan
+            # file is harmless, a committed package without its file is not.
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
@@ -185,6 +194,7 @@ def save_version(
     inserted, and only for a new version: a save that changed nothing writes nothing, so it has no audit
     entry either. If it raises, nothing is committed and the stored file is removed again."""
     stored_key: str | None = None
+    written = False  # the whole transaction body ran; only COMMIT is left
     with tempfile.TemporaryDirectory() as temp:
         archive, digest = _zip(folder, Path(temp), limits)
         try:
@@ -229,6 +239,7 @@ def save_version(
                     )
                     if before_commit is not None:
                         before_commit(connection, package_id, number)
+                written = True
         except PackageStoreError:
             if stored_key is not None:
                 _forget(store, stored_key)  # the hook refused: nothing was committed
@@ -240,6 +251,13 @@ def save_version(
                 "version_conflict", messages.STORE_CONFLICT
             ) from None
         except psycopg.Error:
+            if stored_key is not None and not written:
+                _forget(
+                    store, stored_key
+                )  # the transaction rolled back: no row refers to the file
+            # An error while COMMIT itself ran may have committed (the connection was lost after the
+            # server wrote it). Then the version exists and needs its file, so the file stays: an orphan
+            # file is harmless, a committed version without its file is not.
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None

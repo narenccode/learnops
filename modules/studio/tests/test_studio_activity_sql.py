@@ -24,6 +24,7 @@ from test_studio_packages_create_sql import (  # noqa: F401  (fixtures and helpe
     BASE_URL,
     HEADERS,
     Account,
+    CommitLost,
     Sessions,
     World,
     count,
@@ -313,3 +314,65 @@ def test_a_hook_that_refuses_rolls_the_save_back_and_removes_the_file(
     row = db.execute("SELECT count(*) FROM studio.package_version").fetchone()
     assert row is not None and row[0] == 1
     assert len(list((tmp_path / "store").rglob("*.zip"))) == 1
+
+
+@needs_database
+def test_a_database_error_after_the_file_is_stored_removes_the_file(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    """Review of #462: the file is written first, so a database error inside the transaction must not leave it."""
+    link = UUID(str(course(db, 7)))
+    store = LocalStore(tmp_path / "store")
+    author = Author(iss=ISS, sub="u")
+    package = create_package(db, store, link, "broken", folder(tmp_path), author)
+
+    def broken(connection: Any, package_id: UUID, number: int) -> None:
+        connection.execute("SELECT * FROM studio.no_such_table")
+
+    with pytest.raises(PackageStoreError) as caught:
+        save_version(
+            db,
+            store,
+            link,
+            package.id,
+            folder(tmp_path, "changed", "a new line"),
+            author,
+            base_number=1,
+            before_commit=broken,
+        )
+    assert caught.value.code == "database_unavailable"
+    row = db.execute("SELECT count(*) FROM studio.package_version").fetchone()
+    assert row is not None and row[0] == 1  # the transaction rolled back
+    assert (
+        len(list((tmp_path / "store").rglob("*.zip"))) == 1
+    )  # only version 1's file is left
+
+
+@needs_database
+def test_an_error_while_committing_keeps_the_file_the_new_version_may_need(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    """If COMMIT itself fails the version may exist, and deleting its file would make it unreadable.
+
+    An orphan file is harmless and a committed version without its file is not, so the file stays."""
+    link = UUID(str(course(db, 7)))
+    store = LocalStore(tmp_path / "store")
+    author = Author(iss=ISS, sub="u")
+    package = create_package(db, store, link, "lost", folder(tmp_path), author)
+
+    with pytest.raises(PackageStoreError) as caught:
+        save_version(
+            CommitLost(db),  # type: ignore[arg-type]
+            store,
+            link,
+            package.id,
+            folder(tmp_path, "changed", "a new line"),
+            author,
+            base_number=1,
+        )
+    assert caught.value.code == "database_unavailable"
+    row = db.execute("SELECT count(*) FROM studio.package_version").fetchone()
+    assert row is not None and row[0] == 2  # it did commit
+    assert (
+        len(list((tmp_path / "store").rglob("*.zip"))) == 2
+    )  # and its file is still there
