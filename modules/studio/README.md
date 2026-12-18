@@ -294,6 +294,47 @@ build. No route queues a build and no command runs one yet.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
 
+## Reading a `.mbz` back into a package (FR-S-08, library only)
+
+`studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
+`ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
+`report`. It is a library call that **writes nothing**. The command `studio import-mbz` and the upload route are later
+slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
+unpacked and 5,000 entries).
+
+- **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the
+  assignment's grade, `completion` is `submit`, the submission types are the ones switched on. A section keeps its number
+  and title; its `idnumber` is left out (B1.2).
+- **What is never dropped silently.** The report lists, each with the place and what to do: an item of another kind
+  (`quiz`, `forum`, ...) or a web link (B1 has no place for its address); an item without a usable `idnumber`, or one used
+  twice; items in the general section; a section with nothing to bring in; hidden items; files kept in Moodle (pictures
+  are not imported, so their links break); what the build's cleaning would take out of a page; a start time that is not
+  midnight; an unlock rule a package cannot say (the section is imported open and the rule is quoted); the slug, which
+  Moodle does not store and is made from the short name.
+- **Protected items** (`final-project`, `course-feedback` and the idnumbers a site adds) are left out and named (B1.4).
+- **Page text stays HTML.** Bodies already accept HTML, so a page is not converted to Markdown. It is read back the way a
+  build reads it and listed when it does not come out the same. The marking table is the exception: it becomes the
+  Markdown table of B1.3 and is read back to be sure it says the same.
+- **The result is validated** with the shared package validator and the points-total rule (the same ones the build uses).
+  Each finding is in the report as a `problem` with the item's idnumber, and `ok` is false. The package is still returned
+  so it can be looked at and fixed.
+- **A backup that cannot be read is refused, naming the file and the element:** not gzip or tar, a damaged archive, an
+  entry that could leave the folder (`..`, an absolute path, a backslash), a link or special file, the same entry twice,
+  more entries or more unpacked bytes than the limits (counted while it unpacks, not from the file's size), an `.xml` over
+  20 MB, a missing or broken `moodle_backup.xml`, `course/course.xml`, section or activity file, an unknown time zone, or
+  a backup with nothing in it Studio can bring in.
+- **Learner data is never opened.** Only the files that describe the course are read; `users.xml`, enrolments and grades
+  of people are not looked at, and only `.xml` entries are kept in memory.
+
+**Duplication, on purpose.** The checker has its own reader of backups. Studio does not import another module (module rule
+5), so this one is separate and smaller. Both belong in `libs/` after Release 2; that needs the checker's owner.
+
+**Not verified:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8 (package, build,
+restore, back up, import, compare). The tests build their backups with the Studio writer and change them by hand. Only the
+harness in the lab can show the rest.
+
+**Undo:** the function writes nothing, so there is nothing to undo.
+
 ## The build worker (FR-S-06, FR-S-09, OPS-10)
 
 `python -m studio.worker` takes build jobs from the queue and writes the `.mbz`. It runs outside any web request, and
