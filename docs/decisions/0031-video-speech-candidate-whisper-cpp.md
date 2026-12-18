@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-18
 **Status:** **Proposed.** Nothing is installed or downloaded. The guide approves, because a new tool is his (CLAUDE.md section 8).
+**Scope:** the lab, and approved B8.5 test recordings only. This is an evaluation candidate, not a production-ready recording
+workflow, and nothing here says otherwise. Three gates (limits, audio handling, network boundary) must be met before any B8.5 audio is sent.
 **Number:** 0031 (0030 is the last number on `main`).
 **Requirements:** PRD B5.4, C-10, C-11, C-12, FR-V-04, G-6, G-7; decision 0002 section 8 point 4 and question 7
 **Contracts touched:** none.
@@ -41,10 +43,10 @@ and approval before anything is installed.
   builds only the server, installs no `ffmpeg`, and does not use the server's `--convert` option. Video's own LGPL ffmpeg (0026)
   makes the 16 kHz mono WAV first.
 - The weights are a read-only volume. The container runs as a normal user (not root), with a read-only root filesystem if it works.
-- No published port. It joins a Compose network that only the Video worker uses. This matters because the server has a `/load` request that
-  loads a model file from a path, and its README warns to run it in a sandbox and not with administrator rights.
-- A CPU and memory limit in Compose, so the other services keep working. **Proposed:** at most half of the VM's cores, and a memory
-  limit set from the model size; the numbers are written here after I read the VM's hardware (not recorded yet).
+- No published port, and a Compose network that only the Video worker shares with it (section "Network boundary" below). This matters
+  because the server has a `/load` request that loads a model file from a path, no login, and sends `Access-Control-Allow-Origin: *`
+  by default (`server.cpp`); its README warns to run it in a sandbox and not with administrator rights.
+- CPU and memory are capped in Compose (section "Resource limits" below).
 - Audio stays on the `tools` VM (decision 0011); nothing goes to a hosted service.
 
 **How Video reaches it.** `SPEECH_PROVIDER=local` and `SPEECH_LOCAL_URL` in `.env` (a Compose service name, never a public address).
@@ -57,18 +59,75 @@ All on 2026-12-18, from the project pages, without downloading any model or imag
 - `LICENSE` of whisper.cpp at the tag `v1.9.6`: MIT.
 - The tag's commit, and `.devops/main.Dockerfile` at the tag (base `ubuntu:22.04`; downloads `base.en` during the build; installs
   Ubuntu's `ffmpeg`; entry point `bash -c`). This is why we do not use it as it is.
-- `examples/server/README.md` and `server.cpp` at `main`: `/inference`, `/load`, `verbose_json`, word list, `--convert` needs ffmpeg,
-  the warning about uploads and privileges. (I read the version on the default branch; I re-read it at the tag before building.)
+- `examples/server/README.md` and `server.cpp` at the tag `v1.9.6`: `/inference`, `/load`, `verbose_json`, the word list,
+  `--convert` needs ffmpeg and a temporary file, what is logged, no payload limit set, the warning about uploads and privileges.
 - `models/README.md` at the tag: the model table with SHA-1 values (`small.en`: `db8a495a91d927739e50b3fc1cc4c6b8f6c2d022`).
 - Hugging Face file list for `ggerganov/whisper.cpp`: file names and sizes.
 
+## Resource limits (gate 1)
+
+The caps are set in the Compose file and are enforced by Docker (`cpus` uses the CFS quota; `mem_limit` is a cgroup memory limit with
+`memswap_limit` equal to it, so the container cannot use swap to get around it). In `compose.yaml`:
+
+| Setting | Value | Why |
+|---|---|---|
+| `cpus` | **N = the VM's core count divided by 2, rounded down, at least 2.** The number is written here from `nproc` before install. | The transcode of the joined lecture used about 477% CPU, so there are at least 5 cores; half stays free for the other services. |
+| `-t` (server threads) | the same N | More threads than the cap only wastes time. |
+| `mem_limit` and `memswap_limit` | **3 GiB for `small.en`; 5 GiB for `medium.en`** | Estimate: model about 852 MB (`small`) or about 2.1 GB (`medium`) (whisper.cpp README memory table); plus the request body, 187 MB for the 97-minute WAV, held twice while the multipart upload is parsed (about 374 MB); plus the decoded audio as 32-bit floats, 5,832.58 s x 16,000 x 4 bytes = about 373 MB. That is about 1.6 GB (`small`) and about 3.2 GB (`medium`), with room for working buffers. |
+| `pids_limit` | 64 | A server with a few threads needs no more. |
+| Container hardening | `user` not root, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, weights volume `:ro` | Same reason as the network rule. |
+
+**Before install** I fill in the VM's core count and free memory and check that `mem_limit` plus what the other services already use
+fits in the VM; if it does not, I use `small.en` only and say so. The memory figures are estimates, not measurements: if the first
+run is killed by the cap, I report it, and a higher cap needs a new note in this record.
+
+**How it is checked.** (a) A test in `modules/video/tests/test_video_compose.py` reads `compose.yaml` and fails if the speech service
+has `ports`, is missing `cpus`, `mem_limit`, `memswap_limit`, `read_only` or `user`, or mounts the weights read-write. (b) On the
+VM, after start: `docker inspect --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <container>`
+shows the numbers above, and `docker stats --no-stream` during the 97-minute run shows the peak against the cap. Both outputs go into
+the results.
+
+## Audio handling, retention and logs (gate 2)
+
+Read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18. These are facts about the source; the last column says how
+each is confirmed on the running container before any B8.5 audio is sent.
+
+| Question | What the source at the tag shows | Confirmed on the container by |
+|---|---|---|
+| Is the uploaded audio kept? | Without `--convert` (we do not use it), the audio is read straight from the request body in memory (`read_audio_data(audio_file.content...)`); no file is written. With `--convert` it writes a temporary `.wav` into `--tmp-dir` and removes it after reading; we do not enable it. | The container has a read-only root filesystem and no writable volume; after one run, `docker diff <container>` lists no new file. |
+| Do logs contain audio or transcript text? | The server prints to stderr the file name, the number of samples, the duration, threads and language (`processing '%s' (%d samples, %.1f sec) ...`), and progress only if `-pp` is given. `print_realtime` is off. No request body is logged. The file name is chosen by the caller, so Video sends a neutral name (`audio.wav`), never a lecture title. | `docker logs` after one run is read and pasted (without the text of the answer) into the results; the nginx logs are not involved because nothing goes through nginx. |
+| Largest accepted upload and request time | `server.cpp` sets no payload limit and no read or write timeout of its own; the HTTP library's defaults apply. Not known from the source. | The first run sends the real 187 MB file; the result (accepted or refused, and after how long) is recorded. Video's client sets its own timeout and I record the value. |
+| Cleanup after a failed or interrupted request | With no temporary file there is nothing to clean up; the memory is released when the request ends. | A deliberately interrupted request (client killed halfway) is run once; `docker diff` and memory use afterwards are recorded. |
+| Retention of audio on the VM | The B8.5 lectures stay on `tools` (decision 0011). The pipeline does not extract audio yet (the transcribe step runs on a fake), so no 16 kHz WAV exists. The PR that adds the real transport also adds the audio extraction; it must write the WAV to a temporary folder under the lesson's working folder and delete it when the step ends, also on failure, and a test checks that. FR-V-15 covers raw uploads only, not this file. | The media folder is listed after the run, and the data map entry is written from that listing. |
+
+Until all five are confirmed, only the approved B8.5 **team** recordings are used (decision 0002 question 4), and no learner or faculty
+audio.
+
+## Network boundary and how it is verified (gate 3)
+
+- A dedicated Compose network `video-speech` with `internal: true` (no route out of the VM). The speech service is attached to **only**
+  this network. The Video worker is attached to its normal network and to `video-speech`. No other service is attached.
+- No `ports:` and no `network_mode: host` on the speech service. The weights are mounted, so it needs no internet at run time.
+- `SPEECH_LOCAL_URL` names the service by its Compose name on `video-speech`. The server's `/load` and `/inference` are reachable
+  only from containers on that network, which means only the worker.
+
+**Verification, run once after the first start and its output pasted into the results:**
+1. From the Video worker: `curl -s -o /dev/null -w '%{http_code}' http://video-speech:8080/` answers 200.
+2. From each other service (`video-web`, `video-upload-hooks`, `video-tusd`, the database, and `learnops-gw`): the same request fails
+   (the name does not resolve or the connection is refused), and so does `POST /load`. A short script loops over
+   `docker compose ps --services` so no service is skipped.
+3. On the host: `docker port <container>` prints nothing, and `ss -ltn` shows no new listening port.
+4. From inside the speech container: `curl -m 5 https://example.com` fails (no way out).
+The compose test in gate 1 also checks that the speech service has no `ports` and exactly one network.
+
 ## Not checked or not known yet
 
-- The VM's cores, memory, disk and GPU: not recorded in the repository; I read them and add them here before the first run.
+- The VM's cores, memory, disk and GPU: not recorded in the repository. They fill in N and confirm the memory caps above; until they
+  are written here, **nothing is installed** (gate 1).
 - Licences of everything inside the build image (Ubuntu 22.04 packages, the compiler). They are build tools and are not shipped in a
   release; I list them from the image before I ask for the licence reading, as 0026 did.
-- Whether the server keeps or logs any audio, and its largest accepted upload: read from the running container and entered in the
-  data map. The 97-minute WAV is about 187 MB (5,832.58 s at 32,000 bytes a second), so the limit matters.
+- The server's behaviour on the running container (audio kept, logs, upload limit, failed requests): the source says the above;
+  the container confirms it (gate 2). The 97-minute WAV is about 187 MB (5,832.58 s at 32,000 bytes a second).
 - The weights' own hash: the SHA-1 above is compared after download, and the SHA-256 I compute is recorded here.
 - Voice-activity detection (`--vad`) needs another model file; it is **not used** in the first run. If I test it, I read that file's
   licence first and ask again.
@@ -91,4 +150,5 @@ too slow to finish, I say so and it goes into the Release 3 waiver. Nothing is m
 ## Undo
 
 `docker compose rm -sf video-speech`, remove the weights volume, and remove the `SPEECH_*` lines from `.env`. The Video pipeline then
-behaves as today (the speech step refuses `local` until a service exists).
+behaves as today (the speech step refuses `local` until a service exists). Also `docker network rm` the `video-speech` network and
+delete any WAV files the run left in the media folder.
