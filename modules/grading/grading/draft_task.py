@@ -30,6 +30,8 @@ class GradeDraftRun:
     validation: DraftValidation
     prompt_version: str
     meta: dict[str, Any]
+    # The validated model output: the evidence of each usable criterion is stored with its draft.
+    response: GradeDraftV1 | None = None
 
 
 def task_spec() -> model.TaskSpec:
@@ -76,4 +78,5 @@ def run_grade_draft(task_input: GradeDraftInputV1) -> GradeDraftRun:
         validation=validate_grade_draft(task_input, response),
         prompt_version=str(result.meta["prompt_version"]),
         meta=dict(result.meta),
+        response=response,
     )

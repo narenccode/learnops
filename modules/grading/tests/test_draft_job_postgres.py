@@ -1,0 +1,421 @@
+"""The draft job on PostgreSQL 16 (FR-G-03; design §4.3d, §5.3, §9.5; §13 row 20).
+
+Skipped unless TEST_DATABASE_URL names an EMPTY throwaway database and psycopg is installed. The
+shared and grading migrations are applied with the shared runner's discovery and reverted at the
+end. The model is libs/model_interface's fake provider with scripted answers; every call is logged
+to shared.model_calls by the real PostgresCallLogger. Test data only.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import threading
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_fetch_cli import ENV, FakeMoodle
+
+import model_interface as model
+from grading.http_ok import HttpOkResult
+from grading.jobs import draft_job
+from grading.jobs.fetch_job import fetch_course
+from grading.jobs.http_check_job import http_check_handler
+from grading.jobs.queue import Job
+from grading.jobs.runner import JobContext, Retry
+from grading.worker import main as worker_main
+from model_interface.call_log import reset_call_logger
+from model_interface.providers import FakeProvider, get_provider, reset_provider
+from model_interface.registry import DEFAULT_REGISTRY
+from moodle_ws import MoodleClient, load_site
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+ROOT = Path(__file__).resolve().parents[3]
+TABLE = {
+    "points_total": 12,
+    "criteria": [
+        {"name": "Working demo", "points": 6, "full_marks_when": "It opens.",
+         "checks": [{"name": "http_ok", "argument": "demo_url"}]},
+        {"name": "Report", "points": 4, "full_marks_when": "Two choices explained.", "checks": []},
+        {"name": "Repository", "points": 2, "full_marks_when": "Has a README.",
+         "checks": [{"name": "repo_file", "argument": "README.md"}]},
+    ],
+}  # fmt: skip
+REPORT = "I chose a queue because the jobs are slow, and Postgres because we know it."
+ANSWER = {
+    "criteria": [
+        {"key": "1", "score": 6, "evidence": [{"kind": "check", "id": "1.1"}],
+         "feedback": "The demo opens.", "needs_mentor_attention": False},
+        {"key": "2", "score": 3,
+         "evidence": [{"kind": "excerpt", "id": "excerpt:report", "quote": "I chose a queue"}],
+         "feedback": "One choice is explained well.", "needs_mentor_attention": False},
+    ]
+}  # fmt: skip
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+psycopg = pytest.importorskip("psycopg") if URL else None
+
+
+def _migrations() -> list[Any]:
+    from db_migrate.discovery import discover
+
+    found = discover(ROOT)
+    return [m for m in found if m.area == "shared"] + [
+        m for m in found if m.area == "grading"
+    ]
+
+
+@pytest.fixture(scope="module")
+def database() -> Iterator[Any]:
+    assert psycopg is not None
+    with psycopg.connect(URL, autocommit=True) as conn:
+        tables = conn.execute(
+            "SELECT count(*) FROM pg_tables "
+            "WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+        ).fetchone()
+        if tables[0]:
+            pytest.fail("TEST_DATABASE_URL must name an EMPTY throwaway database")
+        conn.execute(
+            "CREATE SCHEMA shared"
+        )  # the migration runner makes it, not a migration
+        for migration in _migrations():
+            with conn.transaction():
+                conn.execute(migration.up_sql)
+        yield conn
+        for migration in reversed(_migrations()):
+            with conn.transaction():
+                conn.execute(migration.down_sql)
+        conn.execute("DROP SCHEMA shared")
+
+
+@pytest.fixture
+def db(database: Any) -> Any:
+    for table in (
+        "grading.draft",
+        "grading.draft_set",
+        "grading.submission_check",
+        "grading.check_run",
+        "grading.submission_excerpt",
+        "grading.job",
+        "grading.submission_version",
+        "grading.marking_table_snapshot",
+        "grading.assignment_key",
+        "shared.model_calls",
+        "shared.audit_log",
+    ):
+        database.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed names
+    return database
+
+
+@pytest.fixture
+def fake(db: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeProvider]:
+    monkeypatch.setenv("LEARNOPS_ENV", "test")
+    monkeypatch.setenv("MODEL_ALLOW_FAKE", "true")
+    monkeypatch.setenv("MODEL_PROVIDER", "fake")
+    # grade_draft registers in the shared registry; give it an empty table for this test only, so
+    # the library's own "nothing is registered" test still holds in the same run.
+    monkeypatch.setattr(DEFAULT_REGISTRY, "_tasks", {})
+    reset_provider()
+    reset_call_logger()
+    model.configure_call_logger(model.PostgresCallLogger(db))
+    shared = get_provider()
+    assert isinstance(shared, FakeProvider)
+    yield shared
+    reset_provider()
+    reset_call_logger()
+
+
+def version(
+    db: Any, table: dict[str, Any] = TABLE, state: str = "fetched"
+) -> uuid.UUID:
+    snapshot = db.execute(
+        "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, assignment_idnumber, "
+        "table_hash, parsed) VALUES ('moodle53', 6, 'week-2', %s, %s::jsonb) RETURNING id",
+        (uuid.uuid4().hex * 2, json.dumps(table)),
+    ).fetchone()[0]
+    return db.execute(
+        "INSERT INTO grading.submission_version (site_id, moodle_course_id, assignment_idnumber, "
+        "learner_ref, version_key, moodle_snapshot, marking_table_snapshot_id, state) VALUES "
+        "('moodle53', 6, 'week-2', 21, %s, '{}'::jsonb, %s, %s) RETURNING id",
+        (f"0:{uuid.uuid4().int % 10**9}", snapshot, state),
+    ).fetchone()[0]
+
+
+def checked(db: Any, version_id: uuid.UUID, result: str = "pass") -> uuid.UUID:
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id",
+        (version_id,),
+    ).fetchone()[0]
+    db.execute(
+        "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, "
+        "result, reason_code, evidence, learner_originated, duration_ms) VALUES (%s, '1.1', "
+        "'http_ok', 'demo_url', %s, %s, 'HTTP 200 in 412 ms', false, 412)",
+        (run, result, None if result == "pass" else "status_not_2xx"),
+    )
+    return run
+
+
+def excerpt(db: Any, version_id: uuid.UUID, truncated: bool = False) -> None:
+    db.execute(
+        "INSERT INTO grading.submission_excerpt (version_id, source, text, truncated, expires_at) "
+        "VALUES (%s, 'report', %s, %s, now() + interval '30 days')",
+        (version_id, REPORT, truncated),
+    )
+
+
+def answer(
+    fake: FakeProvider, db: Any, version_id: uuid.UUID, run: Any, *outputs: Any
+) -> None:
+    """Script the fake's answer for exactly the input the job will send."""
+    parsed = db.execute(
+        "SELECT s.parsed FROM grading.submission_version v JOIN grading.marking_table_snapshot s "
+        "ON s.id = v.marking_table_snapshot_id WHERE v.id = %s",
+        (version_id,),
+    ).fetchone()[0]
+    plan = draft_job.plan_draft(
+        "week-2",
+        parsed,
+        draft_job._results(db, run),
+        draft_job._excerpts(db, version_id),
+    )
+    assert plan.task_input is not None
+    fake.add_response("grade_draft", plan.task_input.model_dump(mode="json"), *outputs)
+
+
+def drafts(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT d.criterion_key, d.status, d.score, d.flags, d.evidence FROM grading.draft d "
+        "ORDER BY d.criterion_key"
+    ).fetchall()
+
+
+def draft_set(db: Any) -> tuple[Any, ...]:
+    return db.execute(
+        "SELECT status, reason_code, prompt_version, model_call_id IS NOT NULL FROM grading.draft_set"
+    ).fetchone()
+
+
+def state(db: Any, version_id: uuid.UUID) -> str:
+    return str(
+        db.execute(
+            "SELECT state FROM grading.submission_version WHERE id = %s", (version_id,)
+        ).fetchone()[0]
+    )
+
+
+# --- one call, every criterion decided ----------------------------------------------------------
+
+
+def test_a_version_is_drafted_with_one_call_and_each_criterion_decided(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+    assert draft_job.draft_version(db, v, run) == "drafted"
+    assert len(fake.requests) == 1
+    assert draft_set(db) == ("ok", None, "grade_draft/v1", True)
+    assert drafts(db) == [
+        ("1", "ok", 6, [], [{"kind": "check", "id": "1.1"}]),
+        ("2", "flagged", 3, ["judgement_not_checked"],
+         [{"kind": "excerpt", "id": "excerpt:report", "quote": "I chose a queue"}]),
+        ("3", "unavailable", None, ["checks_not_run"], []),
+    ]  # fmt: skip
+    assert state(db, v) == "drafted"
+    sent = fake.requests[0].inputs
+    # Identity-free; the criterion whose check cannot run is never sent.
+    assert [c["key"] for c in sent["criteria"]] == ["1", "2"]
+    assert "21" not in json.dumps(sent) and "moodle53" not in json.dumps(sent)
+    logged = db.execute("SELECT task, outcome FROM shared.model_calls").fetchall()
+    assert logged == [("grade_draft", "ok")]
+
+
+def test_a_cut_excerpt_flags_the_criterion_that_used_it(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v, truncated=True)
+    answer(fake, db, v, run, ANSWER)
+    draft_job.draft_version(db, v, run)
+    assert drafts(db)[1][:4] == (
+        "2",
+        "flagged",
+        3,
+        ["excerpt_truncated", "judgement_not_checked"],
+    )
+
+
+def test_a_judgement_criterion_with_nothing_to_judge_is_not_sent(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)  # no excerpt stored
+    answer(fake, db, v, run, {"criteria": [ANSWER["criteria"][0]]})
+    draft_job.draft_version(db, v, run)
+    assert [row[:4] for row in drafts(db)] == [
+        ("1", "ok", 6, []),
+        ("2", "unavailable", None, ["no_evidence"]),
+        ("3", "unavailable", None, ["checks_not_run"]),
+    ]
+
+
+def test_a_failed_check_is_flagged_for_the_mentor(db: Any, fake: FakeProvider) -> None:
+    v = version(db)
+    run = checked(db, v, result="fail")
+    excerpt(db, v)
+    low = json.loads(json.dumps(ANSWER))
+    low["criteria"][0]["score"] = 2
+    answer(fake, db, v, run, low)
+    draft_job.draft_version(db, v, run)
+    assert drafts(db)[0][:4] == ("1", "flagged", 2, ["check_failed"])
+
+
+def test_nothing_draftable_makes_no_call_and_says_why(
+    db: Any, fake: FakeProvider
+) -> None:
+    table = {
+        "points_total": 2,
+        "criteria": [TABLE["criteria"][2]],
+    }  # a sandbox check only
+    v = version(db, table)
+    assert draft_job.draft_version(db, v, None) == "unavailable"
+    assert fake.requests == []
+    assert draft_set(db) == (
+        "unavailable",
+        "no_draftable_criteria",
+        "grade_draft/v1",
+        False,
+    )
+    assert [row[:4] for row in drafts(db)] == [
+        ("1", "unavailable", None, ["checks_not_run"])
+    ]
+    assert state(db, v) == "fetched"
+
+
+# --- when the model does not help -------------------------------------------------------------
+
+
+def test_invalid_output_after_the_retry_is_an_unavailable_draft_not_a_retry(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, "not json")
+    assert draft_job.draft_version(db, v, run) == "unavailable"
+    assert draft_set(db) == (
+        "unavailable",
+        "model_output_invalid",
+        "grade_draft/v1",
+        True,
+    )
+    assert {row[1] for row in drafts(db)} == {"unavailable"}
+    outcomes = db.execute(
+        "SELECT outcome FROM shared.model_calls ORDER BY attempt"
+    ).fetchall()
+    assert outcomes == [("invalid_output",), ("invalid_output",)]
+
+
+def test_a_provider_that_is_down_tries_the_job_again_and_stores_nothing(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    fake.fail_next(model.ProviderUnavailable("down"))
+    with pytest.raises(Retry) as raised:
+        draft_job.draft_version(db, v, run)
+    assert raised.value.code == "model_unavailable"
+    assert db.execute("SELECT count(*) FROM grading.draft_set").fetchone() == (0,)
+
+
+def test_a_stale_version_is_never_drafted(db: Any, fake: FakeProvider) -> None:
+    v = version(db, state="stale")
+    assert draft_job.draft_version(db, v, None) == "stale"
+    assert fake.requests == [] and draft_set(db) is None
+
+
+def test_a_second_run_of_the_same_draft_makes_no_second_call(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+    draft_job.draft_version(db, v, run)
+    assert draft_job.draft_version(db, v, run) == "already_drafted"
+    assert len(fake.requests) == 1
+
+
+# --- when a draft is queued (design §5.3) --------------------------------------------------------
+
+
+def draft_jobs(db: Any) -> list[str]:
+    return [
+        key
+        for (key,) in db.execute(
+            "SELECT idempotency_key FROM grading.job WHERE type = 'draft' ORDER BY created_at"
+        ).fetchall()
+    ]
+
+
+def test_a_fetched_version_without_an_http_check_queues_its_draft_at_once(
+    db: Any,
+) -> None:
+    db.execute(
+        "INSERT INTO grading.assignment_key (site_id, moodle_course_id, cmid, b1_idnumber, "
+        "confirmed_by) VALUES ('moodle53', 6, 84, 'week-2-project', 'mentor-sub-1')"
+    )
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    fetch_course(client, db, "moodle53", 6)
+    fetch_course(client, db, "moodle53", 6)  # the same version again: queued once
+    (stored,) = db.execute("SELECT id FROM grading.submission_version").fetchone()
+    assert draft_jobs(db) == [f"draft:{stored}:none:grade_draft/v1"]
+
+
+def test_storing_the_http_check_result_queues_the_draft_for_that_check_run(
+    db: Any,
+) -> None:
+    v = version(db)
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id", (v,)
+    ).fetchone()[0]
+    payload = {"check_run": str(run), "demo_url": "https://demo.example.org/",
+               "checks": [{"key": "1.1", "arg": "demo_url"}]}  # fmt: skip
+    job = Job(uuid.uuid4(), uuid.uuid4(), "http_check", "moodle53", 6, v, payload,
+              "running", 1, 5, "w", None)  # fmt: skip
+    handler = http_check_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda url: HttpOkResult("pass", None, 200, 12),
+    )
+    handler(JobContext(job, threading.Event()))
+    assert draft_jobs(db) == [f"draft:{v}:{run}:grade_draft/v1"]
+
+
+# --- the worker command -----------------------------------------------------------------------
+
+
+def run_worker(*args: str, env: dict[str, str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    stop = threading.Event()
+    stop.set()
+    code = worker_main(["draft", *args], environ=env, out=out, err=err, stop=stop)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_check_tests_the_model_settings_and_call_log_and_calls_no_model(
+    db: Any,
+) -> None:
+    base = {"GRADING_DATABASE_URL": URL}
+    code, out, _ = run_worker("--check", env={**base, "MODEL_PROVIDER": "local"})
+    assert (
+        code == 0 and "MODEL_PROVIDER is local" in out and "No model was called" in out
+    )
+    code, _, err = run_worker("--check", env={**base, "MODEL_PROVIDER": "fake"})
+    assert code == 1 and "MODEL_PROVIDER" in err

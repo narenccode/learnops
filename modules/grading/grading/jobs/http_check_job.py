@@ -20,6 +20,8 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 from ..http_ok import HttpOkResult, check_http_ok
+from .draft_job import queue_draft
+from .queue import QueueSettings
 from .runner import Failed, Handler, JobContext, Retry
 
 # Proposed: the check's own budget is 10 s (PRD C3.5); this leaves room for the database.
@@ -67,9 +69,12 @@ def _payload(
 
 
 def http_check_handler(
-    connect: Callable[[], Any], check: Check = check_http_ok
+    connect: Callable[[], Any],
+    check: Check = check_http_ok,
+    settings: QueueSettings | None = None,
 ) -> Handler:
-    """The runner's handler for `http_check` jobs: its own database connection per job."""
+    """The runner's handler for `http_check` jobs: its own database connection per job. Storing
+    the result queues the version's draft in the same transaction (design §5.3)."""
 
     def handle(context: JobContext) -> None:
         run, url, checks = _payload(context.job.payload)
@@ -96,6 +101,17 @@ def http_check_handler(
                             evidence(result),
                             result.duration_ms,
                         ),
+                    )
+                job = context.job
+                if job.version_id is not None:
+                    queue_draft(
+                        database,
+                        settings or QueueSettings(),
+                        job.run_id,
+                        job.site_id,
+                        job.moodle_course_id,
+                        job.version_id,
+                        run,
                     )
         except Exception as error:
             if _database_dropped(error):

@@ -260,6 +260,41 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
 - **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
   a page that shows them.
 
+**The draft worker** (`grading/jobs/draft_job.py`; FR-G-03; design §4.3d, §5.3, §9.5; §13 row 20):
+
+```text
+PYTHONPATH=../../libs python -m grading.worker draft             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker draft --dry-run   # the draft jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker draft --check     # model settings, database, call log; calls no model
+```
+
+- **When a draft is queued:** once a version's checks have their results. That is at once when its table has no
+  `http_ok` check or the learner gave no demo link, and otherwise when the `http_check` job stores its result,
+  in the same transaction. The key `draft:<version>:<check_run>:<prompt_version>` queues it once.
+- **One model call per version** through `libs/model_interface` (`grade_draft`, prompt `grade_draft/v1`), with
+  the identity-free `GradeDraftInputV1`: no learner id, name or Moodle id. The library makes its one retry for
+  invalid JSON and logs every attempt to `shared.model_calls`; the worker configures the PostgreSQL call logger
+  on a connection of its own, and the draft set keeps the call's id.
+- **Criteria left out of the call,** stored `unavailable` with the reason as their flag, never guessed:
+  `checks_not_run` when one of their checks has no result (the sandboxed checks are not built yet; owner's
+  decision, 18 Dec), and `no_evidence` for a judgement-only criterion with no excerpt to judge.
+- **Each drafted criterion** is checked in code (§4.3d) and stored `ok`, `flagged` (the model asked for the mentor,
+  a check failed or errored, the excerpt it was given was cut: `excerpt_truncated`, or it is judgement only:
+  `judgement_not_checked`), or `unavailable` with the validation's reason. Excerpts go to judgement-only criteria
+  (proposed); a criterion with checks is judged on them.
+- **When the model does not help:** a provider that is down tries the job again (`model_unavailable`); invalid
+  output after the library's retry stores an `unavailable` draft set (`model_output_invalid`), not retried; a
+  stale version is never drafted, and a draft set already made for the same check run and prompt is not made
+  again. Nothing from inputs, prompts or model output is logged.
+- **Settings:** `MODEL_PROVIDER` (`local` or `hosted`), `MODEL_NAME`, `MODEL_LOCAL_URL` and the database. **Not
+  yet:** the library has no real transport to the lab model (Q19), so outside tests a draft cannot be made yet;
+  the budget guard (`MODEL_BUDGET_USD`, design §4.2) is not built, so the worker has no spending cap: run it only
+  against the local model. The review pages that show drafts are not built.
+- **Undo:** stop the worker. A draft set is removed with
+  `DELETE FROM grading.draft WHERE draft_set_id = '<id>'; DELETE FROM grading.draft_set WHERE id = '<id>';`
+  (a test or lab database only; the version's state stays `drafted` until the next draft). Model call records
+  stay in `shared.model_calls` (project retention).
+
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
