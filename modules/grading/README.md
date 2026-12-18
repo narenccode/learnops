@@ -282,8 +282,22 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
   `mismatch` (the read-back differs) or `refused` (the library's outcome as the reason). The version's state
   follows (`written`, `write_unknown`, `conflict`, `refused`), and each end is audited as `system:grading-write`.
   A write job has one attempt (the queue). **Nothing releases a grade.**
+- **A library error before the send** (the library returns every failure at or after the send as a result,
+  so an error that escapes means nothing reached Moodle) ends the attempt `refused`, with the error's class as
+  the code (for example `grade_write_not_allowed`). `unknown` is kept for a send whose answer was lost.
+- **An attempt left at `intent`** by a worker that stopped between recording the intent and ending it: when the
+  write worker starts, every such attempt older than twice `WRITE_MAX_RUN_S` (so no live worker holds it)
+  becomes `unknown` (`worker_lost`; the version `write_unknown`; audited), and its running write job, which the
+  queue never reclaims, ends `failed` (`worker_lost`). A later job for the same approval finds the attempt: an
+  open old one is ended the same way, a recent one is left alone (`in_progress`), and an ended one is never
+  written again (`already_ended`). LearnOps never writes again by itself (B4 R11): the mentor decides.
+- `--dry-run` and `--check` list only queued write jobs: a write job is never reclaimed, so a crashed one is not
+  shown as one the worker would claim.
 - **Not yet:** the `grading write` command and the web route that queue write jobs, and the review pages that
-  make the approval events. Tested on fakes only: no lab write through the worker yet.
+  make the approval events. **Design §10.1 precondition 2** (Moodle's current submission state equals the
+  fetch snapshot) and the attempt's `previous_state` (design step 1) are **not built**: the worker does not
+  re-read the submission. They come in the pull request that adds the `grading write` command, before anything
+  queues a write (review on #468). Tested on fakes only: no lab write through the worker yet.
 - **Undo:** a written grade is undone by the mentor in Moodle while it is unreleased (manual undo, the guide on
   #186); LearnOps does not write it back. The library's write and undo steps were checked on the lab in L4.
 

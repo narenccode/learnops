@@ -2702,7 +2702,9 @@ invoked with supplied input, but does not read stored excerpts/checks or persist
 Tests in `modules/grading/tests/test_write_job_postgres.py` (PostgreSQL 16, real approval events, a fake Moodle client
 that returns each of the library's outcomes; skipped without `TEST_DATABASE_URL`). Design §10.1, §13 row 23. The
 Moodle-side checks and the read-back are `libs/moodle_ws`'s, lab-verified in L4. Three deliberate breaks (a new key
-for each write, a stale version not checked, an unverified write counted as written) each failed a test.
+for each write, a stale version not checked, an unverified write counted as written) each failed a test; after the
+review on #468, four more (an open intent counted as done, a refusal recorded as unknown, write jobs listed as
+reclaimable, a lost job left running) each failed a test. Design §10.1 precondition 2 is not built (README).
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -2710,6 +2712,9 @@ for each write, a stale version not checked, an unverified write counted as writ
 | B4 R8, R11: the same approval is never written twice | `test_the_same_approval_is_never_written_twice` | — | Apply |
 | B4 R11, R14, design §10.1: each outcome ends the attempt (`written`, `unknown`, `mismatch`, `refused`) and the version's state, and nothing is retried | `test_each_outcome_ends_the_attempt_and_never_retries` | — | Analyse |
 | FR-G-05, FR-G-08, design §9.5: nothing is sent when a criterion is not approved, rejected or revoked, the version is stale, the table total is not the maximum grade, or a score is above its points | `test_a_criterion_not_yet_approved_blocks_the_write`, `test_a_rejected_or_revoked_criterion_blocks_the_write`, `test_a_stale_version_is_never_written`, `test_a_table_total_that_is_not_the_maximum_grade_is_refused`, `test_an_approved_score_above_the_criterions_points_is_refused`, `test_the_handler_fails_the_job_with_the_precondition` | — | Apply |
+| B4 R11, design §5.3 (review on #468): an attempt a stopped worker left at `intent` becomes `unknown` (`worker_lost`) and is never written again; a recent one is left to the worker that may be sending it; the worker's start ends lost attempts and fails their write jobs | `test_an_old_open_attempt_becomes_unknown_and_nothing_is_sent_again`, `test_a_recent_open_attempt_is_left_to_the_worker_that_may_be_sending_it`, `test_the_worker_start_ends_lost_attempts_and_fails_their_jobs` | — | Analyse |
+| Design §10.1 (review on #468): a library error before the send is `refused` with the error's class, not `unknown`; a null feedback is no feedback; a score that is not a number is an approval without score | `test_each_outcome_ends_the_attempt_and_never_retries` (library refused / library error before the send), `test_a_null_feedback_is_written_as_no_feedback`, `test_a_score_that_is_not_a_number_is_an_approval_without_score` | — | Apply |
+| CLAUDE.md rule 9 (review on #468): `write --dry-run` and `write --check` list only queued write jobs, never a crashed one | `test_write_dry_run_and_check_list_only_queued_write_jobs` | — | Apply |
 
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4
 

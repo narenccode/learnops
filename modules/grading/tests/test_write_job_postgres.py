@@ -21,7 +21,7 @@ from test_fetch_cli import ENV
 from grading.jobs import write_job
 from grading.jobs.runner import Failed, JobContext
 from grading.jobs.queue import Job
-from moodle_ws import MoodleUnreachable
+from moodle_ws import GradeWriteNotAllowed, MoodleUnreachable
 from moodle_ws.grade_write import Outcome, WriteContext, WriteResult
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -238,7 +238,7 @@ def test_the_same_approval_is_never_written_twice(
     version = approved(database)
     write(database, version, Moodle())
     second = Moodle()
-    assert write(database, version, second) == "already_written"
+    assert write(database, version, second) == "already_ended"
     assert second.writes == []  # B4 R8, R11
 
 
@@ -266,10 +266,16 @@ def test_the_same_approval_is_never_written_twice(
             "refused_already_graded",
         ),
         (
+            Moodle(failure=GradeWriteNotAllowed("x")),
+            "refused",
+            "refused",
+            "grade_write_not_allowed",
+        ),
+        (
             Moodle(failure=MoodleUnreachable("x")),
-            "unknown",
-            "write_unknown",
-            "moodle_error",
+            "refused",
+            "refused",
+            "moodle_unreachable",
         ),
     ],
     ids=[
@@ -278,7 +284,8 @@ def test_the_same_approval_is_never_written_twice(
         "read-back differs",
         "locked",
         "already graded",
-        "no answer",
+        "library refused before the send",
+        "library error before the send",
     ],
 )
 def test_each_outcome_ends_the_attempt_and_never_retries(
@@ -399,3 +406,170 @@ def test_the_handler_fails_the_job_with_the_precondition(
     with pytest.raises(Failed) as raised:
         handler(JobContext(job, threading.Event()))
     assert raised.value.code == "not_approved"
+
+
+# --- an attempt a stopped worker left open (review on #468, point 1) -----------------------------
+
+
+def left_open(db: Any, version: uuid.UUID, age_s: int) -> None:
+    """The intent of a first run whose worker stopped before ending it."""
+    write_job._intent(  # noqa: SLF001 - the first half of a run, as a stopped worker leaves it
+        db, write_job.approved_version(db, version), {"grade": "9"}
+    )
+    db.execute(
+        "UPDATE grading.write_attempt SET created_at = now() - make_interval(secs => %s) "
+        "WHERE version_id = %s",
+        (age_s, version),
+    )
+
+
+def test_an_old_open_attempt_becomes_unknown_and_nothing_is_sent_again(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    left_open(database, version, 3600)
+    moodle = Moodle()
+    assert write(database, version, moodle) == "unknown"
+    assert (
+        moodle.writes == []
+    )  # the mentor decides; LearnOps never writes again by itself
+    assert attempt(database, version)[:3] == ("unknown", "worker_lost", True)
+    assert state(database, version) == "write_unknown"
+    assert write(database, version, Moodle()) == "already_ended"
+
+
+def test_a_recent_open_attempt_is_left_to_the_worker_that_may_be_sending_it(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    left_open(database, version, 5)
+    moodle = Moodle()
+    assert write(database, version, moodle) == "in_progress"
+    assert moodle.writes == [] and attempt(database, version)[0] == "intent"
+
+
+def test_the_worker_start_ends_lost_attempts_and_fails_their_jobs(
+    database: Any, fake_reads: Any
+) -> None:
+    from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+
+    old, recent = approved(database), approved(database)
+    left_open(database, old, 3600)
+    left_open(database, recent, 5)
+    job = JobQueue(database, QueueSettings()).enqueue(
+        JobRequest(
+            uuid.uuid4(), "write", "moodle53", 6, f"write:{old}:lost", version_id=old
+        )
+    )
+    database.execute(
+        "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = 'write@w#1', "
+        "lease_expires_at = now() - interval '1 minute', started_at = now() - interval '1 hour' "
+        "WHERE id = %s",
+        (job.id,),
+    )
+    assert write_job.end_lost_writes(database) >= 1
+    assert attempt(database, old)[:2] == ("unknown", "worker_lost")
+    assert attempt(database, recent)[0] == "intent"
+    assert state(database, old) == "write_unknown"
+    assert database.execute(
+        "SELECT status, error_code FROM grading.job WHERE id = %s", (job.id,)
+    ).fetchone() == ("failed", "worker_lost")
+
+
+# --- small points of the review on #468 -----------------------------------------------------------
+
+
+def test_a_null_feedback_is_written_as_no_feedback(
+    database: Any, fake_reads: Any
+) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 5)
+    database.execute(
+        "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
+        "approver_sub, before, after) VALUES (%s, %s, '2', 'approve', 'mentor-sub-1', '{}'::jsonb, "
+        '\'{"score": 4, "feedback": null}\'::jsonb)',
+        (version, drafts),
+    )
+    moodle = Moodle()
+    write(database, version, moodle)
+    comment = moodle.writes[0]["params"]["plugindata"]["assignfeedbackcomments_editor"][
+        "text"
+    ]
+    assert "None" not in comment and comment.endswith("Report: 4 / 4")
+
+
+def test_a_score_that_is_not_a_number_is_an_approval_without_score(
+    database: Any, fake_reads: Any
+) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 5)
+    database.execute(
+        "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
+        "approver_sub, before, after) VALUES (%s, %s, '2', 'approve', 'mentor-sub-1', '{}'::jsonb, "
+        '\'{"score": "NaN", "feedback": "x"}\'::jsonb)',
+        (version, drafts),
+    )
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "approval_without_score"
+
+
+# --- the write kind of the worker command (review on #468, point 4) ----------------------------
+
+
+def test_write_dry_run_and_check_list_only_queued_write_jobs(database: Any) -> None:
+    import io
+    import threading
+
+    from test_fetch_cli import FakeMoodle
+
+    from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+    from grading.worker import main as worker_main
+
+    database.execute("DELETE FROM grading.job WHERE type = 'write'")
+    queued, crashed = make_version(database), make_version(database)
+    q = JobQueue(database, QueueSettings())
+    waiting = q.enqueue(
+        JobRequest(
+            uuid.uuid4(), "write", "moodle53", 6, f"write:{queued}:q", version_id=queued
+        )
+    )
+    lost = q.enqueue(
+        JobRequest(
+            uuid.uuid4(),
+            "write",
+            "moodle53",
+            7,
+            f"write:{crashed}:c",
+            version_id=crashed,
+        )
+    )
+    database.execute(
+        "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = 'write@w#1', "
+        "lease_expires_at = now() - interval '1 minute', started_at = now() WHERE id = %s",
+        (lost.id,),
+    )
+    env = {**ENV, "GRADING_DATABASE_URL": URL}
+
+    def run(*args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        stop = threading.Event()
+        stop.set()
+        code = worker_main(
+            ["write", *args],
+            environ=env,
+            transport=FakeMoodle,
+            out=out,
+            err=err,
+            stop=stop,
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    code, out, _ = run("--dry-run")
+    assert code == 0 and "1 write job(s)" in out
+    assert str(waiting.id) in out and str(lost.id) not in out
+    # The crashed job's course 7 is not asked for: only the queued job's course 6, which Moodle shows.
+    code, out, err = run("--check")
+    assert (code, err) == (0, "") and "1 course(s)" in out

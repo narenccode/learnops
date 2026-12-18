@@ -35,7 +35,7 @@ from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
-from .jobs.write_job import WRITE_MAX_RUN_S, write_handler
+from .jobs.write_job import WRITE_MAX_RUN_S, end_lost_writes, write_handler
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
@@ -43,12 +43,18 @@ from .web.logs import configure_logging
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
 KINDS = ("fetch", "http_check", "write")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
-# Queued and due, or running with a lease that ran out: what `claim` would take. A `write` job is
-# never reclaimed, but no worker here takes write jobs.
+# Queued and due, or running with a lease that ran out: what `claim` would take.
 CLAIMABLE = (
     "type = %s AND ((status = 'queued' AND run_after <= now()) OR "
     "(status = 'running' AND lease_expires_at < now()))"
 )
+# A `write` job is never reclaimed (the queue; B4 R11): only a queued one is claimable.
+CLAIMABLE_WRITE = "type = %s AND status = 'queued' AND run_after <= now()"
+
+
+def claimable(kind: str) -> str:
+    return CLAIMABLE_WRITE if kind == "write" else CLAIMABLE
+
 
 Connect = Callable[[str], Any]
 # A query that runs longer is cancelled (a fetch's statements each take milliseconds): without it a
@@ -133,6 +139,13 @@ def main(
         handlers: Any = {"http_check": http_check_handler(lambda: connect(url))}
         limit = HTTP_CHECK_MAX_RUN_S
     elif kind == "write":
+        database = _open(url, connect, stderr)
+        if database is None:
+            return EXIT_ERROR
+        with database:
+            end_lost_writes(
+                database
+            )  # attempts a stopped worker left open become unknown
         handlers = {"write": write_handler(lambda: connect(url), transport, env)}
         limit = WRITE_MAX_RUN_S
     else:
@@ -164,7 +177,7 @@ def _dry_run(kind: str, url: str, connect: Connect, out: TextIO, err: TextIO) ->
     with database:
         rows = database.execute(
             "SELECT id, site_id, moodle_course_id, attempts, max_attempts FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY run_after, created_at",
+            f"WHERE {claimable(kind)} ORDER BY run_after, created_at",
             (kind,),
         ).fetchall()
     print(messages.WORKER_DRY_RUN.format(count=len(rows), kind=kind), file=out)
@@ -193,7 +206,7 @@ def _check(
     with database:
         courses = database.execute(
             "SELECT DISTINCT site_id, moodle_course_id FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY 1, 2",
+            f"WHERE {claimable(kind)} ORDER BY 1, 2",
             (kind,),
         ).fetchall()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()

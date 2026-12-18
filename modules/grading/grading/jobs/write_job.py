@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -44,6 +45,9 @@ from .runner import Failed, Handler, JobContext
 ACTOR: Final = "system:grading-write"
 # Proposed: a few Moodle reads, one write and a read-back.
 WRITE_MAX_RUN_S: Final = 120.0
+# An intent older than this was left by a worker that stopped: the runner ends a job after
+# WRITE_MAX_RUN_S, so no live worker still holds it (design §5.3).
+LOST_AFTER_S: Final = 2 * WRITE_MAX_RUN_S
 # Moodle's plain-text format for the feedback comment (FORMAT_PLAIN).
 PLAIN_FORMAT: Final = 2
 # Library outcome -> the attempt's status and the version's state. Everything else is refused.
@@ -151,10 +155,16 @@ def approved_version(database: Database, version_id: uuid.UUID) -> Approved:
             raise NotWritable("not_approved")
         event_id, _, after = head
         try:
-            scores[c.key] = Decimal(str(after["score"]))
-            feedback[c.key] = str(after.get("feedback", ""))
+            score = Decimal(str(after["score"]))
+            if (
+                not score.is_finite()
+            ):  # NaN or infinity: no grade can be written from it
+                raise ArithmeticError
         except (KeyError, TypeError, ArithmeticError):
             raise NotWritable("approval_without_score") from None
+        scores[c.key] = score
+        # A null feedback is no feedback, never the text "None".
+        feedback[c.key] = str(after.get("feedback") or "")
         if not 0 <= scores[c.key] <= c.points:
             raise NotWritable("score_out_of_range")
         events.append(event_id)
@@ -225,20 +235,38 @@ def write_version(
         "comment": approved.comment(),
         "state": "readyforrelease",
     }
-    attempt = _intent(database, approved, intended)
+    attempt, existing = _intent(database, approved, intended)
     if attempt is None:
-        return "already_written"  # this approval has an attempt already: never write it twice
+        # This approval has an attempt already: it is never written twice (B4 R8, R11).
+        earlier, status, age_s = existing
+        if status != "intent":
+            return "already_ended"
+        if age_s <= LOST_AFTER_S:
+            return "in_progress"  # another worker may be sending it right now
+        # A worker stopped between recording the intent and ending it: the send may have happened,
+        # so the mentor decides (design §5.3, B4 R11).
+        return _end(
+            database,
+            approved,
+            earlier,
+            "unknown",
+            "write_unknown",
+            "worker_lost",
+            site_id,
+            course_id,
+        )
     try:
         result = client.write_draft_grade(params, assignment.max_grade, context)
-    except MoodleError:
-        # The answer may have been lost after the send: the mentor decides (B4 R11).
+    except MoodleError as error:
+        # The library returns every failure at or after the send as a result (write_sent,
+        # uncertain); an error that escapes means it refused before sending: nothing reached Moodle.
         return _end(
             database,
             approved,
             attempt,
-            "unknown",
-            "write_unknown",
-            "moodle_error",
+            "refused",
+            "refused",
+            _code(error),
             site_id,
             course_id,
         )
@@ -288,9 +316,15 @@ def write_version(
     )
 
 
+def _code(error: Exception) -> str:
+    """A library error's class as a stable code: GradeWriteNotAllowed -> grade_write_not_allowed."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", type(error).__name__).lower()[:64]
+
+
 def _intent(
     database: Database, approved: Approved, intended: Mapping[str, Any]
-) -> uuid.UUID | None:
+) -> tuple[uuid.UUID | None, tuple[uuid.UUID, str, float]]:
+    """The new attempt's id; or None and the existing attempt (id, status, age in seconds)."""
     with database.transaction():
         row = database.execute(
             "INSERT INTO grading.write_attempt (version_id, draft_set_id, idempotency_key, "
@@ -309,7 +343,13 @@ def _intent(
                 "UPDATE grading.submission_version SET state = 'write_queued' WHERE id = %s",
                 (approved.version_id,),
             )
-    return None if row is None else row[0]
+            return row[0], (row[0], "intent", 0.0)
+        earlier = database.execute(
+            "SELECT id, status, extract(epoch FROM now() - created_at) FROM grading.write_attempt "
+            "WHERE idempotency_key = %s FOR UPDATE",
+            (approved.key,),
+        ).fetchone()
+    return None, (earlier[0], str(earlier[1]), float(earlier[2]))
 
 
 def _end(
@@ -323,11 +363,13 @@ def _end(
     course_id: int,
 ) -> str:
     with database.transaction():
-        database.execute(
+        ended = database.execute(
             "UPDATE grading.write_attempt SET status = %s, error_code = %s, finished_at = now() "
-            "WHERE id = %s AND status = 'intent'",
+            "WHERE id = %s AND status = 'intent' RETURNING id",
             (status, error_code, attempt),
-        )
+        ).fetchone()
+        if ended is None:
+            return "already_ended"  # another worker ended it first: its outcome stands
         database.execute(
             "UPDATE grading.submission_version SET state = %s WHERE id = %s",
             (state, approved.version_id),
@@ -350,6 +392,53 @@ def _end(
             ),
         )
     return status
+
+
+def end_lost_writes(database: Database) -> int:
+    """At the write worker's start: end every attempt a stopped worker left at `intent` as `unknown`
+    (`worker_lost`; the mentor decides, B4 R11) and fail its write job, which the queue never
+    reclaims. Returns how many attempts it ended."""
+    with database.transaction():
+        lost = database.execute(
+            "UPDATE grading.write_attempt SET status = 'unknown', error_code = 'worker_lost', "
+            "finished_at = now() WHERE status = 'intent' AND created_at < now() - "
+            "make_interval(secs => %s) RETURNING id, version_id",
+            (LOST_AFTER_S,),
+        ).fetchall()
+        for attempt, version in lost:
+            database.execute(
+                "UPDATE grading.submission_version SET state = 'write_unknown' WHERE id = %s "
+                "AND state = 'write_queued'",
+                (version,),
+            )
+            record(
+                database,
+                AuditEntry(
+                    module="grading",
+                    actor=ACTOR,
+                    action="write_attempt.unknown",
+                    object_ids={
+                        "attempt": str(attempt),
+                        "version": str(version),
+                        "error": "worker_lost",
+                    },
+                ),
+            )
+        jobs = database.execute(
+            "UPDATE grading.job SET status = 'failed', error_code = 'worker_lost', finished_at = now() "
+            "WHERE type = 'write' AND status = 'running' AND lease_expires_at < now() RETURNING id",
+        ).fetchall()
+        for (job,) in jobs:
+            record(
+                database,
+                AuditEntry(
+                    module="grading",
+                    actor=ACTOR,
+                    action="job.failed",
+                    object_ids={"job": str(job), "error": "worker_lost"},
+                ),
+            )
+    return len(lost)
 
 
 def write_handler(
