@@ -422,3 +422,37 @@ def test_the_download_and_the_submission_read_share_one_path_rule() -> None:
     assert "is_site_relative_path(" in inspect.getsource(is_file_path)
     assert is_site_relative_path("a/b") and not is_site_relative_path("a/%2e%2e/b")
     assert "is_site_relative_path(" in inspect.getsource(assignments._site_path)
+
+
+# --- review on #403 (14 Dec): a learner's file that looks like Moodle's error ------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"errorcode": "x"}',
+        b'{"exception": "my notes"}',
+        b'{"errorcode": "invalidtoken"}',
+        LAB_ACCESS_EXCEPTION,  # even Moodle's own words, pasted by a learner as the report
+    ],
+)
+def test_a_file_of_the_listed_size_is_the_file_even_when_it_looks_like_an_error(
+    settings: SiteSettings, body: bytes
+) -> None:
+    """A learner's report.md holding JSON stopped the fetch of the whole course. Moodle's error
+    answer has its own length (125 bytes on the lab for a 66-byte file), so an answer of exactly
+    the listed size is the file."""
+    data = client(settings, Opener(body)).download(
+        PATH, max_bytes=1000, expected_size=len(body)
+    )
+    assert data == body
+
+
+def test_an_error_answer_of_another_length_than_listed_is_still_moodles_error(
+    settings: SiteSettings,
+) -> None:
+    """The lab's case: "Can download files" off, a 66-byte file, a 125-byte answer."""
+    with pytest.raises(PermissionDenied):
+        client(settings, Opener(LAB_ACCESS_EXCEPTION)).download(
+            PATH, max_bytes=1000, expected_size=66
+        )

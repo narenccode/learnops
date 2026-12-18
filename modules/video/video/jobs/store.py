@@ -29,6 +29,19 @@ class Job:
     lesson_id: str
     attempts: int
     max_attempts: int
+    kind: str = "process"
+
+    @property
+    def reprocess(self) -> bool:
+        return self.kind == "reprocess"
+
+
+# The completed upload of an optional role, if any (FR-V-02). `{role}` is a fixed word from this file.
+_OPTIONAL_KEY = (
+    "(SELECT u.storage_key FROM video.upload u WHERE u.lesson_id = l.id "
+    "AND u.role = '{role}' AND u.state = 'complete' "
+    "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1)"
+)
 
 
 class JobStore:
@@ -36,21 +49,22 @@ class JobStore:
         self._db = database
 
     def claim(self, worker: str) -> Job | None:
-        """Take the oldest due `process` job. SKIP LOCKED lets several workers ask at once."""
+        """Take the oldest due `process` or `reprocess` job. SKIP LOCKED lets several workers ask at once."""
         with self._db.transaction():
             row = self._db.execute(
                 "UPDATE video.job SET state = 'running', locked_by = %s, locked_at = now(), "
                 "attempts = attempts + 1 WHERE id = ("
-                "SELECT id FROM video.job WHERE kind = 'process' AND state = 'queued' "
+                "SELECT id FROM video.job WHERE kind IN ('process', 'reprocess') AND state = 'queued' "
                 "AND run_after <= now() ORDER BY run_after, created_at "
                 "FOR UPDATE SKIP LOCKED LIMIT 1) "
-                "RETURNING id, lesson_id, attempts, max_attempts",
+                "RETURNING id, lesson_id, attempts, max_attempts, kind",
                 (worker,),
             ).fetchone()
             if row is None:
                 return None
-            job = Job(str(row[0]), str(row[1]), row[2], row[3])
-            self._set_lesson(job.lesson_id, "processing")
+            job = Job(str(row[0]), str(row[1]), row[2], row[3], row[4])
+            if not job.reprocess:  # a re-run leaves the lesson ready and watchable
+                self._set_lesson(job.lesson_id, "processing")
             self._audit("job.claim", job, self.lesson(job.lesson_id))
         return job
 
@@ -59,11 +73,15 @@ class JobStore:
             "SELECT l.id, l.course_slug, l.lesson_id, l.title, l.iss, l.lti_context_id, "
             "(SELECT u.storage_key FROM video.upload u WHERE u.lesson_id = l.id "
             "AND u.role = 'main' AND u.state = 'complete' "
-            "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1) "
+            "ORDER BY u.completed_at DESC NULLS LAST LIMIT 1), l.review_state = 'approved', "
+            + _OPTIONAL_KEY.format(role="camera")
+            + ", "
+            + _OPTIONAL_KEY.format(role="screen")
+            + " "
             "FROM video.lesson l WHERE l.id = %s",
             (lesson_id,),
         ).fetchone()
-        return Lesson(str(row[0]), *row[1:])
+        return Lesson(str(row[0]), *row[1:8], camera_key=row[8], screen_key=row[9])
 
     def succeeded_steps(self, job_id: str) -> set[str]:
         rows = self._db.execute(
@@ -106,9 +124,17 @@ class JobStore:
         with self._db.transaction():
             if not self._release(job.id, worker, "succeeded", None, None):
                 return
+            version = "(SELECT pipeline_version FROM video.job WHERE id = %s)"
+            if job.reprocess and lesson.approved:
+                change = f"pending_pipeline_version = {version}"
+            elif job.reprocess:
+                change = f"pipeline_version = {version}"
+            else:
+                change = (
+                    f"state = 'ready', ready_at = now(), pipeline_version = {version}"
+                )
             self._db.execute(
-                "UPDATE video.lesson SET state = 'ready', ready_at = now(), pipeline_version = "
-                "(SELECT pipeline_version FROM video.job WHERE id = %s) WHERE id = %s",
+                f"UPDATE video.lesson SET {change} WHERE id = %s",  # noqa: S608 - fixed text
                 (job.id, job.lesson_id),
             )
             self._audit("job.succeed", job, lesson)
@@ -125,7 +151,8 @@ class JobStore:
         with self._db.transaction():
             if not self._release(job.id, worker, state, error, retry_in_s):
                 return
-            self._set_lesson(job.lesson_id, state)
+            if not job.reprocess:
+                self._set_lesson(job.lesson_id, state)
             self._audit("job.fail" if retry_in_s is None else "job.retry", job, lesson)
 
     def recover_stale(self, older_than_s: float) -> int:
@@ -137,14 +164,15 @@ class JobStore:
                 "finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE now() END, "
                 "locked_by = NULL, locked_at = NULL, "
                 "error_message = 'The worker stopped while this job was running.' "
-                "WHERE kind = 'process' AND state = 'running' "
+                "WHERE kind IN ('process', 'reprocess') AND state = 'running' "
                 "AND locked_at < now() - make_interval(secs => %s) "
-                "RETURNING id, lesson_id, attempts, max_attempts, state",
+                "RETURNING id, lesson_id, attempts, max_attempts, state, kind",
                 (older_than_s,),
             ).fetchall()
             for row in rows:
-                job = Job(str(row[0]), str(row[1]), row[2], row[3])
-                self._set_lesson(job.lesson_id, row[4])
+                job = Job(str(row[0]), str(row[1]), row[2], row[3], row[5])
+                if not job.reprocess:
+                    self._set_lesson(job.lesson_id, row[4])
                 self._audit("job.recover", job, self.lesson(job.lesson_id))
         return len(rows)
 

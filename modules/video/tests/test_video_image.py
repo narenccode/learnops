@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from video.jobs.pipeline import PIPELINE
 
 REPO = Path(__file__).resolve().parents[3]
 TAG = "learnops-video:image-test"
@@ -45,8 +46,36 @@ def test_the_image_starts_the_worker_and_runs_its_steps() -> None:
         "-e", "FEATURE_SUMMARIES=true", TAG, "python", "-", stdin=check,
     )  # fmt: skip
     steps = [line for line in out.splitlines() if line.startswith("STEP ")]
-    assert len(steps) == 6, out
+    # One line per pipeline step; counted from PIPELINE so a new step cannot break this test again.
+    assert len(steps) == len(PIPELINE), out
     # A missing library or schema shows as an import error or a step's "unexpected error".
     assert not [line for line in steps if "unexpected" in line], out
     assert "No module named" not in out and "/contracts" not in out, out
     assert '"title": "Hello"' in out, out
+
+
+def test_the_image_has_the_lgpl_ffmpeg_and_refuses_other_inputs() -> None:
+    """FR-V-03, decision 0026: no GPL or non-free option, both encoders, the licence text, and the input limit
+    refuses a container outside the allowed families (generated clips only, nothing real)."""
+    docker("build", "-q", "-f", "modules/video/Dockerfile", "-t", TAG, ".")
+    script = """
+set -e
+ffmpeg -version | head -1
+if ffmpeg -version | grep -q -E -e '--enable-(gpl|nonfree)'; then echo GPL-OPTION; fi
+ffmpeg -encoders 2>/dev/null | grep -E ' (libopenh264|aac) '
+test -s /usr/share/doc/video-ffmpeg/LICENSE.txt && echo LICENCE-PRESENT
+cd /tmp
+ffmpeg -nostdin -v error -y -f lavfi -i testsrc=size=320x240:rate=5:duration=1 -c:v mpeg4 a.avi
+ffmpeg -nostdin -v error -y -f lavfi -i testsrc=size=320x240:rate=5:duration=1 -c:v libopenh264 a.mp4
+L='-protocol_whitelist file -format_whitelist mov,matroska,webm'
+ffprobe -v error $L a.mp4 && echo MP4-ALLOWED
+ffprobe -v error $L a.avi 2>/dev/null || echo AVI-REFUSED
+"""
+    # `sh -c`, not stdin: a Windows host would turn the line ends of piped text into CR LF.
+    out = docker("run", "--rm", "--network", "none", TAG, "sh", "-c", script)
+    assert "ffmpeg version n8.1.3" in out
+    assert "GPL-OPTION" not in out
+    assert "libopenh264" in out and " aac " in out
+    assert "LICENCE-PRESENT" in out
+    assert "MP4-ALLOWED" in out
+    assert "AVI-REFUSED" in out

@@ -5,8 +5,9 @@ Moodle directly.
 
 **Status: guards plus a real transport.** It enforces the allow-list and the draft rule, keeps tokens
 out of logs and errors, and can send calls with `HttpTransport`. **Reading was tried once on the
-Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)), and **it refuses every grade write** until B4 R16 to R18
-are enforced. See [Not implemented](#not-implemented).
+Moodle 5.3 lab** (see [Checked on the lab](#checked-on-the-lab)). Grade writes enforce B4 R1 to R18,
+and **one draft grade write was run on the 5.3 lab on 8 Dec 2026** (below). See
+[Not implemented](#not-implemented).
 
 Contract: `contracts/moodle-ws.v1.md`, with the allow-list in `contracts/moodle-ws.v1.schema.json` and
 `contracts/examples/moodle-ws.v1.functions.json`. The contract's lab checks ran on Moodle 5.3
@@ -22,8 +23,9 @@ setting, run by hand:
 - a wrong token raised `TokenInvalid`;
 - `mod_assign_get_grades` returned a warning (code 3) for each assignment with no grades.
 
-**NOT VERIFIED:** every other error code, HTTPS, a shortname containing `&`, `<` or `>`, and any
-grade write.
+**NOT VERIFIED:** every other error code, and a shortname containing `<` or `>` (handled the same
+way as `&`, not tried on the lab). HTTPS with the lab CA and a shortname with `&` were checked on 17 Dec
+2026 (below); the grade write on 8 Dec (L4).
 
 ## Calling it
 
@@ -46,8 +48,6 @@ request body, never in the address. It uses only the standard library.
 - No proxy is used, whatever the `*_proxy` environment variables say.
 - Certificates are always checked; there is no option to turn that off.
 - It never retries.
-- **It sends no grade write.** `write_draft_grade()` with this transport raises `GradeWriteNotAllowed`
-  before the first read, and `mod_assign_save_grade` is refused by the transport itself.
 - Each socket operation has a timeout, and the reading of the answer has an overall deadline.
   **Limitation:** the deadline cannot interrupt connecting or reading the response headers; only the
   per-operation timeout bounds those.
@@ -72,8 +72,9 @@ service account**. A warning, more than one course, a missing or wrongly typed f
 or shortname than asked for raises `UnexpectedResponse`. Nothing is written to `shared.course_link`.
 
 The answer's shape comes from the Moodle 5.3 source and was accepted on the lab site. That
-source formats the returned names for display, so treat them as untrusted text. A shortname
-containing `&`, `<` or `>` may come back changed and is then refused; use the course id.
+source formats the returned names for display, so treat them as untrusted text. On the lab (17 Dec
+2026) the shortname `T&1` came back as `T&amp;1`: the lookup compares the shortname after undoing that
+HTML escaping, so such a course is found; `Course.shortname` keeps Moodle's display text.
 
 ## Reading assignments and submissions
 
@@ -143,12 +144,22 @@ checked, per-operation timeout, overall deadline, no retry.
 - A JSON answer holding `exception` or `errorcode` is Moodle's error and becomes the typed error, never
   the file. A download Moodle refuses comes back as HTTP 200 with
   `{"error": …, "errorcode": "accessexception", …}` (5.3 lab, 8 Dec 2026). Any other content is the
-  file; a learner's own JSON file holding `errorcode` is refused too (fail closed).
+  file. **With `expected_size`, an answer of exactly that length is the file**, even JSON holding
+  `errorcode`: a learner's own file may hold such text, and refusing it stopped a whole course's fetch
+  (review on #403). Moodle's error has its own length (125 bytes for a 66-byte file on the lab), so it
+  is still caught; only an error answer of exactly the listed size would be taken as the file.
+  Without `expected_size`, such JSON is refused (fail closed).
 
 **Checked on the 5.3 lab, 8 Dec 2026** (by hand, fictional data): with "Can download files" on, a
 66-byte file came back whole and its size matched. **Not verified:** which HTTP status Moodle gives for
 a missing file (a bad path gave a failure the code reported as unreachable, probably 404), and whether
 Moodle also takes the token outside the address.
+
+**Checked on the 5.3 lab, 17 Dec 2026** (lab run L5, by hand, test data only): every call went over HTTPS,
+with the lab's certificate authority given by `SSL_CERT_FILE`. A submitted `report.md` was downloaded and
+read. The course lookup by the shortname `T&1` was refused with "could not be understood, or was not the
+course asked for", because Moodle returned `T&amp;1`; the lookup now compares the shortname after undoing
+that HTML escaping (tests in `tests/test_courses.py`).
 
 ## What it refuses, before anything is sent
 
@@ -200,6 +211,9 @@ Moodle ([Writing one draft grade](#writing-one-draft-grade-b4-3a-r1-to-r11)).
 | `REFUSED_LOCKED` | State already `readyforrelease` or `released`; nothing sent (R3) |
 | `REFUSED_WORKFLOW_OFF` | State `graded` or `notgraded`: marking workflow is off; nothing sent (R13) |
 | `REFUSED_STATE_UNKNOWN` | State missing, unreadable or not a known value; nothing sent (R12) |
+| `REFUSED_ALREADY_GRADED` | The learner already has a grade of 0 or more at the pre-write read; nothing sent (R16) |
+| `REFUSED_COMMENTS_OFF` | A feedback comment is sent but the assignment's comments are off; nothing sent (R17) |
+| `REFUSED_GROUP_MODE` | The course or the assignment is in separate-groups mode; nothing sent (R18) |
 | `ACCESS_DENIED` | The service account may not see or grade this submission (R10) |
 | `NO_SUBMISSION`, `NO_GRADE`, `SKIPPED_SUSPENDED` | Decided by the caller with `result_for()` (R5, R10) |
 
@@ -224,13 +238,19 @@ B4 rules R12 to R14. The last row is this library's own choice, stricter than th
 | Answer lost, read-back matches | `NEEDS_MENTOR_CONFIRMATION`, not success (R14) | R11 says the mentor decides |
 | Any warning in the `mod_assign_get_grades` answer | `NOT_VERIFIED` | Stricter than §3b |
 | `PermissionDenied` / `TokenInvalid` from the write | `ACCESS_DENIED`, no read-back, not resent | Moodle answered and refused |
+| R16: the pre-write grades answer cannot be read (a warning other than "no grades", code 3, for this assignment; a field of the wrong type; a grade that is not a number) | `REFUSED_STATE_UNKNOWN`, nothing sent | No new outcome name; a grade that cannot be read cannot be shown to be absent |
+| R18: the course **or** the assignment is in separate groups (mode 1), or a group mode cannot be read | `REFUSED_GROUP_MODE` | Stricter than Moodle's effective mode. Separate groups was never run on the lab (course 6 is mode 0) |
+| R17: comments count as on only when `configs` has the comments plugin's `enabled` set to `"1"` | Anything else is off | Fail closed |
+| R16: the attempt written is not the learner's latest (`lastattempt.submission.attemptnumber`, or `teamsubmission` for a team assignment), or it cannot be read | `REFUSED_STATE_UNKNOWN`, nothing sent | `mod_assign_get_grades` returns only the latest attempt's row (B4 §6a), so a grade on an earlier attempt is invisible to R16 (review on #344) |
+| A parameter name with `[` or `]` (a flat `plugindata[...]` name), or a `plugindata` that is not a mapping | `InvalidParameters`, before any call | The transport sends a flat name as it is, which would pass a comment around R17 (review on #344) |
 
-## Writing one draft grade (B4 §3a, R1 to R11)
+## Writing one draft grade (B4 §3a, R1 to R18)
 
 ```python
-from moodle_ws import write_draft_grade
+from moodle_ws import read_write_context, write_draft_grade
 
-result = write_draft_grade(client, save_grade_params, max_grade)
+context = read_write_context(client, course_id, assignment_id)   # once per assignment
+result = write_draft_grade(client, save_grade_params, max_grade, context)
 if not result.succeeded:
     show(result.outcome, result.message)  # never counted as written
 ```
@@ -238,10 +258,23 @@ if not result.succeeded:
 `write_draft_grade` is the only way a grade write reaches Moodle. It copies the parameters once, uses
 that copy for every check and for the write, and sends `mod_assign_save_grade` **at most once**:
 
+0. Needs the `WriteContext` of the same assignment, from `read_write_context()`. It makes three reads:
+   the course's group mode (`core_course_get_courses_by_field`), the assignment's own group mode
+   (`core_course_get_contents`) and its feedback-comments setting (`mod_assign_get_assignments`). A
+   missing context, or one for another assignment, raises `InvalidParameters` before anything is sent.
 1. Refuses a grade below 0 or above `max_grade` (`REFUSED_OUT_OF_RANGE`, R9). Moodle would ignore it
-   silently. The caller reads `max_grade` from the assignment (lab check 2).
+   silently. The caller reads `max_grade` from the assignment (lab check 2). Then, from the context
+   and with no call: separate groups (`REFUSED_GROUP_MODE`, R18), and a comment in `plugindata`
+   (`assignfeedbackcomments_editor`) while comments are off (`REFUSED_COMMENTS_OFF`, R17). Feedback
+   goes only in a `plugindata` mapping: a name with `[` or `]` raises `InvalidParameters`.
 2. Reads the learner's state and writes only over an unlocked marking-workflow state (see
    [Outcomes](#outcomes-of-a-draft-grade-write-b4-3a-3b)). A permission error is `ACCESS_DENIED` (R10).
+   The attempt written must be the learner's latest from that same answer, else
+   `REFUSED_STATE_UNKNOWN`: `mod_assign_get_grades` returns only the latest attempt's row.
+   Then reads `mod_assign_get_grades` and refuses a learner who already has a grade of 0 or more
+   (`REFUSED_ALREADY_GRADED`, R16). No row, a "no grades" warning (code 3, seen on the lab on
+   7 Dec), an empty or null value, or a negative value (`-1.00000`) is no grade. A mentor can still release between this read and the write: an accepted
+   risk on 5.3 (B4 R16).
 3. Writes once, through a sender that exists only inside this call. If the answer is lost or cannot
    be understood, it does **not** write again (R11). A permission or token error from the write is
    `ACCESS_DENIED`, with no read-back and no resend.
@@ -352,10 +385,7 @@ This shows the guards work. It shows nothing about Moodle.
 
 ## Not implemented
 
-- **B4 R16, R17 and R18:** no refusal yet for a learner who already has a grade
-  (`REFUSED_ALREADY_GRADED`), for feedback comments switched off (`REFUSED_COMMENTS_OFF`) or for
-  separate-groups mode (`REFUSED_GROUP_MODE`). Until all three exist, `HttpTransport` refuses grade
-  writes. The guarded write runs against fake transports only.
+- Separate-groups mode (R18) has never been seen on a site.
 - A check of Moodle's error codes other than `invalidtoken`, and a run over HTTPS.
 - Parameter names, apart from `workflowstate`, `attemptnumber` and `grade`. The parameter for feedback
   comments is unknown.
@@ -364,8 +394,15 @@ This shows the guards work. It shows nothing about Moodle.
 - The HTTP status Moodle gives for a missing file, and the capability list.
 - A Fake Moodle built from recordings (design Q53).
 
-No grade write has been sent to a real Moodle through this library.
+**Checked on the 5.3 lab, 8 Dec 2026** (by hand, fictional data): `write_draft_grade` with R16 to R18
+wrote grade 8 with a feedback comment for a submitted learner in state `notmarked` with no grade:
+outcome `VERIFIED`; Moodle's grading screen showed 8.00/10.00, "Ready for release" and the comment;
+the learner saw no grade and no feedback (assignment page, and the Grades report viewed as the user).
 
 ## Undo
 
-This library has no CLI and stores nothing, so it has nothing to undo.
+This library has no CLI and stores nothing. **A written draft grade is undone by hand in Moodle while it
+is unreleased** (checked on the 5.3 lab, 8 Dec 2026): the assignment → View all submissions → the
+learner's menu → Grade → clear the grade, delete the feedback comment, set Marking workflow state to
+"Not marked" → Save changes. Moodle then reads back state `notmarked` and an empty grade, which R16
+treats as no grade.

@@ -7,6 +7,7 @@ the 5.3 lab (README). Anything that does not fit it is refused, so a doubtful an
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -45,7 +46,9 @@ def find_course(
     if not rows:
         return None
     course = _course(rows)
-    returned = course.id if field == "id" else course.shortname
+    # Moodle 5.3 returns the shortname formatted for display: on the lab (17 Dec 2026) `T&1`
+    # came back as `T&amp;1`. The comparison undoes that escaping; the Course keeps Moodle's text.
+    returned = course.id if field == "id" else html.unescape(course.shortname)
     if returned != value:
         raise UnexpectedResponse(messages.COURSE_ANSWER_INVALID)
     return course

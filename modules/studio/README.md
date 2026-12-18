@@ -3,18 +3,21 @@
 Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the administrator restores
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
-**Status: skeleton only (Release 2, work in progress).** Today the module has a web service that answers
-`GET /health`, a build worker that starts and waits, JSON logging, configuration, and two libraries: one that reads and
-writes course package zips and one that turns a page body into HTML (neither reachable from the service yet). It has **no editor,
-no stored packages, no LTI sign-in and no builds yet**. Its database tables exist (see Database), but no service reads or
-writes them yet. The worker takes no jobs. Nothing here reads or changes Moodle.
+**Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
+package routes (list, open and export a package, and create one from a zip), the stored packages and versions behind
+them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
+turns a page body into HTML exists, and no route calls it. It has **no editor, no way to save a new version of a package,
+no validation on save and no builds yet**, and the build worker starts and takes no jobs. Nothing here reads or changes
+Moodle, and nothing was run against a launch from a live Moodle.
 
-## Course package zips (FR-S-02, library only)
+## Course package zips (FR-S-02)
 
-`studio.package_zip` turns a course package folder (B1.1) into a zip and back. No route or command calls it
-yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+`studio.package_zip` turns a course package folder (B1.1) into a zip and back. `studio.package_store` (below)
+uses it to keep versions, the create route unpacks an upload with it, and `studio validate` reads a zip with it.
 
-- `import_zip(archive, target)` unpacks into a new or empty folder and returns the B1 validation report. A
+- `unpack_zip(archive, target, *, limits)` unpacks into a new or empty folder with every check of the zip itself and
+  no B1 check; the create route uses it, because the worker validates (design section 12 item 36).
+- `import_zip(archive, target)` does the same and then returns the B1 validation report. A
   package with B1 errors is unpacked, so that it can be corrected. `course.yaml` may be at the top of the zip
   or inside its one folder.
 - `export_zip(folder, archive)` writes sorted entries with fixed dates, so the same files give the same bytes
@@ -22,16 +25,189 @@ yet, and the Docker image does not carry `libs/` yet, so it runs from source onl
 - `.git`, `__MACOSX` and `.DS_Store` are left out both ways. Empty folders are not kept.
 - A zip is refused, and nothing is left behind, when it is not a zip or is damaged, has a password, holds a
   link or an unsafe or colliding file name, or is over a limit (PRD SEC-05).
-- Limits, not yet decided (design section 12 item 30): 50 MB zip, 200 MB unpacked, 5000 files, 1024 bytes and 20 levels in one name.
+- Limits: 50 MB zip, 200 MB unpacked and 5000 files are settings (`STUDIO_MAX_UPLOAD_MB` and the two after it), and their defaults are decided by the owner and the peer (design section 12 item 30); 1024 bytes and 20 levels in one name are fixed.
 
 **Assumption (SEC-05):** uploaded files are not scanned for viruses.
 
 **Undo:** delete the folder or zip that was written. Nothing else is changed.
 
+## Stored packages and versions (FR-S-02)
+
+`studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
+zip per version in the storage folder. The three read routes and the create route below call it; no route saves a new version yet. The Studio image copies `libs/media_storage`
+and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
+
+- `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
+- `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
+  stored (`version_conflict`). Content equal to the current version stores nothing and returns the current one.
+- `get_package`, `list_packages`, `export_version` and `unpack_version` read. Every call names the course: a
+  package of another course is "not found", exactly like an unknown one (SEC-02).
+- A version is the whole package as one zip made by `export_zip`, under the key
+  `packages/<package-id>/v<number>-<start of the hash>.zip`. `content_hash` is the SHA-256 of the zip.
+- The file is written first, then one transaction adds the version row and moves the package's current
+  version. If the database step fails, the earlier version stays current. A failed save can leave a file
+  that no row refers to; it is harmless, and is deleted only when the failure is certain (a refused name).
+- Errors are `PackageStoreError` with a stable `code` (`bad_slug`, `slug_taken`, `version_conflict`,
+  `not_found`, `read_failed`, `storage_failed`, `database_unavailable`, and `audit_failed` from the route's hook) and a
+  message for the mentor.
+- The functions take an open psycopg connection in autocommit mode. One account, in `STUDIO_DATABASE_URL`, serves
+  reads and writes; its grants are listed under "Package route that creates".
+
+**Backup and restore (PRD OPS-08).** The rows and the files belong together: a version row without its zip is
+unusable, and a zip without a row is never shown. Back both up at the same moment, and restore both.
+A package points at its course in `shared.course_link`, so a dump of `studio` alone cannot be restored. A dump
+of `shared` is not enough either: `shared.schema_migration` also lists the migrations of Checker and Video, so
+after loading it `db_migrate up --check` says "Nothing to apply" while those two schemas do not exist, and both
+modules fail on missing tables. Pick the line that fits the deployment:
+
+```bash
+# One database serves every module (the Compose setup): dump all of it.
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
+tar -czf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT" .
+# restore: load the SQL into an empty database (it brings back every schema), then unpack the archive
+tar -xzf studio-packages.tar.gz -C "$STUDIO_STORAGE_ROOT"
+```
+
+To restore Studio alone, dump `shared` and `studio`, and after loading remove the other modules' migration rows,
+so that `db_migrate up` creates their (empty) schemas again:
+
+```bash
+pg_dump --schema=shared --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+# restore: load the SQL into an empty database, then
+psql "$DATABASE_URL" -c "DELETE FROM shared.schema_migration WHERE area NOT IN ('shared','studio')"
+PYTHONPATH=libs python -m db_migrate up
+```
+
+Both dumps hold `shared.audit_log` (the audit entries of every module) and `shared.course_link` (the LTI issuer
+and context of each course), and the package rows hold the LTI `iss` and `sub` of each author. The backup file
+is kept like the database: same access, same retention, never in a shared folder or in Git.
+
+A file in `packages/` that no `studio.package_version.storage_path` names can be deleted; that is the only
+cleanup there is, and nothing does it yet.
+
+**Undo:** delete the rows (the Database section below) and the folder `STUDIO_STORAGE_ROOT`. Nothing else
+is changed.
+
+**Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
+Studio image was not built; two Studio services sharing one folder over a network share was not tried.
+
+## Package routes that read (FR-S-02, FR-S-10)
+
+Three routes, for a mentor of the course or an administrator. A learner is refused (403, EXT-07) before
+anything is read. They need a gateway session, `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without the
+last two they answer 503 and say which to set. Nothing is written: the database connection is read-only.
+
+| Route | Answer |
+|---|---|
+| `GET /api/packages` | The packages of the **launch course**, by name, each with its current version (`number`, `content_hash`, `created_at`) or `null` if it has none. An administrator gets the launch course too. A course that is not in `shared.course_link` is 403 `course_not_linked`. |
+| `GET /api/packages/{id}` | The same fields for one package. |
+| `GET /api/packages/{id}/export` | The current version as the zip that was stored, `attachment; filename="<name>-v<number>.zip"`. The zip is checked against its saved SHA-256 first; a copy that no longer matches is never sent. |
+| `GET /api/packages/{id}/outline` | The weeks and their activities of the current version, in order: week `number`, `title`, `idnumber`, and each activity's `type`, `idnumber`, `title` and `points`. No body text. |
+| `GET /api/packages/{id}/preview/{section}` | One week as a learner sees it. `{section}` is the week **number** (digits only, no leading zero). Each activity has its `html` (Pages and Assignments; the marking table is drawn by the shared renderer), the marking-table `problems` and what the cleaning `removed`. |
+
+- **Another course's package:** 403 `other_course` for a mentor; an administrator reaches any package. An id
+  that does not exist, or is not a lower-case hyphenated UUID, is 404 `not_found`.
+- **The answers hold no author, no storage key and no course link.** An author's `sub` means nothing to a mentor.
+- **A package with no version** opens with `current: null` and has nothing to export (404).
+- **Database or storage down:** 503 "try again in a minute"; a stored zip that no longer matches its hash is 500
+  and tells the mentor to ask the LearnOps administrator, who can restore the packages from the backup.
+- **The download** is copied to a folder of its own under the tool host's temporary folder and removed when the
+  answer has been sent, or at once if the copy fails.
+- **Outline and preview (FR-S-05, FR-S-01):** the stored zip is copied to a folder of its own, checked as an import
+  is checked, and only `course.yaml` and the body files of the one week are read from it: nothing is unpacked
+  (up to 200 MB). Each body is capped at 1 MiB. A body that is missing, too large, damaged or not UTF-8 text is a
+  `problems` entry on that activity, with what to do next, and the other activities are still shown. A
+  `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
+  404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
+  cached.
+- **Not done:** saving a new version of a package, validation on save, the preview tab and the editor (the
+  front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
+  route is run against a live Moodle launch.
+
+**Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
+`STUDIO_DATABASE_URL` and they answer 503.
+
+## Package route that creates (FR-S-02, FR-S-10, SEC-05, SEC-09, OPS-06)
+
+`POST /api/packages?slug=<name>` creates a package of the **launch course** from a zip sent as the raw body
+(`Content-Type: application/zip`). It answers 201 with the same fields as the routes above, the new
+package's `current.number` being 1. The writes use a database connection of their own, and need
+`STUDIO_DATABASE_URL`, `STUDIO_STORAGE_ROOT` and `GATEWAY_BASE_URL`.
+
+**The database account.** One account serves the read routes and this one (`STUDIO_DATABASE_URL`). Do not use the
+owner or a superuser. This is the least it needs; `test_every_documented_grant_is_needed` takes each line away
+in turn and checks that the flow then fails, and `test_the_create_flow_works_with_only_the_documented_grants` runs
+create, list and export as an account with only these lines:
+
+```sql
+-- Run once, as the database owner, in Studio's database. studio_app is the account of STUDIO_DATABASE_URL.
+GRANT USAGE ON SCHEMA shared TO studio_app;
+GRANT USAGE ON SCHEMA studio TO studio_app;
+GRANT SELECT ON shared.course_link TO studio_app;
+GRANT SELECT, INSERT ON studio.package TO studio_app;
+GRANT UPDATE (current_version_id) ON studio.package TO studio_app;
+GRANT SELECT, INSERT ON studio.package_version TO studio_app;
+GRANT INSERT ON shared.audit_log TO studio_app;
+```
+
+The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
+rights are needed. Saving a new version and the build worker will need more (`UPDATE`, and `studio.build`); the
+pull request that adds them extends this list and its test.
+
+The checks come in this order, and the body is not read until the first six have passed:
+
+1. a gateway session (401); 2. a mentor or an administrator, never a learner (403 `not_allowed`, EXT-07);
+3. the CSRF token and the `Origin` of the page (403 `csrf_refused`, SEC-09; 503 `gateway_url_not_set` if
+`GATEWAY_BASE_URL` is empty); 4. a package name of the B1 form (400 `bad_slug`; B1 gives a name a pattern and no length, so the route sets none);
+5. a course linked to Studio (403 `course_not_linked`); 6. a `Content-Length` within `STUDIO_MAX_UPLOAD_MB`
+(411 `length_required` for a chunked body or none, 413 `upload_too_large`). The body is then copied to a file
+with a cap of its own, so a header that lies cannot let a larger body through.
+
+- **The zip** is unpacked with every check of the zip itself (unsafe names, too many entries, too much data,
+  encryption, a missing `course.yaml`): 400 with the check's code, or 413 for the three size ones.
+- **No B1 check on save** (design section 12 item 36): a package with B1 errors is stored, so work in progress
+  is not lost; the worker validates. `studio validate` and the build report the errors.
+- **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
+  committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
+  `slug_taken`) nothing is stored, and the zip file made first is removed again.
+- **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
+  the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
+  large upload. The other tests use fakes.
+
+**Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
+the database (`studio.package` and its versions) and its zip in the storage folder.
+
+## The command line: `studio validate` (FR-S-11, part)
+
+```bash
+python -m studio validate <package folder or zip> [--dry-run | --check]
+```
+
+Checks a course package against B1 and prints each error with what to do next. Run it from `modules/studio` with
+`PYTHONPATH=.:../../libs` (the Docker image sets the path itself once a command is added to it).
+
+- **Exit codes (OPS-05):** `0` no B1 errors, `1` B1 errors found, `2` the package could not be read or the command was wrong
+  (a missing path, a file that is not a zip, a refused zip, a bad option, or a crash inside the checker, which is never
+  reported as `1`). A folder without `course.yaml` is a B1 error
+  (exit `1`); a zip without one is refused (exit `2`).
+- **Read-only.** `--dry-run` and `--check` run the same check, as the design says; `--dry-run` also prints a line saying so.
+  Using both is refused. A zip is unpacked into a temporary folder that is removed afterwards, with the same limits
+  as the upload (PRD SEC-05).
+- **Not a full check.** Only B1 runs. The output always says "Not checked" for the course rules (FR-S-03) and for the B1 rules
+  that need the course rules library, so "no B1 errors" is never read as "the course is good".
+- **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
+- **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
+- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
+  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
+  reader is shared.
+- Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
+
+**Undo:** nothing to undo; the command only reads.
+
 ## Page HTML (FR-S-05, library only)
 
-`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. There is no preview route or
-tab yet, and the Docker image does not carry `libs/` yet, so it runs from source only.
+`studio.page_html.render_page(body)` turns a Page or Assignment body into safe HTML. The preview route above uses it;
+there is no preview tab yet.
 
 - Headings, lists, links, tables, code, images, video and audio are kept. Media addresses stay as written (C-08).
 - Scripts, styles, event handlers, frames, forms and addresses other than `http`, `https`, `mailto`, relative ones
@@ -40,7 +216,34 @@ tab yet, and the Docker image does not carry `libs/` yet, so it runs from source
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
-## Session and course access (FR-S-10, library and one route)
+## Building a `.mbz` (FR-S-06, library only)
+
+`studio.backup.build_mbz(folder, now=<unix time>, timezone="UTC")` turns a valid course package folder into the bytes of a
+Moodle backup (`.mbz`) in `full` mode. It is a library call: no job, no build record, no route and no command yet.
+
+- **Format.** Moodle 5.3 only (decision 0017). The element names and their order come from decision 0028.
+- **Activities.** Page, assignment (points, marking workflow, completion on submit, the submission types) and label. A section
+  that waits for the previous task, or for a start date, gets Moodle's availability JSON.
+- **Refused, by name, before anything is written:** a package with validation errors or a protected `idnumber`, an `h5p`
+  activity (Release 5), a `url` activity (B1 does not say where its address comes from), `sections-only` mode (FR-S-07), a
+  marking table that does not add up, assignments whose points do not add up to `total_points` (B1.2 rule 3, below), an
+  unknown time zone and a character that XML cannot hold. A refusal names every problem found, not only the first.
+- **The points total.** `validate_package` still lists B1.2 rule 3 as not checked, because B8.3's CK-03 variant
+  (`total_points: 120`) has to stay a valid B1 package. So the build calls `contracts.course_rules.check_points_total`
+  itself and refuses a package whose assignments are worth a different number than `total_points` (100 when it is absent),
+  naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026); if the rule moves into
+  `libs/course_rules` (design item 10), the call moves with it.
+- **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
+- **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
+- **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
+  is the placeholder `http://localhost`.
+
+**Not verified:** that Moodle restores the file. Only the harness can show that (design row 16). It will also show whether
+`.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
+
+**Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
+
+## Session and course access (FR-S-10)
 
 Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
 `__Host-learnops-session` cookie; Studio asks the gateway about that cookie (`GET /lti/session?tool=studio`)
@@ -54,12 +257,12 @@ and nothing else (no name, email or cookie).
   message. Studio never lets a request through when it cannot check it.
 - **Courses:** `studio.course_access.check_package_access` lets a mentor reach only the packages of the course
   they launched from (by issuer plus context id in `shared.course_link`) and an administrator every course.
-  No package route calls it yet.
+  The package routes below call it.
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
-- **Not done:** the gateway must list Studio as a tool (`Tool.STUDIO`, a separate pull request to `libs/lti`),
-  and nothing here was run against a launch from a live Moodle.
+- **Not done:** nothing here was run against a launch from a live Moodle. The gateway lists Studio as a tool
+  (`Tool.STUDIO`, destination `STUDIO_APP_URL`).
 
 **Undo:** unset `STUDIO_LTI_GATEWAY_URL` and `STUDIO_DATABASE_URL`. Studio then answers 503 on every route that needs
 them, and `/health` still works. Nothing is stored.
@@ -93,14 +296,89 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
+| `STUDIO_STORAGE_ROOT` | Folder where packages are kept (libs/media_storage, prefix `STUDIO_STORAGE`). **No default**, so Studio never shares Video's folder. Unset: packages cannot be stored | none |
+| `STUDIO_STORAGE_STORAGE` | `local` only in Release 2; `s3` is refused (design section 12 item 29) | `local` |
 | `STUDIO_DATABASE_URL` | PostgreSQL address (`postgresql://`). **It holds a password: set it in your own `.env`, never in the repository.** It is never printed or logged. Empty: routes that need the database answer 503 | empty |
 | `STUDIO_DATABASE_TIMEOUT_SECONDS` | How long Studio waits to connect and for one query | `5` |
+| `GATEWAY_BASE_URL` | The address users open (the gateway's own setting). A save is accepted only from a page there (the `Origin` check). Empty: every save answers 503 | empty |
+| `STUDIO_MAX_UPLOAD_MB` | The largest zip a mentor can upload (SEC-05). Decided by owner and peer (section 12 item 30) | `50` |
+| `STUDIO_MAX_UNZIPPED_MB` | The most a zip may hold once unpacked | `200` |
+| `STUDIO_MAX_ZIP_ENTRIES` | The most files a zip may hold | `5000` |
 
 A wrong value stops the service with exit code 2 and one log line that names the variable and says what
 to set instead. The worker takes no command-line arguments and refuses any (exit code 2) without
 repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its health port is already
 taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
 JSON.
+
+## The text of one activity, and a preview of unsaved text (FR-S-01, FR-S-05)
+
+`GET /api/packages/{id}/activities/{idnumber}` returns the Markdown body of one activity of the current version
+(`body`), with its `type`, `title`, `points`, week (`section`), `has_body`, and the `version` number it belongs to,
+which a later save names. The activity is found by `idnumber`; two activities with the same idnumber are refused
+(422) instead of guessed. It has the same checks as the outline route and reads only `course.yaml` and that
+activity's file. A body that is missing, larger than 1 MiB or not text is refused (422), saying which file.
+
+`POST /api/render` takes `{"text": "...", "assignment_points": 25}` (the points are optional, for a graded
+assignment) and returns `{html, problems, removed}` with the same cleaning as the week preview. **Nothing is
+stored**, and no package is read. It needs the mentor or administrator role and the CSRF token and Origin of any
+change (SEC-09). Because the render is plain Python and takes longer than linearly on some inputs (400 KB of `[`
+took 11 s on a reviewer's machine), **the text is capped at 64 KB** (413 names the limit; a page body is a few KB)
+and **at most two renders run at once** in a service: the next one is refused at once with 429 and a message that says
+to wait a few seconds. A text with a lone surrogate (valid JSON that cannot be written as UTF-8) is a 400. The text
+is never logged. (The week preview reads a stored body of up to 1 MiB and has the same cost; that is not changed here.)
+
+## Pages (front end, PRD C1; UI-01 to UI-07, part)
+
+The editor's pages are React and TypeScript (strict), built with Vite to static files in
+`modules/studio/frontend/`. They mirror the setup of Video's pages (same tools, same pinned lock file, same
+licence check). **This first slice has the setup, the session and two screens:** the package list
+(`GET /api/packages`) with an Open link, and a package page (`GET /api/packages/{id}`) with its version and a
+download of the zip (`/api/packages/{id}/export`). **The outline** (`#/packages/<id>/outline`,
+`GET /api/packages/{id}/outline`) lists the weeks and their activities (kind, idnumber, points). Each activity
+has **Up and Down buttons**, named by the item, so it can be moved with the keyboard alone: the pressed button
+keeps focus, the new place is announced to a screen reader, and the first and last items cannot go further. **The
+changed order is only held in the page for now** (it says so, and has a button to put the first order back):
+saving is the `PUT` route that is not written yet, so the order is lost when the page is left. Moving whole weeks is
+not built (week numbers are part of the file). **The week preview** (`#/packages/<id>/weeks/<n>`,
+`GET /api/packages/{id}/preview/{n}`) shows each activity as a learner would see it, in a frame that runs no script
+(`sandbox` with no permissions) and has a title naming the item. The problems of an activity are listed with what to
+fix (and the row of a marking table), and what the cleaning removed is named. It shows the **stored** version. **The
+item form** (`#/packages/<id>/activities/<idnumber>`, opened by the **Edit** link of each activity in the outline)
+has a plain Markdown box (`GET /api/packages/{id}/activities/{idnumber}`), a **Write / Preview** switch
+(`POST /api/render`, which shows the text in the box, saved or not, in the same no-script frame, with the problems and
+what was removed) and a **Save** button (`PUT /api/packages/{id}/activities/{idnumber}?base=<n>`, the Markdown as
+plain text, with the CSRF token). `base` is the version the text was opened at; after a real change it becomes the new
+version, and after "nothing changed" it stays. A **409 `version_conflict`** shows the service's message, keeps the
+author's text in the box, stops further saves and offers to reload; every other refusal shows the service's own
+message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
+is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
+**Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
+download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+button gets a 404/405 from the service, which the form shows as the service's message.
+
+```powershell
+cd modules/studio/frontend
+npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
+npm run dev                  # local page with reload
+npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
+```
+
+- **Serving:** `studio-web` serves the built files at `/app/` when `STUDIO_STATIC_DIR` names the folder (the
+  Docker image sets it). All links are relative, so a path prefix in front of the service works. **The launch
+  address must end in `/app/`:** `/app` without the slash is redirected to an absolute address built from the
+  request, which loses a prefix.
+- **Session:** the pages read `lti/session` of the gateway for the CSRF token and send it as `X-LearnOps-CSRF`
+  on every change (SEC-09). Reads need no token.
+- **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
+- **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser
+  without JavaScript.
+- **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the Node step in
+  `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
+- **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
+  browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
+  reader (UI-03), the load time. No security headers are sent for the pages yet (Video's are in a separate pull
+  request).
 
 ## Run
 
@@ -111,7 +389,7 @@ docker compose up --build
 From source (run from `modules/studio`, two terminals):
 
 ```bash
-uvicorn studio.web:create_app --factory --no-access-log --port 8000
+PYTHONPATH=../../libs uvicorn studio.web:create_app --factory --no-access-log --port 8000
 python -m studio.worker
 ```
 
@@ -130,7 +408,7 @@ pytest modules/studio/tests
 ```
 
 Logs are one JSON object per line on standard output, with `request_id`, `user`, `course` and `action`.
-`user` and `course` stay empty until LTI sign-in exists. Query strings, headers, file contents and
+`user` and `course` are set from the gateway session, and are empty on `/health` and when there is no session. Query strings, headers, file contents and
 exception text are never logged.
 
 ## Database
@@ -148,22 +426,23 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo, which deletes every package, version and build row.** Back the schema up first:
+**Undo, which deletes every package, version and build row.** Back the database up first (the whole of it, so
+that the dump can be restored, as above):
 
 ```bash
-pg_dump --schema=studio --file=studio-backup.sql "$DATABASE_URL"
+pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
 PYTHONPATH=libs python -m db_migrate down studio
 ```
 
 ## Undo
 
-The skeleton keeps no data, so undoing it is stopping it:
+Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT`. To stop it:
 
 ```bash
 docker compose down
 ```
 
 To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
-The database undo is under Database above. Later pull requests add stored packages; their undo steps are
-added here with them.
+The database undo is under Database above, and deleting a package or its files is under "Undo" of the stored
+packages and of the route that creates one. Later pull requests add more routes; their undo steps are added with them.

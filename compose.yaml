@@ -42,6 +42,21 @@ services:
       dockerfile: modules/video/Dockerfile
     environment:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      # With these three the lesson status routes and the upload check (GET /uploads-auth) are on.
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      VIDEO_LTI_GATEWAY_URL: ${VIDEO_LTI_GATEWAY_URL:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      # Behind a reverse proxy that serves Video under a path prefix (README, "Serving"): the prefix without
+      # a trailing slash (e.g. /video; empty = no prefix), and the address the proxy reaches this container from,
+      # so that uvicorn trusts X-Forwarded-Proto from it and from no one else. Both are read by uvicorn itself.
+      UVICORN_ROOT_PATH: ${VIDEO_ROOT_PATH:-}
+      UVICORN_FORWARDED_ALLOW_IPS: ${VIDEO_FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Approving a lesson moves files, so this service shares the media folder and its owner with the worker.
+      MEDIA_STORAGE: local
+      MEDIA_ROOT: /srv/learnops-media
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
     ports:
       # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
       - "127.0.0.1:${VIDEO_WEB_PORT:-8010}:8000"
@@ -50,6 +65,57 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    restart: unless-stopped
+
+  # Resumable uploads (FR-V-01): `tusd` serves the tus protocol and asks `video-upload-hooks` before it
+  # creates an upload and after each chunk or finished file. The reverse proxy must send every request
+  # under /uploads/ to `GET /uploads-auth` of video-web first, then on to video-tusd (README, "Uploads").
+  # Both services write the media folder, so they run as the same user (set VIDEO_UID and VIDEO_GID to
+  # the owner of VIDEO_MEDIA_DIR). The hook service has no ports: its calls carry no session.
+  video-upload-hooks:
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["uvicorn", "video.uploads.hooks_web:create_app", "--factory", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      VIDEO_LTI_GATEWAY_URL: ${VIDEO_LTI_GATEWAY_URL:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      MEDIA_STORAGE: local
+      MEDIA_ROOT: /srv/learnops-media
+      VIDEO_MAX_UPLOAD_BYTES: ${VIDEO_MAX_UPLOAD_BYTES:-4294967296}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  video-tusd:
+    image: tusproject/tusd:v2.10.1
+    command:
+      - "-port=8080"
+      - "-base-path=/uploads/"
+      - "-behind-proxy"
+      - "-disable-download"
+      - "-upload-dir=/srv/learnops-media/tus"
+      - "-max-size=${VIDEO_MAX_UPLOAD_BYTES:-4294967296}"
+      - "-hooks-http=http://video-upload-hooks:8000/hooks"
+      - "-hooks-enabled-events=pre-create,post-receive,post-finish,post-terminate"
+      - "-hooks-http-forward-headers=Cookie,Origin,X-LearnOps-CSRF"
+      - "-progress-hooks-interval=5s"
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    ports:
+      # Localhost only: the reverse proxy is the only way in, and it checks every request first.
+      - "127.0.0.1:${VIDEO_TUSD_PORT:-8020}:8080"
+    depends_on:
+      - video-upload-hooks
     restart: unless-stopped
 
   video-worker:
@@ -61,6 +127,13 @@ services:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
       VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
       VIDEO_WORKER_HEALTH_PORT: ${VIDEO_WORKER_HEALTH_PORT:-8001}
+      # Without these the worker starts but takes no jobs: it needs the database and the media folder.
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      MEDIA_STORAGE: local
+      MEDIA_ROOT: /srv/learnops-media
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
     # No ports: the worker's /health is for this container's own health check only.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['VIDEO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
@@ -68,3 +141,39 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
+
+  # Takes in BigBlueButton recordings (FR-V-09): `python -m video.bbb --watch` polls every
+  # VIDEO_BBB_POLL_SECONDS, downloads each new recording and queues the normal `process` job. It is
+  # OFF unless started with the profile: `docker compose --profile bbb up -d video-bbb-poll`, and it also
+  # needs FEATURE_BBB_INTAKE=true, BBB_URL and BBB_SECRET in .env (it says what is missing and exits).
+  # It has no web port and no health check: `docker compose --profile bbb run --rm video-bbb-poll
+  # python -m video.bbb --check` shows the last poll and anything given up on (README, "BigBlueButton intake").
+  video-bbb-poll:
+    profiles: ["bbb"]
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["python", "-m", "video.bbb", "--watch"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      FEATURE_BBB_INTAKE: ${FEATURE_BBB_INTAKE:-false}
+      BBB_URL: ${BBB_URL:-}
+      BBB_SECRET: ${BBB_SECRET:-}
+      VIDEO_BBB_POLL_SECONDS: ${VIDEO_BBB_POLL_SECONDS:-300}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      MEDIA_ROOT: /srv/learnops-media
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    # With the feature off the command prints that and exits 0, which "on-failure" does not restart. A wrong
+    # setting exits 2: it is tried five times and then stays stopped ("Exited (2)"). After a reboot of the host
+    # it is not brought back by itself: run the `up -d` command above again.
+    restart: on-failure:5
+    # A download can be long; the watcher stops between two polls, so give it a little time first.
+    stop_grace_period: 30s
