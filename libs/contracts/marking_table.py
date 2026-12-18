@@ -25,7 +25,7 @@ B1.3 leaves some details open. This module makes one choice for each and says so
 * LF, CRLF and CR end a line, as for the README rules of B1.3;
 * every marker pair counts, also one inside a fenced code block, so a second pair is refused.
 
-Not here: criterion keys (slugs), a table hash, the HTML form (`data-marking-table="v1"`, Release 2),
+Not here: criterion keys (slugs), a table hash, the HTML form (see `marking_table_html.py`),
 and the counting and matching rules of `word_count` and `readme_sections` (they decide how a
 submission is checked, not how a cell is read).
 """
@@ -250,6 +250,38 @@ def _cells(line: str) -> list[str] | None:
     return line[1:-1].split("|")
 
 
+def _read_criterion(row: int, cells: list[str]) -> Criterion | MarkingTable:
+    """One criterion from its four trimmed cells, or the refusal. The Markdown and the HTML reader
+    share it, so both judge a row the same way."""
+    name, points, full_marks, check_cell = cells
+    if name == "":
+        return _refused("empty_criterion", messages.TABLE_EMPTY_CRITERION, row)
+    if not _ASCII_DIGITS.fullmatch(points):
+        return _refused("bad_points", messages.TABLE_BAD_POINTS, row, points=points)
+    if len(points) > MAX_POINTS_DIGITS:
+        return _refused(
+            "bad_points",
+            messages.TABLE_POINTS_TOO_LONG,
+            row,
+            digits=len(points),
+            limit=MAX_POINTS_DIGITS,
+        )
+    parsed = parse_check_cell(check_cell)
+    if parsed.problem is not None:
+        message, hint = messages.TABLE_INVALID_CHECK
+        return MarkingTable(
+            "unreadable",
+            problem=TableProblem(
+                "invalid_check",
+                message.format(row=row, detail=parsed.problem.message),
+                hint.format(row=row, hint=parsed.problem.fix_hint),
+                row,
+                parsed.problem,
+            ),
+        )
+    return Criterion(name, int(points), full_marks, parsed.checks)
+
+
 def read_marking_table(text: str) -> MarkingTable:
     """Read the one marking table of an assignment body, in the exact form of PRD B1.3."""
     lines = _LINE_END.split(text)
@@ -291,31 +323,8 @@ def read_marking_table(text: str) -> MarkingTable:
             return _refused(
                 "wrong_cell_count", messages.TABLE_WRONG_CELLS, row, count=len(cells)
             )
-        name, points, full_marks, check_cell = (cell.strip(_SPACES) for cell in cells)
-        if name == "":
-            return _refused("empty_criterion", messages.TABLE_EMPTY_CRITERION, row)
-        if not _ASCII_DIGITS.fullmatch(points):
-            return _refused("bad_points", messages.TABLE_BAD_POINTS, row, points=points)
-        if len(points) > MAX_POINTS_DIGITS:
-            return _refused(
-                "bad_points",
-                messages.TABLE_POINTS_TOO_LONG,
-                row,
-                digits=len(points),
-                limit=MAX_POINTS_DIGITS,
-            )
-        parsed = parse_check_cell(check_cell)
-        if parsed.problem is not None:
-            message, hint = messages.TABLE_INVALID_CHECK
-            return MarkingTable(
-                "unreadable",
-                problem=TableProblem(
-                    "invalid_check",
-                    message.format(row=row, detail=parsed.problem.message),
-                    hint.format(row=row, hint=parsed.problem.fix_hint),
-                    row,
-                    parsed.problem,
-                ),
-            )
-        criteria.append(Criterion(name, int(points), full_marks, parsed.checks))
+        criterion = _read_criterion(row, [cell.strip(_SPACES) for cell in cells])
+        if isinstance(criterion, MarkingTable):
+            return criterion
+        criteria.append(criterion)
     return MarkingTable("table", tuple(criteria), sum(c.points for c in criteria))

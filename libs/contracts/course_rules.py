@@ -1,11 +1,14 @@
 """Course-level rules on a parsed course.yaml whose structure the schema has already accepted.
 
 Implemented here: idnumbers unique within the one package being checked (PRD B1.2 rule 6, first
-half), protected idnumbers a site adds to the two defaults (B1.4), and the unlock dependency of
-each section, which depends on the package mode (B1.2 rule 2, guide-confirmed). NOT here: that an idnumber
-is never reused for a different activity across package versions (B1.2 rule 6, second half). That
-needs the previous version of the package and has no assigned owner yet. Every other course-level
-rule is also still listed in `messages.HELD_RULES`.
+half), protected idnumbers a site adds to the two defaults (B1.4), the unlock dependency of
+each section, which depends on the package mode (B1.2 rule 2, guide-confirmed), and the one guide
+Page and one task Assignment of each week (B1.2 rule 1). `check_points_total` (B1.2 rule 3) is
+here too but `validate_package` does not call it: the rule is still listed in
+`messages.HELD_RULES`, and a caller that needs it (Studio's build) runs it. NOT here: that an
+idnumber is never reused for a different activity across package versions (B1.2 rule 6, second
+half). That needs the previous version of the package and has no assigned owner yet. Every other
+course-level rule is also still listed in `messages.HELD_RULES`.
 """
 
 from __future__ import annotations
@@ -139,6 +142,90 @@ def check_unlock_rules(doc: Doc) -> list[Issue]:
             elif len(tasks) == 1 and after != tasks[0]:
                 issues.append(_after_not_previous_task(location, after, index))
     return issues
+
+
+def check_week_structure(doc: Doc) -> list[Issue]:
+    """B1.2 rule 1: each week section has exactly one `page` and exactly one `assignment`, in both
+    modes; url, label and h5p extras are free.
+
+    In `full` mode `check_unlock_rules` already reports the assignment count of every section but
+    the last (the next one unlocks after its task), so it is not reported a second time here."""
+    sections = doc["sections"]
+    full = doc["course"]["mode"] == "full"
+    issues: list[Issue] = []
+    for index, section in enumerate(sections):
+        location: Location = ("sections", index, "activities")
+        pages = sum(a["type"] == "page" for a in section["activities"])
+        if pages != 1:
+            issues.append(
+                _week_issue(
+                    "week_page_count",
+                    messages.WEEK_PAGE_COUNT,
+                    messages.WEEK_PAGE_COUNT_HINT,
+                    location,
+                    pages,
+                )
+            )
+        tasks = len(_tasks(section))
+        counted_by_unlock = full and index < len(sections) - 1
+        if tasks != 1 and not counted_by_unlock:
+            issues.append(
+                _week_issue(
+                    "week_task_count",
+                    messages.WEEK_TASK_COUNT,
+                    messages.WEEK_TASK_COUNT_HINT,
+                    location,
+                    tasks,
+                )
+            )
+    return issues
+
+
+def check_points_total(doc: Doc) -> list[Issue]:
+    """B1.2 rule 3: the points of the course's assignments add up to `course.total_points`
+    (100 when it is absent). Only assignments count; one with no `points` counts as 0 (the schema
+    asks for `points`, so a parsed document normally has it). The sum is exact: integers only.
+
+    NOT called by `validate_package`: B8.3's CK-03 variant (`total_points: 120`) must stay a valid
+    B1 package, and the report still lists `points_total_not_checked`. The caller decides when to
+    apply it: Studio's `.mbz` build does, because a gradebook written from a package whose points
+    disagree has two maxima that cannot both be right (peer decision on #393, 16 December 2026).
+    Whether it moves into `libs/course_rules` (design item 10) is for that library's owner."""
+    total = doc["course"].get("total_points", 100)
+    points = sum(
+        activity.get("points", 0)
+        for section in doc["sections"]
+        for activity in section["activities"]
+        if activity["type"] == "assignment"
+    )
+    if points == total:
+        return []
+    location: Location = ("course", "total_points")
+    return [
+        Issue(
+            code="points_total_mismatch",
+            rule="B1.2 rule 3",
+            message=messages.POINTS_TOTAL_MISMATCH.format(
+                where=messages.where(location), points=points, total=total
+            ),
+            fix_hint=messages.POINTS_TOTAL_MISMATCH_HINT.format(
+                points=points, total=total
+            ),
+            location=location,
+        )
+    ]
+
+
+def _week_issue(
+    code: str, message: str, hint: str, location: Location, count: int
+) -> Issue:
+    return Issue(
+        code=code,
+        rule="B1.2 rule 1",
+        message=message.format(where=messages.where(location), count=count),
+        fix_hint=hint,
+        location=location,
+    )
 
 
 def _tasks(section: Doc) -> list[str]:
