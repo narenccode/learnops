@@ -164,3 +164,52 @@ def test_a_public_address_that_is_not_a_plain_web_address_is_refused(
     with pytest.raises(ConfigError) as caught:
         Settings.from_env({"GATEWAY_BASE_URL": value})
     assert "GATEWAY_BASE_URL" in str(caught.value)
+
+
+def test_the_build_settings_default_to_a_minute_utc_and_the_two_protected_defaults_only() -> (
+    None
+):
+    settings = Settings.from_env({})
+    assert settings.worker_lease_seconds == 60.0
+    assert settings.build_timezone == "UTC"
+    assert settings.protected_idnumbers == ()
+
+
+def test_the_build_settings_are_read_from_the_environment() -> None:
+    settings = Settings.from_env(
+        {
+            "STUDIO_WORKER_LEASE_SECONDS": "120",
+            "STUDIO_BUILD_TIMEZONE": " Asia/Kolkata ",
+            "STUDIO_PROTECTED_IDNUMBERS": " wk-01-guide , other-id ,",
+        }
+    )
+    assert settings.worker_lease_seconds == 120.0
+    assert settings.build_timezone == "Asia/Kolkata"
+    assert settings.protected_idnumbers == ("wk-01-guide", "other-id")
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("STUDIO_WORKER_LEASE_SECONDS", "0"),
+        ("STUDIO_WORKER_LEASE_SECONDS", "soon"),
+        ("STUDIO_WORKER_LEASE_SECONDS", "nan"),
+        ("STUDIO_BUILD_TIMEZONE", "Mars/Base"),
+        ("STUDIO_BUILD_TIMEZONE", "../etc/passwd"),
+        ("STUDIO_PROTECTED_IDNUMBERS", "Not An Id!"),
+    ],
+)
+def test_a_bad_build_setting_is_refused_and_the_message_names_the_variable(
+    name: str, value: str
+) -> None:
+    with pytest.raises(ConfigError) as error:
+        Settings.from_env({name: value})
+    assert name in str(error.value)
+    assert "Set" in str(error.value)
+
+
+def test_the_validation_config_adds_the_sites_protected_idnumbers_to_the_defaults() -> (
+    None
+):
+    settings = Settings.from_env({"STUDIO_PROTECTED_IDNUMBERS": "wk-01-guide"})
+    assert set(settings.validation_config().protected_idnumbers) == {"wk-01-guide"}
