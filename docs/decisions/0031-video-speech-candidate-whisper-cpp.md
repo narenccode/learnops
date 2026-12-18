@@ -1,7 +1,7 @@
 # 0031. Video: the lab speech candidate (whisper.cpp server)
 
 **Date:** 2026-12-18
-**Status:** **Proposed.** Nothing is installed or downloaded. The guide approves, because a new tool is his (CLAUDE.md section 8).
+**Status:** **Proposed.** Nothing is installed or downloaded yet. **Decided by the owner (Nagashree) and the peer reviewer (Harshitha).** The guide wrote on 18 December 2026 that he does not need to approve this record ([comment on issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); it becomes `Accepted` when the peer approves this pull request. The three gates below still stay closed until their evidence is in this file.
 **Scope:** the lab, and approved B8.5 test recordings only. This is an evaluation candidate, not a production-ready recording
 workflow, and nothing here says otherwise.
 
@@ -13,7 +13,7 @@ workflow, and nothing here says otherwise.
 | 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the 97-minute file. |
 | 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
 
-**While any gate is not `VERIFIED`: nothing is installed, and no B8.5 recording is sent to the service.**
+**While any gate is not `VERIFIED`: no B8.5 recording is sent to the service.** Installing and running the service on test data, to produce the evidence for the gates, is allowed (guide, [issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); the weights download and the container build follow the rules of this record.
 **Number:** 0031 (0030 is the last number on `main`).
 **Requirements:** PRD B5.4, C-10, C-11, C-12, FR-V-04, G-6, G-7; decision 0002 section 8 point 4 and question 7
 **Contracts touched:** none.
@@ -24,7 +24,8 @@ The lab has no speech endpoint (decision 0002 section 3). On 18 December 2026 th
 Whisper-family candidate on the `tools` VM, on three conditions: a decision record first (engine, version, licence, where the
 weights come from); a container reachable only from the Video containers, with a CPU and memory limit; and that I report what I
 **measure**, not what the README says. This record is that first condition. It follows the rule of decision 0002 section 8 point 4:
-the engine is a candidate, not a choice, and the lab endpoint's engine stays the guide's decision.
+the engine is a candidate, not a choice. The guide's later comment on #112 (18 December 2026) removed the exclusion of speech and
+language-model lab candidates and left the decision to the owner and the peer.
 
 ## Proposal
 
@@ -46,7 +47,7 @@ below, unmodified, in a Docker container on the `tools` VM.
 **Why this engine first.** It is MIT, it has a stable tagged release, it has an HTTP server in the project itself, and the server
 returns word times in `verbose_json` (`segment["words"]` in `examples/server/server.cpp`). The other candidate in decision 0002,
 faster-whisper through `speaches`, has only release candidates (v0.9.0-rc.3, 2025-12-27); it stays a fallback and needs its own record
-and approval before anything is installed.
+and a decision by the owner and the peer before anything is installed.
 
 **How it runs.**
 - Image built from the tag with **our own small Dockerfile** in `modules/video` (a later PR), not the project's `main.Dockerfile`:
@@ -157,7 +158,7 @@ The compose test in gate 1 also checks that the speech service has no `ports` an
 ## Not checked or not known yet
 
 - The VM's cores, memory, disk and GPU: not recorded in the repository. They fill in N and confirm the memory caps above; until they
-  are written here, **nothing is installed** (gate 1).
+  are written here, gate 1 stays `BLOCKED` and no B8.5 audio is sent.
 - Licences of everything inside the build image (Ubuntu 22.04 packages, the compiler). They are build tools and are not shipped in a
   release; I list them from the image before I ask for the licence reading, as 0026 did.
 - The server's behaviour on the running container (audio kept, logs, upload limit, failed requests): the source says the above;
@@ -175,12 +176,20 @@ time and peak memory for the 97-minute joined B8.5 file, with the settings used;
 then the WER baseline on the B8.5 lectures by decision 0002 section 7.7 (needs the `official-v1` normaliser PR first). If a run is
 too slow to finish, I say so and it goes into the Release 3 waiver. Nothing is measured on fakes.
 
-## Questions for the guide
+## Decisions for the owner and the peer
 
-1. Do you approve whisper.cpp `v1.9.6` as the first candidate, with `small.en` and, if the time budget holds, `medium.en`?
-2. Do you approve downloading those weights from the Hugging Face repository named above, once, on the `tools` VM?
-3. Do you approve building the server from the tag in a container with our own Dockerfile (the build runs in a container; no
-   package is installed on the host)?
+These were questions for the guide. The guide's comment on #112 says he does not need to approve, so the owner proposes and the peer
+confirms by approving this pull request. Each decision stays limited by the three gates.
+
+1. **Whisper.cpp `v1.9.6` as the first candidate**, with `small.en` and, only if the time budget holds, `medium.en`. Owner: yes.
+   Peer: to confirm in review.
+2. **Download of those weights** from the Hugging Face repository named above, once, on the `tools` VM, checked against both
+   hashes. Owner: yes. Peer: to confirm in review.
+3. **Build of the server from the tag** in a container with our own Dockerfile (the build runs in a container; no package is
+   installed on the host). Owner: yes. Peer: to confirm in review.
+
+Still the guide's, by his own list: the adoption test and tags, PRD text, contract changes after the freeze, hosted keys or money,
+licence exceptions outside C-11, and lab infrastructure that is not a tool on the `tools` VM.
 
 ## Undo
 
