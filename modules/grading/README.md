@@ -243,12 +243,33 @@ worker stores one `grading.submission_excerpt` row in the same transaction as th
   become markers such as `[email removed]`. Names in free text are **not** removed: that cannot be done reliably;
 - then it is **cut at `GRADING_EXCERPT_MAX_CHARS_REPORT`** (default 8000 characters) and a cut excerpt is marked
   `truncated`, never silently;
-- it **expires after `GRADING_RETENTION_DAYS`** (default 30, decided by the guide, Q34). The job that deletes
-  expired excerpts is not built yet.
+- it **expires after `GRADING_RETENTION_DAYS`** (default 30, decided by the guide, Q34), and the retention
+  command (below) deletes it.
 
 The report text itself is held in memory only: it is never printed, logged, or put in `moodle_snapshot`. A
 wrong value in either setting stops the worker at the start. README excerpts come from the sandbox (§9.2), which
 is not built. **Undo:** the fetch's undo SQL above deletes the excerpts first, then the versions.
+
+**The retention command** (`grading/retention.py`; PRD C3.5 "What is kept"; design §9.4; E6, SEC-07, OPS-06):
+
+```text
+PYTHONPATH=../../libs python -m grading.retention             # delete what is due; says how many rows went
+PYTHONPATH=../../libs python -m grading.retention --dry-run   # how many rows are due; deletes nothing
+PYTHONPATH=../../libs python -m grading.retention --check     # settings and database answer
+```
+
+- **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
+  so changing the setting later does not shorten or lengthen it), and check results with their evidence
+  (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
+- **What it never touches:** versions, drafts, approvals, write attempts and jobs. They keep the project
+  retention in the data map (the guide, Q34). Similarity fingerprints will join this list when their tables exist.
+- **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
+  its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
+  cutoff in UTC; never text). A run with nothing due writes no audit entry.
+- **When:** on a schedule, once a day (cron, or a Compose service that runs it and exits). Exit codes: 0 OK, 2 an
+  error (a wrong option or setting, or no database). `--config <file.yaml>` takes `dry-run` and `check`.
+- **Undo: none.** A deleted row comes back only from a database backup (OPS-08). Run `--dry-run` first to see the
+  counts.
 
 **The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
 
