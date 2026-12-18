@@ -118,14 +118,13 @@ def test_a_build_runs_with_only_the_documented_grants(
 
 
 @needs_database
-@pytest.mark.parametrize("left_out", range(8))
+# One case per grant the README lists, so no case is skipped (a skip fails the database job of CI, OPS-07).
+@pytest.mark.parametrize("left_out", range(len(documented_grants())))
 def test_every_documented_worker_grant_is_needed(
     db: Any, course: Any, tmp_path: Path, left_out: int
 ) -> None:
     """Without any one of the grants the build cannot run, so the README lists the minimum."""
     grants = documented_grants()
-    if left_out >= len(grants):
-        pytest.skip("the README lists fewer grants than this index")
     with Account(db, grants[:left_out] + grants[left_out + 1 :]) as account:
         try:
             outcome = build_as(account, db, course, tmp_path)

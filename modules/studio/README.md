@@ -370,15 +370,51 @@ repeating their text; it has no `--dry-run`, `--check` or `--config` yet. If its
 taken, it stops the same way and says which variable to change. All log lines, uvicorn's included, are
 JSON.
 
+## The text of one activity, and a preview of unsaved text (FR-S-01, FR-S-05)
+
+`GET /api/packages/{id}/activities/{idnumber}` returns the Markdown body of one activity of the current version
+(`body`), with its `type`, `title`, `points`, week (`section`), `has_body`, and the `version` number it belongs to,
+which a later save names. The activity is found by `idnumber`; two activities with the same idnumber are refused
+(422) instead of guessed. It has the same checks as the outline route and reads only `course.yaml` and that
+activity's file. A body that is missing, larger than 1 MiB or not text is refused (422), saying which file.
+
+`POST /api/render` takes `{"text": "...", "assignment_points": 25}` (the points are optional, for a graded
+assignment) and returns `{html, problems, removed}` with the same cleaning as the week preview. **Nothing is
+stored**, and no package is read. It needs the mentor or administrator role and the CSRF token and Origin of any
+change (SEC-09). Because the render is plain Python and takes longer than linearly on some inputs (400 KB of `[`
+took 11 s on a reviewer's machine), **the text is capped at 64 KB** (413 names the limit; a page body is a few KB)
+and **at most two renders run at once** in a service: the next one is refused at once with 429 and a message that says
+to wait a few seconds. A text with a lone surrogate (valid JSON that cannot be written as UTF-8) is a 400. The text
+is never logged. (The week preview reads a stored body of up to 1 MiB and has the same cost; that is not changed here.)
+
 ## Pages (front end, PRD C1; UI-01 to UI-07, part)
 
 The editor's pages are React and TypeScript (strict), built with Vite to static files in
 `modules/studio/frontend/`. They mirror the setup of Video's pages (same tools, same pinned lock file, same
 licence check). **This first slice has the setup, the session and two screens:** the package list
 (`GET /api/packages`) with an Open link, and a package page (`GET /api/packages/{id}`) with its version and a
-download of the zip (`/api/packages/{id}/export`). The outline, the item forms with the Markdown preview, save,
-the validation panel, build and download, and moving items by keyboard come in later pull requests, each
-waiting for its route.
+download of the zip (`/api/packages/{id}/export`). **The outline** (`#/packages/<id>/outline`,
+`GET /api/packages/{id}/outline`) lists the weeks and their activities (kind, idnumber, points). Each activity
+has **Up and Down buttons**, named by the item, so it can be moved with the keyboard alone: the pressed button
+keeps focus, the new place is announced to a screen reader, and the first and last items cannot go further. **The
+changed order is only held in the page for now** (it says so, and has a button to put the first order back):
+saving is the `PUT` route that is not written yet, so the order is lost when the page is left. Moving whole weeks is
+not built (week numbers are part of the file). **The week preview** (`#/packages/<id>/weeks/<n>`,
+`GET /api/packages/{id}/preview/{n}`) shows each activity as a learner would see it, in a frame that runs no script
+(`sandbox` with no permissions) and has a title naming the item. The problems of an activity are listed with what to
+fix (and the row of a marking table), and what the cleaning removed is named. It shows the **stored** version. **The
+item form** (`#/packages/<id>/activities/<idnumber>`, opened by the **Edit** link of each activity in the outline)
+has a plain Markdown box (`GET /api/packages/{id}/activities/{idnumber}`), a **Write / Preview** switch
+(`POST /api/render`, which shows the text in the box, saved or not, in the same no-script frame, with the problems and
+what was removed) and a **Save** button (`PUT /api/packages/{id}/activities/{idnumber}?base=<n>`, the Markdown as
+plain text, with the CSRF token). `base` is the version the text was opened at; after a real change it becomes the new
+version, and after "nothing changed" it stays. A **409 `version_conflict`** shows the service's message, keeps the
+author's text in the box, stops further saves and offers to reload; every other refusal shows the service's own
+message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
+is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
+**Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
+download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell
 cd modules/studio/frontend

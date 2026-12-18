@@ -269,11 +269,40 @@ def _section_number(text: str) -> int | None:
     return None
 
 
+def read_current(
+    package_id: str,
+    request: Request,
+    principal: Principal,
+    settings: Settings,
+    use: Callable[[PackageReader, list[Section], int], BaseModel],
+) -> JSONResponse:
+    """Open the current version of a package the principal may reach and answer with `use(package,
+    sections, version_number)`. The checks and the temporary copy are the same for every route that reads
+    the stored zip: staff only, the course link, a version must exist, and the copy is removed afterwards.
+    A package is checked with the limits of `settings`, the ones its upload was accepted under."""
+    found = _package_for(principal, package_id, request)
+    if found.current is None:
+        raise _not_found()
+    number = found.current.number
+    source = _source(request)
+    # The stored zip is copied to a folder of its own, removed once the answer is made.
+    folder = tempfile.mkdtemp(prefix="studio-preview-")
+    try:
+        destination = Path(folder) / "package.zip"
+        _read(lambda: source.export(found, destination))
+        try:
+            with open_package(destination, limits=settings.limits()) as package:
+                return _json(use(package, read_course(package), number))
+        except ZipRefused as refused:
+            raise AccessRefused(422, "package_unreadable", str(refused)) from None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def add_preview_routes(
     app: FastAPI, require_principal: Callable[..., Principal], settings: Settings
 ) -> None:
-    """Add the outline and preview routes. `require_principal` is the service's session check.
-    A package is checked with the limits of `settings`, the ones its upload was accepted under."""
+    """Add the outline and preview routes. `require_principal` is the service's session check."""
 
     def with_course(
         package_id: str,
@@ -281,22 +310,13 @@ def add_preview_routes(
         principal: Principal,
         use: Callable[[PackageReader, list[Section]], BaseModel],
     ) -> JSONResponse:
-        found = _package_for(principal, package_id, request)
-        if found.current is None:
-            raise _not_found()
-        source = _source(request)
-        # The stored zip is copied to a folder of its own, removed once the answer is made.
-        folder = tempfile.mkdtemp(prefix="studio-preview-")
-        try:
-            destination = Path(folder) / "package.zip"
-            _read(lambda: source.export(found, destination))
-            try:
-                with open_package(destination, limits=settings.limits()) as package:
-                    return _json(use(package, read_course(package)))
-            except ZipRefused as refused:
-                raise AccessRefused(422, "package_unreadable", str(refused)) from None
-        finally:
-            shutil.rmtree(folder, ignore_errors=True)
+        return read_current(
+            package_id,
+            request,
+            principal,
+            settings,
+            lambda package, sections, _number: use(package, sections),
+        )
 
     @app.get("/api/packages/{package_id}/outline")
     def outline_route(
