@@ -4,12 +4,13 @@ Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
 **Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
-package routes (list, open and export a package, and create one from a zip), the stored packages and versions behind
+package routes (list, open and export a package, create one from a zip, and save one activity's text), the stored packages and versions behind
 them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
-turns a page body into HTML exists, and no route calls it. It has **no editor, no way to save a new version of a package,
-no validation on save and no route or command that asks for a build**. The build worker takes a queued build and stores its
-`.mbz` (below), but until a build route exists a build has to be queued by hand. Nothing here proves that a `.mbz` restores,
-nothing reads or changes Moodle, and nothing was run against a launch from a live Moodle.
+turns a page body into HTML exists, and the preview route calls it. One route saves the text of one activity as a new
+version. It has **no editor of its own, no validation on save and no route or command that asks for a build**. The build
+worker takes a queued build and stores its `.mbz` (below), but until a build route exists a build has to be queued by
+hand. Nothing here proves that a `.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch
+from a live Moodle.
 
 ## Course package zips (FR-S-02)
 
@@ -35,7 +36,7 @@ uses it to keep versions, the create route unpacks an upload with it, and `studi
 ## Stored packages and versions (FR-S-02)
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
-zip per version in the storage folder. The three read routes and the create route below call it; no route saves a new version yet. The Studio image copies `libs/media_storage`
+zip per version in the storage folder. The three read routes, the create route and the activity save route below call it. The Studio image copies `libs/media_storage`
 and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
 
 - `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
@@ -121,7 +122,7 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
   404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
   cached.
-- **Not done:** saving a new version of a package, validation on save, the preview tab and the editor (the
+- **Not done:** validation on save, the preview tab and the editor (the
   front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
   route is run against a live Moodle launch.
 
@@ -152,8 +153,9 @@ GRANT INSERT ON shared.audit_log TO studio_app;
 ```
 
 The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
-rights are needed. Saving a new version will need more (`UPDATE`); the pull request that adds it extends this list and its test. The
-build worker has an account of its own, with its own list, under "The build worker" below.
+rights are needed. Saving one activity (below) needs nothing more: it takes a row lock (`FOR UPDATE`, which the
+column `UPDATE` right above allows) and inserts a version, and `test_the_save_works_with_only_the_documented_grants`
+shows it. The build worker has an account of its own, with its own list, under "The build worker" below.
 
 The checks come in this order, and the body is not read until the first six have passed:
 
@@ -170,13 +172,60 @@ with a cap of its own, so a header that lies cannot let a larger body through.
   is not lost; the worker validates. `studio validate` and the build report the errors.
 - **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
   committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
-  `slug_taken`) nothing is stored, and the zip file made first is removed again.
+  `slug_taken`) nothing is stored, and the zip file made first is removed again. So it is for a database error
+  inside the transaction (503 `database_unavailable`). **An error while COMMIT itself runs keeps the file:** the
+  version may have been committed (the connection was lost after the server wrote it), and a version without its
+  file is unusable, while an orphan file is harmless.
 - **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
   the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
   large upload. The other tests use fakes.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
+
+## Package route that saves an activity (FR-S-01, FR-S-02, FR-S-10, SEC-02, SEC-05, SEC-09, OPS-06)
+
+`PUT /api/packages/{id}/activities/{idnumber}?base=<n>` takes the Markdown of **one activity** as the raw body
+(any content type; it is read as UTF-8 text) and stores a new version of the package in which only that
+activity's body file differs. `base` is the version number the author opened. It answers 200 with
+`{package_id, version: {number, content_hash, created_at}, changed}`; `changed` is `false` when the text was
+the same as the stored one, which stores nothing and writes no audit entry. The activity is named by its
+`idnumber`, never by its position or title. It uses the same settings and the same database account as the create
+route, with no further grants.
+
+The checks come in this order, and the body is not read until the first seven have passed:
+
+1. a gateway session (401); 2. a mentor or an administrator, never a learner (403 `not_allowed`, EXT-07);
+3. the CSRF token and the `Origin` (403 `csrf_refused`; 503 `gateway_url_not_set`); 4. the package: an unknown or
+malformed id is 404, a package of another course is 403, a package without a version is 404;
+5. `base` is digits only, from 1, no leading zero (400 `bad_base`); 6. a protected item (`final-project`,
+`course-feedback`, or an idnumber the site adds with `STUDIO_PROTECTED_IDNUMBERS`) is 403 `activity_protected`
+(PRD B1.4: Studio never changes it; the idnumber is refused before the package is read, so it does not matter whether
+the package has such an activity); 7. a `Content-Length` within
+1 MiB (411 `length_required`, 413 `text_too_large`). The body must then be UTF-8 without a NUL character (400
+`text_not_utf8`).
+
+- **Only the named body file changes.** The stored version is copied out and unpacked with every check of the zip
+  itself, the activity is found in `course.yaml` (404 `activity_not_found`; 422 `activity_duplicate` if two
+  activities share the idnumber), and the text is written to the file `course.yaml` names for it. That path must
+  stay inside the package, must not be `course.yaml` or a file that is not there (422 `body_path_unsafe`,
+  `body_missing`), and no other activity may use the same file (422 `body_shared`). An activity with no body file
+  is 409 `activity_no_body`: the route adds no file and changes no structure.
+- **A stale `base` is a 409 `version_conflict`** and stores nothing: the text is never put on top of newer work.
+  The copy that was read must be the version `base` names, and the store checks the same again under a row lock, so
+  of two saves from the same version exactly one wins.
+- **One transaction:** the new version and the audit entry (`package.save`: the package id, the version number and the activity's idnumber, never text,
+  OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) or the database fails inside
+  the transaction (503 `database_unavailable`) nothing is stored, and the zip file made first is removed again.
+  **An error while COMMIT itself runs keeps the file:** the version may have been committed (the connection was
+  lost after the server wrote it), and a version without its file is unusable, while an orphan file is harmless.
+- **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
+- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
+  a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.
+
+**Undo:** there is no delete route. The earlier version is still stored: the LearnOps administrator makes it current
+again by setting `current_version_id` of the package to that version's row (`studio.package_version`) in the
+database. A new version is never removed by a later one.
 
 ## The command line: `studio validate` (FR-S-11, part)
 
@@ -519,4 +568,4 @@ docker compose down
 
 To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
 The database undo is under Database above, and deleting a package or its files is under "Undo" of the stored
-packages and of the route that creates one. Later pull requests add more routes; their undo steps are added with them.
+packages, of the route that creates one and of the route that saves an activity. Later pull requests add more routes; their undo steps are added with them.
