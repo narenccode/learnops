@@ -10,10 +10,12 @@ workflow, and nothing here says otherwise.
 | Gate | Status | Stays closed until |
 |---|---|---|
 | 1. Resources | **VERIFIED** on 2026-12-18 (peer to confirm in review) | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). The peak memory of the real run is still measured later (gate 2 run). |
-| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the 97-minute file. |
+| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the generated test file of the same size (not a B8.5 recording). |
 | 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
 
 **While any gate is not `VERIFIED`: no B8.5 recording is sent to the service.** Installing and running the service on test data, to produce the evidence for the gates, is allowed (guide, [issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); the weights download and the container build follow the rules of this record.
+
+**Which audio the evidence runs use.** Every evidence run for gates 2 and 3 (largest accepted upload, the 600 s timeouts, an interrupted request, `docker diff`, the logs, the peak memory) uses a **generated test file of the same size, not a B8.5 recording**: a 16 kHz mono WAV of about 5,832 s (about 187 MB) made with the project's own ffmpeg from a generated signal (for example `ffmpeg -f lavfi -i "sine=frequency=440:duration=5832" -ar 16000 -ac 1 test.wav`). Nothing is downloaded for it (decision 0002 question 8). B8.5 audio is sent **only after all three gates are `VERIFIED`**. The B8.5 runs (the 97-minute timing and the WER baseline) come after that. A generated signal holds no speech, so its run time says nothing about the 30-minute budget (G-7); that figure is taken on the B8.5 file.
 **Number:** 0031 (0030 is the last number on `main`).
 **Requirements:** PRD B5.4, C-10, C-11, C-12, FR-V-04, G-6, G-7; decision 0002 section 8 point 4 and question 7
 **Contracts touched:** none.
@@ -25,7 +27,9 @@ Whisper-family candidate on the `tools` VM, on three conditions: a decision reco
 weights come from); a container reachable only from the Video containers, with a CPU and memory limit; and that I report what I
 **measure**, not what the README says. This record is that first condition. It follows the rule of decision 0002 section 8 point 4:
 the engine is a candidate, not a choice. The guide's later comment on #112 (18 December 2026) removed the exclusion of speech and
-language-model lab candidates and left the decision to the owner and the peer.
+language-model lab candidates and left the decision to the owner and the peer. For lab candidates only, this record replaces the
+clause "with the guide's approval for the engine" of decision 0002 section 8 point 4 and question 7. The engine there stays a
+candidate, and the **production** engine choice stays the guide's.
 
 ## Proposal
 
@@ -39,7 +43,7 @@ below, unmodified, in a Docker container on the `tools` VM.
 | Licence of the engine | MIT ("Copyright (c) 2023-2026 The ggml authors"), read from `LICENSE` at the tag on 2026-12-18 |
 | Weights, first run | `ggml-small.en.bin` (English only, 466 MiB, 487,614,201 bytes by the Hugging Face file list on 2026-12-18) |
 | Weights checksums to match after download | SHA-256 `c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d` (listed by Hugging Face for this file, size 487,614,201; read from the file's pointer page on 2026-12-18) **and** SHA-1 `db8a495a91d927739e50b3fc1cc4c6b8f6c2d022` (from the project's own `models/README.md` at the tag, a second source). Both must match. |
-| Weights, only if the 30-minute budget (G-7) holds | `ggml-medium.en.bin` (1.5 GiB). No other model without a new approval. |
+| Weights, only if the 30-minute budget (G-7) holds | `ggml-medium.en.bin` (1.5 GiB). No other model without a new decision by the owner and the peer, recorded here. |
 | Where the weights come from | <https://huggingface.co/ggerganov/whisper.cpp>, the repository that the project's own `models/README.md` names. One download, on the `tools` VM, by the team. |
 | Licence of the weights | MIT. OpenAI's README says "Whisper's code and model weights are released under the MIT License" (`openai/whisper`, read 2026-12-18); the Hugging Face metadata of `ggerganov/whisper.cpp` also says MIT. I read the model card again at the moment of download and record it here. |
 | Language | `en` (B5.4 call is `transcribe(audio_path, language="en")`) |
@@ -104,7 +108,32 @@ The caps are set in the Compose file and are enforced by Docker (`cpus` uses the
 | Memory the other services use now (`docker stats --no-stream`, all running containers) | Seven containers (`video-web`, `video-tusd`, `video-upload-hooks`, `video-worker`, `learnops-gw`, `gitea`, `learnops-db`) use about **0.4 GiB** together (largest: `gitea` 156 MiB, `video-web` 61 MiB); each uses under 1% CPU. The Video worker was idle at that moment, so a transcode raises CPU use (the joined lecture used about 477%). |
 | Capacity check: `mem_limit` + the other services' use stays under the total with a margin, and N cores stay free for them | **Passes.** 5 GiB (`medium.en` cap) + 0.4 GiB is about 5.4 GiB of 31 GiB, so at least 25 GiB stay free; 4 of 8 cores stay free for the other services. Even a busy Video worker leaves room. |
 | Memory **estimated** by this record: about 1.6 GB (`small.en`), about 2.85 GB (`medium.en`) | estimate only, from the README table and the audio size |
-| Memory **measured** at peak on the 97-minute run (`docker stats`) | NOT MEASURED |
+| Memory **measured** at peak on the evidence run with the generated 5,832 s test WAV (`docker stats`), and later on the 97-minute B8.5 file | NOT MEASURED |
+
+**Raw output** (read on the `tools` VM on 2026-12-18, copied from the terminal; so the peer can confirm from the output, not from my summary):
+
+```
+$ nproc
+8
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:            31Gi       752Mi        17Gi        19Mi        13Gi        30Gi
+Swap:             0B          0B          0B
+$ df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1       291G   15G  277G   5% /
+$ docker stats --no-stream
+NAME                          CPU %    MEM USAGE / LIMIT      MEM %   PIDS
+learnops-video-web-1          0.22%    61.13MiB / 31.34GiB    0.19%   2
+learnops-video-tusd-1         0.00%    7.551MiB / 31.34GiB    0.02%   10
+learnops-gw                   0.27%    46.02MiB / 31.34GiB    0.14%   3
+gitea                         0.31%    156.4MiB / 31.34GiB    0.49%   18
+learnops-video-upload-hooks-1 0.28%    57.51MiB / 31.34GiB    0.18%   2
+learnops-video-worker-1       0.02%    38.76MiB / 31.34GiB    0.12%   2
+learnops-db-1                 0.00%    36.18MiB / 31.34GiB    0.11%   6
+```
+
+The columns of `docker stats` are shown without the network and block I/O columns; the values are as printed.
 
 If the capacity check fails, I use `small.en` only and say so. The estimate and the measured peak are kept apart: a measured figure
 replaces the estimate only in the last row, and if the first run is killed by the cap I report it; a higher cap needs a new note here.
@@ -112,7 +141,7 @@ replaces the estimate only in the last row, and if the first run is killed by th
 **How it is checked.** (a) A test in `modules/video/tests/test_video_compose.py` reads `compose.yaml` and fails if the speech service
 has `ports`, is missing `cpus`, `mem_limit`, `memswap_limit`, `read_only` or `user`, or mounts the weights read-write. (b) On the
 VM, after start: `docker inspect --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <container>`
-shows the numbers above, and `docker stats --no-stream` during the 97-minute run shows the peak against the cap. Both outputs go into
+shows the numbers above, and `docker stats --no-stream` during the evidence run (the generated test WAV) shows the peak against the cap. Both outputs go into
 the results.
 
 ## Audio handling, retention and logs (gate 2)
@@ -127,11 +156,12 @@ them), which matters for a request that runs for tens of minutes; that figure is
 |---|---|---|
 | Is the uploaded audio kept? | Without `--convert` (we do not use it), the audio is read straight from the request body in memory (`read_audio_data(audio_file.content...)`); no file is written. With `--convert` it writes a temporary `.wav` into `--tmp-dir` and removes it after reading; we do not enable it. | The container has a read-only root filesystem and no writable volume; after one run, `docker diff <container>` lists no new file. |
 | Do logs contain audio or transcript text? | The server prints to stderr the file name, the number of samples, the duration, threads and language (`processing '%s' (%d samples, %.1f sec) ...`), and progress only if `-pp` is given. `print_realtime` is off. No request body is logged. The file name is chosen by the caller, so Video sends a neutral name (`audio.wav`), never a lecture title. | `docker logs` after one run is read and pasted (without the text of the answer) into the results; the nginx logs are not involved because nothing goes through nginx. |
-| Largest accepted upload and request time | `server.cpp` sets **no payload limit** (no `set_payload_max_length`), so the largest accepted upload is not known from the source. It **does** set `read_timeout = 600` and `write_timeout = 600` seconds (lines 66, 67, 1264, 1265), with no command-line flag. | The first run sends the real 187 MB file; the result (accepted or refused, and after how long) is recorded, together with the 600 s timeouts. Video's client sets its own timeout and I record the value. |
+| Largest accepted upload and request time | `server.cpp` sets **no payload limit** (no `set_payload_max_length`), so the largest accepted upload is not known from the source. It **does** set `read_timeout = 600` and `write_timeout = 600` seconds (lines 66, 67, 1264, 1265), with no command-line flag. | The first run sends the generated 187 MB test WAV (not B8.5 audio); the result (accepted or refused, and after how long) is recorded, together with the 600 s timeouts. Video's client sets its own timeout and I record the value. |
 | Cleanup after a failed or interrupted request | With no temporary file there is nothing to clean up; the memory is released when the request ends. | A deliberately interrupted request (client killed halfway) is run once; `docker diff` and memory use afterwards are recorded. |
 | Retention of audio on the VM | The B8.5 lectures stay on `tools` (decision 0011). The pipeline does not extract audio yet (the transcribe step runs on a fake), so no 16 kHz WAV exists. The PR that adds the real transport also adds the audio extraction; it must write the WAV to a temporary folder under the lesson's working folder and delete it when the step ends, also on failure, and a test checks that. FR-V-15 covers raw uploads only, not this file. | The media folder is listed after the run, and the data map entry is written from that listing. |
 
-Until all five are confirmed, only the approved B8.5 **team** recordings are used (decision 0002 question 4), and no learner or faculty
+Until all three gates are `VERIFIED`, no B8.5 recording is used at all: the evidence runs use the generated test file. After that,
+only the approved B8.5 **team** recordings are used (decision 0002 question 4), and no learner or faculty
 audio.
 
 ## Network boundary and how it is verified (gate 3)
@@ -170,10 +200,14 @@ The compose test in gate 1 also checks that the speech service has no `ports` an
 
 ## What I will measure and report (not from the README)
 
-Model, engine and version; protocol; word timestamps (yes or no, with a sample); accepted audio formats; the file-size limit;
-time and peak memory for the 97-minute joined B8.5 file, with the settings used; repeated or dropped text and drift of word times;
-then the WER baseline on the B8.5 lectures by decision 0002 section 7.7 (needs the `official-v1` normaliser PR first). If a run is
-too slow to finish, I say so and it goes into the Release 3 waiver. Nothing is measured on fakes.
+**Before the gates are `VERIFIED`** (generated test WAV of the same size, no B8.5 audio): the file-size limit, the 600 s timeouts,
+the behaviour of an interrupted request, the logs, `docker diff`, the network checks, and the peak memory against the cap.
+
+**After all three gates are `VERIFIED`** (B8.5 team recordings): model, engine and version; protocol; word timestamps (yes or no,
+with a sample); accepted audio formats; time and peak memory for the 97-minute joined B8.5 file, with the settings used; repeated or
+dropped text and drift of word times; then the WER baseline on the B8.5 lectures by decision 0002 section 7.7 (needs the
+`official-v1` normaliser PR first). If a run is too slow to finish, I say so and it goes into the Release 3 waiver. Nothing is
+measured on fakes.
 
 ## Decisions for the owner and the peer
 
