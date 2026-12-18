@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -26,6 +27,7 @@ from test_studio_migration import ISS, URL, needs_database, one, package, versio
 
 from studio import messages
 from studio.build_store import (
+    HISTORY_MAX_PAGE,
     Build,
     find_build,
     list_builds,
@@ -293,8 +295,95 @@ def test_the_builds_of_a_package_are_listed_newest_first_and_only_its_own(
     other_version = version(world.db, other_package)
     request_build(world.db, other_version, "full", AUTHOR)
     listed = list_builds(world.db, world.package.id)
-    assert [item.id for item in listed] == [second.id, first.id]
-    assert list_builds(world.db, UUID("00000000-0000-4000-8000-0000000000ff")) == []
+    assert [item.id for item in listed.builds] == [second.id, first.id]
+    assert listed.next_before is None
+    unknown = list_builds(world.db, UUID("00000000-0000-4000-8000-0000000000ff"))
+    assert unknown.builds == [] and unknown.next_before is None
+
+
+def make_history(world: World, count: int) -> list[UUID]:
+    """`count` finished builds of the package, oldest first."""
+    made: list[UUID] = []
+    for _ in range(count):
+        build, _ = world.ask()
+        world.finish(build.id, "failed")
+        made.append(build.id)
+    return made
+
+
+def read_all(world: World, limit: int) -> tuple[list[UUID], int]:
+    """Every build of the package read `limit` at a time: the ids in the order read, and the pages taken."""
+    seen: list[UUID] = []
+    pages = 0
+    cursor: UUID | None = None
+    while True:
+        page = list_builds(world.db, world.package.id, before=cursor, limit=limit)
+        seen += [item.id for item in page.builds]
+        pages += 1
+        if page.next_before is None:
+            return seen, pages
+        cursor = page.next_before
+
+
+@needs_database
+def test_the_history_is_read_a_page_at_a_time_and_every_build_is_reached(
+    world: World,
+) -> None:
+    """FR-S-09 "any previous version": no build is out of reach, however many there are (review of #471)."""
+    made = make_history(world, 5)
+    seen, pages = read_all(world, 2)
+    assert seen == list(reversed(made))
+    assert pages == 3
+
+
+@needs_database
+def test_a_history_that_fills_its_last_page_exactly_has_no_empty_page_after_it(
+    world: World,
+) -> None:
+    made = make_history(world, 4)
+    seen, pages = read_all(world, 2)
+    assert seen == list(reversed(made))
+    assert pages == 2
+
+
+@needs_database
+def test_builds_made_in_the_same_instant_are_each_reached_once(world: World) -> None:
+    """The cursor is the build's time and id together: equal times must not skip or repeat a build."""
+    made = make_history(world, 4)
+    world.db.execute(
+        "UPDATE studio.build SET created_at = %s",
+        (datetime(2026, 12, 18, 9, 0, tzinfo=UTC),),
+    )
+    seen, _ = read_all(world, 1)
+    assert sorted(seen, key=str) == sorted(made, key=str)
+    assert len(set(seen)) == 4
+    assert seen == sorted(
+        made, key=str, reverse=True
+    )  # the id breaks the tie, newest id first
+
+
+@needs_database
+def test_a_cursor_that_is_not_a_build_of_this_package_is_refused(
+    world: World, course: Any
+) -> None:
+    make_history(world, 2)
+    other_link = course(world.db, 43)
+    other_package = package(world.db, other_link, "elsewhere")
+    other_version = version(world.db, other_package)
+    elsewhere, _ = request_build(world.db, other_version, "full", AUTHOR)
+    for cursor in (elsewhere, UUID("00000000-0000-4000-8000-0000000000ff")):
+        with pytest.raises(PackageStoreError) as caught:
+            list_builds(world.db, world.package.id, before=cursor)
+        assert caught.value.code == "bad_cursor"
+
+
+@needs_database
+def test_a_page_size_the_store_cannot_serve_is_a_programming_error(
+    world: World,
+) -> None:
+    for size in (0, -1, HISTORY_MAX_PAGE + 1):
+        with pytest.raises(ValueError):
+            list_builds(world.db, world.package.id, limit=size)
 
 
 @needs_database

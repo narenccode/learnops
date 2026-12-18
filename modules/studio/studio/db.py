@@ -22,7 +22,9 @@ from media_storage.base import MediaStore
 from studio import messages
 from studio.auth import AccessRefused
 from studio.build_store import (
+    HISTORY_PAGE,
     Build,
+    BuildPage,
     find_build,
     list_builds,
     read_build_file,
@@ -233,9 +235,15 @@ class PostgresPackages:
         with self._open() as connection:
             return find_build(connection, build_id)
 
-    def builds_of(self, package_id: uuid.UUID) -> list[Build]:
+    def builds_of(
+        self,
+        package_id: uuid.UUID,
+        *,
+        before: uuid.UUID | None = None,
+        limit: int = HISTORY_PAGE,
+    ) -> BuildPage:
         with self._open() as connection:
-            return list_builds(connection, package_id)
+            return list_builds(connection, package_id, before=before, limit=limit)
 
     def export_build(self, build: Build, destination: Path) -> None:
         """Copy the file of a generated build to `destination`, checked against its hash."""

@@ -343,6 +343,14 @@ BUILD_BAD_MODE = (
     'Say which build you want, for example {"mode": "full"}. The mode is "full"; '
     '"sections-only" comes in a later release.'
 )
+BUILD_BAD_LIMIT = (
+    "The page size must be a whole number from 1 to 200. Leave it out to get the usual page, or ask "
+    "for a number in that range."
+)
+BUILD_BAD_CURSOR = (
+    "The place to continue from is not a build of this package. Ask for the list again from the "
+    "start, and use the next_before value of each page to read on."
+)
 BUILD_BODY_TOO_LARGE = "The request is larger than a build request can be, so nothing was queued. Send only the mode."
 BUILD_LENGTH_REQUIRED = "The request did not say how large it is, so nothing was queued. Send it again from Course Studio."
 BUILD_AUDIT_FAILED = (

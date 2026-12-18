@@ -190,7 +190,7 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
 | Route | What it does |
 |---|---|
 | `POST /api/packages/{id}/builds` | Body `{"mode": "full"}`. Queues a build of the package's **current** version and answers 201 with the build; if one is already queued or running for that version and mode it answers 200 with that one and queues nothing. |
-| `GET /api/packages/{id}/builds` | The history of the package, newest first (the newest 200). |
+| `GET /api/packages/{id}/builds` | The history of the package, newest first, a page at a time: `?limit=` (1 to 200, default 50) and `?before=<id>`. The answer is `{"builds": [...], "next_before": "<id>" or null}`; pass `next_before` as `before` to read the next, older page, until it is null. Every build can be reached (FR-S-09 "any previous version"). A size that is not a whole number from 1 to 200 is 400 `bad_limit`; a `before` that is not a build of this package is 400 `bad_cursor`. |
 | `GET /api/builds/{id}` | One build: its state, the version number and package hash it was made from, the SHA-256 and size of its file, and why it failed. The path of the file in storage is never shown. |
 | `GET /api/builds/{id}/download` | The `.mbz`. |
 
@@ -210,7 +210,8 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   A build whose restore the harness **failed** is not handed out: 409 `restore_failed` with the harness's message.
   A build that is queued or running is 409 `build_not_ready`; one that failed is 409 `build_failed` with the
   reasons the worker wrote. Design section 5 proposes that a failed restore stays downloadable for diagnosis; this
-  version refuses it, so that nobody restores a file the harness rejected (to be settled in review).
+  version refuses it, so that nobody restores a file the harness rejected. **This is waiting for the guide's
+  decision (design section 12 item 42):** until he answers, the design text and this behaviour differ on purpose.
 - **The file is checked on the way out.** Its SHA-256 is compared with the one the worker saved; a file that no
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.

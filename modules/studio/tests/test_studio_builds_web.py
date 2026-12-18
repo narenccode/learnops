@@ -42,7 +42,7 @@ from test_studio_packages_web import (
 )
 
 from studio import messages
-from studio.build_store import Build
+from studio.build_store import HISTORY_PAGE, Build, BuildPage
 from studio.builds_web import BuildSource
 from studio.config import Settings
 from studio.package_store import Author, Package, PackageStoreError
@@ -159,12 +159,24 @@ class BuildingPackages(FakePackages):
             raise self.read_error
         return self.builds.get(build_id)
 
-    def builds_of(self, package_id: UUID) -> list[Build]:
+    def builds_of(
+        self, package_id: UUID, *, before: UUID | None = None, limit: int = 50
+    ) -> BuildPage:
         self.calls.append(("builds_of", package_id))
         if self.read_error:
             raise self.read_error
         found = [b for b in self.builds.values() if b.package_id == package_id]
-        return sorted(found, key=lambda b: str(b.id), reverse=True)
+        ordered = sorted(found, key=lambda b: str(b.id), reverse=True)
+        if before is not None:
+            ids = [b.id for b in ordered]
+            if (
+                before not in ids
+            ):  # like the store: a cursor of another package is no cursor
+                raise PackageStoreError("bad_cursor", messages.BUILD_BAD_CURSOR)
+            ordered = ordered[ids.index(before) + 1 :]
+        page = ordered[:limit]
+        more = len(ordered) > limit
+        return BuildPage(builds=page, next_before=page[-1].id if more else None)
 
     def export_build(self, build: Build, destination: Path) -> None:
         self.calls.append(("export_build", build.id))
@@ -235,9 +247,12 @@ def download(client: TestClient, build_id: UUID, who: str = "mentor-a") -> Any:
 
 
 def history(
-    client: TestClient, package: UUID | str = PACKAGE_A, who: str = "mentor-a"
+    client: TestClient,
+    package: UUID | str = PACKAGE_A,
+    who: str = "mentor-a",
+    query: str = "",
 ) -> Any:
-    return send(client, "get", f"/api/packages/{package}/builds", who)
+    return send(client, "get", f"/api/packages/{package}/builds{query}", who)
 
 
 ROUTES = [
@@ -545,13 +560,96 @@ def test_the_build_history_lists_only_that_package_and_no_path(
     )
     assert str(BUILD_OTHER_COURSE) not in ids
     assert "builds/" not in response.text
+    assert response.json()["next_before"] is None  # six builds fit in a page
 
 
 def test_a_package_without_builds_has_an_empty_history(
     client: TestClient, packages: BuildingPackages
 ) -> None:
     packages.builds.clear()
-    assert history(client).json() == {"builds": []}
+    assert history(client).json() == {"builds": [], "next_before": None}
+
+
+def test_the_history_is_read_a_page_at_a_time_and_every_build_is_reached(
+    client: TestClient,
+) -> None:
+    """FR-S-09 "any previous version": no build is out of reach (review of #471)."""
+    seen: list[str] = []
+    query = "?limit=4"
+    pages = 0
+    while True:
+        body = history(client, query=query).json()
+        seen += [item["id"] for item in body["builds"]]
+        pages += 1
+        assert len(body["builds"]) <= 4
+        if body["next_before"] is None:
+            break
+        query = f"?limit=4&before={body['next_before']}"
+    assert pages == 2
+    assert len(seen) == len(set(seen)) == 6
+    assert str(BUILD_OTHER_COURSE) not in seen
+
+
+@pytest.mark.parametrize(
+    "limit", ["0", "-1", "abc", "1.5", "", " 2", "201", "99999999999999999999"]
+)
+def test_a_page_size_that_is_not_a_whole_number_in_range_is_a_400(
+    client: TestClient, packages: BuildingPackages, limit: str
+) -> None:
+    response = history(client, query=f"?limit={limit}")
+    assert response.status_code == 400
+    assert response.json()["error"] == "bad_limit"
+    assert response.json()["message"] == messages.BUILD_BAD_LIMIT
+    assert ("builds_of", PACKAGE_A) not in packages.calls
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "not-an-id",
+        "",
+        str(BUILD_PASSED).upper(),  # only the form the routes hand out
+        f"{BUILD_PASSED}x",
+        str(UNKNOWN),  # a well-formed id that is no build of this package
+        str(BUILD_OTHER_COURSE),  # a build of another package
+    ],
+)
+def test_a_cursor_that_is_not_a_build_of_this_package_is_a_400(
+    client: TestClient, cursor: str
+) -> None:
+    response = history(client, query=f"?before={cursor}")
+    assert response.status_code == 400
+    assert response.json()["error"] == "bad_cursor"
+    assert response.json()["message"] == messages.BUILD_BAD_CURSOR
+
+
+def test_the_course_is_checked_before_the_query(
+    client: TestClient, packages: BuildingPackages
+) -> None:
+    """A mentor of another course gets 403, not a hint about what a cursor or size would have been."""
+    for query in ("?limit=abc", f"?before={BUILD_PASSED}", "?before=not-an-id"):
+        response = history(client, query=query, who="mentor-b")
+        assert response.status_code == 403
+    assert ("builds_of", PACKAGE_A) not in packages.calls
+    assert history(client, UNKNOWN, query="?limit=abc").status_code == 404
+
+
+def test_the_default_page_is_the_size_the_store_is_given(
+    client: TestClient, packages: BuildingPackages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[int] = []
+    original = packages.builds_of
+
+    def spy(
+        package_id: UUID, *, before: UUID | None = None, limit: int = 50
+    ) -> BuildPage:
+        seen.append(limit)
+        return original(package_id, before=before, limit=limit)
+
+    monkeypatch.setattr(packages, "builds_of", spy)
+    history(client)
+    history(client, query="?limit=7")
+    assert seen == [HISTORY_PAGE, 7]
 
 
 # -- downloading ---------------------------------------------------------------------------

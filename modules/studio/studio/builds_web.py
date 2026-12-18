@@ -34,7 +34,7 @@ from starlette.concurrency import run_in_threadpool
 
 from studio import messages
 from studio.auth import AccessRefused, Principal
-from studio.build_store import Build
+from studio.build_store import HISTORY_MAX_PAGE, HISTORY_PAGE, Build, BuildPage
 from studio.config import Settings
 from studio.course_access import check_package_access
 from studio.db import course_links_of
@@ -72,7 +72,10 @@ class BuildSource(Protocol):
 
     def find_build(self, build_id: UUID) -> Build | None: ...
 
-    def builds_of(self, package_id: UUID) -> list[Build]: ...
+    def builds_of(
+        self, package_id: UUID, *, before: UUID | None = None, limit: int = HISTORY_PAGE
+    ) -> BuildPage:
+        """A page of the package's builds, newest first; `before` is the `next_before` of the page before."""
 
     def export_build(self, build: Build, destination: Path) -> None:
         """Copy the file of a generated build to `destination`, checked against its hash."""
@@ -97,6 +100,7 @@ class BuildView(BaseModel):
 
 class BuildList(BaseModel):
     builds: list[BuildView]
+    next_before: str | None  # pass it as `before` to read the next, older page
 
 
 def _downloadable(build: Build) -> bool:
@@ -136,6 +140,8 @@ def _refusal(error: PackageStoreError) -> AccessRefused:
     text: the text of an unexpected error is not passed on."""
     if error.code == "not_found":
         return _not_found()
+    if error.code == "bad_cursor":
+        return AccessRefused(400, "bad_cursor", messages.BUILD_BAD_CURSOR)
     if error.code == "database_unavailable":
         return AccessRefused(
             503, "database_unavailable", messages.BUILD_DATABASE_FAILED
@@ -189,6 +195,27 @@ async def _mode_of(request: Request) -> str:
     if not isinstance(mode, str) or mode not in MODES:
         raise AccessRefused(400, "bad_mode", messages.BUILD_BAD_MODE)
     return mode
+
+
+def _page_of(request: Request) -> tuple[UUID | None, int]:
+    """The `before` and `limit` of a history request. Checked after the package and its course, like the
+    body of a build request: a mentor of another course learns nothing from how these are answered."""
+    limit = HISTORY_PAGE
+    raw_limit = request.query_params.get("limit")
+    if raw_limit is not None:
+        # A long run of digits is refused before it is turned into a number.
+        if not (raw_limit.isascii() and raw_limit.isdigit()) or len(raw_limit) > 4:
+            raise AccessRefused(400, "bad_limit", messages.BUILD_BAD_LIMIT)
+        limit = int(raw_limit)
+        if not 1 <= limit <= HISTORY_MAX_PAGE:
+            raise AccessRefused(400, "bad_limit", messages.BUILD_BAD_LIMIT)
+    before: UUID | None = None
+    raw_before = request.query_params.get("before")
+    if raw_before is not None:
+        if not CANONICAL_ID.fullmatch(raw_before):
+            raise AccessRefused(400, "bad_cursor", messages.BUILD_BAD_CURSOR)
+        before = UUID(raw_before)
+    return before, limit
 
 
 def _refuse_unless_downloadable(build: Build) -> None:
@@ -255,8 +282,14 @@ def add_build_routes(
     ) -> JSONResponse:
         found = _package_for(principal, package_id, request)
         source = _build_source(request)
-        items = _read(lambda: source.builds_of(found.id))
-        return _json(BuildList(builds=[_view(item) for item in items]))
+        before, limit = _page_of(request)
+        page = _read(lambda: source.builds_of(found.id, before=before, limit=limit))
+        return _json(
+            BuildList(
+                builds=[_view(item) for item in page.builds],
+                next_before=None if page.next_before is None else str(page.next_before),
+            )
+        )
 
     @app.get("/api/builds/{build_id}")
     def build_route(

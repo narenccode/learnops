@@ -26,9 +26,10 @@ from psycopg import errors as pg_errors
 from studio import messages
 from studio.package_store import Author, PackageStoreError
 
-# The newest builds of one package a history shows. A package is built a few times a day at most, so
-# this is a bound on the answer, not a limit anyone meets.
-HISTORY_LIMIT = 200
+# A history is read a page at a time (FR-S-09: any earlier build can be reached, however many there are).
+# The page a request gets when it names no size, and the largest page it may ask for.
+HISTORY_PAGE = 50
+HISTORY_MAX_PAGE = 200
 # A restore message is the harness's own text; it is shown as text and cut to a sentence or two.
 MAX_RESTORE_MESSAGE = 1000
 _CHUNK = 1024 * 1024
@@ -75,6 +76,17 @@ class Build:
     mbz_sha256: str | None  # the SHA-256 of the file
     created_at: datetime.datetime
     finished_at: datetime.datetime | None
+
+
+@dataclass(frozen=True)
+class BuildPage:
+    """One page of a package's builds, newest first, and where the next page starts.
+
+    `next_before` is the id of the last build on this page when older builds remain, else None: pass it back
+    as `before` to read on."""
+
+    builds: list[Build]
+    next_before: UUID | None
 
 
 @contextmanager
@@ -133,14 +145,48 @@ def find_build(connection: psycopg.Connection[Any], build_id: UUID) -> Build | N
     return None if row is None else _build(row)
 
 
-def list_builds(connection: psycopg.Connection[Any], package_id: UUID) -> list[Build]:
-    """The newest builds of a package, newest first (FR-S-09: any earlier one can be downloaded)."""
+# The place a cursor names: the time and id of one build of this package. Both are in the order, so two builds
+# made in the same instant are each reached once.
+_CURSOR = (
+    "SELECT b.created_at, b.id FROM studio.build b "
+    "JOIN studio.package_version v ON v.id = b.package_version_id "
+    "WHERE b.id = %s AND v.package_id = %s"
+)
+
+
+def list_builds(
+    connection: psycopg.Connection[Any],
+    package_id: UUID,
+    *,
+    before: UUID | None = None,
+    limit: int = HISTORY_PAGE,
+) -> BuildPage:
+    """A page of the builds of a package, newest first (FR-S-09: any earlier one can be reached).
+
+    `before` is the `next_before` of the page before: the page starts after that build. A `before` that is not
+    a build of this package is `bad_cursor`. `limit` is 1 to HISTORY_MAX_PAGE; the routes check it first."""
+    if not 1 <= limit <= HISTORY_MAX_PAGE:
+        raise ValueError(f"limit must be 1 to {HISTORY_MAX_PAGE}, not {limit}")
     with _database():
-        rows = connection.execute(
-            _SELECT + "WHERE p.id = %s ORDER BY b.created_at DESC, b.id DESC LIMIT %s",
-            (package_id, HISTORY_LIMIT),
-        ).fetchall()
-    return [_build(row) for row in rows]
+        if before is None:
+            rows = connection.execute(
+                _SELECT
+                + "WHERE p.id = %s ORDER BY b.created_at DESC, b.id DESC LIMIT %s",
+                (package_id, limit + 1),
+            ).fetchall()
+        else:
+            place = connection.execute(_CURSOR, (before, package_id)).fetchone()
+            if place is None:
+                raise PackageStoreError("bad_cursor", messages.BUILD_BAD_CURSOR)
+            rows = connection.execute(
+                _SELECT + "WHERE p.id = %s AND (b.created_at, b.id) < (%s, %s) "
+                "ORDER BY b.created_at DESC, b.id DESC LIMIT %s",
+                (package_id, place[0], place[1], limit + 1),
+            ).fetchall()
+    builds = [_build(row) for row in rows[:limit]]
+    # One row beyond the page tells whether anything older is left.
+    more = len(rows) > limit
+    return BuildPage(builds=builds, next_before=builds[-1].id if more else None)
 
 
 def read_build_file(store: MediaStore, build: Build, destination: Path) -> None:
