@@ -1336,6 +1336,7 @@ Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_
 | `--config` follows decision 0020: keys are option names, the command line wins, unknown keys and wrong types are refused, file content is not echoed | OPS-05, OPS-02, C-06 | `test_config_supplies_values`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_file_is_refused`, `test_a_config_key_of_another_command_is_unknown`, `test_an_unreadable_config_file_does_not_echo_its_content`, `test_any_parser_error_is_exit_2_without_the_content`, `test_a_repeated_config_key_is_refused` |
 | Missing values, a bad `--as-of` date, `--dry-run` with `--check` and abbreviated options are refused | OPS-05, UI-05 | `test_a_missing_value_is_named`, `test_a_bad_as_of_date_is_refused`, `test_dry_run_and_check_together_are_refused`, `test_options_cannot_be_abbreviated`, `test_an_empty_value_is_refused` |
 | A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
+| An unknown argument is refused and its value is not repeated | OPS-05, C-06 | `test_an_unknown_argument_is_refused_without_its_value` (`test_checker_unknown_arguments.py`) |
 
 ## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
 
@@ -1956,6 +1957,15 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | A week without exactly one page, or without exactly one assignment, is an error, in both modes; url and label extras are allowed | B1.2 rule 1 | `test_a_week_without_a_guide_page_is_reported`, `test_a_week_with_two_pages_is_reported`, `test_the_last_week_without_a_task_is_reported`, `test_sections_only_counts_every_listed_week`, `test_url_and_label_extras_are_allowed` |
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
+
+## LTI gateway: one client id per tool, Release 1
+
+**Not run against a Moodle site.**
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| One Moodle site can have several registrations; the login picks the one named by `client_id`; a client id registered for one tool is refused for another | SEC-01, B3 §7.1 | `libs/lti/tests/test_launch.py::test_each_client_id_opens_only_its_own_tool` and the tests next to it |
+| `LTI_CLIENT_ID_<TOOL>` and `LTI_DEPLOYMENT_ID_<TOOL>` go together and must differ between tools | SEC-01 | `libs/lti/gateway/tests/test_tool_clients.py` |
 
 ## JavaScript dependency licences (PRD C-11), Release 1
 
