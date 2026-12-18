@@ -35,7 +35,7 @@ the B8.1 template as their baseline.
 | Folder | `testdata/b8-3-planted-errors/`; the answer file is `expected-findings.yaml` |
 | Source and licence | Fictional, derived from B8.2 (Apache-2.0, the same as the repository). No real learner data |
 | Status | **Built and asserted** (`modules/checker/tests/test_planted_errors.py`; the backup variants only where `CHECKER_B83_DIR` is set). All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). The guide answered the three questions on #256 on 30 November 2026 (decision 0022) |
-| Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v1`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
+| Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v3`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
 | What the tests prove | `libs/contracts` checks the dataset is well formed. `modules/checker/tests/test_planted_errors.py` checks that the checker reports each planted error (PRD C2.7); without `CHECKER_B83_DIR` that covers the package variants only |
 
 **Layout.** `<variant-id>/package/` is a full copy of the B8.2 package with exactly one file changed.
@@ -82,7 +82,7 @@ item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE
 unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
 idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup. The
 fixture was built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
-`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v1`; a peer
+`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v3`; a peer
 rebuilt it from the released baseline and got the same SHA-256. No checker has been run on it, so "only CK-06 fires"
 is not shown.
 
@@ -128,7 +128,7 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
   restrictions must not be weakened.
 - The generated `.mbz` and its report are not committed. When the real fixture is made, its SHA-256
   values (input, `completion.xml` before and after, output) are recorded in this B8.3 section and in the
-  notes of the `testdata-b8-3-v1` release, not only in the uncommitted `<output>.report.json`.
+  notes of the `testdata-b8-3-v3` release, not only in the uncommitted `<output>.report.json`.
 
 **The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. Since 14 December 2026 all 14 are asserted by `modules/checker/tests/test_planted_errors.py`: the 4 package variants always, the 10 `.mbz` variants when `CHECKER_B83_DIR` names the folder with the release files. The v2 backups carry no marking table in Moodle, so CK-09 also reports the four tasks on them; the files are to be built again in the Release 1 lab.
 
