@@ -25,6 +25,34 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "The build worker could not open its health port {port}, so it did not start. "
     "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
+WORKER_NO_WORK = (
+    "The build worker has no database or no package storage set, so it takes no jobs. "
+    "Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT to let it build."
+)
+CONFIG_BAD_TIMEZONE = (
+    "{name} is '{value}', which is not a time zone name. "
+    "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
+)
+CONFIG_BAD_PROTECTED = (
+    "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
+    "final-project,course-feedback, or remove it."
+)
+BUILD_MODE_NOT_AVAILABLE = (
+    "The sections-only mode is not available yet, so this build was not made. "
+    "Request a full build, or wait for the release that adds sections-only."
+)
+BUILD_STORAGE_READ_FAILED = (
+    "The package could not be read from storage just now, so it was not built. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_STORAGE_WRITE_FAILED = (
+    "The backup file could not be stored just now, so the build failed and no file was kept. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_GAVE_UP = (
+    "The worker stopped {attempts} times before this build finished, so it was not tried again. "
+    "Request the build again, and tell the LearnOps administrator if it keeps failing."
+)
 
 CONFIG_BAD_URL = (
     "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "

@@ -375,16 +375,23 @@ def _get(store: MediaStore, key: str, destination: Path) -> None:
 
 
 def _get_checked(store: MediaStore, version: Version, destination: Path) -> None:
-    """Read a stored version and check it against the hash saved with it.
+    read_stored_zip(store, version.storage_path, version.content_hash, destination)
+
+
+def read_stored_zip(
+    store: MediaStore, storage_path: str, content_hash: str, destination: Path
+) -> None:
+    """Copy a stored version to `destination` and check it against the hash saved with it.
 
     A zip changed or damaged on disk is never handed out: it is removed from `destination` and the
-    error is `storage_failed`, so nothing downstream reads it as the mentor's upload."""
-    _get(store, version.storage_path, destination)
+    error is `storage_failed`, so nothing downstream reads it as the mentor's upload. The build worker
+    reads a version this way too, by the path and hash its job row carries."""
+    _get(store, storage_path, destination)
     digest = hashlib.sha256()
     with destination.open("rb") as handle:
         while chunk := handle.read(_CHUNK):
             digest.update(chunk)
-    if digest.hexdigest() != version.content_hash:
+    if digest.hexdigest() != content_hash:
         destination.unlink()
         raise PackageStoreError("storage_failed", messages.STORE_CONTENT_CHANGED)
 
