@@ -118,6 +118,7 @@ class SavingPackages(FakePackages):
         *,
         base_number: int,
         context_id: str,
+        idnumber: str,
         limits: Limits | None = None,
     ) -> Version:
         files = {
@@ -134,6 +135,7 @@ class SavingPackages(FakePackages):
                 "author": author,
                 "base_number": base_number,
                 "context_id": context_id,
+                "idnumber": idnumber,
                 "limits": limits,
             }
         )
@@ -406,6 +408,7 @@ def test_a_mentor_and_an_administrator_save_one_activity_and_nothing_else_change
     assert call["package_id"] == PACKAGE_A
     assert call["base_number"] == 3
     assert call["context_id"] == "42"
+    assert call["idnumber"] == "wk-01-guide"
     assert call["author"].iss == "https://moodle.example.test"
     assert call["files"][GUIDE] == TEXT.encode("utf-8")
     original = files_of(packages.zip_bytes)

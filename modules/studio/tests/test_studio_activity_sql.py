@@ -109,7 +109,11 @@ def test_the_audit_entry_of_a_save_is_written_with_the_version(world: World) -> 
     assert [row[2] for row in rows] == ["package.create", "package.save"]
     module, actor, action, iss, context_id, object_ids = rows[1]
     assert (module, actor, iss, context_id) == ("studio", "user-7", ISS, "42")
-    assert object_ids == {"package_id": package_id, "version": 2}
+    assert object_ids == {
+        "package_id": package_id,
+        "version": 2,
+        "idnumber": "wk-01-guide",
+    }
 
 
 @needs_database

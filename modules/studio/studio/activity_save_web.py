@@ -72,9 +72,11 @@ class PackageSaver(Protocol):
         *,
         base_number: int,
         context_id: str,
+        idnumber: str,
         limits: Limits = ...,
     ) -> Version:
-        """Store `folder` as the next version if `base_number` is still current, with its audit entry."""
+        """Store `folder` as the next version if `base_number` is still current, with its audit entry
+        (which names the activity by its idnumber, an id and not text)."""
 
 
 class Saved(BaseModel):
@@ -215,6 +217,7 @@ def _save(
                 Author(iss=principal.iss, sub=principal.sub),
                 base_number=base,
                 context_id=principal.context_id,
+                idnumber=idnumber,
                 limits=limits,
             )
         except ZipRefused as refused:

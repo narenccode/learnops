@@ -207,7 +207,7 @@ malformed id is 404, a package of another course is 403, a package without a ver
 - **A stale `base` is a 409 `version_conflict`** and stores nothing: the text is never put on top of newer work.
   The copy that was read must be the version `base` names, and the store checks the same again under a row lock, so
   of two saves from the same version exactly one wins.
-- **One transaction:** the new version and the audit entry (`package.save`, ids and the version number only,
+- **One transaction:** the new version and the audit entry (`package.save`: the package id, the version number and the activity's idnumber, never text,
   OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) nothing is stored, and the
   zip file made first is removed again.
 - **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.

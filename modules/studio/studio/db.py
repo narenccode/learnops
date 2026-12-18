@@ -163,6 +163,7 @@ class PostgresPackages:
         *,
         base_number: int,
         context_id: str,
+        idnumber: str,
         limits: Limits = Limits(),
     ) -> Version:
         """Store `folder` as the next version of the package, if `base_number` is still its current
@@ -183,7 +184,9 @@ class PostgresPackages:
                 author,
                 base_number=base_number,
                 limits=limits,
-                before_commit=_audit("package.save", author, context_id),
+                before_commit=_audit(
+                    "package.save", author, context_id, {"idnumber": idnumber}
+                ),
             )
 
     def _open(
@@ -198,10 +201,14 @@ class PostgresPackages:
 
 
 def _audit(
-    action: str, author: Author, context_id: str
+    action: str,
+    author: Author,
+    context_id: str,
+    more: dict[str, str] | None = None,
 ) -> Callable[["psycopg.Connection[Any]", uuid.UUID, int], None]:
     """The hook of a save: the audit entry, written in the transaction of the version (OPS-06). It holds
-    ids and the version number only, never text of the package."""
+    ids and the version number only, never text of the package. `more` adds ids of the thing saved,
+    such as the idnumber of an activity (an identifier, not its text)."""
 
     def hook(
         connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
@@ -212,7 +219,11 @@ def _audit(
             action=action,
             iss=author.iss,
             lti_context_id=context_id,
-            object_ids={"package_id": str(package_id), "version": number},
+            object_ids={
+                "package_id": str(package_id),
+                "version": number,
+                **(more or {}),
+            },
         )
         try:
             record(connection, entry)
