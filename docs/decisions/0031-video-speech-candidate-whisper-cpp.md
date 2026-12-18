@@ -3,7 +3,17 @@
 **Date:** 2026-12-18
 **Status:** **Proposed.** Nothing is installed or downloaded. The guide approves, because a new tool is his (CLAUDE.md section 8).
 **Scope:** the lab, and approved B8.5 test recordings only. This is an evaluation candidate, not a production-ready recording
-workflow, and nothing here says otherwise. Three gates (limits, audio handling, network boundary) must be met before any B8.5 audio is sent.
+workflow, and nothing here says otherwise.
+
+**Gate status** (a gate is `VERIFIED` only when its runtime evidence is written in this file; source reading and the plan are not evidence):
+
+| Gate | Status | Stays closed until |
+|---|---|---|
+| 1. Resources | **BLOCKED** | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). |
+| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container, with the HTTP upload and timeout limits recorded as measured or configured values. |
+| 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
+
+**While any gate is not `VERIFIED`: nothing is installed, and no B8.5 recording is sent to the service.**
 **Number:** 0031 (0030 is the last number on `main`).
 **Requirements:** PRD B5.4, C-10, C-11, C-12, FR-V-04, G-6, G-7; decision 0002 section 8 point 4 and question 7
 **Contracts touched:** none.
@@ -77,9 +87,20 @@ The caps are set in the Compose file and are enforced by Docker (`cpus` uses the
 | `pids_limit` | 64 | A server with a few threads needs no more. |
 | Container hardening | `user` not root, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, weights volume `:ro` | Same reason as the network rule. |
 
-**Before install** I fill in the VM's core count and free memory and check that `mem_limit` plus what the other services already use
-fits in the VM; if it does not, I use `small.en` only and say so. The memory figures are estimates, not measurements: if the first
-run is killed by the cap, I report it, and a higher cap needs a new note in this record.
+**Resource assessment, to be recorded before install. Status: BLOCKED, none of this is read yet.**
+
+| Item | Value |
+|---|---|
+| VM core count (`nproc`) | NOT RECORDED |
+| CPU cap N (rule above) and `-t` | NOT RECORDED |
+| VM total memory and memory available now (`free -h`) | NOT RECORDED |
+| Memory the other services use now (`docker stats --no-stream`, all running containers) | NOT RECORDED |
+| Capacity check: `mem_limit` + the other services' use stays under the total with a margin, and N cores stay free for them | NOT RECORDED |
+| Memory **estimated** by this record: about 1.6 GB (`small.en`), about 3.2 GB (`medium.en`) | estimate only, from the README table and the audio size |
+| Memory **measured** at peak on the 97-minute run (`docker stats`) | NOT MEASURED |
+
+If the capacity check fails, I use `small.en` only and say so. The estimate and the measured peak are kept apart: a measured figure
+replaces the estimate only in the last row, and if the first run is killed by the cap I report it; a higher cap needs a new note here.
 
 **How it is checked.** (a) A test in `modules/video/tests/test_video_compose.py` reads `compose.yaml` and fails if the speech service
 has `ports`, is missing `cpus`, `mem_limit`, `memswap_limit`, `read_only` or `user`, or mounts the weights read-write. (b) On the
@@ -89,8 +110,10 @@ the results.
 
 ## Audio handling, retention and logs (gate 2)
 
-Read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18. These are facts about the source; the last column says how
-each is confirmed on the running container before any B8.5 audio is sent.
+**Status: NOT VERIFIED.** Everything in the middle column was read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18:
+it is a fact about the source, **not** about a running container. The last column says how each row is confirmed before any B8.5
+audio is sent. The effective HTTP upload size and timeouts are not established by the source (it sets none; the HTTP library's
+defaults apply), so the values recorded here must be the ones **measured or configured** on the container, never inferred.
 
 | Question | What the source at the tag shows | Confirmed on the container by |
 |---|---|---|
@@ -104,6 +127,10 @@ Until all five are confirmed, only the approved B8.5 **team** recordings are use
 audio.
 
 ## Network boundary and how it is verified (gate 3)
+
+**Status: NOT VERIFIED.** The plan below is the intended Compose topology. The compose test checks the file only (no `ports`, one
+network, the caps), which is useful but does not show that other services cannot reach the service at run time; only the four
+reachability checks, run against the deployed stack, do. The gate stays closed until their output is recorded here.
 
 - A dedicated Compose network `video-speech` with `internal: true` (no route out of the VM). The speech service is attached to **only**
   this network. The Video worker is attached to its normal network and to `video-speech`. No other service is attached.
