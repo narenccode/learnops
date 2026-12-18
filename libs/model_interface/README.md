@@ -176,6 +176,34 @@ PRD B5.3: every call logs `meta`, with no raw learner content.
 `InMemoryCallLogger` is for test runs only, and `configure_call_logger()` refuses it anywhere else:
 its records never reach `shared.model_calls`.
 
+**`PostgresCallLogger`** (`postgres_log.py`) is the logger a service configures. It writes one row per
+attempt to `shared.model_calls` (migration `libs/db_migrate/migrations/shared/0003_model_calls`):
+
+```python
+import os
+
+import psycopg
+import model_interface as model
+
+log_connection = psycopg.connect(os.environ["GRADING_DATABASE_URL"], autocommit=True)
+model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at service start
+```
+
+- **Columns:** `kind`, `task`, `attempt`, `outcome`, `provider`, `model`, `latency_ms`, `cost_estimate`,
+  `input_tokens`, `output_tokens`, `prompt_version`, `duration_s`, `created_at`. There is no column for a
+  prompt, inputs, model output, an audio path or transcript text, so none can be stored. Unknown usage
+  stays `NULL`.
+- **The table enforces the kinds:** a model row always has a `prompt_version` and no `duration_s`; a speech
+  row has no tokens and no `prompt_version`. Rows are never updated (a trigger refuses it); deleting stays
+  possible for the project retention.
+- **Give it its own autocommit connection,** so the record of a failed call is kept even when the caller's
+  transaction rolls back. It reads no environment and opens no connection itself.
+- **If a row cannot be written,** it raises `ModelError` with the error type only (no database text), and
+  the call's result is not returned.
+- `logger.last_id` is the id of the last row written, for a consumer that stores it with its result
+  (grading's `draft_set.model_call_id`).
+- **Undo:** the down migration drops the table and every record in it; back it up first.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -230,7 +258,6 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 |---|---|
 | Real request to the lab endpoint. `LocalProvider` needs an injected `LocalTransport`; none exists for the real endpoint. | Q19 (endpoint protocol) |
 | Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
-| PostgreSQL logger for `shared.model_calls` (model and speech records, with the `kind` column). **Until it exists, no lab or production service can make a logged model or speech call.** | Q36 (migration tool, shared schema) |
 | Pydantic models for task schemas | Guide's decision |
 | Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
 | A real speech service behind `transcribe()` (local or hosted), `SPEECH_TIMEOUT_S`, splitting long audio | ADR 0002 (PR #98) and the lab |

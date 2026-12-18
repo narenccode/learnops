@@ -12,8 +12,7 @@ Logger injection is for tests. Outside a test run, a logger passed to run() must
 one, so a call cannot bypass the shared log, and InMemoryCallLogger cannot be configured at all,
 because its records would not reach shared.model_calls.
 
-The PostgreSQL logger for shared.model_calls waits for the migration tool and shared schema
-(design Q36). Until it exists, no lab or production service can make a logged model call.
+A service configures `PostgresCallLogger` (postgres_log.py), which writes shared.model_calls.
 """
 
 from __future__ import annotations
