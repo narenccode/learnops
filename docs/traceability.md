@@ -1957,6 +1957,15 @@ but the last stays with the rule 2 message. Tests: `libs/contracts/tests/test_va
 | One mistake gives one error | UI-05 | `test_an_earlier_week_with_two_tasks_gives_one_error` |
 | The B8.2 course and the B8.3 packages gain no error | B8.2, B8.3 | `test_the_sample_and_planted_packages_keep_their_weeks` |
 
+## LTI gateway: one client id per tool, Release 1
+
+**Not run against a Moodle site.**
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| One Moodle site can have several registrations; the login picks the one named by `client_id`; a client id registered for one tool is refused for another | SEC-01, B3 §7.1 | `libs/lti/tests/test_launch.py::test_each_client_id_opens_only_its_own_tool` and the tests next to it |
+| `LTI_CLIENT_ID_<TOOL>` and `LTI_DEPLOYMENT_ID_<TOOL>` go together and must differ between tools | SEC-01 | `libs/lti/gateway/tests/test_tool_clients.py` |
+
 ## JavaScript dependency licences (PRD C-11), Release 1
 
 | Behaviour | Requirement | Tests (`.github/scripts/tests/test_check_js_licences.py`) |
