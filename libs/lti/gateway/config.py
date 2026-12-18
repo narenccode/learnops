@@ -179,7 +179,7 @@ def _tool_clients(
 ) -> dict[Tool, ToolClient]:
     """`LTI_CLIENT_ID_<TOOL>` and `LTI_DEPLOYMENT_ID_<TOOL>`, for a tool registered on its own."""
     found: dict[Tool, ToolClient] = {}
-    for tool in destinations:
+    for tool in Tool:
         client_name = f"LTI_CLIENT_ID_{tool.name}"
         deployment_name = f"LTI_DEPLOYMENT_ID_{tool.name}"
         client_id = env.get(client_name, "").strip()
@@ -188,6 +188,13 @@ def _tool_clients(
         )
         if not client_id and not deployments:
             continue
+        if tool not in destinations:
+            # A setting for a tool the gateway does not send launches to would be ignored in silence.
+            raise GatewayConfigError(
+                f"{client_name} is set, but {tool.name} has no address. "
+                f"Set {OPTIONAL_DESTINATIONS.get(tool, tool.name + '_APP_URL')} too, "
+                "or remove the two settings for this tool."
+            )
         if not client_id or not deployments:
             raise GatewayConfigError(
                 f"{client_name} and {deployment_name} go together: set both or neither. "
