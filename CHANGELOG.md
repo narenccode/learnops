@@ -19,7 +19,7 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 
 ## Release 1 (in preparation; not tagged or accepted)
 
-Module 2, the course quality release. Written 15 December 2026 from `main` (`339b020`). "On main" means
+Module 2, the course quality release. Written 15 December 2026 and updated on 18 December 2026 after the lab runs. "On main" means
 merged, not accepted: the state of each requirement and criterion is in `docs/releases/r1.md`.
 
 ### Added
@@ -30,24 +30,29 @@ merged, not accepted: the state of each requirement and criterion is in `docs/re
 - **`checker diff`** compares two course models (FR-C-05).
 - **Role tests** (FR-C-06, FR-C-07): `checker roles` runs the 5 roles × 3 screen profiles from a checked
   YAML expectations file; `checker runs delete` removes a stored run; a script creates and removes the
-  fixed test accounts. Run on the Moodle 5.3 lab on 15 December (25 of 25, from the branch).
+  fixed test accounts. Run on the Moodle 5.3 lab: 25 of 25 on 15 December and again on merged `main` on 18 December.
+- **Integration harness** (FR-C-08): `checker integration` checks a backup, restores it on Moodle 5.3, enrols
+  the test accounts, runs the role tests and removes the course (`--undo`), with one report. Run on the lab
+  on `main` on 18 December. The planted-error assertions (B8.3, CK-01 to CK-13) are merged.
 - **Mentor web service for the checker** (FR-C-09, part): upload intake, a check worker and a web API
   behind the LTI gateway, with run storage per course, CSRF checks and an audit entry per run
   (SEC-02, SEC-05, SEC-09, OPS-10). **The web page is not built.**
 - **`libs/lti`, `libs/gateway_session`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway
-  with server-side sessions. Not yet verified with a launch from a live Moodle.
+  with server-side sessions. Launches from the live lab Moodle were checked on 17 and 18 December: a mentor is accepted, a learner is refused.
 - **Shared database** (OPS-07): a reversible migration runner, `shared.course_link` and `shared.audit_log`,
   and `libs/audit_log` to write an entry (OPS-06).
 
 ### Changed
 
-- Contract B2, additive: `grade_item` is `null` for an assignment whose grade type is None. Two further
-  proposals are open (`grade_item.type`, #335; CK-12 URI schemes, #320).
+- Contract B2: `grade_item` is `null` for an assignment whose grade type is None (additive); the optional
+  `grade_item.type` (#335); CK-12 flags every URI scheme except `data:` (#320). The last two were merged with
+  the guide's approval.
 
 ### Known limitations
 
-No merged integration harness yet (draft #425). No Release 1 acceptance criterion (PRD C2.7) is met on
-merged code yet. The mentor web page and the live launch check are not done. See `docs/releases/r1.md`.
+The mentor web page of FR-C-09 is not built. The acceptance criteria (PRD C2.7) are met on the lab, not yet
+accepted by the guide. Build, grading and video smoke stages of the harness are not run (Releases 2 to 4).
+See `docs/releases/r1.md`.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
