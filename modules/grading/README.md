@@ -494,8 +494,21 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `based_on_event_id`. Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
-  Both are read-only (the view writes only its audit entry) and not cached. **Not yet:** the decision routes
-  (approve, edit, reject, revoke), bulk approve, the exact text and total to be written, and the pages.
+  Both are read-only (the view writes only its audit entry) and not cached.
+- **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
+  **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
+  both need the CSRF check. A version is approved in bulk only when it is clean: not stale, not queued or
+  written; its latest draft set is usable with a draft for every criterion; every draft is `ok` (none
+  flagged or unavailable: the guide's pilot rule, 26 Nov 2026); and no criterion is decided yet. Then one
+  `approve` event per criterion keeps the drafted score and feedback (before and after are the same), the
+  version becomes `approved`, and one audit entry (`approval.approve_all` or `approval.approve_unchanged`,
+  ids and the criteria count) is written, all in one transaction. The version row is locked and the
+  approval table's unique index refuses a second first decision, so two mentors at once approve once.
+  `approve-all` names the draft set the page showed: after a redraft it is refused with `draft_changed`;
+  otherwise `needs_review`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
+  why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason.
+  **Undo:** events are never deleted; a mentor revokes a decision (the revoke route comes with the decision
+  routes). **Not yet:** approve, edit, reject and revoke per criterion; the pages.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
