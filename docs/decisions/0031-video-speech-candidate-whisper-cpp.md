@@ -9,7 +9,7 @@ workflow, and nothing here says otherwise.
 
 | Gate | Status | Stays closed until |
 |---|---|---|
-| 1. Resources | **BLOCKED** | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). |
+| 1. Resources | **VERIFIED** on 2026-12-18 (peer to confirm in review) | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). The peak memory of the real run is still measured later (gate 2 run). |
 | 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the 97-minute file. |
 | 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
 
@@ -94,15 +94,15 @@ The caps are set in the Compose file and are enforced by Docker (`cpus` uses the
 | `pids_limit` | 64 | A server with a few threads needs no more. |
 | Container hardening | `user` not root, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, weights volume `:ro` | Same reason as the network rule. |
 
-**Resource assessment, to be recorded before install. Status: BLOCKED, none of this is read yet.**
+**Resource assessment, read on the `tools` VM on 2026-12-18 (`nproc`, `free -h`, `df -h /`, `docker stats --no-stream`). Status: recorded; capacity check done.**
 
 | Item | Value |
 |---|---|
-| VM core count (`nproc`) | NOT RECORDED |
-| CPU cap N (rule above) and `-t` | NOT RECORDED |
-| VM total memory and memory available now (`free -h`) | NOT RECORDED |
-| Memory the other services use now (`docker stats --no-stream`, all running containers) | NOT RECORDED |
-| Capacity check: `mem_limit` + the other services' use stays under the total with a margin, and N cores stay free for them | NOT RECORDED |
+| VM core count (`nproc`) | **8** |
+| CPU cap N (rule above) and `-t` | **N = 4** (8 / 2), so `cpus: 4` and `-t 4` |
+| VM total memory and memory available now (`free -h`) | **31 GiB** total (Docker shows 31.34 GiB), about 30 GiB available, 752 MiB used, no swap. Disk `/`: 291 GB, 277 GB free |
+| Memory the other services use now (`docker stats --no-stream`, all running containers) | Seven containers (`video-web`, `video-tusd`, `video-upload-hooks`, `video-worker`, `learnops-gw`, `gitea`, `learnops-db`) use about **0.4 GiB** together (largest: `gitea` 156 MiB, `video-web` 61 MiB); each uses under 1% CPU. The Video worker was idle at that moment, so a transcode raises CPU use (the joined lecture used about 477%). |
+| Capacity check: `mem_limit` + the other services' use stays under the total with a margin, and N cores stay free for them | **Passes.** 5 GiB (`medium.en` cap) + 0.4 GiB is about 5.4 GiB of 31 GiB, so at least 25 GiB stay free; 4 of 8 cores stay free for the other services. Even a busy Video worker leaves room. |
 | Memory **estimated** by this record: about 1.6 GB (`small.en`), about 2.85 GB (`medium.en`) | estimate only, from the README table and the audio size |
 | Memory **measured** at peak on the 97-minute run (`docker stats`) | NOT MEASURED |
 
@@ -157,8 +157,7 @@ The compose test in gate 1 also checks that the speech service has no `ports` an
 
 ## Not checked or not known yet
 
-- The VM's cores, memory, disk and GPU: not recorded in the repository. They fill in N and confirm the memory caps above; until they
-  are written here, gate 1 stays `BLOCKED` and no B8.5 audio is sent.
+- The VM's GPU: not recorded (the plan is CPU only). Cores, memory and disk are recorded above.
 - Licences of everything inside the build image (Ubuntu 22.04 packages, the compiler). They are build tools and are not shipped in a
   release; I list them from the image before I ask for the licence reading, as 0026 did.
 - The server's behaviour on the running container (audio kept, logs, upload limit, failed requests): the source says the above;
