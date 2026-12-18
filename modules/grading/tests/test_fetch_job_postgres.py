@@ -14,7 +14,6 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -168,14 +167,39 @@ def test_the_same_version_is_stored_once_and_a_resubmission_is_a_new_row(
     fetch(db, FakeMoodle())
     again = fetch(db, FakeMoodle())
     assert (again.stored, again.already_stored) == (0, 1)
+    assert versions(db)[0][3] == "fetched"
     resubmitted = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
     newer = fetch(db, FakeMoodle(rows=[resubmitted]))
     assert newer.stored == 1
-    assert [row[2] for row in versions(db)] == ["0:1795610928", "1:1795700000"]
+    stored = versions(db)
+    assert [(row[2], row[3]) for row in stored] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
     # One table, one snapshot, used by both versions.
     assert (
         db.execute("SELECT count(*) FROM grading.marking_table_snapshot").fetchone()[0]
         == 1
+    )
+
+
+def test_a_late_older_snapshot_is_kept_stale_and_does_not_start_checks(db: Any) -> None:
+    confirm(db)
+    latest = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
+    assert fetch(db, FakeMoodle(rows=[latest])).stored == 1
+    runs_before = db.execute("SELECT count(*) FROM grading.check_run").fetchone()[0]
+
+    older = fetch(db, FakeMoodle(rows=[submission(21)]))
+
+    assert older.stored == 1
+    stored = versions(db)
+    assert [(row[2], row[3]) for row in stored] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
+    assert (
+        db.execute("SELECT count(*) FROM grading.check_run").fetchone()[0]
+        == runs_before
     )
 
 
@@ -194,6 +218,43 @@ def test_two_fetches_at_once_store_each_version_once(db: Any) -> None:
         thread.join(20)
     assert sorted(r.stored for r in results) == [0, 1]
     assert len(versions(db)) == 1
+
+
+def test_concurrent_different_versions_leave_only_the_latest_current(db: Any) -> None:
+    confirm(db)
+    ready = threading.Barrier(2)
+    older = submission(21)
+    newer = submission(21) | {"attemptnumber": 1, "timemodified": 1795700000}
+    errors: list[Exception] = []
+
+    class SynchronizedMoodle(FakeMoodle):
+        def call(self, settings: Any, function: str, params: Any) -> Any:
+            result = super().call(settings, function, params)
+            if function == "mod_assign_get_submissions":
+                ready.wait(timeout=20)
+            return result
+
+    def one(rows: list[dict[str, Any]]) -> None:
+        try:
+            with connect() as own:
+                fetch(own, SynchronizedMoodle(rows=rows))
+        except Exception as error:  # noqa: BLE001 - surface thread failures in the test
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=one, args=([older],)),
+        threading.Thread(target=one, args=([newer],)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(25)
+    assert not any(thread.is_alive() for thread in threads)
+    assert errors == []
+    assert [(row[2], row[3]) for row in versions(db)] == [
+        ("0:1795610928", "stale"),
+        ("1:1795700000", "fetched"),
+    ]
 
 
 # --- the worker runs a queued fetch (T02, T20) --------------------------------------------------
@@ -248,32 +309,36 @@ def test_moodle_unreachable_queues_the_fetch_again_with_its_code(db: Any) -> Non
 # --- `grading fetch` queues a job (design §6.2) -------------------------------------------------
 
 
-def run_cli(moodle: FakeMoodle, hour: int = 9) -> tuple[int, str, str]:
+def run_cli(moodle: FakeMoodle) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     code = grading_main(
-        BASE,
-        environ=DB_ENV,
-        transport=lambda: moodle,
-        out=out,
-        err=err,
-        now=lambda: datetime(2026, 12, 15, hour, 30, tzinfo=UTC),
+        BASE, environ=DB_ENV, transport=lambda: moodle, out=out, err=err
     )
     return code, out.getvalue(), err.getvalue()
 
 
-def test_grading_fetch_queues_one_job_per_course_and_hour(db: Any) -> None:
+def test_grading_fetch_reuses_an_active_job_and_queues_a_new_run_once_done(
+    db: Any,
+) -> None:
     code, out, err = run_cli(FakeMoodle())
     assert (code, err) == (0, "") and "Queued fetch job" in out
     code, out, _ = run_cli(FakeMoodle())
-    assert code == 0 and "already asked for this hour" in out
-    run_cli(FakeMoodle(), hour=10)
+    assert code == 0 and "is already queued" in out  # still queued: the same job
+    db.execute("UPDATE grading.job SET status = 'done', finished_at = now()")
+    code, out, _ = run_cli(FakeMoodle())
+    assert (
+        code == 0 and "Queued fetch job" in out
+    )  # finished: a new run (review on #420)
     rows = db.execute(
         "SELECT idempotency_key, requested_by, status FROM grading.job ORDER BY created_at"
     ).fetchall()
-    assert rows == [
-        ("fetch:moodle53:6:2026121509", "cli:grading-fetch", "queued"),
-        ("fetch:moodle53:6:2026121510", "cli:grading-fetch", "queued"),
+    assert [(r[1], r[2]) for r in rows] == [
+        ("cli:grading-fetch", "done"),
+        ("cli:grading-fetch", "queued"),
     ]
+    # Design §5.3: fetch:<site>:<course>:<assignment>:<run>, `all` for a whole course.
+    assert all(r[0].startswith("fetch:moodle53:6:all:") for r in rows)
+    assert rows[0][0] != rows[1][0]
 
 
 def test_grading_fetch_of_an_unknown_course_queues_nothing(db: Any) -> None:

@@ -28,8 +28,7 @@ only from `docs/literature-grading.md`, and the owner has verified all six sourc
 **Current state.** This is the single revision summary. Earlier revision notes were folded into it, and the
 history is in the pull request description. The guide approved this document on 27 Nov 2026 (§14), except section 9.2 (the
 sandbox), the rows about it (Q57, Q58, Q62, Q66) and the Release 4 comparison note in §12.5; statements labelled (proposed),
-(guide), (lab) or (provisional) stay what their label says, and the approval does not decide them. Tests exist for the merged contracts and libraries (§4, §11, §13); no
-grading-module code is on `main` apart from the submission-content reader (FR-G-01, part, #317) and its tests, and no sandbox container, image or host has been built or run.
+(guide), (lab) or (provisional) stay what their label says, and the approval does not decide them. Tests exist for the merged contracts and libraries (§4, §11, §13). The FR-G-01 fetch path is implemented on `main`: the Moodle HTTP client and normalized reads, report-file download, fetch command, worker, queueing route and submission-version storage are merged (#297, #315, #318, #322, #397, #401, #403, #408, #413, #416, #420, #426). The Moodle 5.3 lab was used for direct reads (7 Dec 2026) and a report-file download (8 Dec 2026; decision 0019); the full grading fetch flow has not been run end to end against the lab. No sandbox container, image or host has been built or run.
 
 - **Sandbox:** one container per submission, as PRD §C3.5 says: clone, remove the network, verify, then run
   learner code (Student 3's proposed decision, not guide-approved; Q57, Q58, Q66 and Q68 stay open). Two
@@ -318,15 +317,17 @@ check_run(id pk, version_id fk, job_id, created_at)
 submission_check(id pk, check_run_id fk, check_key, check_name, check_arg,
   result in (pass, fail, error), reason_code, evidence, learner_originated, duration_ms;
   unique (check_run_id, check_key))
-draft_set(id pk, version_id fk, check_run_id fk, model_call_id fk shared.model_calls,
-  prompt_version, status in (ok, unavailable, discarded), reason_code, created_at)
-draft(id pk, draft_set_id fk, criterion_key, score, evidence jsonb, feedback,
+draft_set(id pk, version_id fk, check_run_id fk to the same version, model_call_id fk shared.model_calls,
+  prompt_version, status in (ok, unavailable, discarded), reason_code, created_at;
+  unique (id, version_id))
+draft(id pk, draft_set_id fk, criterion_key, score finite and nonnegative when present,
+  evidence jsonb, feedback,
   status in (ok, flagged, unavailable), flags jsonb; unique (draft_set_id, criterion_key))
 approval(id pk, version_id fk, draft_set_id fk, criterion_key,
-  action in (approve, edit, reject, revoke), based_on_event_id fk null, approver_sub,
+  action in (approve, edit, reject, revoke), based_on_event_id fk to the same draft and criterion, approver_sub,
   before jsonb, after jsonb, created_at;
   unique index on (draft_set_id, criterion_key, coalesce(based_on_event_id, zero uuid)))
-write_attempt(id pk, version_id fk, draft_set_id fk, idempotency_key unique,
+write_attempt(id pk, version_id fk, draft_set_id fk to the same version, idempotency_key unique,
   status in (intent, written, unknown, conflict, refused, mismatch),
   intended jsonb, moodle_snapshot jsonb, previous_state jsonb, error_code, created_at, finished_at)
 similarity_fingerprint(id pk, version_id fk, kind in (code, report), method_version, fingerprint jsonb, status)
@@ -356,7 +357,7 @@ shared.course_link  -- the shared schema is Module 2's; the columns are recorded
 
 ### 5.3 Rules
 
-- **Append-only approvals.** The application role has no UPDATE or DELETE grant on `grading.approval` (the PRD's table, kept as append-only events), and a trigger rejects both. The unique index gives optimistic concurrency: two mentors acting on the same prior event cannot both succeed; the second gets a "changed by someone else, reload" response.
+- **Append-only approvals.** The application role has no UPDATE, DELETE or TRUNCATE grant on `grading.approval` (the PRD's table, kept as append-only events), and triggers reject all three operations. Composite foreign keys keep each approval and write attempt tied to its draft set's version; approvals also reference an existing criterion draft, and any prior event must belong to the same draft set and criterion. The unique index gives optimistic concurrency: two mentors acting on the same prior event cannot both succeed; the second gets a "changed by someone else, reload" response.
 - **Claiming a job:** select one row with status `queued` and `run_after <= now()`, or status `running` and `lease_expires_at < now()`, with `FOR UPDATE SKIP LOCKED`; set lease owner and expiry in the same transaction. Workers extend the lease with a heartbeat. A lease expiry returns the job to the pool; `attempts >= max_attempts` marks it `failed` with `error_code`. **A `write` job is the exception:** it is never returned to the pool by a lease expiry or a backoff, and its `max_attempts` is 1. If its worker dies or Moodle does not answer, the attempt becomes `unknown` and the mentor decides (§10.1; B4 R8, R11).
 - **Job types and idempotency keys** (one key per job; queuing the same key returns the existing job):
 
@@ -1081,7 +1082,7 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q61 | Approve an evaluation of gVisor (`runsc`) for the container behind `GRADING_SANDBOX_RUNTIME`, and optionally a tighter seccomp profile (extends Q16; new tool) | yes | Guide |
 | Q62 | Sandbox database access only through `SECURITY DEFINER` functions with a lease token (amends §5.3 roles) | no | Guide; Student 2 for the migration tool (Q36) |
 | Q63 | Who provisions, patches and monitors the sandbox host; patch schedule; where check images are built and how digests are listed | yes | Guide, lab administrator |
-| Q64 | Independent review: the reviewer (Q30), the checklist (§9.2 controls, firewall rules, daemon settings, proof on the pinned Docker version that the container cannot rejoin the network, T27 to T55 and T57 results), and a repeat review after any change to §9.2 | no | Guide |
+| Q64 | Independent review: Akshita (Student 1, outside Module 3), named by the guide. Two sign-offs: (1) design and configuration review, including every §9.2 subsection, firewall rules and daemon settings on the dedicated sandbox VM; this authorizes T27–T32, T43–T55 and T57 with malicious test repositories on that VM only; (2) review of those results, including proof on the pinned Docker version that a container cannot rejoin the network. Any change to §9.2 controls needs a repeat review. **Gate:** no learner code runs until sign-off 2 | no | Reviewer and stages named; evidence/sign-offs pending |
 | Q65 | Does "contained and reported" (§C3.7) accept a check failure with evidence when the attempt cannot be seen from the host (a network attempt in a container with no network)? | no | Guide |
 | Q66 | One container per submission. **OPEN.** Student 3's proposed decision, not guide-approved: follow §C3.5 literally, with one container that clones and then loses its network. Residual risks in §9.2.9 are for the guide to accept. The alternative is two containers, which departs from the literal words; the owner puts it forward as a security alternative for the guide's review (§9.2), and one container stays the baseline | no | Guide; security review |
 | Q67 | Task schemas are Pydantic models, with the JSON Schema generated from them (root `CLAUDE.md` §6). The pin is added with the first import | no | Owner proposes; guide confirms when he approves the design |
@@ -1139,7 +1140,7 @@ repositories, to run before the gate in the last row of this table is met.
 | Q61 | gVisor is optional. v1 is designed for `runc` and is to be reviewed with it; no gVisor evaluation starts without approval. `GRADING_SANDBOX_RUNTIME` keeps the choice to configuration | Root `CLAUDE.md` §8 (no new tool without approval); the VM is the proposed main boundary in either case (Q23) | If the evaluation is approved and adopted: add `runsc` to §8 with version and licence check, run T56; nothing else changes |
 | Q62 | The sandbox host reaches the database only through `SECURITY DEFINER` functions with a lease token; no table grants | Least privilege on tables; the claim and forgery exposure remains (§9.2.9; §9.2.6) | Table grants: revert §5.3 roles to the earlier text and drop T54; accept the larger residual risk in §9.2.9 |
 | Q63 | The lab administrator named by the guide provisions and patches the sandbox host. Check images are built off the sandbox VM (CI or the tools host), and their digests are listed in the file named by `GRADING_SANDBOX_IMAGE_DIGESTS` (§6.3; digests are not secrets). Kernel and runtime patches are applied at least monthly and promptly for critical advisories. Monitoring is the worker heartbeat on `/health` | OPS-03, §9.2.1; no owner is named in the PRD | Change owner or schedule only; no design change |
-| Q64 | A reviewer from outside Module 3, named by the guide, signs a checklist (every §9.2 subsection, the firewall rules, the daemon settings, proof on the pinned Docker version that the container cannot rejoin the network, and T27 to T55 and T57 results on the sandbox VM). Any change to §9.2 controls needs a new review. **Gate:** no learner code and no malicious test repository runs on any machine until this sign-off exists | Q30; App-D; module rule 2 | A different reviewer or checklist only; the gate stays |
+| Q64 | The guide named Akshita (Student 1, outside Module 3) as independent reviewer; she accepted. Two sign-offs: (1) review §9.2 design and configuration on the dedicated sandbox VM; when passed, this authorizes only T27–T32, T43–T55 and T57 with malicious test repositories on that VM; (2) review those results, including proof on the pinned Docker version that a container cannot rejoin the network. Repeat review after any §9.2 control change. **Gate:** no learner code runs until part two passes | Q30; App-D; module rule 2; guide, #112 comments 7770085378 and 7759479898; Akshita acceptance, #112 comment 7777923909 | Reviewer and stages decided; evidence/sign-offs pending |
 | Q65 | "Reported" means: the affected check is `fail` or `error`; its evidence shows the blocked action (for example a refused or unreachable connection in the captured output); and the run records that the container's network removal was confirmed on the host. A4 passes only if the mentor can see all three | (PRD) §C3.7; the host cannot observe a network attempt in a container with no network | A stricter definition would need host-side detection (for example syscall auditing): a new (proposed) item and possibly a new tool |
 | Q66 | One container per submission, as §C3.5 says, cloning and then losing its network | (PRD) §C3.5 | Two containers: the earlier design, in which learner code runs in a container that never had a network; needs the guide to accept the departure from the literal words |
 
@@ -1231,21 +1232,21 @@ One requirement (or one tightly related group) per pull request. "Gate" is somet
 | 1 | B1 submission rule, check-config schema, examples (Student 1) | B1 | Q33 (Q32 is decided: PRD B1.5, #87) | Release 0; the submission rule is merged (#87); examples validate (T35) |
 | 2 | Marking-table parser in `libs/contracts` (Student 2) | B1.3, CK-09 | 1 | Release 0; T01 |
 | 3 | Lab verification records for the 18 B4 §5 checks (the contract's list), and recorded fixtures (with Student 2) | App-C 1 | lab ready | Release 0; results in `docs/decisions/` |
-| 4 | B4 rules, schema and allow-list example (`contracts/moodle-ws.v1.*`; merged as #27, #64, #150 and #167; the contract still says Draft and is not frozen) | B4 | — | Release 0; T35; the guide allows a draft merge before the lab, but B4 cannot be frozen until row 3's checks pass; B4 freezes on its own when its lab checks pass on Moodle 5.3 (decision 0018), and until then a change follows PRD B.0 rule 3 (one owner of an affected module approves, the guide approves the PRD text) |
+| 4 | B4 rules, schema and allow-list example (`contracts/moodle-ws.v1.*`; merged as #27, #64, #150 and #167) | B4 | — | Frozen when #251 merged after the accepted Moodle 5.3 lab run (decisions 0018 and 0019); future changes use PRD B.0 rule 3 and `/contract-change`. |
 | 5a | `libs/moodle_ws`: errors and messages | B4 (interim FR-G-01, FR-G-06; Q43) | 4 | Release 4 (PRD D1); merged (#151) |
 | 5b | `libs/moodle_ws`: token wrapper and redaction | B4 (interim FR-G-01, FR-G-06; Q43) | 5a | Release 4 (PRD D1); merged (#151 token, #152 redaction); T05 |
 | 5c | `libs/moodle_ws`: site settings, one token per site | B4 (interim FR-G-01, FR-G-06; Q43) | 5b | Release 4 (PRD D1); merged (#151; https only and a refusal of the same token on both sites in #168) |
 | 5d | `libs/moodle_ws`: allow-list | B4 (interim FR-G-01, FR-G-06; Q43) | 5c | Release 4 (PRD D1); merged (#153); T04 |
 | 5e | `libs/moodle_ws`: client, transport protocol and draft rule | B4 (interim FR-G-01, FR-G-06; Q43) | 5d | Release 4 (PRD D1); merged (#153 transport interface, #161 and #162 client guards, #164 outcomes, #165 and #166 the guarded write); fake transport only |
 | 5f | `libs/moodle_ws`: client adversarial tests and final documentation | B4 (interim FR-G-01, FR-G-06; Q43) | 5e | Release 4 (PRD D1); merged with the pieces above (#161 to #168) |
-| 5g | `libs/moodle_ws`: real transport, error mapping, normalized models, file download, tests against recorded fixtures | B4 (interim FR-G-01, FR-G-06; Q43) | 3, 5f | Release 4 (PRD D1); not built; needs the lab |
+| 5g | `libs/moodle_ws`: real transport, error mapping, normalized models, file download, response-shape tests | B4 (interim FR-G-01, FR-G-06; Q43) | 3, 5f | Implemented (#297, #315, #318, #322); direct Moodle 5.3 reads were tried on 7 Dec and a report file was downloaded on 8 Dec (decision 0019). Tests use fictional answers, not recorded lab fixtures. Full grading fetch through the lab remains unverified. |
 | 6 | B5 contract, PRD text and examples (`contracts/model-interface.v1.schema.json`, decision 0001; ready to freeze as it is, guide, 30 Nov) | FR-M-01, FR-M-02 | Q38 (closed) | Release 0; merged (#25; the guide records the freeze with the whole contract set); reviewed by Students 1 and 4; T35 |
 | 7, 8 | `libs/model_interface` (registry, errors, retries, budget, `CallLogger`, fake and local providers) and the speech interface (90-minute dry run) | FR-M-01, FR-M-02 | 6 | Release 3 (PRD D1; first user Video); no keys anywhere; T06 to T09; FR-M-01 is merged as seven pull requests, #170 to #176 (they replace #35, which is closed); the FR-M-02 speech skeleton is merged (#182); speech logging is in review (#187); a real speech service waits for ADR 0002 (#98) and the lab |
 | 9 | Shared schema and migration tool (Student 2); `shared.course_link` columns recorded (Student 3, the B4 owner; guide, issue #146, [comment](https://github.com/narenccode/learnops/issues/146#issuecomment-7053266049)) | OPS-06, OPS-07 | Q36 | Release 0; T11; not done. The B3 contract, the Studio design and the guide agree that the columns stay with the B4 owner; this document said Module 2 until now |
 | 10, 11 | B8.4 generator, development and test splits, reference grades; B8.6 set and rubric (with Students 1 and 4) | B8.4, B8.6 | 1, 2, Q12, Q13 | Release 0; splits sealed. B8.4 is merged (33 submissions in the B1.5 form, #31, #189 and #190, with 25 author grades that are labelled as not reference grades); its 33 mentor reference grades are in since 25 Nov 2026 (#221, a student acting as mentor, Q13), and it stays provisional. B8.6 is merged (#33, 23 November 2026); its grading-draft item `gd-001` is ready (provisional, not reviewed) and no model runs on it until `GradeDraftInputV1` / `GradeDraftV1` are agreed |
 | 12 | Contract freeze gate (Student 2) | PRD §B.0 | 1 to 11 | Release 0; examples, fixtures, round trip, consumer tests pass; lab list recorded; guide approves the PRD amendments |
 
-**Rows 5a to 5g were proposed as a sequence of stacked pull requests.** CLAUDE.md §7 item 9 now says a pull request is built on `main`, never on another unmerged one, so the library merged as separate pull requests built on `main` (#151 to #153 and #161 to #168), each under the 800-line limit. Rows 5a to 5g each name `B4` in the title or description, because the library has no requirement ID of its own (Q43). FR-G-01 and FR-G-06 are interim traces only, and no row here implements them. Nothing in them has been checked against a Moodle site: the B4 lab checks are open.
+**Rows 5a to 5g were proposed as a sequence of stacked pull requests.** CLAUDE.md §7 item 9 now says a pull request is built on `main`, never on another unmerged one. The library pieces merged as separate pull requests (#151 to #153, #159 to #168, #297, #315, #318 and #322). Rows 5a to 5g name `B4` in the title or description because the library has no requirement ID of its own (Q43). The B4 lab run was accepted and the contract froze with #251. The real client read path and report-file download were exercised manually on Moodle 5.3; there is no full end-to-end grading-fetch run or checked-in set of recorded response fixtures.
 
 **Release 4** (starts only when this document is approved):
 
@@ -1253,7 +1254,7 @@ One requirement (or one tightly related group) per pull request. "Gate" is somet
 |---|---|---|---|---|
 | 13 | `grading` schema, queue, worker runner, heartbeat | FR-G-01 to FR-G-08 (foundation) | 9 | T11 to T14 |
 | 14 | Web scaffold: LTI session, `require_course_access`, CSRF, error shape, strings module | SEC-01, SEC-02, SEC-09 | 13, `libs/lti` | T15 to T18 |
-| 15 | Fetch worker and CLI | FR-G-01 | 2, 5g, 13 | T02, T20 |
+| 15 | Fetch worker and CLI | FR-G-01 | 2, 5g, 13 | Implemented across #397, #401, #403, #408, #413, #416, #420 and #426. Full end-to-end grading fetch against the Moodle 5.3 lab remains to be verified. |
 | 16 | http_check worker | FR-G-02 | 15 | T33 |
 | 17 | Sandbox image and in-container helpers (clone helper, file-check helper) | FR-G-02 | Q27, Q33, Q63 | Image digests pinned; T45 |
 | 18 | Sandbox worker on the sandbox host (§9.2.2), daemon settings, firewall rules, database functions, reaper, malicious and tampering repositories | FR-G-02 | 17, Q22, Q23, Q57 to Q60, Q62, Q69 | **Independent review (Q30, Q64) before any learner code runs**; T27 to T32, T43 to T55, T57. A gVisor evaluation (T56) is a separate pull request, only if Q61 approves it |

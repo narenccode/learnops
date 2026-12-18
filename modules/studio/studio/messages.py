@@ -74,14 +74,14 @@ COURSE_NOT_LINKED = (
 )
 OTHER_COURSE = "This package belongs to a different course. Open Course Studio from that course in Moodle."
 
-ZIP_NOT_A_ZIP = "The file is not a zip archive. Export the course package as a zip and upload it again."
-ZIP_DAMAGED = (
-    "The zip is damaged and could not be unpacked. Create the zip again and upload it."
+ZIP_NOT_A_ZIP = (
+    "The file is not a zip archive. Export the course package as a zip and try again."
 )
-ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and upload it again."
+ZIP_DAMAGED = "The zip is damaged and could not be unpacked. Create the zip again."
+ZIP_TOO_LARGE = "The package is larger than {limit}. Remove large files from the package and create the zip again."
 ZIP_TOO_MANY_FILES = (
-    "The package has more than {limit} files. Remove files the course does not need and upload "
-    "it again."
+    "The package has more than {limit} files. Remove files the course does not need and create "
+    "the zip again."
 )
 ZIP_UNSAFE = (
     "The package holds a link, or a file name that could leave the package folder or cannot be "
@@ -107,12 +107,55 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+ZIP_MEMBER_MISSING = (
+    "The package has no file {entry}. Add it to the package, or change the course.yaml entry "
+    "that names it."
+)
+ZIP_MEMBER_TOO_LARGE = (
+    "The file {entry} is larger than {limit}, so it is not shown in the preview. Split it into "
+    "smaller files."
+)
 
+# --- the outline and the preview of a stored package (preview_web.py, FR-S-05) ---------------------
+PREVIEW_SECTION_NOT_FOUND = (
+    "This package has no week {section}. Choose one of the weeks in the outline."
+)
+PREVIEW_COURSE_UNREADABLE = (
+    "The stored course.yaml cannot be read ({reason}). Open the package in the editor or run "
+    "studio validate on it, fix that, and save a new version."
+)
+PREVIEW_REASON_NOT_TEXT = "it is not text"
+PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
+PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+# --- one activity's text, and a preview of text that is not saved (activity_web.py, FR-S-01, FR-S-05) ---
+ACTIVITY_NOT_FOUND = "This package has no activity {idnumber}. Choose one of the activities in the outline."
+ACTIVITY_AMBIGUOUS = (
+    "Two activities of this package have the idnumber {idnumber}, so Studio cannot tell which one to "
+    "open. Make every idnumber unique in course.yaml and save a new version."
+)
+RENDER_BAD_REQUEST = (
+    "The text to preview was not sent in the expected form, so nothing was shown. Reload the page and "
+    "try again; tell your administrator if it happens again."
+)
+RENDER_BUSY = (
+    "Studio is making other previews right now, so this one was not made. Wait a few seconds and "
+    "choose Preview again."
+)
+RENDER_TOO_LARGE = "The text is longer than {limit}, so it was not previewed. Split it into smaller pages."
+RENDER_LENGTH_REQUIRED = "The text did not say how large it is, so it was not read. Reload the page and try again."
+PREVIEW_BODY_HINT = (
+    "Fix the file named in course.yaml and save a new version; the other activities are shown "
+    "as they are."
+)
+PREVIEW_BODY_NOT_TEXT = (
+    "The file {entry} is not text in UTF-8, so it is not shown. Save it as UTF-8 text."
+)
 # --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
     "Close the HTML tag above the marking table, or remove it.",
 )
+
 
 # --- packages and their versions (package_store.py, FR-S-02) -------------------------------------------
 CONFIG_STORAGE_ONLY_LOCAL = (
@@ -149,4 +192,116 @@ STORE_READBACK_FAILED = (
 STORE_DATABASE_FAILED = (
     "Course Studio could not reach its database just now, so nothing was saved. Try again in a "
     "minute, and tell the LearnOps administrator if it keeps happening."
+)
+
+# Reading stored packages (the package routes). The store's own messages speak of saving, so a read
+# says what was not shown instead (PRD UI-05).
+PACKAGES_NOT_CONFIGURED = (
+    "Course Studio cannot read packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+PACKAGES_DATABASE_READ_FAILED = (
+    "Course Studio could not reach its database just now, so the packages cannot be shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_STORAGE_READ_FAILED = (
+    "Course Studio could not read the stored package just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+PACKAGES_FAILED = (
+    "Course Studio could not read the package. Try again in a minute, and tell the LearnOps "
+    "administrator if it keeps happening."
+)
+
+# Creating a package from an upload (the create route; PRD UI-05, SEC-05, SEC-09, OPS-06).
+STORE_AUDIT_FAILED = (
+    "The package was not saved because the record of who saved it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+PACKAGES_NOT_CONFIGURED_TO_SAVE = (
+    "Course Studio cannot save packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+UPLOAD_CSRF_REFUSED = (
+    "This save did not come from Course Studio's own page, so nothing was saved. Open Course "
+    "Studio again from the course in Moodle and save from there."
+)
+UPLOAD_LENGTH_REQUIRED = (
+    "The upload did not say how large it is, so it was not read and nothing was saved. Upload the "
+    "zip as one file from Course Studio."
+)
+UPLOAD_GATEWAY_URL_NOT_SET = (
+    "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
+    "the LearnOps administrator to set it to the address users open."
+)
+CONFIG_BAD_LIMIT = (
+    "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
+    "{default}, or remove it to use {default}."
+)
+
+
+# --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
+CLI_USAGE = (
+    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Check the command and try again."
+)
+CLI_CONFIG_NOT_YET = (
+    "The --config option is not available in this version of studio validate. "
+    "Run the command without it."
+)
+CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
+CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
+CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
+CLI_BAD_PROTECTED = (
+    "STUDIO_PROTECTED_IDNUMBERS is not valid: {reason} Set it to a comma-separated list of "
+    "idnumbers such as final-project,course-feedback, or remove it."
+)
+CLI_UNEXPECTED = (
+    "Course Studio could not finish checking this package ({error}), so nothing was judged. "
+    "Check that course.yaml is an ordinary file, and tell the LearnOps administrator if it keeps happening."
+)
+CLI_DRY_RUN = "Dry run: this command only reads the package, so nothing is changed."
+CLI_PACKAGE = "Package: {name}"
+CLI_ERROR = "Error {number}: {message}"
+CLI_WHAT_TO_DO = "  What to do: {hint}"
+CLI_RULES_NOT_RUN = (
+    "Not checked: the course rules (FR-S-03, for example that every week has a task). "
+    "They are not part of this command yet."
+)
+CLI_RESULT_CLEAN = (
+    "Result: no B1 errors found. This is not a full check: see the lines that say "
+    '"Not checked".'
+)
+CLI_RESULT_ONE = "Result: 1 B1 error found."
+CLI_RESULT_MANY = "Result: {count} B1 errors found."
+
+
+# The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
+BUILD_NOT_BUILT = "The package was not built. {reasons}"
+BUILD_REASON = "{message} {hint}"
+BUILD_SECTIONS_ONLY = (
+    "The package is set to sections-only mode, which Studio cannot build yet. "
+    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+)
+BUILD_H5P = (
+    "h5p activity `{idnumber}` is not supported until Release 5. "
+    "Remove it from the package to build the rest."
+)
+BUILD_URL = (
+    "URL activity `{idnumber}` cannot be built yet, because the course package format does not "
+    "say where a web address comes from. Remove it from the package for now."
+)
+BUILD_TABLE_PROBLEM = "Assignment `{idnumber}`: {message} {hint}"
+BUILD_PAGE_PROBLEM = "`{idnumber}`: {message} {hint}"
+BUILD_BAD_CHARACTER = (
+    "{place} holds a character that a Moodle backup cannot store (code U+{code:04X}). "
+    "Remove it and build again."
+)
+BUILD_UNKNOWN_TIMEZONE = (
+    "The time zone '{name}' is not known, so the dates in the package could not be set. "
+    "Use a name such as Asia/Kolkata or UTC."
+)
+BUILD_BAD_DATE = (
+    "Section {number} has the start date '{value}', which is not a day in the calendar. "
+    "Write it as YYYY-MM-DD, for example 2026-12-19."
 )

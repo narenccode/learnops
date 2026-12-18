@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, Final
 
 from contracts import MarkingTable
@@ -41,10 +41,19 @@ from moodle_ws import (
     load_site,
 )
 
-from ..fetch import AssignmentPlan, file_reader, plan_fetch
-from .queue import Database
+from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
+from .queue import (
+    Database,
+    Job,
+    JobQueue,
+    JobRequest,
+    QueueSettings,
+    load_queue_settings,
+)
 from .runner import Failed, Handler, JobContext, Retry
 
+# Evidence for an http_ok check that could not run: the reason code, never the submission's text.
+NO_DEMO_EVIDENCE: Final = "No demo link was read from the submission ({reason})."
 # Proposed: well above a course of a few hundred submissions, each a few Moodle calls.
 FETCH_MAX_RUN_S: Final = 600.0
 # MoodleError subclass name -> the job's error code. Anything not listed is `moodle_error`.
@@ -90,10 +99,41 @@ def table_hash(parsed: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def fetch_key(site_id: str, course_id: int, when: datetime) -> str:
-    """The idempotency key of a fetch asked for at `when` (UTC): one fetch per course and hour,
-    whether a mentor asks in the tool or an administrator runs `grading fetch`."""
-    return f"fetch:{site_id}:{course_id}:{when.astimezone(UTC):%Y%m%d%H}"
+def queue_course_fetch(
+    database: Database,
+    settings: QueueSettings,
+    site_id: str,
+    course_id: int,
+    requested_by: str,
+) -> tuple[Job, bool]:
+    """(the job, whether it is new). A fetch of the course that is still queued or running is
+    returned instead of a second one, so a double click or a mentor and `grading fetch` at once
+    share it; once it has finished, the next request queues a new run (review on #420). The key is
+    design §5.3's `fetch:<site>:<course>:<assignment>:<run>`, with `all` for a whole course.
+
+    A transaction-scoped advisory lock per course makes the look-then-queue safe when requests
+    arrive at once; it opens its own transaction, or joins the caller's."""
+    with database.transaction():
+        database.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"grading.fetch:{site_id}:{course_id}",),
+        )
+        queue = JobQueue(database, settings)
+        running = queue.active("fetch", site_id, course_id)
+        if running is not None:
+            return running, False
+        run_id = uuid.uuid4()
+        job = queue.enqueue(
+            JobRequest(
+                run_id=run_id,
+                type="fetch",
+                site_id=site_id,
+                moodle_course_id=course_id,
+                idempotency_key=f"fetch:{site_id}:{course_id}:all:{run_id}",
+                requested_by=requested_by,
+            )
+        )
+        return job, True
 
 
 def version_key(submission: Submission) -> str:
@@ -106,9 +146,13 @@ def fetch_course(
     site_id: str,
     course_id: int,
     keep_going: Callable[[], bool] = lambda: True,
+    *,
+    job: Job | None = None,
+    queue_settings: QueueSettings | None = None,
 ) -> FetchSummary:
     """Read the course and store its confirmed assignments. `keep_going` is asked between
-    assignments, so a job that lost its lease stops early."""
+    assignments, so a job that lost its lease stops early. `job` is the fetch job, named by the
+    check runs it starts; `queue_settings` are for the http_check jobs it queues."""
     course = find_course(client, course_id=course_id)
     if course is None:
         raise Failed("course_not_found")
@@ -132,6 +176,8 @@ def fetch_course(
             keys[assignment.cmid],
             assignment,
             rows.get(assignment.assignment_id, ()),
+            job,
+            queue_settings or QueueSettings(),
         )
         stored, already = stored + new, already + old
     return FetchSummary(stored, already, sum(1 for a in wanted if a.cmid not in keys))
@@ -153,8 +199,11 @@ def _store(
     idnumber: str,
     assignment: AssignmentPlan,
     submissions: Sequence[Submission],
+    job: Job | None,
+    settings: QueueSettings,
 ) -> tuple[int, int]:
-    """(new versions, versions already stored) for one assignment, in one transaction."""
+    """(new versions, versions already stored) for one assignment, in one transaction. A new
+    version's checks are started in the same transaction (`_start_checks`)."""
     table = assignment.marking_table
     if table is None:  # "to_grade" always has a table; a second check
         return 0, 0
@@ -162,6 +211,17 @@ def _store(
     by_user = {s.user_id: s for s in submissions}
     new = old = 0
     with database.transaction():
+        # Serialize version changes for this confirmed assignment. Without this lock, two fetches
+        # that observe different attempts at once could each leave their version non-stale.
+        confirmed = database.execute(
+            "SELECT id FROM grading.assignment_key WHERE site_id = %s AND "
+            "moodle_course_id = %s AND b1_idnumber = %s FOR UPDATE",
+            (site_id, course_id, idnumber),
+        ).fetchone()
+        if confirmed is None:
+            raise RuntimeError(
+                "confirmed assignment disappeared before its fetch was stored"
+            )
         database.execute(
             "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, "
             "assignment_idnumber, table_hash, parsed) VALUES (%s, %s, %s, %s, %s::jsonb) "
@@ -205,7 +265,100 @@ def _store(
                 old += 1
             else:
                 new += 1
+                latest = database.execute(
+                    "SELECT id FROM grading.submission_version WHERE site_id = %s AND "
+                    "moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
+                    "ORDER BY split_part(version_key, ':', 1)::bigint DESC, "
+                    "split_part(version_key, ':', 2)::bigint DESC LIMIT 1",
+                    (site_id, course_id, idnumber, submission.user_id),
+                ).fetchone()[0]
+                database.execute(
+                    "UPDATE grading.submission_version SET state = 'stale' WHERE site_id = %s "
+                    "AND moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
+                    "AND id <> %s AND state <> 'stale'",
+                    (site_id, course_id, idnumber, submission.user_id, latest),
+                )
+                # An out-of-order Moodle response is retained as history but does not start work
+                # that could later be drafted or written as if it were current.
+                if inserted[0] == latest:
+                    _start_checks(
+                        database,
+                        settings,
+                        job,
+                        site_id,
+                        course_id,
+                        inserted[0],
+                        table,
+                        plan,
+                    )
     return new, old
+
+
+def http_ok_checks(table: MarkingTable) -> list[tuple[str, str | None]]:
+    """(check_key, argument) of each http_ok check: the key is `<criterion>.<check>`, both
+    counted from 1 in the table (owner's proposal, #427)."""
+    return [
+        (f"{i}.{j}", check.argument)
+        for i, criterion in enumerate(table.criteria, 1)
+        for j, check in enumerate(criterion.checks, 1)
+        if check.name == "http_ok"
+    ]
+
+
+def _start_checks(
+    database: Database,
+    settings: QueueSettings,
+    job: Job | None,
+    site_id: str,
+    course_id: int,
+    version_id: uuid.UUID,
+    table: MarkingTable,
+    plan: SubmissionPlan,
+) -> None:
+    """One check run for a new version whose table has an http_ok check. With a demo link, an
+    http_check job tests it (the link is only in the job's payload); without one, the result is
+    stored now: `fail` when the learner gave none or two, `error` when the text could not be
+    read. Neither counts as a pass. The sandboxed checks will join the same run."""
+    checks = http_ok_checks(table)
+    if not checks:
+        return
+    run = database.execute(
+        "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
+        (version_id, job.id if job else None),
+    ).fetchone()[0]
+    if plan.demo_url is None:
+        reason = plan.parts.get("demo", "field_missing")
+        result = "fail" if reason in ("field_missing", "field_repeated") else "error"
+        for key, argument in checks:
+            database.execute(
+                "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, "
+                "check_arg, result, reason_code, evidence, learner_originated, duration_ms) "
+                "VALUES (%s, %s, 'http_ok', %s, %s, %s, %s, false, 0)",
+                (
+                    run,
+                    key,
+                    argument,
+                    result,
+                    reason,
+                    NO_DEMO_EVIDENCE.format(reason=reason),
+                ),
+            )
+        return
+    JobQueue(database, settings).enqueue(
+        JobRequest(
+            run_id=job.run_id if job else uuid.uuid4(),
+            type="http_check",
+            site_id=site_id,
+            moodle_course_id=course_id,
+            idempotency_key=f"http_check:{version_id}:{run}",
+            payload={
+                "check_run": str(run),
+                "demo_url": plan.demo_url,
+                "checks": [{"key": key, "arg": argument} for key, argument in checks],
+            },
+            version_id=version_id,
+        )
+    )
 
 
 def fetch_handler(
@@ -234,6 +387,8 @@ def fetch_handler(
                 job.site_id,
                 job.moodle_course_id,
                 keep_going=lambda: not context.lease_lost.is_set(),
+                job=job,
+                queue_settings=load_queue_settings(environ),
             )
         except MoodleUnreachable:
             raise Retry("moodle_unreachable") from None

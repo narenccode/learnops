@@ -1,8 +1,10 @@
-"""`python -m grading.worker fetch`: run the fetch worker (design §6.2, §6.4; §13 row 15).
+"""`python -m grading.worker <kind>`: run a grading worker (design §6.2, §6.4; §13 rows 15, 16).
 
     python -m grading.worker fetch                # claim and run fetch jobs until SIGTERM or Ctrl+C
     python -m grading.worker fetch --dry-run      # list the fetch jobs it would claim; claims nothing
     python -m grading.worker fetch --check        # settings, database, and Moodle for queued jobs
+    python -m grading.worker http_check           # test demo links (never reaches Moodle)
+    python -m grading.worker http_check --check   # settings and database
 
 Exit codes (PRD OPS-05): 0 OK, 1 problems found (--check), 2 error. `--config <file>` gives the
 same options as a YAML file (decision 0020). Undo: stop the worker; what a fetch stored is removed
@@ -32,16 +34,18 @@ from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
+from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
-KINDS = ("fetch",)
+KINDS = ("fetch", "http_check")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
-# Queued and due, or running with a lease that ran out: what `claim` would take.
+# Queued and due, or running with a lease that ran out: what `claim` would take. A `write` job is
+# never reclaimed, but no worker here takes write jobs.
 CLAIMABLE = (
-    "type = 'fetch' AND ((status = 'queued' AND run_after <= now()) OR "
+    "type = %s AND ((status = 'queued' AND run_after <= now()) OR "
     "(status = 'running' AND lease_expires_at < now()))"
 )
 
@@ -113,21 +117,30 @@ def main(
     except (UsageError, SettingsError) as error:
         print(error, file=stderr)
         return EXIT_ERROR
+    kind = arguments.kind
     if settings.get("check"):
+        if kind == "http_check":
+            return _check_http(url, connect, stdout, stderr)
         return _check(url, connect, transport, env, stdout, stderr)
     if settings.get("dry-run"):
-        return _dry_run(url, connect, stdout, stderr)
+        return _dry_run(kind, url, connect, stdout, stderr)
     configure_logging(env.get("GRADING_LOG_LEVEL", "INFO").strip().upper() or "INFO")
     if stop is None:
         stop = threading.Event()
         stop_on_signals(stop)
+    if kind == "http_check":
+        handlers: Any = {"http_check": http_check_handler(lambda: connect(url))}
+        limit = HTTP_CHECK_MAX_RUN_S
+    else:
+        handlers = {"fetch": fetch_handler(lambda: connect(url), transport, env)}
+        limit = FETCH_MAX_RUN_S
     Runner(
-        "fetch",
-        {"fetch": fetch_handler(lambda: connect(url), transport, env)},
+        kind,
+        handlers,
         lambda: connect(url),
         queue_settings,
         stop=stop,
-        max_run_s=FETCH_MAX_RUN_S,
+        max_run_s=limit,
     ).run()
     return EXIT_OK
 
@@ -140,16 +153,17 @@ def _open(url: str, connect: Connect, err: TextIO) -> Any | None:
         return None
 
 
-def _dry_run(url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
+def _dry_run(kind: str, url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
     database = _open(url, connect, err)
     if database is None:
         return EXIT_ERROR
     with database:
         rows = database.execute(
             "SELECT id, site_id, moodle_course_id, attempts, max_attempts FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY run_after, created_at"
+            f"WHERE {CLAIMABLE} ORDER BY run_after, created_at",
+            (kind,),
         ).fetchall()
-    print(messages.WORKER_DRY_RUN.format(count=len(rows)), file=out)
+    print(messages.WORKER_DRY_RUN.format(count=len(rows), kind=kind), file=out)
     for job_id, site, course, attempts, most in rows:
         print(
             messages.WORKER_DRY_RUN_JOB.format(
@@ -174,7 +188,8 @@ def _check(
     with database:
         courses = database.execute(
             "SELECT DISTINCT site_id, moodle_course_id FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY 1, 2"
+            f"WHERE {CLAIMABLE} ORDER BY 1, 2",
+            ("fetch",),
         ).fetchall()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
     problems = 0
@@ -203,6 +218,21 @@ def _check(
     if problems:
         return EXIT_PROBLEMS
     print(messages.WORKER_CHECK_OK.format(courses=len(courses)), file=out)
+    return EXIT_OK
+
+
+def _check_http(url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
+    """The http_check worker never reaches Moodle: settings, the database and its tables."""
+    database = _open(url, connect, err)
+    if database is None:
+        return EXIT_PROBLEMS
+    with database:
+        waiting = database.execute(
+            f"SELECT count(*) FROM grading.job WHERE {CLAIMABLE}", ("http_check",)
+        ).fetchone()[0]
+        database.execute("SELECT count(*) FROM grading.submission_check").fetchone()
+        database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
+    print(messages.WORKER_CHECK_OK_HTTP.format(count=waiting), file=out)
     return EXIT_OK
 
 

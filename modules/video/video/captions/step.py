@@ -25,6 +25,7 @@ from model_interface.validation import b5_validator, first_problem
 from video.captions import messages
 from video.captions.vtt import to_vtt
 from media_storage.base import MediaStore, StorageError
+from video.transcode.limits import INPUT_LIMITS
 from video.transcode.probe import probe
 from video.transcode.runner import Runner
 from video.transcode.settings import FfmpegSettings
@@ -84,7 +85,7 @@ def refuse_unready(store: MediaStore, lesson: str) -> None:
 
 def audio_command(ffmpeg: str, video: Path, audio: Path) -> list[str]:
     return [
-        ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(video),
+        ffmpeg, "-nostdin", "-v", "error", "-y", *INPUT_LIMITS, "-i", str(video),
         "-vn", "-ac", "1", "-ar", AUDIO_RATE, "-c:a", "pcm_s16le", str(audio),
     ]  # fmt: skip
 

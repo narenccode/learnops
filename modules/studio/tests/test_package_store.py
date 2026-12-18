@@ -27,6 +27,7 @@ from studio.package_store import (
     PackageStoreError,
     create_package,
     export_version,
+    find_package,
     get_package,
     list_packages,
     save_version,
@@ -259,6 +260,31 @@ def test_a_save_that_started_from_an_old_version_is_refused(
 
 
 @needs_database
+def test_find_package_finds_a_package_of_any_course_for_a_caller_that_checks_the_course(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    mine, theirs = course(db, 7), course(db, 8)
+    store = LocalStore(tmp_path / "store")
+    package = create_package(db, store, mine, "intro-course", folder(tmp_path), AUTHOR)
+
+    assert find_package(db, package.id) == package
+    assert find_package(db, package.id).course_link_id == mine  # type: ignore[union-attr]
+    assert (
+        get_package(db, theirs, package.id) is None
+    )  # the per-course read still refuses
+    assert find_package(db, uuid4()) is None
+
+
+@needs_database
+def test_find_package_on_a_closed_database_is_database_unavailable(db: Any) -> None:
+    connection = psycopg.connect(URL, autocommit=True)
+    connection.close()
+    with pytest.raises(PackageStoreError) as caught:
+        find_package(connection, uuid4())
+    assert caught.value.code == "database_unavailable"
+
+
+@needs_database
 def test_another_course_cannot_see_save_or_read_a_package(
     db: Any, course: Any, tmp_path: Path
 ) -> None:
@@ -467,3 +493,27 @@ def test_a_failure_reading_back_a_saved_package_does_not_say_nothing_was_saved(
         )
     assert second.value.code == "read_failed"
     assert count(db, "package_version") == 2  # also saved
+
+
+@pytest.mark.parametrize(
+    ("slug", "good"),
+    [
+        ("intro-course", True),
+        ("a", True),
+        ("a1-b2-c3", True),
+        ("x" * 5000, True),  # B1 gives the slug a pattern and no length
+        ("", False),
+        ("Upper", False),
+        ("a--b", False),
+        ("-a", False),
+        ("a-", False),
+        ("a b", False),
+        ("a_b", False),
+        ("a/b", False),
+        ("a\n", False),  # `$` would let a trailing newline through; fullmatch does not
+    ],
+)
+def test_the_slug_rule_is_the_b1_form_and_nothing_more(slug: str, good: bool) -> None:
+    from studio.package_store import valid_slug
+
+    assert valid_slug(slug) is good

@@ -238,12 +238,8 @@ def test_a_heartbeat_is_one_row_per_worker_and_host(conn: Any) -> None:
 
 
 def test_down_removes_the_schema_and_up_applies_again(conn: Any) -> None:
-    conn.execute("DELETE FROM grading.job")
-    conn.execute("DELETE FROM grading.submission_excerpt")
-    conn.execute("DELETE FROM grading.submission_version")
-    conn.execute("DELETE FROM grading.marking_table_snapshot")
-    conn.execute("DELETE FROM grading.assignment_key")
-    conn.execute("DELETE FROM grading.worker_heartbeat")
+    # The down scripts drop the tables with their rows; approval events could not be deleted
+    # row by row anyway (the append-only trigger), so nothing is emptied first.
     _down(conn)
     assert not _schema_exists(conn)
     _up(conn)
@@ -368,4 +364,335 @@ def test_an_excerpt_is_one_per_source_expires_later_and_is_readme_or_report(
     assert (
         _rule_refusing(conn, insert, [version, "notes", "30 days"])
         == "submission_excerpt_source_check"
+    )
+
+
+# --- the check result tables (design §5.2; PRD C3.5) ---------------------------------------------
+
+CHECK_INSERT = (
+    "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, "
+    "result, reason_code, evidence, learner_originated, duration_ms) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+
+
+def _check_run(conn: Any) -> uuid.UUID:
+    row = conn.execute(
+        "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
+        [_version(conn), _job(conn)],
+    ).fetchone()
+    return row[0]
+
+
+def _check(run: uuid.UUID, **change: Any) -> list[Any]:
+    values: dict[str, Any] = {
+        "check_run_id": run,
+        "check_key": "2.1",
+        "check_name": "http_ok",
+        "check_arg": "demo_url",
+        "result": "pass",
+        "reason_code": None,
+        "evidence": "HTTP 200 in 412 ms",
+        "learner_originated": False,
+        "duration_ms": 412,
+    } | change
+    return list(values.values())
+
+
+def test_a_check_run_needs_a_version_and_its_checks_a_run(conn: Any) -> None:
+    missing = uuid.uuid4()
+    assert (
+        _rule_refusing(
+            conn,
+            "INSERT INTO grading.check_run (version_id) VALUES (%s)",
+            [missing],
+        )
+        == "check_run_version_id_fkey"
+    )
+    assert _rule_refusing(conn, CHECK_INSERT, _check(missing)) == (
+        "submission_check_check_run_id_fkey"
+    )
+    # A run started by hand names no job.
+    conn.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s)", [_version(conn)]
+    )
+
+
+def test_a_check_is_stored_once_per_key_with_its_result(conn: Any) -> None:
+    run = _check_run(conn)
+    conn.execute(CHECK_INSERT, _check(run))
+    conn.execute(
+        CHECK_INSERT,
+        _check(
+            run,
+            check_key="2.2",
+            result="fail",
+            reason_code="http_status",
+            evidence="HTTP 404",
+        ),
+    )
+    assert (
+        _rule_refusing(conn, CHECK_INSERT, _check(run))
+        == "submission_check_one_per_key"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "constraint"),
+    [
+        ({"check_name": "port_scan"}, "submission_check_name_check"),
+        (
+            {"result": "skipped", "reason_code": "not_run"},
+            "submission_check_result_check",
+        ),
+        ({"reason_code": "http_status"}, "submission_check_reason_unless_pass"),
+        (
+            {"result": "error", "reason_code": None},
+            "submission_check_reason_unless_pass",
+        ),
+        ({"check_key": "0.1"}, "submission_check_check_key_check"),
+        ({"check_key": "2"}, "submission_check_check_key_check"),
+        ({"evidence": "x" * 501}, "submission_check_evidence_check"),
+        ({"duration_ms": -1}, "submission_check_duration_ms_check"),
+        ({"check_arg": ""}, "submission_check_check_arg_check"),
+        (
+            {"result": "fail", "reason_code": "Not A Code"},
+            "submission_check_reason_code_check",
+        ),
+    ],
+    ids=[
+        "an unknown check",
+        "an unknown result",
+        "a pass with a reason",
+        "an error without a reason",
+        "criterion 0",
+        "no check number",
+        "evidence too long",
+        "negative time",
+        "an empty argument",
+        "a reason that is not a code",
+    ],
+)
+def test_a_bad_check_is_refused_by_its_rule(
+    conn: Any, change: dict[str, Any], constraint: str
+) -> None:
+    assert (
+        _rule_refusing(conn, CHECK_INSERT, _check(_check_run(conn), **change))
+        == constraint
+    )
+
+
+# --- drafts, approvals and write attempts (design §5.2, §5.3, §10.1) ------------------------------
+
+
+def _draft_set(conn: Any, version: uuid.UUID | None = None, **change: Any) -> uuid.UUID:
+    values: dict[str, Any] = {
+        "version_id": version or _version(conn),
+        "prompt_version": "grade_draft@1",
+        "status": "ok",
+        "reason_code": None,
+    } | change
+    columns = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    return conn.execute(
+        f"INSERT INTO grading.draft_set ({columns}) VALUES ({marks}) RETURNING id",
+        list(values.values()),
+    ).fetchone()[0]
+
+
+DRAFT_INSERT = (
+    "INSERT INTO grading.draft (draft_set_id, criterion_key, score, status, evidence) "
+    'VALUES (%s, %s, %s, %s, \'[{"kind":"test"}]\'::jsonb)'
+)
+DRAFT_EMPTY_EVIDENCE_INSERT = (
+    "INSERT INTO grading.draft (draft_set_id, criterion_key, score, status, evidence) "
+    "VALUES (%s, %s, %s, %s, '[]'::jsonb)"
+)
+APPROVAL_INSERT = (
+    "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
+    "based_on_event_id, approver_sub, before, after) "
+    "VALUES (%s, %s, %s, %s, %s, 'mentor-sub-1', '{}'::jsonb, '{}'::jsonb) RETURNING id"
+)
+WRITE_INSERT = (
+    "INSERT INTO grading.write_attempt (version_id, draft_set_id, idempotency_key, status, "
+    "intended, moodle_snapshot, error_code, finished_at) "
+    "VALUES (%s, %s, %s, %s, '{}'::jsonb, '{}'::jsonb, %s, %s)"
+)
+
+
+def test_a_draft_is_one_per_criterion_and_scored_only_when_available(conn: Any) -> None:
+    drafts = _draft_set(conn)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 6, "ok"])
+    conn.execute(DRAFT_INSERT, [drafts, "2", None, "unavailable"])
+    assert _rule_refusing(conn, DRAFT_INSERT, [drafts, "1", 4, "ok"]) == (
+        "draft_one_per_criterion"
+    )
+    assert _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", 4, "unavailable"]) == (
+        "draft_score_unless_unavailable"
+    )
+    assert _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", None, "ok"]) == (
+        "draft_score_unless_unavailable"
+    )
+    assert (
+        _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", -1, "ok"])
+        == "draft_score_check"
+    )
+    for special in ("NaN", "Infinity"):
+        assert (
+            _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", special, "ok"])
+            == "draft_score_finite_check"
+        )
+    assert (
+        _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", "-Infinity", "ok"])
+        == "draft_score_check"
+    )
+    assert (
+        _rule_refusing(conn, DRAFT_EMPTY_EVIDENCE_INSERT, [drafts, "3", 1, "ok"])
+        == "draft_score_has_evidence"
+    )
+    assert _rule_refusing(conn, DRAFT_INSERT, [drafts, "0", 1, "ok"]) == (
+        "draft_criterion_key_check"
+    )
+    assert (
+        _rule_refusing(conn, DRAFT_INSERT, [drafts, "3", 1, "maybe"])
+        == "draft_status_check"
+    )
+
+
+def test_a_draft_set_says_why_unless_it_is_usable(conn: Any) -> None:
+    with pytest.raises(psycopg.errors.IntegrityError) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _draft_set(conn, status="unavailable")
+    assert raised.value.diag.constraint_name == "draft_set_reason_unless_ok"
+    _draft_set(conn, status="unavailable", reason_code="model_unavailable")
+
+
+def test_draft_set_check_run_must_belong_to_the_same_version(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    check_run = conn.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id",
+        [version_a],
+    ).fetchone()[0]
+    with pytest.raises(psycopg.errors.ForeignKeyViolation) as raised:  # type: ignore[union-attr]
+        with conn.transaction():
+            _draft_set(conn, version_b, check_run_id=check_run)
+    assert raised.value.diag.constraint_name == "draft_set_check_run_version_fk"
+
+
+def test_approval_events_cannot_be_changed_or_deleted(conn: Any) -> None:
+    drafts = _draft_set(conn)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
+    version = conn.execute(
+        "SELECT version_id FROM grading.draft_set WHERE id = %s", [drafts]
+    ).fetchone()[0]
+    event = conn.execute(
+        APPROVAL_INSERT, [version, drafts, "1", "approve", None]
+    ).fetchone()[0]
+    for statement in (
+        "UPDATE grading.approval SET action = 'reject' WHERE id = %s",
+        "DELETE FROM grading.approval WHERE id = %s",
+    ):
+        with pytest.raises(psycopg.errors.RaiseException):  # type: ignore[union-attr]
+            with conn.transaction():
+                conn.execute(statement, [event])
+    with pytest.raises(psycopg.errors.RaiseException):  # type: ignore[union-attr]
+        with conn.transaction():
+            conn.execute("TRUNCATE grading.approval")
+    assert conn.execute(
+        "SELECT action FROM grading.approval WHERE id = %s", [event]
+    ).fetchone() == ("approve",)
+
+
+def test_two_mentors_cannot_both_act_on_the_same_prior_event(conn: Any) -> None:
+    drafts = _draft_set(conn)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
+    version = conn.execute(
+        "SELECT version_id FROM grading.draft_set WHERE id = %s", [drafts]
+    ).fetchone()[0]
+    first = conn.execute(
+        APPROVAL_INSERT, [version, drafts, "1", "approve", None]
+    ).fetchone()[0]
+    conn.execute(DRAFT_INSERT, [drafts, "2", 5, "ok"])
+    # A second first decision on the same criterion is refused...
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "1", "edit", None]
+    ) == ("approval_one_per_prior_event")
+    # ...and so is a second event on the same prior one.
+    conn.execute(APPROVAL_INSERT, [version, drafts, "1", "edit", first])
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "1", "reject", first]
+    ) == ("approval_one_per_prior_event")
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "1", "edit", uuid.uuid4()]
+    ) == ("approval_based_on_event_same_criterion_fk")
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "2", "edit", first]
+    ) == ("approval_based_on_event_same_criterion_fk")
+    assert _rule_refusing(
+        conn, APPROVAL_INSERT, [version, drafts, "2", "maybe", None]
+    ) == ("approval_action_check")
+
+
+def test_approval_must_match_the_draft_set_version_and_criterion(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    drafts = _draft_set(conn, version_a)
+    conn.execute(DRAFT_INSERT, [drafts, "1", 5, "ok"])
+    assert (
+        _rule_refusing(conn, APPROVAL_INSERT, [version_b, drafts, "1", "approve", None])
+        == "approval_draft_set_version_fk"
+    )
+    assert (
+        _rule_refusing(conn, APPROVAL_INSERT, [version_a, drafts, "2", "approve", None])
+        == "approval_draft_criterion_fk"
+    )
+
+
+def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason(conn: Any) -> None:
+    drafts = _draft_set(conn)
+    version = conn.execute(
+        "SELECT version_id FROM grading.draft_set WHERE id = %s", [drafts]
+    ).fetchone()[0]
+    conn.execute(WRITE_INSERT, [version, drafts, "write:v1:e1", "intent", None, None])
+    assert _rule_refusing(
+        conn, WRITE_INSERT, [version, drafts, "write:v1:e1", "intent", None, None]
+    ) == ("write_attempt_idempotency_key_key")
+    assert _rule_refusing(
+        conn, WRITE_INSERT, [version, drafts, "write:v1:e2", "written", None, None]
+    ) == ("write_attempt_finished_unless_intent")
+    assert _rule_refusing(
+        conn,
+        WRITE_INSERT,
+        [version, drafts, "write:v1:e3", "intent", None, "2026-12-16"],
+    ) == ("write_attempt_finished_unless_intent")
+    assert _rule_refusing(
+        conn,
+        WRITE_INSERT,
+        [version, drafts, "write:v1:e4", "refused", None, "2026-12-16"],
+    ) == ("write_attempt_reason_when_not_written")
+    assert _rule_refusing(
+        conn, WRITE_INSERT, [version, drafts, "write:v1:e5", "sent", None, "2026-12-16"]
+    ) == ("write_attempt_status_check")
+    conn.execute(
+        WRITE_INSERT,
+        [
+            version,
+            drafts,
+            "write:v1:e6",
+            "refused",
+            "refused_state_unknown",
+            "2026-12-16",
+        ],
+    )
+
+
+def test_write_attempt_must_match_the_draft_set_version(conn: Any) -> None:
+    version_a, version_b = _version(conn), _version(conn)
+    drafts = _draft_set(conn, version_a)
+    assert (
+        _rule_refusing(
+            conn,
+            WRITE_INSERT,
+            [version_b, drafts, f"write:{version_b}:event", "intent", None, None],
+        )
+        == "write_attempt_draft_set_version_fk"
     )
