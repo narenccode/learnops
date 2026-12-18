@@ -1653,7 +1653,7 @@ into Moodle; the harness does that (design row 16).
   the placeholder `original_wwwroot` is accepted. Section numbers are written as the package gives them; a full build of B8.2 has
   no sections 1 to 3, and the harness will show whether Moodle accepts that.
 - The `url` activity: B1 has no field for its web address, so a `url` activity is refused until the guide says where it comes from.
-- The build route, `studio build`, `sections-only` (FR-S-07), the build history and download (FR-S-09): later slices.
+- `studio build` and `sections-only` (FR-S-07): later slices. The build routes, the history and the download (FR-S-09) are Part 3 below.
 
 ### Part 2: the build queue and the worker (FR-S-06, FR-S-09 in part, OPS-10)
 
@@ -1678,6 +1678,34 @@ skips them**; they were run by hand on PostgreSQL 16.
 | The lease migration: a running build has a worker and a lease, a generated one the hash of its file, a new build is unclaimed; down and up keeps the builds | OPS-07 | `test_a_running_build_has_a_worker_and_a_lease`, `test_a_generated_build_has_the_hash_of_its_file`, `test_a_build_starts_unclaimed_with_no_attempts`, `test_the_lease_migration_goes_down_and_up_and_keeps_the_builds` |
 | The new settings default to 60 seconds, UTC and no extra protected idnumbers; a bad value is refused naming the variable | OPS-02 | `test_the_build_settings_default_to_a_minute_utc_and_the_two_protected_defaults_only`, `test_the_build_settings_are_read_from_the_environment`, `test_a_bad_build_setting_is_refused_and_the_message_names_the_variable`, `test_the_validation_config_adds_the_sites_protected_idnumbers_to_the_defaults` |
 | The worker's account has only the grants the README lists, and each is needed; no `shared` and no `INSERT` | SEC-02, OPS-10 | `test_the_readme_has_a_block_of_worker_grants`, `test_a_build_runs_with_only_the_documented_grants`, `test_every_documented_worker_grant_is_needed` |
+
+### Part 3: the build routes (`modules/studio/studio/builds_web.py`, `build_store.py`; FR-S-06 request side, FR-S-09, FR-S-10)
+
+`POST /api/packages/{id}/builds`, `GET /api/packages/{id}/builds`, `GET /api/builds/{id}` and `GET /api/builds/{id}/download`.
+Demo step: as a mentor, request a build of a stored package, watch it go from `queued` to `generated` in the build
+list, and download it; a build the harness failed is refused. Bloom level: Apply. **NOT VERIFIED:** a download of a
+file made by a real worker in a browser, the real account of a deployment, and that a downloaded file restores on
+Moodle 5.3 (until `studio record-restore` exists every build stays "not restore-tested"). The history route is added to
+design section 6 by this change. A build whose restore the harness failed is refused for download, where design section 5
+proposes it stays downloadable for diagnosis (to be settled in review). The SQL tests need `TEST_DATABASE_URL`, so **CI
+skips them**; they were run by hand on PostgreSQL 16.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| No session is 401, a learner 403, another course's mentor 403, an administrator reaches any course; an unknown or malformed id is 404; a package without a version cannot be built | FR-S-10, SEC-02, EXT-07 | `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_is_read_or_written`, `test_a_mentor_of_another_course_is_refused`, `test_an_administrator_reaches_any_course`, `test_an_unknown_or_malformed_id_is_a_404`, `test_a_package_without_a_version_cannot_be_built` |
+| A request needs the CSRF token and Origin before the package is looked up | SEC-09 | `test_a_request_needs_the_csrf_token_and_origin_before_the_package_is_looked_up` |
+| A full build of the current version is queued with the person in the session as author; a repeat request returns the build already waiting | FR-S-06 | `test_a_mentor_asks_for_a_full_build_of_the_current_version`, `test_the_author_is_the_person_in_the_session`, `test_a_repeat_request_returns_the_build_that_is_already_waiting` |
+| `sections-only` is refused until FR-S-07; an unknown mode, a body that is not JSON, too large or chunked is a 400, 413 or 411 | FR-S-07, SEC-05 | `test_sections_only_is_not_available_yet_and_nothing_is_asked_of_the_store`, `test_a_body_without_a_known_mode_is_a_400`, `test_a_body_over_the_cap_is_a_413_and_a_chunked_one_a_411` |
+| Without the audit entry nothing is queued; a database that is down is a 503; without a store that builds the answer says to set the two settings | OPS-06, OPS-02 | `test_an_audit_entry_that_cannot_be_written_is_a_503_that_says_nothing_was_queued`, `test_a_database_that_is_down_is_a_503`, `test_without_a_store_that_builds_the_answer_is_a_503_that_names_the_fix` |
+| A build is shown with its version, package hash, file hash and size, never its path; the view says whether it can be downloaded; a failure shows why; the history lists one package only | FR-S-09 | `test_a_generated_build_is_shown_with_its_hashes_and_without_its_path`, `test_the_view_says_whether_the_file_can_be_downloaded`, `test_a_failed_build_shows_why_and_a_failed_restore_shows_the_harness_message`, `test_the_build_history_lists_only_that_package_and_no_path`, `test_a_package_without_builds_has_an_empty_history` |
+| A file the harness has not tested goes out named `-not-restore-tested`; one that restored has a plain name; one that failed its restore, or is queued, running or failed, is a 409 that says what to do | FR-S-09, module rule 1 | `test_a_build_the_harness_has_not_tested_goes_out_named_not_restore_tested`, `test_a_build_that_restored_goes_out_with_a_plain_name`, `test_a_build_that_failed_its_restore_is_refused_with_the_harness_message`, `test_a_build_without_a_file_is_a_409_that_says_what_to_do`, `test_a_failed_build_repeats_why_it_failed` |
+| A file that no longer matches its hash is never sent; the temporary copy is removed after the answer and when the copy fails; the log holds neither the id, the key nor the content | FR-S-09, OPS-04 | `test_a_file_that_no_longer_matches_its_hash_is_a_500_and_nothing_is_sent`, `test_a_file_that_cannot_be_read_is_a_503_that_says_to_try_again`, `test_the_temporary_copy_is_removed_after_the_answer`, `test_the_temporary_copy_is_removed_when_the_copy_fails`, `test_the_log_names_the_request_and_never_the_file` |
+| A request adds one queued row for the current version; a repeat while queued or running returns it, a finished build does not stop a new one; another mode or version is another build | FR-S-06, FR-S-09 | `test_a_request_adds_one_queued_build_for_the_current_version`, `test_a_second_request_for_a_queued_or_running_build_returns_it`, `test_a_finished_build_does_not_stop_a_new_request`, `test_another_mode_or_another_version_is_another_build` |
+| Six requests at once make one build and one audit entry | OPS-10, OPS-06 | `test_requests_that_arrive_together_make_one_build` |
+| The audit entry `build.request` is written with the build and holds ids only; a repeat writes none; one that cannot be written adds no build | OPS-06 | `test_the_audit_entry_is_written_with_the_build`, `test_a_repeat_request_writes_no_second_entry`, `test_an_audit_entry_that_cannot_be_written_adds_no_build` |
+| A build is read with its version, course and reasons, or its file and restore result; the history is newest first and one package's | FR-S-09, FR-S-10 | `test_a_build_is_read_with_its_version_course_and_reasons`, `test_a_generated_build_is_read_with_its_file_and_restore_result`, `test_an_unknown_build_is_none`, `test_the_builds_of_a_package_are_listed_newest_first_and_only_its_own` |
+| The stored file is copied out when its hash matches; a changed file is removed and never handed out; a missing file is a storage failure | FR-S-09 | `test_the_stored_file_is_copied_out_when_its_hash_matches`, `test_a_stored_file_that_changed_is_removed_and_never_handed_out`, `test_a_stored_file_that_is_missing_is_a_storage_failure` |
+| The web account's grants include only reading a build and queueing one, each needed (create, list, export, request, read, history) | SEC-02, OPS-07 | `test_the_create_flow_works_with_only_the_documented_grants`, `test_every_documented_grant_is_needed` |
 
 ## Course Studio database tables (`modules/studio/migrations`), Release 2
 
