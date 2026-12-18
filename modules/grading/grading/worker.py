@@ -43,17 +43,20 @@ from .web.logs import configure_logging
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
 KINDS = ("fetch", "http_check", "write")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
-# Queued and due, or running with a lease that ran out: what `claim` would take.
-CLAIMABLE = (
-    "type = %s AND ((status = 'queued' AND run_after <= now()) OR "
-    "(status = 'running' AND lease_expires_at < now()))"
-)
-# A `write` job is never reclaimed (the queue; B4 R11): only a queued one is claimable.
-CLAIMABLE_WRITE = "type = %s AND status = 'queued' AND run_after <= now()"
+_QUEUED_AND_DUE = "status = 'queued' AND run_after <= now()"
+_LEASE_RAN_OUT = "status = 'running' AND lease_expires_at < now()"
 
 
 def claimable(kind: str) -> str:
-    return CLAIMABLE_WRITE if kind == "write" else CLAIMABLE
+    """The jobs of `kind` that `JobQueue.claim` would take, as a WHERE clause (one %s: the kind).
+
+    Queued and due, or running with a lease that ran out; but a `write` job is never reclaimed
+    (`claim` leaves out `type = 'write'` with an expired lease; B4 R11): it is left for the
+    mentor, so only a queued one counts (review on #468).
+    """
+    if kind == "write":
+        return f"type = %s AND {_QUEUED_AND_DUE}"
+    return f"type = %s AND (({_QUEUED_AND_DUE}) OR ({_LEASE_RAN_OUT}))"
 
 
 Connect = Callable[[str], Any]
@@ -246,7 +249,8 @@ def _check_http(url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
         return EXIT_PROBLEMS
     with database:
         waiting = database.execute(
-            f"SELECT count(*) FROM grading.job WHERE {CLAIMABLE}", ("http_check",)
+            f"SELECT count(*) FROM grading.job WHERE {claimable('http_check')}",
+            ("http_check",),
         ).fetchone()[0]
         database.execute("SELECT count(*) FROM grading.submission_check").fetchone()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
