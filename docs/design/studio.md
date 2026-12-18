@@ -143,6 +143,7 @@ Tables in schema `studio`. PRD §C1.5 names three tables and their main fields; 
 | `POST /api/packages` | create package, or import a zip (FR-S-02) | Mentor, Administrator |
 | `GET /api/packages/{id}` | current package content | Mentor (own), Administrator |
 | `PUT /api/packages/{id}` | save a new version and validate it (FR-S-03). Saving is light: it stores the version. Whether the validation result comes back in the same response or is queued for the worker and read from a status route (UI-04) is the OPS-10 decision of §12 item 36 | Mentor (own), Administrator |
+| `PUT /api/packages/{id}/activities/{idnumber}?base=<n>` | save the Markdown of one activity as a new version; a stale `base` is 409 and nothing is stored; no B1 check (item 36); added with the editor's item form | Mentor (own), Administrator |
 | `GET /api/packages/{id}/export` | zip download (FR-S-02) | Mentor (own), Administrator |
 | `GET /api/packages/{id}/preview/{section}` | rendered learner view (FR-S-05); `{section}` is the week `number`, digits only | Mentor (own), Administrator |
 | `GET /api/packages/{id}/outline` | weeks and activities of the current version, no body text (FR-S-01); added with the preview | Mentor (own), Administrator |
