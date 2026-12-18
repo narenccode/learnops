@@ -494,7 +494,11 @@ otherwise, and CI has no database yet.
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
 table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
 `NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
-are checked. Such a `generated` row cannot be changed until it has its hash again; its file is still named by `mbz_path`.
+are checked. What to do with those rows: a `running` row has no lease any more, so no worker takes it again; set it to `failed`
+(`UPDATE studio.build SET state = 'failed' WHERE id = ...`). A `generated` row cannot be changed, and that includes the
+restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
+named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
+runs both.
 The second one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 

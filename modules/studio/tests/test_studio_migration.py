@@ -404,3 +404,52 @@ def test_a_rollback_with_generated_and_running_builds_can_go_up_again(db: Any) -
             "UPDATE studio.build SET restore_state = 'failed' WHERE id = %s",
             (generated,),
         )
+
+
+@needs_database
+def test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash(
+    db: Any,
+) -> None:
+    """The README's Undo says what an administrator does with the rows a rollback left (review of #458):
+    a running row has no lease any more, so no worker takes it, and it is set to `failed`; a generated row
+    cannot be changed until its hash is back, and one update that sets the hash and the change passes."""
+    from studio import builds
+
+    version_id = version(db, package(db, course(db)))
+    generated = build(
+        db, version_id, state="generated", mbz_path="builds/1.mbz", mbz_sha256=HASH
+    )
+    running = build(
+        db,
+        version_id,
+        state="running",
+        claimed_by="worker-a",
+        lease_expires_at=_after(-5),  # a lease that had run out before the rollback
+    )
+    with open_store(URL, write=True) as store:
+        assert down(store, migrations(), "studio") is not None
+    with open_store(URL, write=True) as store:
+        up(store, migrations())
+    # No worker takes the running row again: a missing lease is not an expired one.
+    assert builds.claim_next(db, "worker-b", lease_seconds=60) is None
+    # It cannot be changed and stay `running`, but it can be set to `failed`.
+    with refused():
+        db.execute(
+            "UPDATE studio.build SET restore_state = 'failed' WHERE id = %s", (running,)
+        )
+    db.execute("UPDATE studio.build SET state = 'failed' WHERE id = %s", (running,))
+    assert one(db, "SELECT state FROM studio.build WHERE id = %s", running) == "failed"
+    # The generated row: a change without its hash is refused, a change that brings the hash back passes.
+    with refused():
+        db.execute(
+            "UPDATE studio.build SET restore_state = 'failed' WHERE id = %s",
+            (generated,),
+        )
+    db.execute(
+        "UPDATE studio.build SET restore_state = 'failed', mbz_sha256 = %s WHERE id = %s",
+        (HASH, generated),
+    )
+    assert (
+        one(db, "SELECT restore_state FROM studio.build WHERE id = %s", generated)
+        == "failed"
+    )
