@@ -287,6 +287,8 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
 ```
 
 **Not done, and not verified.**
+- **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
+  once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - No route or command queues a build yet (the build route and `studio build` are separate pull requests), so tests
   and the lab add a `studio.build` row by hand.
 - `sections-only` (FR-S-07), the build history and download (FR-S-09) and the harness's restore result are later.
@@ -297,7 +299,10 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
 when a worker starts, or failed after 3 takes. To remove one build, delete its `studio.build` row and the file named in
-its `mbz_path`; earlier builds are untouched. The migration `0002_build_lease` is undone under Database below.
+its `mbz_path`; earlier builds are untouched. A worker that dies between writing the file and recording it leaves a
+file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
+delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
+undone under Database below.
 
 ## Session and course access (FR-S-10)
 
@@ -486,7 +491,11 @@ The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 dat
 otherwise, and CI has no database yet.
 
 **Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0002_build_lease`: it removes the
-queue's columns and keeps every row (put the workers away first). The second one undoes `0001`, which **deletes every
+queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
+table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
+`NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
+are checked. Such a `generated` row cannot be changed until it has its hash again; its file is still named by `mbz_path`.
+The second one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash

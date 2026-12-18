@@ -362,3 +362,45 @@ def test_the_lease_migration_goes_down_and_up_and_keeps_the_builds(db: Any) -> N
         assert [m.name for m in pending(store, migrations())] == ["0002_build_lease"]
         up(store, migrations())
     assert one(db, columns, added) == 5
+
+
+@needs_database
+def test_a_rollback_with_generated_and_running_builds_can_go_up_again(db: Any) -> None:
+    """Review of #458: `down` keeps the rows but drops the hash and lease columns, so the builds a release
+    had generated or was running have neither when `up` runs again. The two constraints are added NOT VALID
+    so that rolling back and forward again works and no row is edited by hand; rows written after it are
+    still checked."""
+    version_id = version(db, package(db, course(db)))
+    generated = build(
+        db, version_id, state="generated", mbz_path="builds/1.mbz", mbz_sha256=HASH
+    )
+    running = build(
+        db,
+        version_id,
+        state="running",
+        claimed_by="worker-a",
+        lease_expires_at=_after(1),
+    )
+    with open_store(URL, write=True) as store:
+        assert down(store, migrations(), "studio") is not None
+    with open_store(URL, write=True) as store:
+        up(
+            store, migrations()
+        )  # stopped with CheckViolation before the constraints were NOT VALID
+    assert one(db, "SELECT count(*) FROM studio.build") == 2
+    states = {
+        row[0]: row[1]
+        for row in db.execute("SELECT id, state FROM studio.build").fetchall()
+    }
+    assert states == {generated: "generated", running: "running"}
+    # What was written after the rollback is checked as before.
+    with refused():
+        build(db, version_id, state="generated", mbz_path="builds/2.mbz")
+    with refused():
+        build(db, version_id, state="running")
+    # An old row that lost its hash cannot be changed until it has one again: the check runs on every update.
+    with refused():
+        db.execute(
+            "UPDATE studio.build SET restore_state = 'failed' WHERE id = %s",
+            (generated,),
+        )
