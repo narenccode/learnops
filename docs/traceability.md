@@ -2697,6 +2697,20 @@ invoked with supplied input, but does not read stored excerpts/checks or persist
 | FR-G-03 (part), design §9.5: criteria match by key, scores stay in range, evidence belongs to the criterion, quotes are exact and nonempty, failed checks cannot receive full marks, and totals are computed in code | `test_validation_matches_criteria_by_key_and_computes_total_in_code`, `test_mismatched_or_duplicate_criteria_are_unavailable`, `test_score_above_marking_table_maximum_is_unavailable`, `test_check_evidence_must_belong_to_the_matching_criterion`, `test_excerpt_evidence_is_scoped_to_its_own_criterion`, `test_duplicate_excerpt_ids_within_a_criterion_are_refused`, `test_empty_or_whitespace_quotes_are_refused`, `test_failed_check_forbids_full_marks_but_flags_a_partial_score` | — | Apply |
 | UI-05: every unavailable draft reason has a fixed user-facing message with no learner or model text | `test_unavailable_draft_reasons_have_safe_user_facing_text` | — | Apply |
 
+## Grading: the write worker (`modules/grading/grading/jobs/write_job.py`), Release 4
+
+Tests in `modules/grading/tests/test_write_job_postgres.py` (PostgreSQL 16, real approval events, a fake Moodle client
+that returns each of the library's outcomes; skipped without `TEST_DATABASE_URL`). Design §10.1, §13 row 23. The
+Moodle-side checks and the read-back are `libs/moodle_ws`'s, lab-verified in L4. Three deliberate breaks (a new key
+for each write, a stale version not checked, an unverified write counted as written) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-06, design §10.1, §9.5: a fully approved version is written once, with the sum of the approved scores, the previewed text and state `readyforrelease`, never released | `test_an_approved_version_is_written_with_the_sum_and_the_previewed_text`, `test_the_latest_event_wins` | — | Apply |
+| B4 R8, R11: the same approval is never written twice | `test_the_same_approval_is_never_written_twice` | — | Apply |
+| B4 R11, R14, design §10.1: each outcome ends the attempt (`written`, `unknown`, `mismatch`, `refused`) and the version's state, and nothing is retried | `test_each_outcome_ends_the_attempt_and_never_retries` | — | Analyse |
+| FR-G-05, FR-G-08, design §9.5: nothing is sent when a criterion is not approved, rejected or revoked, the version is stale, the table total is not the maximum grade, or a score is above its points | `test_a_criterion_not_yet_approved_blocks_the_write`, `test_a_rejected_or_revoked_criterion_blocks_the_write`, `test_a_stale_version_is_never_written`, `test_a_table_total_that_is_not_the_maximum_grade_is_refused`, `test_an_approved_score_above_the_criterions_points_is_refused`, `test_the_handler_fails_the_job_with_the_precondition` | — | Apply |
+
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4
 
 Tests in `modules/grading/tests/test_http_check_job.py` (no database; the http_ok check is a fake) and

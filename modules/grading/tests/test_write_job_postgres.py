@@ -1,0 +1,401 @@
+"""The write job on PostgreSQL 16 (FR-G-06; design §10.1; B4 R8, R11, R14; §13 row 23).
+
+Skipped unless TEST_DATABASE_URL names an EMPTY throwaway database and psycopg is installed. The
+shared and grading migrations are applied with the shared runner's discovery and reverted at the
+end. Moodle is a fake client: the Moodle-side checks and the read-back are the library's own
+(`libs/moodle_ws`, lab-verified in L4); here the fake returns each of its outcomes. Test data only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_fetch_cli import ENV
+
+from grading.jobs import write_job
+from grading.jobs.runner import Failed, JobContext
+from grading.jobs.queue import Job
+from moodle_ws import MoodleUnreachable
+from moodle_ws.grade_write import Outcome, WriteContext, WriteResult
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+ROOT = Path(__file__).resolve().parents[3]
+TABLE = {
+    "points_total": 10,
+    "criteria": [
+        {
+            "name": "Working demo",
+            "points": 6,
+            "full_marks_when": "It opens.",
+            "checks": [],
+        },
+        {
+            "name": "Report",
+            "points": 4,
+            "full_marks_when": "Two choices.",
+            "checks": [],
+        },
+    ],
+}
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+psycopg = pytest.importorskip("psycopg") if URL else None
+
+
+def _migrations() -> list[Any]:
+    from db_migrate.discovery import discover
+
+    found = discover(ROOT)
+    return [m for m in found if m.area == "shared"] + [
+        m for m in found if m.area == "grading"
+    ]
+
+
+@pytest.fixture(scope="module")
+def database() -> Iterator[Any]:
+    assert psycopg is not None
+    with psycopg.connect(URL, autocommit=True) as conn:
+        tables = conn.execute(
+            "SELECT count(*) FROM pg_tables "
+            "WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+        ).fetchone()
+        if tables[0]:
+            pytest.fail("TEST_DATABASE_URL must name an EMPTY throwaway database")
+        conn.execute(
+            "CREATE SCHEMA shared"
+        )  # the migration runner makes it, not a migration
+        for migration in _migrations():
+            with conn.transaction():
+                conn.execute(migration.up_sql)
+        yield conn
+        for migration in reversed(_migrations()):
+            with conn.transaction():
+                conn.execute(migration.down_sql)
+        conn.execute("DROP SCHEMA shared")
+
+
+class Assignment:
+    def __init__(self, max_grade: int = 10) -> None:
+        self.id, self.cmid, self.max_grade = 32, 84, max_grade
+
+
+class Moodle:
+    """A client whose one write returns `outcome`, or raises `failure`."""
+
+    def __init__(self, outcome: Outcome = Outcome.VERIFIED, *, uncertain: bool = False,
+                 failure: Exception | None = None) -> None:  # fmt: skip
+        self.outcome, self.uncertain, self.failure = outcome, uncertain, failure
+        self.writes: list[dict[str, Any]] = []
+
+    def call(self, settings: Any, function: str, params: Any) -> Any:
+        raise AssertionError(f"no Moodle call expected here: {function}")
+
+    def write_draft_grade(
+        self, params: Any, max_grade: object, context: Any
+    ) -> WriteResult:
+        self.writes.append({"params": params, "max_grade": max_grade})
+        if self.failure is not None:
+            raise self.failure
+        return WriteResult(
+            self.outcome, "fake", write_sent=True, uncertain=self.uncertain
+        )
+
+
+@pytest.fixture
+def fake_reads(monkeypatch: pytest.MonkeyPatch) -> list[Assignment]:
+    assignments = [Assignment()]
+    monkeypatch.setattr(
+        write_job, "get_assignments", lambda client, course: assignments
+    )
+    monkeypatch.setattr(
+        write_job,
+        "read_write_context",
+        lambda client, course, assignment: WriteContext(
+            course_id=course,
+            assignment_id=assignment,
+            comments_enabled=True,
+            separate_groups=False,
+        ),
+    )
+    return assignments
+
+
+def make_version(db: Any, state: str = "approved") -> uuid.UUID:
+    snapshot = db.execute(
+        "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, assignment_idnumber, "
+        "table_hash, parsed) VALUES ('moodle53', 6, 'week-2', %s, %s::jsonb) RETURNING id",
+        (uuid.uuid4().hex * 2, json.dumps(TABLE)),
+    ).fetchone()[0]
+    return db.execute(
+        "INSERT INTO grading.submission_version (site_id, moodle_course_id, assignment_idnumber, "
+        "learner_ref, version_key, moodle_snapshot, marking_table_snapshot_id, state) VALUES "
+        "('moodle53', 6, 'week-2', 21, %s, %s::jsonb, %s, %s) RETURNING id",
+        (
+            f"0:{uuid.uuid4().int % 10**9}",
+            json.dumps({"attempt_number": 0, "cmid": 84}),
+            snapshot,
+            state,
+        ),
+    ).fetchone()[0]
+
+
+def make_drafts(db: Any, version: uuid.UUID) -> uuid.UUID:
+    drafts = db.execute(
+        "INSERT INTO grading.draft_set (version_id, prompt_version, status) "
+        "VALUES (%s, 'grade_draft@1', 'ok') RETURNING id",
+        (version,),
+    ).fetchone()[0]
+    for key, score in (("1", 5), ("2", 3)):
+        db.execute(
+            "INSERT INTO grading.draft (draft_set_id, criterion_key, score, evidence, status) "
+            "VALUES (%s, %s, %s, %s::jsonb, 'ok')",
+            (drafts, key, score, json.dumps([{"kind": "check", "id": f"{key}.1"}])),
+        )
+    return drafts
+
+
+def decide(db: Any, version: uuid.UUID, drafts: uuid.UUID, key: str, action: str,
+           score: int | None, based_on: uuid.UUID | None = None) -> uuid.UUID:  # fmt: skip
+    after = (
+        {} if score is None else {"score": score, "feedback": f"Feedback for {key}."}
+    )
+    return db.execute(
+        "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
+        "based_on_event_id, approver_sub, before, after) VALUES (%s, %s, %s, %s, %s, "
+        "'mentor-sub-1', '{}'::jsonb, %s::jsonb) RETURNING id",
+        (version, drafts, key, action, based_on, json.dumps(after)),
+    ).fetchone()[0]
+
+
+def approved(db: Any) -> uuid.UUID:
+    version = make_version(db)
+    drafts = make_drafts(db, version)
+    decide(db, version, drafts, "1", "approve", 5)
+    decide(db, version, drafts, "2", "edit", 4)
+    return version
+
+
+def write(db: Any, version: uuid.UUID, moodle: Moodle) -> str:
+    return write_job.write_version(moodle, db, "moodle53", 6, version)  # type: ignore[arg-type]
+
+
+def attempt(db: Any, version: uuid.UUID) -> tuple[Any, ...]:
+    return db.execute(
+        "SELECT status, error_code, finished_at IS NOT NULL, intended FROM grading.write_attempt "
+        "WHERE version_id = %s",
+        (version,),
+    ).fetchone()
+
+
+def state(db: Any, version: uuid.UUID) -> str:
+    return str(
+        db.execute(
+            "SELECT state FROM grading.submission_version WHERE id = %s", (version,)
+        ).fetchone()[0]
+    )
+
+
+# --- a fully approved version is written once (design §10.1) ------------------------------------
+
+
+def test_an_approved_version_is_written_with_the_sum_and_the_previewed_text(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    moodle = Moodle()
+    assert write(database, version, moodle) == "written"
+    ((sent,),) = [(w["params"],) for w in moodle.writes]
+    assert sent["grade"] == 9.0 and sent["attemptnumber"] == 0 and sent["userid"] == 21
+    assert (
+        sent["workflowstate"] == "readyforrelease"
+    )  # never released (CLAUDE.md rule 5)
+    assert (sent["addattempt"], sent["applytoall"]) == (0, 0)
+    comment = sent["plugindata"]["assignfeedbackcomments_editor"]["text"]
+    assert (
+        comment
+        == "Working demo: 5 / 6\nFeedback for 1.\n\nReport: 4 / 4\nFeedback for 2."
+    )
+    status, error, finished, intended = attempt(database, version)
+    assert (status, error, finished) == ("written", None, True)
+    assert intended == {"grade": "9", "comment": comment, "state": "readyforrelease"}
+    assert state(database, version) == "written"
+    audit = database.execute(
+        "SELECT actor, action FROM shared.audit_log WHERE object_ids->>'version' = %s",
+        (str(version),),
+    ).fetchall()
+    assert audit == [("system:grading-write", "write_attempt.written")]
+
+
+def test_the_same_approval_is_never_written_twice(
+    database: Any, fake_reads: Any
+) -> None:
+    version = approved(database)
+    write(database, version, Moodle())
+    second = Moodle()
+    assert write(database, version, second) == "already_written"
+    assert second.writes == []  # B4 R8, R11
+
+
+@pytest.mark.parametrize(
+    ("moodle", "status", "version_state", "error"),
+    [
+        (
+            Moodle(Outcome.NEEDS_MENTOR_CONFIRMATION),
+            "unknown",
+            "write_unknown",
+            "needs_mentor_confirmation",
+        ),
+        (
+            Moodle(Outcome.NOT_VERIFIED, uncertain=True),
+            "unknown",
+            "write_unknown",
+            "not_verified",
+        ),
+        (Moodle(Outcome.NOT_VERIFIED), "mismatch", "conflict", "not_verified"),
+        (Moodle(Outcome.REFUSED_LOCKED), "refused", "refused", "refused_locked"),
+        (
+            Moodle(Outcome.REFUSED_ALREADY_GRADED),
+            "refused",
+            "refused",
+            "refused_already_graded",
+        ),
+        (
+            Moodle(failure=MoodleUnreachable("x")),
+            "unknown",
+            "write_unknown",
+            "moodle_error",
+        ),
+    ],
+    ids=[
+        "mentor confirms",
+        "lost answer",
+        "read-back differs",
+        "locked",
+        "already graded",
+        "no answer",
+    ],
+)
+def test_each_outcome_ends_the_attempt_and_never_retries(
+    database: Any,
+    fake_reads: Any,
+    moodle: Moodle,
+    status: str,
+    version_state: str,
+    error: str,
+) -> None:
+    version = approved(database)
+    assert write(database, version, moodle) == status
+    assert attempt(database, version)[:3] == (status, error, True)
+    assert state(database, version) == version_state
+    assert len(moodle.writes) == 1
+
+
+# --- nothing is sent unless every grading-side precondition holds -------------------------------
+
+
+def test_a_criterion_not_yet_approved_blocks_the_write(
+    database: Any, fake_reads: Any
+) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 5)  # criterion 2 has no decision
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "not_approved"
+    assert attempt(database, version) is None
+
+
+def test_a_rejected_or_revoked_criterion_blocks_the_write(
+    database: Any, fake_reads: Any
+) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 5)
+    first = decide(database, version, drafts, "2", "approve", 3)
+    decide(database, version, drafts, "2", "revoke", None, based_on=first)
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "not_approved"
+
+
+def test_the_latest_event_wins(database: Any, fake_reads: Any) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 5)
+    first = decide(database, version, drafts, "2", "approve", 3)
+    decide(database, version, drafts, "2", "edit", 2, based_on=first)
+    moodle = Moodle()
+    write(database, version, moodle)
+    assert moodle.writes[0]["params"]["grade"] == 7.0
+
+
+def test_a_stale_version_is_never_written(database: Any, fake_reads: Any) -> None:
+    version = approved(database)
+    database.execute(
+        "UPDATE grading.submission_version SET state = 'stale' WHERE id = %s",
+        (version,),
+    )
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "version_stale"
+
+
+def test_a_table_total_that_is_not_the_maximum_grade_is_refused(
+    database: Any, fake_reads: Any
+) -> None:
+    fake_reads[0].max_grade = 20
+    version = approved(database)
+    moodle = Moodle()
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, moodle)
+    assert raised.value.code == "grade_scale_mismatch"
+    assert moodle.writes == [] and attempt(database, version) is None
+
+
+def test_an_approved_score_above_the_criterions_points_is_refused(
+    database: Any, fake_reads: Any
+) -> None:
+    version = make_version(database)
+    drafts = make_drafts(database, version)
+    decide(database, version, drafts, "1", "approve", 7)  # criterion 1 has 6 points
+    decide(database, version, drafts, "2", "approve", 3)
+    with pytest.raises(write_job.NotWritable) as raised:
+        write(database, version, Moodle())
+    assert raised.value.code == "score_out_of_range"
+
+
+def test_the_handler_fails_the_job_with_the_precondition(
+    database: Any, fake_reads: Any
+) -> None:
+    import threading
+
+    version = make_version(database)
+    make_drafts(database, version)
+    job = Job(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        "write",
+        "moodle53",
+        6,
+        version,
+        {},
+        "running",
+        1,
+        1,
+        "w",
+        None,
+    )
+    handler = write_job.write_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda: Moodle(),  # type: ignore[arg-type, return-value]
+        ENV,
+    )
+    with pytest.raises(Failed) as raised:
+        handler(JobContext(job, threading.Event()))
+    assert raised.value.code == "not_approved"

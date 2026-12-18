@@ -35,12 +35,13 @@ from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
+from .jobs.write_job import WRITE_MAX_RUN_S, write_handler
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
-KINDS = ("fetch", "http_check")
+KINDS = ("fetch", "http_check", "write")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
 # Queued and due, or running with a lease that ran out: what `claim` would take. A `write` job is
 # never reclaimed, but no worker here takes write jobs.
@@ -121,7 +122,7 @@ def main(
     if settings.get("check"):
         if kind == "http_check":
             return _check_http(url, connect, stdout, stderr)
-        return _check(url, connect, transport, env, stdout, stderr)
+        return _check(kind, url, connect, transport, env, stdout, stderr)
     if settings.get("dry-run"):
         return _dry_run(kind, url, connect, stdout, stderr)
     configure_logging(env.get("GRADING_LOG_LEVEL", "INFO").strip().upper() or "INFO")
@@ -131,6 +132,9 @@ def main(
     if kind == "http_check":
         handlers: Any = {"http_check": http_check_handler(lambda: connect(url))}
         limit = HTTP_CHECK_MAX_RUN_S
+    elif kind == "write":
+        handlers = {"write": write_handler(lambda: connect(url), transport, env)}
+        limit = WRITE_MAX_RUN_S
     else:
         handlers = {"fetch": fetch_handler(lambda: connect(url), transport, env)}
         limit = FETCH_MAX_RUN_S
@@ -175,6 +179,7 @@ def _dry_run(kind: str, url: str, connect: Connect, out: TextIO, err: TextIO) ->
 
 
 def _check(
+    kind: str,
     url: str,
     connect: Connect,
     transport: Callable[[], MoodleTransport],
@@ -189,7 +194,7 @@ def _check(
         courses = database.execute(
             "SELECT DISTINCT site_id, moodle_course_id FROM grading.job "
             f"WHERE {CLAIMABLE} ORDER BY 1, 2",
-            ("fetch",),
+            (kind,),
         ).fetchall()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
     problems = 0
@@ -217,7 +222,7 @@ def _check(
             problems += 1
     if problems:
         return EXIT_PROBLEMS
-    print(messages.WORKER_CHECK_OK.format(courses=len(courses)), file=out)
+    print(messages.WORKER_CHECK_OK.format(courses=len(courses), kind=kind), file=out)
     return EXIT_OK
 
 

@@ -260,6 +260,33 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
 - **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
   a page that shows them.
 
+**The write worker** (`grading/jobs/write_job.py`; FR-G-06; design §10.1; §13 row 23):
+
+```text
+PYTHONPATH=../../libs python -m grading.worker write             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker write --dry-run   # the write jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker write --check     # settings, database, Moodle for queued writes
+```
+
+- A `write` job writes **one submission version**, and only when every criterion of its marking table is
+  resolved: the latest approval event of each (the one no later event is based on) is `approve` or `edit`.
+  A version that is `stale`, has no usable draft set, has a criterion not approved (or rejected or revoked),
+  or whose table total is not the assignment's maximum grade (`grade_scale_mismatch`) is refused, and the job
+  ends failed with that code. Nothing is sent.
+- The grade is the sum of the approved scores. The feedback is one block per criterion (name, score out of
+  points, the approved feedback), the text the mentor saw.
+- Order (design §10.1): a `grading.write_attempt` row with status `intent` first, keyed by the version and the
+  approval events, so **the same approval is never written twice**; then one `write_draft_grade` call
+  (`libs/moodle_ws`: Moodle's own checks, one send with state `readyforrelease`, the read-back); then the
+  attempt ends `written` (read-back verified), `unknown` (the answer was lost: the mentor decides, B4 R11, R14),
+  `mismatch` (the read-back differs) or `refused` (the library's outcome as the reason). The version's state
+  follows (`written`, `write_unknown`, `conflict`, `refused`), and each end is audited as `system:grading-write`.
+  A write job has one attempt (the queue). **Nothing releases a grade.**
+- **Not yet:** the `grading write` command and the web route that queue write jobs, and the review pages that
+  make the approval events. Tested on fakes only: no lab write through the worker yet.
+- **Undo:** a written grade is undone by the mentor in Moodle while it is unreleased (manual undo, the guide on
+  #186); LearnOps does not write it back. The library's write and undo steps were checked on the lab in L4.
+
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text
