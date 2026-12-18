@@ -2706,7 +2706,8 @@ for each write, a stale version not checked, an unverified write counted as writ
 review on #468, four more (an open intent counted as done, a refusal recorded as unknown, write jobs listed as
 reclaimable, a lost job left running) each failed a test; for the late-send race (vnaags), four more (the gate
 checks nothing, the transport never asks it, the recovery wait back to twice the run limit, no lease check before
-the intent) each failed a test. Design §10.1 precondition 2 is not built (README).
+the intent) each failed a test; after the re-review, the worker start not ending lost writes and `_end` not checking
+its own update each failed a test. Design §10.1 precondition 2 is not built (README).
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -2717,6 +2718,7 @@ the intent) each failed a test. Design §10.1 precondition 2 is not built (READM
 | B4 R11, design §5.3 (review on #468): an attempt a stopped worker left at `intent` becomes `unknown` (`worker_lost`) and is never written again; a recent one is left to the worker that may be sending it; the worker's start ends lost attempts and fails their write jobs | `test_an_old_open_attempt_becomes_unknown_and_nothing_is_sent_again`, `test_a_recent_open_attempt_is_left_to_the_worker_that_may_be_sending_it`, `test_the_worker_start_ends_lost_attempts_and_fails_their_jobs` | — | Analyse |
 | Design §10.1 (review on #468): a library error before the send is `refused` with the error's class, not `unknown`; a null feedback is no feedback; a score that is not a number is an approval without score | `test_each_outcome_ends_the_attempt_and_never_retries` (library refused / library error before the send), `test_a_null_feedback_is_written_as_no_feedback`, `test_a_score_that_is_not_a_number_is_an_approval_without_score` | — | Apply |
 | B4 R8, R11 (review on #468, vnaags): a handler the runner gave up on never sends: the send is gated on the lease, an open attempt and a send window; recovery waits past the window plus the longest Moodle call, so it never marks unknown an attempt whose send may still run | `test_an_open_gate_lets_the_one_send_through`, `test_a_lease_lost_after_the_intent_stops_the_send`, `test_an_intent_older_than_the_send_window_is_never_sent`, `test_an_attempt_recovery_ended_is_never_sent_and_keeps_its_outcome`, `test_a_lease_lost_before_the_intent_records_nothing`, `test_recovery_waits_past_the_send_window_and_the_longest_moodle_call` | — | Analyse |
+| B4 R11 (re-review on #468): `python -m grading.worker write` ends lost writes at its start (through `main`); its `--dry-run` and `--check` change nothing; an attempt another worker ended keeps that worker's outcome, with no second audit entry | `test_the_write_worker_ends_lost_writes_when_it_starts`, `test_the_write_worker_dry_run_and_check_end_nothing`, `test_an_attempt_another_worker_ended_keeps_that_workers_outcome` | — | Apply |
 | CLAUDE.md rule 9 (review on #468): `write --dry-run` and `write --check` list only queued write jobs, never a crashed one | `test_write_dry_run_and_check_list_only_queued_write_jobs` | — | Apply |
 
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4

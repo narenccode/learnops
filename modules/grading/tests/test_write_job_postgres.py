@@ -605,6 +605,119 @@ def test_recovery_waits_past_the_send_window_and_the_longest_moodle_call() -> No
     assert write_job.LOST_AFTER_S == write_job.lost_after_s(TransportLimits())
 
 
+def worker_write(db: Any, *args: str) -> tuple[int, str]:
+    """`python -m grading.worker write ...` against the test database; the loop stops at once."""
+    import io
+    import threading
+
+    from test_fetch_cli import FakeMoodle
+
+    from grading.worker import main as worker_main
+
+    out, err, stop = io.StringIO(), io.StringIO(), threading.Event()
+    stop.set()
+    code = worker_main(
+        ["write", *args],
+        environ={**ENV, "GRADING_DATABASE_URL": URL},
+        transport=FakeMoodle,
+        out=out,
+        err=err,
+        stop=stop,
+    )
+    return code, err.getvalue()
+
+
+def lost_write(db: Any) -> tuple[uuid.UUID, uuid.UUID]:
+    """An old open attempt and its write job, running with an expired lease: a stopped worker's."""
+    from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+
+    db.execute("DELETE FROM grading.job WHERE type = 'write'")
+    version = approved(db)
+    left_open(db, version, 3600)
+    job = JobQueue(db, QueueSettings()).enqueue(
+        JobRequest(
+            uuid.uuid4(),
+            "write",
+            "moodle53",
+            6,
+            f"write:{version}:w",
+            version_id=version,
+        )
+    )
+    db.execute(
+        "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = 'write@w#1', "
+        "lease_expires_at = now() - interval '1 minute', started_at = now() - interval '1 hour' "
+        "WHERE id = %s",
+        (job.id,),
+    )
+    return version, job.id
+
+
+def job_status(db: Any, job: uuid.UUID) -> tuple[Any, ...]:
+    return db.execute(
+        "SELECT status, error_code FROM grading.job WHERE id = %s", (job,)
+    ).fetchone()
+
+
+def test_the_write_worker_ends_lost_writes_when_it_starts(database: Any) -> None:
+    # Through `main`, not end_lost_writes itself (re-review on #468): the start of the worker is
+    # what ends an attempt that no later job for the same approval ever meets.
+    version, job = lost_write(database)
+    assert worker_write(database) == (0, "")
+    assert attempt(database, version)[:3] == ("unknown", "worker_lost", True)
+    assert state(database, version) == "write_unknown"
+    assert job_status(database, job) == ("failed", "worker_lost")
+
+
+@pytest.mark.parametrize("mode", ["--dry-run", "--check"])
+def test_the_write_worker_dry_run_and_check_end_nothing(
+    database: Any, mode: str
+) -> None:
+    version, job = lost_write(database)
+    code, _ = worker_write(database, mode)
+    assert code == 0  # CLAUDE.md rule 9: these modes change nothing
+    assert attempt(database, version)[:2] == ("intent", None)
+    assert state(database, version) == "write_queued"
+    assert job_status(database, job) == ("running", None)
+
+
+def test_an_attempt_another_worker_ended_keeps_that_workers_outcome(
+    database: Any, fake_reads: Any
+) -> None:
+    # `_end` changes the version and audits only when its own update ended the attempt.
+    version = approved(database)
+
+    class Overtaken(Moodle):
+        def write_draft_grade(
+            self, params: Any, max_grade: object, context: Any
+        ) -> WriteResult:
+            database.execute(  # another worker (recovery) ends the attempt meanwhile
+                "UPDATE grading.write_attempt SET status = 'unknown', error_code = 'worker_lost', "
+                "finished_at = now() WHERE version_id = %s",
+                (version,),
+            )
+            database.execute(
+                "UPDATE grading.submission_version SET state = 'write_unknown' WHERE id = %s",
+                (version,),
+            )
+            return super().write_draft_grade(params, max_grade, context)
+
+    before = audits(database, version)
+    assert write(database, version, Overtaken()) == "already_ended"
+    assert attempt(database, version)[:2] == ("unknown", "worker_lost")
+    assert state(database, version) == "write_unknown"
+    assert audits(database, version) == before  # no entry of this worker's
+
+
+def audits(db: Any, version: uuid.UUID) -> int:
+    return int(
+        db.execute(
+            "SELECT count(*) FROM shared.audit_log WHERE object_ids->>'version' = %s",
+            (str(version),),
+        ).fetchone()[0]
+    )
+
+
 # --- small points of the review on #468 -----------------------------------------------------------
 
 

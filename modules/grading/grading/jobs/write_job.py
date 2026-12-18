@@ -539,6 +539,9 @@ def write_handler(
         try:
             gate = SendGate(database, context.lease_lost)
             client = MoodleClient(site, GatedTransport(transport(), gate))
+            # The status is not used: every outcome, `in_progress` included, ends this job as done.
+            # A write job is never retried, and `in_progress` means another worker holds the attempt
+            # and ends it itself; recovery ends it if that worker stops (review on #468).
             write_version(
                 client,
                 database,
