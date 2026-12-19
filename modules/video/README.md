@@ -716,7 +716,7 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
 
 `compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
 `modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default** and **NOT VERIFIED**: the image
-was built once on the lab on 2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and is to be rebuilt) but the service has not been started, and nothing calls it yet (the
+was built once on the lab on 2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt on the lab the same day, and the rebuild passed, see below) but the service has not been started, and nothing calls it yet (the
 transport for the `local` model provider is a separate pull request). The three gates of the decision (resources, prompt and text handling, network) must be `VERIFIED` before any real
 transcript is sent; until then only a made-up transcript is used.
 
