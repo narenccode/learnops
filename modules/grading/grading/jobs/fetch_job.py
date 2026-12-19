@@ -43,6 +43,7 @@ from moodle_ws import (
 
 from ..excerpts import ExcerptSettings, excerpt, load_excerpt_settings
 from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
+from .draft_job import queue_draft
 from .queue import (
     Database,
     Job,
@@ -343,7 +344,10 @@ def _start_checks(
     stored now: `fail` when the learner gave none or two, `error` when the text could not be
     read. Neither counts as a pass. The sandboxed checks will join the same run."""
     checks = http_ok_checks(table)
+    run_id = job.run_id if job else uuid.uuid4()
     if not checks:
+        # Nothing to test here: the draft can start (its sandboxed criteria wait, checks_not_run).
+        queue_draft(database, settings, run_id, site_id, course_id, version_id, None)
         return
     run = database.execute(
         "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
@@ -366,10 +370,11 @@ def _start_checks(
                     NO_DEMO_EVIDENCE.format(reason=reason),
                 ),
             )
+        queue_draft(database, settings, run_id, site_id, course_id, version_id, run)
         return
     JobQueue(database, settings).enqueue(
         JobRequest(
-            run_id=job.run_id if job else uuid.uuid4(),
+            run_id=run_id,
             type="http_check",
             site_id=site_id,
             moodle_course_id=course_id,

@@ -291,7 +291,9 @@ def run_worker(moodle: FakeMoodle, db: Any) -> str:
     deadline = time.monotonic() + 15
     status = ""
     while time.monotonic() < deadline:
-        status = db.execute("SELECT status FROM grading.job").fetchone()[0]
+        status = db.execute(
+            "SELECT status FROM grading.job WHERE type = 'fetch'"
+        ).fetchone()[0]
         if status != "running" and (status != "queued" or moodle.functions):
             break
         time.sleep(0.05)

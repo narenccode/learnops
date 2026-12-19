@@ -1,7 +1,8 @@
 """The `draft` job (FR-G-03; design §4.3d, §5.3, §9.5; §13 row 20): one model call per version.
 
-A `draft` job drafts one version once its checks have their results (queuing it after the fetch and
-the `http_check` result, and the worker command, come in the next pull request). The job:
+A draft is queued when a version's checks have their results: at once when its table has no
+`http_ok` check or the learner gave no demo link, otherwise when the `http_check` job has stored
+its result (`queue_draft`, in the same transaction). The job then:
 1. skips a version that is `stale`, and one that already has a draft set for this check run; any
    other version not `fetched` or `checked`, and a check run of another version, fail the job;
 2. decides which criteria can be drafted. A criterion is left out of the model call and stored
@@ -42,7 +43,7 @@ from ..draft_schemas import (
     GradeDraftInputV1,
 )
 from ..draft_task import PROMPT_DIR, TASK_NAME, DraftOutputInvalid, run_grade_draft
-from .queue import Database, Job, still_held
+from .queue import Database, Job, JobQueue, JobRequest, QueueSettings, still_held
 from .runner import Failed, Handler, JobContext, Retry
 
 # Proposed: one model call, its one retry, and the stores around them. The worker gives it to the
@@ -58,6 +59,30 @@ JUDGEMENT: Final = "judgement_not_checked"
 def current_prompt_version() -> str:
     """The prompt the next draft uses, as `result.meta` logs it (for example grade_draft/v1)."""
     return load_prompt(TASK_NAME, PROMPT_DIR).prompt_version
+
+
+def queue_draft(
+    database: Database,
+    settings: QueueSettings,
+    run_id: uuid.UUID,
+    site_id: str,
+    course_id: int,
+    version_id: uuid.UUID,
+    check_run: uuid.UUID | None,
+) -> None:
+    """Queue the version's draft once (design §5.3 key); call it inside the caller's transaction."""
+    version = current_prompt_version()
+    JobQueue(database, settings).enqueue(
+        JobRequest(
+            run_id=run_id,
+            type="draft",
+            site_id=site_id,
+            moodle_course_id=course_id,
+            idempotency_key=f"draft:{version_id}:{check_run or 'none'}:{version}",
+            payload={"check_run": None if check_run is None else str(check_run)},
+            version_id=version_id,
+        )
+    )
 
 
 @dataclass(frozen=True)

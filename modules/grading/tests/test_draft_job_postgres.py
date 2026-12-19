@@ -8,6 +8,7 @@ to shared.model_calls by the real PostgresCallLogger. Test data only.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import threading
@@ -17,16 +18,22 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_fetch_cli import ENV, FakeMoodle
 
 import model_interface as model
+from grading.http_ok import HttpOkResult
 from grading.jobs import draft_job
+from grading.jobs.fetch_job import fetch_course
+from grading.jobs.http_check_job import http_check_handler
 from grading.jobs.queue import Job
 from model_interface.providers.transport import DEFAULT_TIMEOUT_S
 from model_interface.runner import MAX_ATTEMPTS
 from grading.jobs.runner import Failed, JobContext, Retry
+from grading.worker import main as worker_main
 from model_interface.call_log import reset_call_logger
 from model_interface.providers import FakeProvider, get_provider, reset_provider
 from model_interface.registry import DEFAULT_REGISTRY
+from moodle_ws import MoodleClient, load_site
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 ROOT = Path(__file__).resolve().parents[3]
@@ -443,6 +450,82 @@ def test_a_checked_version_is_drafted(db: Any, fake: FakeProvider) -> None:
     answer(fake, db, v, run, ANSWER)
     assert draft_job.draft_version(db, v, run) == "drafted"
     assert state(db, v) == "drafted"
+
+
+# --- when a draft is queued (design §5.3) --------------------------------------------------------
+
+
+def draft_jobs(db: Any) -> list[str]:
+    return [
+        key
+        for (key,) in db.execute(
+            "SELECT idempotency_key FROM grading.job WHERE type = 'draft' ORDER BY created_at"
+        ).fetchall()
+    ]
+
+
+def test_a_fetched_version_without_an_http_check_queues_its_draft_at_once(
+    db: Any,
+) -> None:
+    db.execute(
+        "INSERT INTO grading.assignment_key (site_id, moodle_course_id, cmid, b1_idnumber, "
+        "confirmed_by) VALUES ('moodle53', 6, 84, 'week-2-project', 'mentor-sub-1')"
+    )
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    fetch_course(client, db, "moodle53", 6)
+    fetch_course(client, db, "moodle53", 6)  # the same version again: queued once
+    (stored,) = db.execute("SELECT id FROM grading.submission_version").fetchone()
+    assert draft_jobs(db) == [f"draft:{stored}:none:grade_draft/v1"]
+
+
+def test_storing_the_http_check_result_queues_the_draft_for_that_check_run(
+    db: Any,
+) -> None:
+    v = version(db)
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id", (v,)
+    ).fetchone()[0]
+    payload = {"check_run": str(run), "demo_url": "https://demo.example.org/",
+               "checks": [{"key": "1.1", "arg": "demo_url"}]}  # fmt: skip
+    job_id, run_id = uuid.uuid4(), uuid.uuid4()
+    db.execute(
+        "INSERT INTO grading.job (id, run_id, type, site_id, moodle_course_id, version_id, "
+        "payload, status, attempts, max_attempts, lease_owner, lease_expires_at, "
+        "idempotency_key, started_at) VALUES (%s, %s, 'http_check', 'moodle53', 6, %s, "
+        "%s::jsonb, 'running', 1, 5, 'w', now() + interval '1 minute', %s, now())",
+        (job_id, run_id, v, json.dumps(payload), f"http_check:{uuid.uuid4()}"),
+    )
+    job = Job(job_id, run_id, "http_check", "moodle53", 6, v, payload,
+              "running", 1, 5, "w", None)  # fmt: skip
+    handler = http_check_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda url: HttpOkResult("pass", None, 200, 12),
+    )
+    handler(JobContext(job, threading.Event()))
+    assert draft_jobs(db) == [f"draft:{v}:{run}:grade_draft/v1"]
+
+
+# --- the worker command -----------------------------------------------------------------------
+
+
+def run_worker(*args: str, env: dict[str, str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    stop = threading.Event()
+    stop.set()
+    code = worker_main(["draft", *args], environ=env, out=out, err=err, stop=stop)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_check_tests_the_model_settings_and_call_log_and_calls_no_model(
+    db: Any,
+) -> None:
+    base = {"GRADING_DATABASE_URL": URL}
+    code, out, _ = run_worker("--check", env={**base, "MODEL_PROVIDER": "local"})
+    assert (
+        code == 0 and "MODEL_PROVIDER is local" in out and "No model was called" in out
+    )
+    code, _, err = run_worker("--check", env={**base, "MODEL_PROVIDER": "fake"})
+    assert code == 1 and "MODEL_PROVIDER" in err
 
 
 # --- the runner's handler -----------------------------------------------------------------------
