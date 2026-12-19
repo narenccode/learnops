@@ -346,7 +346,7 @@ build. No route queues a build and no command runs one yet.
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. The command `studio import-mbz` and the upload route are later
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
 slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 

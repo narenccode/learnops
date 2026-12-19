@@ -3111,8 +3111,8 @@ stay `checks_not_run`.
 ## FR-S-08: reverse import of a `.mbz` (`modules/studio/studio/reverse`), Release 2, library only
 
 Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
-protected item to the backup and show each named in the report. Bloom level: Analyse. The command `studio import-mbz`, the upload route
-and `POST /api/imports` are later slices. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+protected item to the backup and show each named in the report. Bloom level: Analyse. `POST /api/imports` is in the section on the upload route below; the command
+`studio import-mbz` is a later slice. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
 (restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
 open with the guide: this slice reports and skips, which is the design's proposal.
 
