@@ -1,6 +1,7 @@
 # Lab model candidate (decision 0032): the llama.cpp HTTP server (`llama-server`), built from the pinned commit of the
-# tag v1.2.0, with no model inside and no web app. NOT VERIFIED: this file has not been built yet (the three gates of
-# decision 0032 come first; the first build also confirms the points marked "checked by the first build" below).
+# tag v1.2.0, with no model inside and no web app. Built on the lab VM on 2026-12-19 (decision 0032, "Build check"):
+# the server target builds with the options below and reports the pinned commit. NOT VERIFIED: the running container
+# and the three gates of the decision.
 # Build from this folder:  docker build -t learnops-video-model modules/video/docker/model
 # Why our own file and not the project's `.devops/cpu.Dockerfile`: that one also builds the web chat app with Node and
 # npm packages, which we do not need and which would need a licence check (C-11). Here only the server is built, and the

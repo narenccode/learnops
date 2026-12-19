@@ -101,6 +101,15 @@ Four checks, run once after the first start, output pasted into the results:
 3. On the host: `docker port <container>` prints nothing and `ss -ltn` shows no new listening port.
 4. From inside the container: a connection to an outside address fails.
 
+## Build check (lab, 2026-12-19)
+
+The image was built on the `tools` VM from `modules/video/docker/model/Dockerfile` (pull request #496), with `docker compose -p learnops --profile model build video-model`. The checks that the first build was to settle:
+
+- **The Dockerfile's commit check passed** (the build stops if `git rev-parse HEAD` is not the pinned commit), and the built `llama-server --version` reports commit `7b923e6` (the pinned `7b923e60…`), `version: 1.2.0-dev (build 1, commit 7b923e6)`, built with GNU 11.4.0.
+- **The server builds without its web app:** with `-DLLAMA_BUILD_UI=OFF` the target `llama-server` built to 100% (about 2.5 minutes on the VM's cores); no Node or npm is in the image.
+- **No CMake option was ignored:** the log has no "Manually-specified variables were not used" block, so `LLAMA_BUILD_UI`, `LLAMA_BUILD_TESTS`, `LLAMA_BUILD_EXAMPLES` and `LLAMA_CURL` are known to this tag. The log has one CMake warning, from the bundled `vendor/cpp-httplib` (not from our options; its text was not examined).
+- The image is 156 MB on disk (41 MB compressed). Nothing was started and no weights were downloaded; **the three gates stay NOT VERIFIED**.
+
 ## Not checked or not known yet
 
 - **Speed.** I have not measured tokens per second on this VM. The 30-minute budget (G-7) covers the whole path from recording to captions, chapters and index. The speech server took about 0.2 times real time on a generated 60-second tone on 19 December 2026 (a tone is not speech, so this is only a hint); the share left for chapters and summary is whatever remains after the real speech run, and the measurement decides whether this model is usable at all.

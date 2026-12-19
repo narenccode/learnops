@@ -3016,7 +3016,7 @@ checked on the lab, not by this test.
 
 ## Lab model service in Compose (FR-V-05, FR-V-06, part; decision 0032)
 
-`video-model` in `compose.yaml`, `modules/video/docker/model/Dockerfile` and `fetch_weights.py`. **NOT VERIFIED:** the image has not been built, the
+`video-model` in `compose.yaml`, `modules/video/docker/model/Dockerfile` and `fetch_weights.py`. The image was **built on the lab** (2026-12-19, decision 0032 "Build check"). **NOT VERIFIED:** the
 service has not been started and no weights were downloaded; the tests read the files and check the fetcher on temporary files only. Nothing calls
 the service yet (the model transport is a later pull request). Gates 1 to 3 of the decision are checked on the lab, not by these tests.
 

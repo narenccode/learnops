@@ -715,9 +715,9 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
 ## Model service (lab candidate, decision 0032)
 
 `compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
-`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default** and **NOT VERIFIED**: it
-has not been built or started yet, and nothing calls it yet (the transport for the `local` model provider is a separate pull
-request). The three gates of the decision (resources, prompt and text handling, network) must be `VERIFIED` before any real
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default** and **NOT VERIFIED**: the image
+was built on the lab on 2026-12-19 (decision 0032, "Build check") but the service has not been started, and nothing calls it yet (the
+transport for the `local` model provider is a separate pull request). The three gates of the decision (resources, prompt and text handling, network) must be `VERIFIED` before any real
 transcript is sent; until then only a made-up transcript is used.
 
 ```
@@ -739,8 +739,9 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   read-only root, no capabilities, not root. The 8 GiB is an **estimate** until the gate 2 run measures the peak.
 - **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
   not a limit on the whole call.
-- **NOT VERIFIED:** that the server builds without its web app (`LLAMA_BUILD_UI=OFF`) and with the other CMake options of the
-  Dockerfile, the container itself, the weights download, and every row of the gates. A model call from the worker (the transport and
+- **Built on the lab:** the server target builds with `LLAMA_BUILD_UI=OFF` and the other CMake options (none reported as unused);
+  the image is 156 MB and `llama-server --version` reports commit `7b923e6`.
+- **NOT VERIFIED:** the running container, the weights download, and every row of the gates. A model call from the worker (the transport and
   its total-timeout setting) comes in the next pull request.
 
 ## BigBlueButton intake (FR-V-09, part)
