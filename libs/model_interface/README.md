@@ -254,7 +254,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   `duration_s` are not checked (guide's decisions, `docs/decisions/0001`, rows 10 and 11): sort by
   `start` yourself.
 - **Every attempt is logged** (PRD B5.3 "every call"; guide, issue #186, 23 Nov 2026) through the same
-  call logger as `run()`: one `CallRecord` with `kind="speech"` and `task="speech.transcribe"` per
+  call logger as `run()`: one `CallRecord` with `kind="speech"` and `task="speech_transcribe"` (the table accepts only letters, digits and `_`) per
   attempt, also a failed one. The record holds the transcript meta only (provider, model,
   `duration_s`, `latency_ms`, `cost_estimate`): no audio path, no transcript text, no token counts.
   A provider failure, or a reply whose meta breaks the contract, is logged with the unknown values
