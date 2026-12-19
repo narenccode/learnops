@@ -1,7 +1,7 @@
 # 0032. Video: the lab language-model endpoint (llama.cpp server, OpenAI-compatible chat)
 
 **Date:** 2026-12-19
-**Status:** **Proposed.** Nothing is installed or downloaded yet. **Decided by the owner (Nagashree) and the peer reviewer (Harshitha, owner of `libs/model_interface`).** It follows the same rule as decision 0031 (guide, [issue #112](https://github.com/narenccode/learnops/issues/112)): lab candidates are decided by the owner and the peer; the **production** choice and the hosted provider stay the guide's (Q19, Q67). It becomes `Accepted` when the peer approves this pull request. The three gates below stay closed until their evidence is in this file.
+**Status:** **Accepted** (the peer approved and merged the pull request of this decision, #486, on 2026-12-19). The files that implement it (compose service, Dockerfile, weights fetcher) are in pull request #496, which is **not merged yet**; nothing is installed or downloaded yet. **Decided by the owner (Nagashree) and the peer reviewer (Harshitha, owner of `libs/model_interface`).** It follows the same rule as decision 0031 (guide, [issue #112](https://github.com/narenccode/learnops/issues/112)): lab candidates are decided by the owner and the peer; the **production** choice and the hosted provider stay the guide's (Q19, Q67). It becomes `Accepted` when the peer approves this pull request. The three gates below stay closed until their evidence is in this file.
 **Scope:** the lab, and made-up test text only until all three gates are `VERIFIED`. This is an evaluation candidate, not a production workflow.
 **Number:** 0032 (0031 is the last number on `main`).
 **Requirements:** PRD B5.1, B5.2, B5.3, C-10, C-11, C-12, FR-M-01, FR-V-05, FR-V-06, G-7; design Q19 (the endpoint's protocol, only for the `local` provider)
@@ -100,6 +100,16 @@ Four checks, run once after the first start, output pasted into the results:
 2. From each other service (`video-web`, `video-upload-hooks`, `video-tusd`, the database, `learnops-gw`, and the speech service): the same request fails, and so does a `POST /v1/chat/completions`. A short loop over `docker compose ps --services` skips none.
 3. On the host: `docker port <container>` prints nothing and `ss -ltn` shows no new listening port.
 4. From inside the container: a connection to an outside address fails.
+
+## Build check (lab, 2026-12-19)
+
+The image was built on the `tools` VM from `modules/video/docker/model/Dockerfile` (pull request #496), with `docker compose -p learnops --profile model build video-model`. The checks that the first build was to settle:
+
+- **The Dockerfile's commit check passed** (the build stops if `git rev-parse HEAD` is not the pinned commit), and the built `llama-server --version` reports commit `7b923e6` (the pinned `7b923e60…`), `version: 1.2.0-dev (build 1, commit 7b923e6)`, built with GNU 11.4.0.
+- **The target `llama-server` built** to 100% in about 2.5 minutes, with no Node or npm in the image, and no CMake option was ignored (the log has no "Manually-specified variables were not used" block, so `LLAMA_BUILD_UI`, `LLAMA_BUILD_TESTS`, `LLAMA_BUILD_EXAMPLES` and `LLAMA_CURL` are known to this tag). The one CMake warning is from the bundled `vendor/cpp-httplib`: "OpenSSL not found, HTTPS support disabled", which is wanted (the server speaks plain HTTP on the internal network only).
+- **Finding: the first build was not "without the web app".** `LLAMA_BUILD_UI=OFF` only skips building the UI from source. At this commit `llama-server` always links a UI library, and `LLAMA_USE_PREBUILT_UI` (default ON) made the build download `https://huggingface.co/buckets/ggml-org/llama-ui/resolve/latest/dist.tar.gz` (an unpinned "latest" archive; "archive verified and extracted", 301 assets embedded). That breaks "no web app" and "pinned" above. The Dockerfile now sets `-DLLAMA_USE_PREBUILT_UI=OFF` (which forbids that download, from `scripts/ui-assets.cmake` and `ui/apps/chat/CMakeLists.txt` at the pinned commit); the first image is not to be used. The web page is refused at run time too (`--no-webui`).
+- **Rebuild (lab, 2026-12-19, from commit `6ed10de`):** `build_exit=0`. A search of the build log for `huggingface` finds nothing; the `UI:` lines say "no assets available - building without an embedded UI" and "UI: embedded 0 assets" (the line "prebuilt UI version: latest" only prints the option's default value; no archive was fetched). `llama-server --version` still reports `1.2.0-dev (build 1, commit 7b923e6)`. So the server builds without any UI and the build downloads nothing but the pinned source.
+- The first image was 156 MB on disk (41 MB compressed). Nothing was started and no weights were downloaded; **the three gates stay NOT VERIFIED**.
 
 ## Not checked or not known yet
 
