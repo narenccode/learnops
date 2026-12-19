@@ -741,8 +741,9 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   not a limit on the whole call.
 - **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
   **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
-  rebuilt image is **not built yet**. The web page is also refused at run time (`--no-webui`).
-- **NOT VERIFIED:** the rebuilt image, the running container, the weights download, and every row of the gates. A model call from the worker (the transport and
+  rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
+  refused at run time (`--no-webui`).
+- **NOT VERIFIED:** the running container, the weights download, and every row of the gates. A model call from the worker (the transport and
   its total-timeout setting) comes in the next pull request.
 
 ## BigBlueButton intake (FR-V-09, part)

@@ -1,7 +1,7 @@
 # Lab model candidate (decision 0032): the llama.cpp HTTP server (`llama-server`), built from the pinned commit of the
 # tag v1.2.0, with no model inside and no web app. The first lab build (2026-12-19, decision 0032, "Build check") reported
 # the pinned commit but also showed that the default build downloads an unpinned prebuilt web UI; that is switched off
-# below (LLAMA_USE_PREBUILT_UI=OFF). NOT VERIFIED: the rebuilt image, the running container and the three gates.
+# below (LLAMA_USE_PREBUILT_UI=OFF). The rebuild passed on the lab (no download, 0 assets). NOT VERIFIED: the running container and the three gates.
 # Build from this folder:  docker build -t learnops-video-model modules/video/docker/model
 # Why our own file and not the project's `.devops/cpu.Dockerfile`: that one also builds the web chat app with Node and
 # npm packages, which we do not need and which would need a licence check (C-11). Here only the server is built, and the
@@ -22,8 +22,8 @@ RUN git init -q . \
 # Static build of the server only: no tests, no examples, no network client in the server (LLAMA_CURL=OFF). No web app:
 # LLAMA_BUILD_UI=OFF means "do not build the UI from source with Node", but at this commit the server always links a UI
 # library, and with LLAMA_USE_PREBUILT_UI on (the default) the build downloads an unpinned "latest" archive from Hugging
-# Face and embeds it (seen in the first lab build). LLAMA_USE_PREBUILT_UI=OFF forbids that download; the rebuild shows
-# whether the server then builds with an empty UI table. The CPU instructions are those of the machine that builds it:
+# Face and embeds it (seen in the first lab build). LLAMA_USE_PREBUILT_UI=OFF forbids that download; the rebuild
+# showed the server then builds with an empty UI table ("embedded 0 assets"). The CPU instructions are those of the machine that builds it:
 # build on the VM that runs it.
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
         -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF \
