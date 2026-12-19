@@ -28,6 +28,8 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - The front-end setup: session, package list and package page, served at `/app/`.
 - The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
 - The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
+- Validation of every stored version by the worker (B1 and the checker's rules).
+- Reading a Moodle backup back into a course package (library).
 
 ### Known limitations
 
