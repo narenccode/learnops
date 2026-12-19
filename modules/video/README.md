@@ -6,8 +6,13 @@ Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not c
   routes, and the commands for re-processing, retention and removal.
 - **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
   the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
-  list, lesson page, review page, snippet button), the BigBlueButton intake and the Video smoke test.
-- **Still missing:** running retention on a schedule, and the last BigBlueButton poll on the status page (see the "Not built" lines below).
+  list, lesson page, review page, snippet button) and the Video smoke test.
+- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
+  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
+  recordings cannot be matched to courses until it exists.
+- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
+  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
+  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
   **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
