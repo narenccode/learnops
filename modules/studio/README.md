@@ -215,9 +215,8 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   `<slug>-v<n>.mbz` when the harness has said it restores, and `<slug>-v<n>-not-restore-tested.mbz` until it has.
   A build whose restore the harness **failed** is not handed out: 409 `restore_failed` with the harness's message.
   A build that is queued or running is 409 `build_not_ready`; one that failed is 409 `build_failed` with the
-  reasons the worker wrote. Design section 5 proposes that a failed restore stays downloadable for diagnosis; this
-  version refuses it, so that nobody restores a file the harness rejected. **This is waiting for the guide's
-  decision (design section 12 item 42):** until he answers, the design text and this behaviour differ on purpose.
+  reasons the worker wrote. The file is refused so that nobody restores one the harness rejected; it stays in
+  storage, so an administrator can diagnose it (decided by the guide, design section 12 item 42).
 - **The file is checked on the way out.** Its SHA-256 is compared with the one the worker saved; a file that no
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.
