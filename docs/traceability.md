@@ -2710,7 +2710,8 @@ the intent) each failed a test; after the re-review, the worker start not ending
 its own update each failed a test. For the Moodle-side preconditions, six more (the submission not re-read, a
 changed one not made stale, an absent `markingallocation` allowed, marking workflow or the grading type not checked,
 `previous_state` not stored) each failed a test, and in `libs/moodle_ws` two (`markingallocation` always 0,
-unreadable grades reported as no grade).
+unreadable grades reported as no grade). The worker start and the handler ignoring the site's Moodle limits each
+failed a test.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -2725,6 +2726,7 @@ unreadable grades reported as no grade).
 | Design §10.1 precondition 2, §5.4: a submission changed since the fetch (attempt, time modified, status, or the learner's row gone) makes the version `stale` and sends nothing; a snapshot without those fields blocks the write | `test_a_submission_changed_since_the_fetch_makes_the_version_stale`, `test_a_learner_missing_from_moodle_is_a_changed_submission`, `test_a_snapshot_without_the_identifying_fields_blocks_the_write`, `test_the_handler_fails_a_changed_submission_with_its_code` | — | Apply |
 | Design §10.1 preconditions 3, 5, 12 (B4 R13; the guide on multiple marking, 26 Nov): marking workflow off, a grading type other than points, and `markingallocation` absent or not 0 each send nothing | `test_an_assignment_setting_that_forbids_the_write_sends_nothing` | — | Apply |
 | Design §10.1 step 1: the grade and marking state before the write are kept in `previous_state` for the mentor's undo; the feedback is recorded as not readable | `test_the_grade_and_state_before_are_kept_for_the_mentors_undo`; `libs/moodle_ws/tests/test_grade_before.py` | — | Apply |
+| B4 R11 (Akshita's approval note on #468): the recovery wait follows the site's own `MOODLE_WS_TIMEOUT_S` and `MOODLE_WS_DEADLINE_S`, at the worker's start and in the handler, so a slower site never has a still-running send marked unknown | `test_the_recovery_wait_follows_the_sites_moodle_limits`, `test_the_worker_start_uses_the_sites_limits`, `test_the_handler_uses_the_sites_limits` | — | Apply |
 | `libs/moodle_ws`: `Assignment.marking_allocation` is read only as a whole number, else None | `test_marking_allocation_is_read_only_as_a_whole_number`, `test_marking_allocation_left_out_is_none` | — | Remember |
 | CLAUDE.md rule 9 (review on #468): `write --dry-run` and `write --check` list only queued write jobs, never a crashed one | `test_write_dry_run_and_check_list_only_queued_write_jobs` | — | Apply |
 
