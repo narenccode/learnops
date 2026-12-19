@@ -1883,6 +1883,20 @@ Tests: `modules/studio/tests/test_studio_preview_web.py`, `modules/studio/tests/
 | Script is removed and listed; a wrong table, a missing, too large or non-text body is a problem of that activity and the rest is shown | FR-S-05, SEC-05, UI-05 | `test_script_in_a_body_is_removed_and_listed`, `test_a_wrong_marking_table_is_a_problem_of_that_activity_only`, `test_a_body_file_that_is_missing_is_a_problem_of_that_activity`, `test_a_body_over_the_size_cap_is_a_problem_of_that_activity`, `test_a_body_that_is_not_utf8_text_is_a_problem_of_that_activity`, `test_points_matter_only_for_an_assignment` |
 | A `course.yaml` or a stored file that cannot be read answers 422 with what to do; a failing store keeps its status; the temporary copy is removed | UI-05, OPS-08 | `test_a_course_file_that_cannot_be_read_answers_422_with_what_to_do`, `test_a_stored_file_that_is_not_a_zip_answers_422`, `test_a_failing_store_answers_with_the_stores_status`, `test_the_temporary_copy_is_removed_after_each_answer` |
 | A single file is read from a stored zip without unpacking it, with the same checks as an import and a size cap | SEC-05, FR-S-02 | `test_package_members.py` (all) |
+## Video chapters and summary: the model call log (`video/model_calls.py`), FR-V-05 (part), FR-V-06 (part), Release 3
+
+Outside a test run `model.run()` refuses to call a model without a call logger (PRD B5.3), so a worker could not finish these
+two steps. Tests use a fake connection and the fake provider. **NOT VERIFIED:** a call log row written on the lab through the worker.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A real run sets up the PostgreSQL call logger for its length only, on a connection of its own, and closes it also when the step fails | B5.3 | `test_the_logger_is_the_postgres_one_inside_and_gone_after_and_the_connection_is_closed`, `test_the_connection_is_closed_and_the_logger_dropped_when_the_run_fails` |
+| Logging is on outside a test run and off in one unless asked for; a run that is off connects to nothing | B5.3 | `test_outside_a_test_run_logging_is_on_by_default`, `test_in_a_test_run_logging_is_off_unless_asked_for`, `test_a_run_that_is_off_connects_to_nothing_and_sets_nothing_up` |
+| No database address, or a database that is down, stops before the model is called; only the error type is shown | B5.3, UI-05, C-06 | `test_without_a_database_address_nothing_is_connected`, `test_a_database_that_is_down_shows_only_the_error_type`, `test_without_a_database_address_no_model_is_called_and_nothing_is_written` |
+| Chapters: one row per call, no transcript text in it; a call that cannot be logged writes no chapters; `--dry-run` and `--check` connect to nothing | B5.3, FR-V-05 | `test_a_real_run_writes_one_row_for_its_call_and_no_text`, `test_a_call_that_cannot_be_logged_writes_no_chapters_and_shows_no_text`, `test_dry_run_and_check_connect_to_nothing` |
+| Summary: the call is logged on a second connection, so it survives an audit rollback; a call that cannot be logged writes no summary; a second connection that fails stops before the model | B5.3, FR-V-06 | `test_a_real_run_logs_its_call_on_a_second_connection_and_no_text`, `test_a_call_that_cannot_be_logged_writes_no_summary_and_shows_no_text`, `test_a_database_that_is_down_stops_before_the_model` |
+| The pipeline gives the chapters step `VIDEO_DATABASE_URL` as it does the summary and transcribe steps, and nothing else secret | OPS-02, C-06 | `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit` |
+
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
