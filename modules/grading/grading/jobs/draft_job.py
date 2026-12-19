@@ -165,17 +165,14 @@ def draft_version(
         _results(database, check_run),
         _excerpts(database, version_id),
     )
-    if plan.task_input is None:
+
+    def unavailable(reason: str, call_id: uuid.UUID | None = None) -> str:
         return _store(
-            database,
-            version_id,
-            check_run,
-            version,
-            None,
-            plan,
-            None,
-            "no_draftable_criteria",
+            database, version_id, check_run, version, None, plan, call_id, reason
         )
+
+    if plan.task_input is None:
+        return unavailable("no_draftable_criteria")
     try:
         run = run_grade_draft(plan.task_input)
     except model.ProviderUnavailable:
@@ -184,40 +181,13 @@ def draft_version(
         raise Failed("model_log_missing") from None
     except DraftOutputInvalid as error:
         # The call succeeded and was logged; only its value could not be read.
-        return _store(
-            database,
-            version_id,
-            check_run,
-            version,
-            None,
-            plan,
-            error.call_id,
-            "model_output_invalid",
-        )
+        return unavailable("model_output_invalid", error.call_id)
     except (model.InvalidOutput, model.InvalidMeta):
         # The library gave up after its attempts, so no result names a row: model_call_id stays
         # empty. The failed attempts are still in shared.model_calls (design §5.2).
-        return _store(
-            database,
-            version_id,
-            check_run,
-            version,
-            None,
-            plan,
-            None,
-            "model_output_invalid",
-        )
+        return unavailable("model_output_invalid")
     except model.InvalidInput:
-        return _store(
-            database,
-            version_id,
-            check_run,
-            version,
-            None,
-            plan,
-            None,
-            "model_input_invalid",
-        )
+        return unavailable("model_input_invalid")
     except model.ModelError:
         # The call could not be logged (shared.model_calls): its result is not used.
         raise Retry("model_log_unavailable") from None
