@@ -3292,3 +3292,17 @@ into `checker integration` is the harness owner's change.
 | FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
+
+## Similarity: report fingerprints at fetch (`modules/grading/grading/jobs/fetch_job.py`), FR-G-04 (part), Release 4
+
+Tests in `modules/grading/tests/test_fetch_job_postgres.py` and `test_grading_retention_postgres.py` (PostgreSQL 16; skipped
+without `TEST_DATABASE_URL`). Design §3.1 ("Report text" fingerprints by the fetch worker, in memory). Three deliberate breaks
+(the excerpt fingerprinted instead of the full text, a too-short report stored as `ok`, fingerprints left out of retention) each
+failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-04, design §3.1: a new version's report is fingerprinted from its full text in memory; only hashes and line numbers are stored, never the text | `test_a_report_is_fingerprinted_from_its_full_text_and_only_hashes_are_stored`, `test_the_fingerprint_uses_the_whole_report_not_the_capped_excerpt` | — | Apply |
+| Design §3.1 ("not checked", never "no similarity"): a report too short for one shingle is `not_checked`; no report stores nothing; a known version adds none | `test_a_report_too_short_for_one_shingle_is_not_checked`, `test_no_report_no_fingerprint_and_a_known_version_adds_none` | — | Apply |
+| Design §3.1, §6.3: the method settings name the stored `method_version`; the worker reads them and a wrong one stops it at the start | `test_the_method_settings_name_the_stored_method_version`, `test_the_worker_reads_the_similarity_settings`, `test_a_wrong_similarity_setting_stops_the_worker_at_the_start` | — | Apply |
+| PRD C3.5, data map: fingerprints older than `GRADING_RETENTION_DAYS` are deleted, audited, and counted by `--dry-run` | `test_old_similarity_fingerprints_are_deleted_and_fresh_ones_kept` | — | Apply |
