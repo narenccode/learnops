@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from types import SimpleNamespace
 from typing import Any
 
@@ -9,6 +11,8 @@ import pytest
 
 from grading import draft_task
 from grading.draft_schemas import GradeDraftInputV1
+
+CALL_ID = uuid.UUID("00000000-0000-4000-8000-0000000000c1")
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +101,7 @@ def test_run_grade_draft_makes_one_call_and_validates_in_code(
                 ]
             },
             meta={"prompt_version": "grade_draft/v1", "provider": "fake"},
+            call_id=CALL_ID,
         )
 
     monkeypatch.setattr(draft_task.model, "run", fake_run)
@@ -109,6 +114,7 @@ def test_run_grade_draft_makes_one_call_and_validates_in_code(
     assert result.validation.total == 4
     assert result.prompt_version == "grade_draft/v1"
     assert result.meta["provider"] == "fake"
+    assert result.call_id == CALL_ID  # the call's own row, for draft_set.model_call_id
 
 
 def test_unreadable_model_output_does_not_expose_model_data(
@@ -120,6 +126,7 @@ def test_unreadable_model_output_does_not_expose_model_data(
         lambda **_kwargs: SimpleNamespace(
             data={"private learner text": "do not expose"},
             meta={"prompt_version": "grade_draft/v1"},
+            call_id=CALL_ID,
         ),
     )
 
@@ -128,3 +135,6 @@ def test_unreadable_model_output_does_not_expose_model_data(
 
     assert "private learner text" not in str(error.value)
     assert "do not expose" not in str(error.value)
+    assert (
+        error.value.call_id == CALL_ID
+    )  # the call was logged; only its value was unreadable
