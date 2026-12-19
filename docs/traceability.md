@@ -2462,6 +2462,20 @@ by hand (the confirmation page does not exist yet).
 | Design Q50 (lab check 11): a suspended learner is not fetched | left out | — (Moodle's behaviour) | Apply |
 | B4, `libs/moodle_ws` course lookup: a shortname Moodle returns HTML-escaped is the course asked for | `T&1` refused before the fix (returned `T&amp;1`) | `test_a_shortname_moodle_returns_html_escaped_is_the_course_asked_for` | Analyse |
 
+## Grading: the report excerpt (`modules/grading/grading/excerpts.py`, kept by the fetch job), Release 4
+
+Tests in `modules/grading/tests/test_excerpts.py` (pure functions) and `modules/grading/tests/test_fetch_job_postgres.py`
+(PostgreSQL 16, the scripted fake Moodle; skipped without `TEST_DATABASE_URL`). PRD C3.5 "What is kept" (Q34, decided
+by the guide on 17 Dec 2026); design §9.4, §9.5. Four deliberate breaks (no scrubbing, a cut not marked, the retention
+setting ignored, the report text put in the snapshot) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-01 (part), PRD C3.5: a new version keeps a capped excerpt of its report, from the online text or the report file, for `GRADING_RETENTION_DAYS` (30 by default); the text is never in the version's snapshot | `test_a_new_version_keeps_its_report_excerpt_for_30_days`, `test_a_report_file_is_kept_as_its_excerpt`, `test_no_report_no_excerpt_and_a_known_version_adds_none`, `test_the_worker_reads_the_retention_setting` | — | Apply |
+| E6, SEC-07, design §9.5: best-effort scrubbing of email addresses, phone numbers and credential URLs before storing; ordinary text left as it is | `test_emails_phone_numbers_and_credential_urls_are_removed`, `test_ordinary_report_text_is_left_as_it_is` | — | Apply |
+| Design §9.5: a cut excerpt is marked `truncated`, never silently; the cap counts the scrubbed text | `test_a_text_under_the_cap_is_kept_whole_and_not_marked`, `test_a_longer_text_is_cut_at_the_cap_and_marked_truncated`, `test_the_cap_counts_the_scrubbed_text`, `test_the_excerpt_is_scrubbed_then_cut_and_marked_truncated` | — | Apply |
+| Design §6.3: `GRADING_RETENTION_DAYS` and `GRADING_EXCERPT_MAX_CHARS_REPORT` default to 30 and 8000; a wrong value is refused with its name and stops the worker at the start | `test_the_settings_default_to_30_days_and_8000_characters`, `test_a_setting_out_of_range_is_refused_with_its_name`, `test_a_wrong_retention_setting_stops_the_worker_at_the_start` | — | Apply |
+
 ## Grading: the fetch job (`modules/grading/grading/jobs/fetch_job.py`), Release 4
 
 Tests in `modules/grading/tests/test_fetch_job.py` (no database: the scripted fake Moodle of `test_fetch_cli.py`) and
@@ -2809,6 +2823,7 @@ and the sandboxed checks are not built.
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
 | Design §5.3: a draft is queued once when a version's checks have results, from the fetch or from the http_check result | `test_a_fetched_version_without_an_http_check_queues_its_draft_at_once`, `test_storing_the_http_check_result_queues_the_draft_for_that_check_run`, `test_storing_the_result_queues_the_versions_draft`, `test_a_job_whose_lease_was_lost_stores_and_queues_nothing` | — | Apply |
+| Design §5.3, review of #489: an `http_check` job stores its result and queues the draft only while it holds its lease in the database (locked in the same transaction), even when the keeper's event is not set yet | `test_an_expired_database_lease_stores_and_queues_nothing`, `test_an_http_check_whose_database_lease_is_gone_stores_and_queues_nothing`, `test_storing_the_http_check_result_queues_the_draft_for_that_check_run` | — | Apply |
 | CLAUDE.md rule 9, OPS-05: `--check` tests the model settings, database and call log and calls no model | `test_check_tests_the_model_settings_and_call_log_and_calls_no_model` | — | Apply |
 
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4
@@ -3002,8 +3017,9 @@ checked on the lab, not by this test.
 ## Local speech transport (FR-M-02, FR-V-04; decision 0031)
 
 `libs/model_interface/speech_transport.py` sends the audio to the lab whisper.cpp server (`POST /inference`, `verbose_json`) and returns
-the B5.4 transcript. **NOT VERIFIED against a real server:** every test uses a fake HTTP server on 127.0.0.1; the real answer shape
-and the time unit are confirmed by the first lab run with a speech clip.
+the B5.4 transcript. Every test uses a fake HTTP server on 127.0.0.1. **Checked against the real lab server on 19 December 2026**
+(decision 0031, gate 2 results): a 17.6 s speech clip, the answer shape and the time unit (seconds) are as the
+parser expects. **NOT VERIFIED:** a long real recording and the accuracy of the words.
 
 | Rule | Source | Test(s) |
 |---|---|---|

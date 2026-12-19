@@ -459,8 +459,9 @@ Variables are listed here; adding them to `.env.example` is a separate step by t
 | `GRADING_SANDBOX_IMAGE_DIGESTS` (path to the list of allowed check-image digests, §9.2.1; digests are not secrets) | placeholder path | to add (proposed; provisional, Q63) |
 | `GRADING_HTTP_OK_TIMEOUT_S` | 10 (PRD §C3.5) | to add (proposed) |
 | `GRADING_HTTP_OK_MAX_REDIRECTS`, `GRADING_HTTP_OK_MAX_BYTES` | 3, to be set | to add (proposed) |
-| `GRADING_EXCERPT_MAX_CHARS_REPORT`, `GRADING_EXCERPT_MAX_CHARS_README` | 8000, 4000 | to add (proposed) |
-| `GRADING_RETENTION_DAYS` | 30 (guide, #112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts, check results and evidence, similarity fingerprints | to add |
+| `GRADING_EXCERPT_MAX_CHARS_REPORT` | 8000 (default; report excerpts) | added by #469; in `.env.example` and the fetch worker |
+| `GRADING_EXCERPT_MAX_CHARS_README` | 4000 | to add (proposed; README excerpts depend on the sandbox) |
+| `GRADING_RETENTION_DAYS` | 30 (guide, #112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts, check results and evidence, similarity fingerprints | added for report-excerpt expiry by #469; retention deletion job is separate (#470) |
 | `GRADING_SIMILARITY_K`, `GRADING_SIMILARITY_WINDOW`, `GRADING_SIMILARITY_THRESHOLD_CODE`, `GRADING_SIMILARITY_THRESHOLD_REPORT` | to be fixed from the calibration set | to add (proposed) |
 
 Under the sandbox-on-host proposal `GRADING_SANDBOX_DOCKER_HOST` is not needed; with a remote Docker API it would be added with certificate paths. Keys and tokens never appear in code, tests, logs or this document (PRD C-06).
