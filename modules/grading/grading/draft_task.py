@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +24,12 @@ PROMPT_DIR = Path(__file__).resolve().parent / "prompts" / TASK_NAME
 
 
 class DraftOutputInvalid(Exception):
-    """The B5-validated value could not be read by the private Pydantic model."""
+    """The B5-validated value could not be read by the private Pydantic model. The call itself
+    succeeded and was logged, so the error names its shared.model_calls row (`call_id`)."""
+
+    def __init__(self, message: str, call_id: uuid.UUID | None = None) -> None:
+        super().__init__(message)
+        self.call_id = call_id
 
 
 @dataclass(frozen=True)
@@ -30,6 +37,11 @@ class GradeDraftRun:
     validation: DraftValidation
     prompt_version: str
     meta: dict[str, Any]
+    # The validated model output: the evidence of each usable criterion is stored with its draft.
+    response: GradeDraftV1 | None = None
+    # The shared.model_calls row of this call (`Result.call_id`), for `draft_set.model_call_id`.
+    # Returned with the call, never read from the shared logger: one logger serves every job.
+    call_id: uuid.UUID | None = None
 
 
 def task_spec() -> model.TaskSpec:
@@ -71,9 +83,13 @@ def run_grade_draft(task_input: GradeDraftInputV1) -> GradeDraftRun:
         response = GradeDraftV1.model_validate(result.data)
     except ValidationError:
         # Do not surface model output or Pydantic's input-bearing validation details.
-        raise DraftOutputInvalid("The grade_draft result could not be read.") from None
+        raise DraftOutputInvalid(
+            "The grade_draft result could not be read.", result.call_id
+        ) from None
     return GradeDraftRun(
         validation=validate_grade_draft(task_input, response),
         prompt_version=str(result.meta["prompt_version"]),
         meta=dict(result.meta),
+        response=response,
+        call_id=result.call_id,
     )

@@ -35,10 +35,12 @@ from .errors import (
     WorkflowStateNotAllowed,
 )
 from .grade_write import (
+    GradeBefore,
     Outcome,
     WriteContext,
     WriteResult,
     grading_status,
+    read_grade_before,
     read_write_context,
     result_for,
     stored_grade_matches,
@@ -59,6 +61,7 @@ __all__ = [
     "Course",
     "FileNotFound",
     "FunctionNotAllowed",
+    "GradeBefore",
     "GradeWriteNotAllowed",
     "HttpTransport",
     "InvalidParameters",
@@ -91,6 +94,7 @@ __all__ = [
     "load_site",
     "messages",
     "parse_grade",
+    "read_grade_before",
     "read_write_context",
     "redact",
     "result_for",

@@ -1,6 +1,9 @@
 """The `grading` command line (PRD OPS-05, C-05; design §6.2; decision 0020).
 
     python -m grading fetch --site moodle53 --course-shortname <name> --dry-run | --check
+    python -m grading write --site moodle53 --course-shortname <name> --approved-only [--dry-run | --check]
+
+`write` is in `write_cli.py` (its own docstring says what it does).
 
 --dry-run reads Moodle, report files included (in memory, never saved), and lists what a fetch
 would take; --check tests that Moodle answers and downloads nothing (exit 0 OK, 1 course not found). A normal run is refused with exit 2 before Moodle is contacted, because
@@ -38,6 +41,7 @@ from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.fetch_job import queue_course_fetch
 from .jobs.queue import SettingsError, load_queue_settings
+from . import write_cli
 from .fetch import AssignmentPlan, FetchPlan, file_reader, plan_fetch
 
 EXIT_OK = 0
@@ -50,6 +54,11 @@ OPTIONS: Mapping[str, type] = {
     "course-shortname": str,
     "dry-run": bool,
     "check": bool,
+}
+# The keys each command takes, on the command line or in its --config file.
+COMMAND_OPTIONS: Mapping[str, Mapping[str, type]] = {
+    "fetch": OPTIONS,
+    "write": {**OPTIONS, "approved-only": bool},
 }
 
 
@@ -80,16 +89,41 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fetch.add_argument("--check", action="store_true", help=messages.HELP_CHECK)
     fetch.add_argument("--config", type=Path, help=messages.HELP_CONFIG)
+    write = commands.add_parser(
+        "write",
+        help=messages.WRITE_HELP,
+        description=messages.WRITE_HELP,
+        allow_abbrev=False,
+    )
+    write.add_argument("--site", help=messages.HELP_SITE)
+    write.add_argument(
+        "--course-shortname", dest="course-shortname", help=messages.HELP_SHORTNAME
+    )
+    write.add_argument(
+        "--approved-only",
+        dest="approved-only",
+        action="store_true",
+        help=messages.HELP_APPROVED_ONLY,
+    )
+    write.add_argument(
+        "--dry-run",
+        dest="dry-run",
+        action="store_true",
+        help=messages.HELP_WRITE_DRY_RUN,
+    )
+    write.add_argument("--check", action="store_true", help=messages.HELP_WRITE_CHECK)
+    write.add_argument("--config", type=Path, help=messages.HELP_CONFIG)
     return parser
 
 
 def settings_for(arguments: argparse.Namespace) -> dict[str, ConfigValue]:
     """The command line over the --config file (decision 0020), then checked."""
     settings: dict[str, ConfigValue] = {}
+    options = COMMAND_OPTIONS[arguments.command]
     if arguments.config is not None:
-        settings = load_config(arguments.config, OPTIONS)
+        settings = load_config(arguments.config, options)
     given = vars(arguments)
-    for name, kind in OPTIONS.items():
+    for name, kind in options.items():
         value = given[name]
         if value is True or (kind is str and value is not None):
             settings[name] = value
@@ -117,8 +151,13 @@ def main(
     stdout = sys.stdout if out is None else out
     stderr = sys.stderr if err is None else err
     try:
-        settings = settings_for(build_parser().parse_args(argv))
+        arguments = build_parser().parse_args(argv)
+        settings = settings_for(arguments)
         env = os.environ if environ is None else environ
+        if arguments.command == "write":
+            return write_cli.run(
+                settings, env, transport, connect or _connect_database, stdout, stderr
+            )
         if not (settings.get("dry-run") or settings.get("check")):
             return _queue(
                 settings,
