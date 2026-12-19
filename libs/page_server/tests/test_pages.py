@@ -60,7 +60,8 @@ def test_images_and_media_come_from_the_media_server_only_when_it_is_an_https_ad
 @pytest.mark.parametrize(
     "address",
     ["http://media.example.test", "https://u:p@media.example.test", "javascript:x", "", "https://[x",
-     "https://a.test:99999999", "https://exa mple.test"],
+     "https://a.test:99999999", "https://exa mple.test", "https://a.test:65536", "https://a.test:99999",
+     "https://a.test:0", "https://a.test:00000", "https://a.test:x"],
 )  # fmt: skip
 def test_anything_but_a_plain_https_address_is_not_a_source(address: str) -> None:
     assert https_origin(address) is None
@@ -72,7 +73,13 @@ def test_anything_but_a_plain_https_address_is_not_a_source(address: str) -> Non
     ["https://a.test/'none'", "https://a.test/x;script-src *", "https://a.test?q=1"],
 )
 def test_only_the_origin_of_an_address_reaches_the_header(address: str) -> None:
+    # Intended: a base address with a path or query is reduced to its origin (README, "Policy").
     assert https_origin(address) == "https://a.test"
+
+
+@pytest.mark.parametrize("port", ["1", "443", "8443", "65535"])
+def test_a_port_from_1_to_65535_is_kept(port: str) -> None:
+    assert https_origin(f"https://a.test:{port}/media") == f"https://a.test:{port}"
 
 
 def test_framing_sites_are_https_origins_only() -> None:

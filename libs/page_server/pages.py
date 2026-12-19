@@ -24,15 +24,22 @@ _SOURCE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d{1,5})?$")
 
 
 def https_origin(address: str) -> str | None:
-    """`https://host[:port]` of an address, or None when it is not a plain https address."""
+    """`https://host[:port]` of an https address, or None when it is not one.
+
+    Only the origin is kept: a path, query or fragment is dropped, so a media base address such as
+    `https://media.example.test/files/` gives `https://media.example.test`. A user name or password,
+    a port outside 1 to 65535, or a host with other characters makes the whole address refused."""
     try:
         parts = urlsplit(address.strip())
         hostname = parts.hostname
+        port = parts.port  # ValueError above 65535 or when not a number
     except (
         ValueError
     ):  # a broken address, such as an unclosed IPv6 bracket: not a source
         return None
     if parts.scheme != "https" or not hostname or parts.username or parts.password:
+        return None
+    if port is not None and not 1 <= port <= 65535:
         return None
     origin = f"https://{parts.netloc}"
     return origin if _SOURCE.match(origin) else None

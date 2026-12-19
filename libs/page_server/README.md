@@ -25,8 +25,11 @@ app.mount("/app", Pages(directory="/srv/pages", policy=policy), name="pages")
 
 `content_security_policy` allows only the service's own scripts, styles and connections, no plugins and no
 other `<base>`. `media_base_url` adds one media server to `img-src` and `media-src`; `frame_sites` (https
-addresses separated by spaces) adds sites that may show the pages in a frame. Anything that is not a plain
-https address (no user name, password, path or quote) is dropped, never copied into the header.
+addresses separated by spaces) adds sites that may show the pages in a frame. Only an address's origin
+(`https://host` or `https://host:port`) reaches the header: a path, query or fragment is dropped, so
+`https://media.example.test/files/` gives `https://media.example.test`. An address that is not https, has a
+user name or password, a port outside 1 to 65535, or a host with other characters is refused as a whole and
+never copied into the header.
 
 ## Test
 
