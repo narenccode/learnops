@@ -1076,6 +1076,22 @@ No code checks these yet. The schema's `$comment` lists them too.
 | Times count from the start of the original audio after chunking (the schema sees only numbers) | B5.4 |
 | A word ends at or after its start; segments are in time order | Not in the PRD; not decided |
 
+## `shared.model_calls` and the PostgreSQL call logger (`libs/model_interface/postgres_log.py`), Release 4 prerequisite
+
+Migration `libs/db_migrate/migrations/shared/0003_model_calls` (columns from grading design §5.2, the library's `CallRecord`
+and the B5 meta definitions). Tests in `libs/model_interface/tests/test_postgres_call_log.py` (no database) and
+`libs/model_interface/tests/test_postgres_call_log_db.py` (PostgreSQL 16, the fake provider; skipped without
+`TEST_DATABASE_URL`). Four deliberate breaks (a speech row sent with tokens, the table's model-row rule removed, updates
+allowed, a failed write swallowed) each failed a test. Every database test file in the repository passes with the new
+shared migration. Does not complete FR-M-01: the real local and hosted transports wait for Q19.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| B5.3: every call logs `meta` to `shared.model_calls`, one row per attempt, failed attempts too | `test_every_attempt_of_a_run_is_logged_also_the_failed_one`, `test_a_run_that_fails_twice_is_logged_twice_and_raises`, `test_model_and_speech_records_land_with_their_own_fields`, `test_a_model_record_is_one_row_with_its_meta_and_its_id_is_kept` | — | Apply |
+| B5.3, design §5.2: no raw learner content; the table has metadata columns only; unknown usage stays null | `test_the_table_has_metadata_columns_only`, `test_only_metadata_is_sent_never_inputs_or_output`, `test_unknown_usage_stays_null_never_zero` | — | Apply |
+| Guide on #186 (item 1): the `kind` column; speech rows have no tokens or prompt version, model rows no audio length; records that break B5 are refused | `test_a_speech_record_carries_no_tokens_or_prompt_whatever_the_meta_holds`, `test_the_table_itself_keeps_model_and_speech_rows_apart`, `test_the_table_refuses_a_record_that_breaks_b5` | — | Analyse |
+| B5.3 "logging is never skipped", OPS-04: a record that cannot be written raises without database text; records are never changed | `test_a_row_that_cannot_be_written_raises_model_error_without_the_database_text`, `test_a_record_is_never_changed` | — | Apply |
+
 ## FR-M-01 shared model interface library (skeleton, partial), built early for Release 3
 
 Files: `libs/model_interface/` (`runner.py`, `registry.py`, `prompts.py`, `prompts/example_echo/v1.md`
@@ -1087,15 +1103,15 @@ Builds on the B5 contract section above (PR #25). It does not change `config.py`
 
 FR-M-01 ("Shared model interface library (B5.1–B5.3)", R3) is still deliberately not in the table
 at the top: this skeleton does not complete it. Missing: the real local transport (the lab
-endpoint's protocol, design Q19), the real hosted transport (Q19), and logging `meta` to
-`shared.model_calls` (migration tool and shared schema, Q36). FR-M-01 gets its row in the pull
+endpoint's protocol, design Q19), the real hosted transport (Q19). Logging `meta` to `shared.model_calls` is built (the section
+"`shared.model_calls` and the PostgreSQL call logger" below). FR-M-01 gets its row in the pull
 request that completes it.
 
 Of the B5 section's "Documented but not automatically enforced" rows, these are now enforced by
 code and tested here: `result.data` matches `output_schema`; one retry then a clear error;
 versioned prompt files; unknown usage written as `null` by the local provider. Logging to
-`shared.model_calls` is only partly covered: every attempt is recorded (meta only) and `run()`
-refuses without a logger outside a test run, but the only logger that exists is in memory.
+`shared.model_calls`: every attempt is recorded (meta only), `run()` refuses without a logger outside a
+test run, and `PostgresCallLogger` writes the records to the table (section below).
 
 ### Enforced by library code and covered by automated tests
 
@@ -1134,7 +1150,6 @@ refuses without a logger outside a test run, but the only logger that exists is 
 |---|---|---|
 | Real local endpoint request | B5.2 | Q19 (lab endpoint protocol) |
 | Real hosted API call through the provider's official SDK (`HostedProvider` exists; no real `HostedTransport`) | B5.2 | Q19 (provider, SDK, licence), spending-cap key (A15.5) |
-| Every call logs `meta` to `shared.model_calls` (PostgreSQL logger). Until it exists, `run()` refuses outside a test run unless a logger is configured | B5.3 | Q36 (migration tool, shared schema) |
 | Timeouts, transport retries and the budget guard | — | Design proposals only (grading.md §4.2) |
 | Task schemas as Pydantic models | Root `CLAUDE.md` §6 ("Pydantic models for every contract and API payload"); PRD B5.1 allows "JSON Schema / Pydantic model" | OPEN DECISION for the guide: JSON Schema is used meanwhile. Adding Pydantic (planned 2.14.1, grading.md §8) changes `requirements-dev.txt`, owned by Students 1 and 2 and the guide |
 
@@ -1287,7 +1302,6 @@ until it is complete.
 | What | PRD | Waits for |
 |---|---|---|
 | A real local (lab Whisper-family) or hosted speech service | B5.4 | ADR 0002 (PR #98) and the lab (design Q19 is the model provider, not this) |
-| The PostgreSQL logger for `shared.model_calls` that writes the speech records (and the `kind` column) | B5.3 | Q36 (migration tool, shared schema) |
 | `SPEECH_TIMEOUT_S`, the budget, and splitting long audio (90-minute dry run) | — | Design proposals (grading.md §4.2); lab check |
 
 ## B8.6 model comparison set (PROVISIONAL), Release 0 foundation
@@ -2731,6 +2745,56 @@ invoked with supplied input, but does not read stored excerpts/checks or persist
 | FR-G-03 (part), design §9.5: criteria match by key, scores stay in range, evidence belongs to the criterion, quotes are exact and nonempty, failed checks cannot receive full marks, and totals are computed in code | `test_validation_matches_criteria_by_key_and_computes_total_in_code`, `test_mismatched_or_duplicate_criteria_are_unavailable`, `test_score_above_marking_table_maximum_is_unavailable`, `test_check_evidence_must_belong_to_the_matching_criterion`, `test_excerpt_evidence_is_scoped_to_its_own_criterion`, `test_duplicate_excerpt_ids_within_a_criterion_are_refused`, `test_empty_or_whitespace_quotes_are_refused`, `test_failed_check_forbids_full_marks_but_flags_a_partial_score` | — | Apply |
 | UI-05: every unavailable draft reason has a fixed user-facing message with no learner or model text | `test_unavailable_draft_reasons_have_safe_user_facing_text` | — | Apply |
 
+## Grading: the write worker (`modules/grading/grading/jobs/write_job.py`), Release 4
+
+Tests in `modules/grading/tests/test_write_job_postgres.py` (PostgreSQL 16, real approval events, a fake Moodle client
+that returns each of the library's outcomes; skipped without `TEST_DATABASE_URL`). Design §10.1, §13 row 23. The
+Moodle-side checks and the read-back are `libs/moodle_ws`'s, lab-verified in L4. Three deliberate breaks (a new key
+for each write, a stale version not checked, an unverified write counted as written) each failed a test; after the
+review on #468, four more (an open intent counted as done, a refusal recorded as unknown, write jobs listed as
+reclaimable, a lost job left running) each failed a test; for the late-send race (vnaags), four more (the gate
+checks nothing, the transport never asks it, the recovery wait back to twice the run limit, no lease check before
+the intent) each failed a test; after the re-review, the worker start not ending lost writes and `_end` not checking
+its own update each failed a test. For the Moodle-side preconditions, six more (the submission not re-read, a
+changed one not made stale, an absent `markingallocation` allowed, marking workflow or the grading type not checked,
+`previous_state` not stored) each failed a test, and in `libs/moodle_ws` two (`markingallocation` always 0,
+unreadable grades reported as no grade). The worker start and the handler ignoring the site's Moodle limits each
+failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-06, design §10.1, §9.5: a fully approved version is written once, with the sum of the approved scores, the previewed text and state `readyforrelease`, never released | `test_an_approved_version_is_written_with_the_sum_and_the_previewed_text`, `test_the_latest_event_wins` | — | Apply |
+| B4 R8, R11: the same approval is never written twice | `test_the_same_approval_is_never_written_twice` | — | Apply |
+| B4 R11, R14, design §10.1: each outcome ends the attempt (`written`, `unknown`, `mismatch`, `refused`) and the version's state, and nothing is retried | `test_each_outcome_ends_the_attempt_and_never_retries` | — | Analyse |
+| FR-G-05, FR-G-08, design §9.5: nothing is sent when a criterion is not approved, rejected or revoked, the version is stale, the table total is not the maximum grade, or a score is above its points | `test_a_criterion_not_yet_approved_blocks_the_write`, `test_a_rejected_or_revoked_criterion_blocks_the_write`, `test_a_stale_version_is_never_written`, `test_a_table_total_that_is_not_the_maximum_grade_is_refused`, `test_an_approved_score_above_the_criterions_points_is_refused`, `test_the_handler_fails_the_job_with_the_precondition` | — | Apply |
+| B4 R11, design §5.3 (review on #468): an attempt a stopped worker left at `intent` becomes `unknown` (`worker_lost`) and is never written again; a recent one is left to the worker that may be sending it; the worker's start ends lost attempts and fails their write jobs | `test_an_old_open_attempt_becomes_unknown_and_nothing_is_sent_again`, `test_a_recent_open_attempt_is_left_to_the_worker_that_may_be_sending_it`, `test_the_worker_start_ends_lost_attempts_and_fails_their_jobs` | — | Analyse |
+| Design §10.1 (review on #468): a library error before the send is `refused` with the error's class, not `unknown`; a null feedback is no feedback; a score that is not a number is an approval without score | `test_each_outcome_ends_the_attempt_and_never_retries` (library refused / library error before the send), `test_a_null_feedback_is_written_as_no_feedback`, `test_a_score_that_is_not_a_number_is_an_approval_without_score` | — | Apply |
+| B4 R8, R11 (review on #468, vnaags): a handler the runner gave up on never sends: the send is gated on the lease, an open attempt and a send window; recovery waits past the window plus the longest Moodle call, so it never marks unknown an attempt whose send may still run | `test_an_open_gate_lets_the_one_send_through`, `test_a_lease_lost_after_the_intent_stops_the_send`, `test_an_intent_older_than_the_send_window_is_never_sent`, `test_an_attempt_recovery_ended_is_never_sent_and_keeps_its_outcome`, `test_a_lease_lost_before_the_intent_records_nothing`, `test_recovery_waits_past_the_send_window_and_the_longest_moodle_call` | — | Analyse |
+| B4 R8, R11 (second review on #468, vnaags): the send gate reads the job's lease in the database (`queue.still_held`, the same fence as every lease update), not only the keeper's `lease_lost` event, which is set late; a lease expired, taken by another worker, of another attempt, or a job no longer running stops the send with the event still unset | `test_a_lease_the_database_no_longer_holds_stops_the_send` (4 cases) | — | Apply |
+| B4 R11 (re-review on #468): `python -m grading.worker write` ends lost writes at its start (through `main`); its `--dry-run` and `--check` change nothing; an attempt another worker ended keeps that worker's outcome, with no second audit entry | `test_the_write_worker_ends_lost_writes_when_it_starts`, `test_the_write_worker_dry_run_and_check_end_nothing`, `test_an_attempt_another_worker_ended_keeps_that_workers_outcome` | — | Apply |
+| Design §10.1 precondition 2, §5.4: a submission changed since the fetch (attempt, time modified, status, or the learner's row gone) makes the version `stale` and sends nothing; a snapshot without those fields blocks the write | `test_a_submission_changed_since_the_fetch_makes_the_version_stale`, `test_a_learner_missing_from_moodle_is_a_changed_submission`, `test_a_snapshot_without_the_identifying_fields_blocks_the_write`, `test_the_handler_fails_a_changed_submission_with_its_code` | — | Apply |
+| Design §10.1 preconditions 3, 5, 12 (B4 R13; the guide on multiple marking, 26 Nov): marking workflow off, a grading type other than points, and `markingallocation` absent or not 0 each send nothing | `test_an_assignment_setting_that_forbids_the_write_sends_nothing` | — | Apply |
+| Design §10.1 step 1: the grade and marking state before the write are kept in `previous_state` for the mentor's undo; the feedback is recorded as not readable | `test_the_grade_and_state_before_are_kept_for_the_mentors_undo`; `libs/moodle_ws/tests/test_grade_before.py` | — | Apply |
+| B4 R11 (Akshita's approval note on #468): the recovery wait follows the site's own `MOODLE_WS_TIMEOUT_S` and `MOODLE_WS_DEADLINE_S`, at the worker's start and in the handler, so a slower site never has a still-running send marked unknown | `test_the_recovery_wait_follows_the_sites_moodle_limits`, `test_the_worker_start_uses_the_sites_limits`, `test_the_handler_uses_the_sites_limits` | — | Apply |
+| `libs/moodle_ws`: `Assignment.marking_allocation` is read only as a whole number, else None | `test_marking_allocation_is_read_only_as_a_whole_number`, `test_marking_allocation_left_out_is_none` | — | Remember |
+| CLAUDE.md rule 9 (review on #468): `python -m grading.worker write --dry-run` and `--check` list only queued write jobs, never a crashed one | `test_write_dry_run_and_check_list_only_queued_write_jobs` | — | Apply |
+
+## Grading: `grading write` (`modules/grading/grading/write_cli.py`), Release 4
+
+Tests in `modules/grading/tests/test_write_cli_postgres.py` (PostgreSQL 16; the write job tests' approval events and
+Moodle reads; skipped without `TEST_DATABASE_URL`) and `test_write_cli.py` (no database). Design §6.2, §10.1. Six
+deliberate breaks (no `--approved-only` check, the read-only session not set, a new job key on every run, the dry run
+queuing, `--check` exit 0 with refusals, the version not moved to `write_queued`) each failed a test; so did the `send_stopped` sentence left out.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| Design §6.2: `grading write` refuses to run without `--approved-only`, before reading Moodle or the database; it reads it from `--config` too | `test_write_without_approved_only_is_refused_before_anything_is_read`, `test_write_reads_approved_only_from_its_config_file`, `test_the_fetch_config_does_not_take_approved_only` | — | Apply |
+| FR-G-06, design §10.1: a normal run queues one write job per fully approved version that passes every precondition, moves it to `write_queued` and audits the run; a version waiting for review or refused is not queued | `test_a_normal_run_queues_only_fully_approved_versions`, `test_a_normal_run_does_not_queue_a_refused_version` | Queue a course's approved grades | Apply |
+| B4 R8, R11: the same approval is never queued twice | `test_the_same_approval_is_never_queued_twice` | — | Apply |
+| CLAUDE.md rule 9, PRD OPS-05: `--dry-run` lists each version and changes nothing; `--check` is exit 0 with nothing refused and 1 with a refused version; both sessions are read-only; a changed submission is reported, not marked stale | `test_the_dry_run_lists_each_version_and_changes_nothing`, `test_check_is_exit_0_when_nothing_is_refused`, `test_check_is_exit_1_and_lists_a_refused_version`, `test_the_dry_run_and_check_session_is_read_only`, `test_a_changed_submission_is_reported_not_marked_stale_by_a_dry_run` | — | Apply |
+| UI-05 (Akshita's approval note on #468): a version already queued shows its attempt's outcome, and a send the gate stopped (`send_stopped`) says what happened and what to do | `test_a_send_the_gate_stopped_is_explained_by_the_dry_run`, `test_a_queued_version_without_an_attempt_shows_no_attempt` | — | Apply |
+| OPS-05: no database or an unknown course is exit 2; two modes at once is a usage error; the output never holds feedback text | `test_write_without_a_database_is_exit_2_and_reads_nothing`, `test_a_course_that_is_not_found_is_exit_2`, `test_write_takes_both_modes_at_once_as_a_usage_error`, `test_the_dry_run_lists_each_version_and_changes_nothing` | — | Remember |
+
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4
 
 Tests in `modules/grading/tests/test_http_check_job.py` (no database; the http_ok check is a fake) and
@@ -2905,3 +2969,29 @@ STUDIO_PROTECTED_IDNUMBERS are refused like the two fixed ones. Tests are in `mo
 
 Demo step: open a package's activity in the editor (a later PR), change the text, save, and see version 2 in the package list; save again with the
 same text and see the number stay. Bloom level: Apply.
+
+## Lab speech service in Compose (FR-V-04, part; decision 0031)
+
+`video-speech` in `compose.yaml` and `modules/video/docker/speech/Dockerfile`. **NOT VERIFIED:** the image has not been built and the
+service has not been started; the compose test reads the files only. Gates 2 (audio handling) and 3 (network) of the decision are
+checked on the lab, not by this test.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Off by default; no published port; one internal network shared only with the Video worker | decision 0031 (gate 3); PRD OPS-10 | `modules/video/tests/test_video_compose_speech.py`: `test_it_is_off_unless_the_speech_profile_is_asked_for`, `test_it_publishes_no_port_and_does_not_use_the_host_network`, `test_it_is_on_exactly_one_internal_network_and_only_the_worker_shares_it` |
+| CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0031 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only`, `test_the_thread_count_follows_the_cpu_cap` |
+| Built from the pinned commit, which is checked; no ffmpeg, no model download, not root | decision 0031; decision 0026 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_has_no_ffmpeg_no_model_and_does_not_run_as_root` |
+
+## Local speech transport (FR-M-02, FR-V-04; decision 0031)
+
+`libs/model_interface/speech_transport.py` sends the audio to the lab whisper.cpp server (`POST /inference`, `verbose_json`) and returns
+the B5.4 transcript. **NOT VERIFIED against a real server:** every test uses a fake HTTP server on 127.0.0.1; the real answer shape
+and the time unit are confirmed by the first lab run with a speech clip.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| A good answer becomes a valid B5 transcript; words lose the engine's leading space; empty transcript allowed; duration falls back to the last segment end | PRD B5.4 | `libs/model_interface/tests/test_speech_local_transport.py`: `test_a_good_answer_becomes_a_valid_transcript`, `test_an_empty_transcript_is_allowed`, `test_the_duration_falls_back_to_the_last_segment_end` |
+| One `POST /inference` upload with `verbose_json`, language and word times; neutral file name; every byte arrives | decision 0031 | `test_the_request_is_the_inference_upload_with_a_neutral_file_name` |
+| `SPEECH_TIMEOUT_S` is a total deadline, apart from socket timeouts | decision 0031 (peer review of 464) | `test_the_total_deadline_is_enforced_even_though_the_socket_is_alive` |
+| Typed errors, no fallback, no retry, nothing from the server or the path in a message or log | PRD B5.2, B5.3 | `test_a_service_that_is_not_running_is_unavailable`, `test_an_http_error_is_unavailable_and_shows_nothing_the_server_said`, `test_an_answer_that_is_not_the_expected_shape_is_invalid_output`, `test_a_failure_is_logged_without_text_and_raised_with_no_retry` |
+| Bad or missing settings are refused before anything is sent | PRD B5.2 | `test_a_bad_address_is_a_config_error`, `test_a_bad_time_limit_is_a_config_error`, `test_the_settings_come_from_the_environment_with_defaults`, `test_a_missing_or_bad_setting_is_a_config_error_and_names_the_variable`, `test_speech_provider_local_builds_the_real_transport_from_the_environment`, `test_speech_provider_local_without_its_settings_refuses_before_sending` |
