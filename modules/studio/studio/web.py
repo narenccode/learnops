@@ -37,6 +37,7 @@ from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
 from studio.activity_save_web import add_activity_save_routes
 from studio.activity_web import add_activity_routes
+from studio.builds_web import add_build_routes
 from studio.packages_web import PackageSource, add_package_routes
 from studio.preview_web import add_preview_routes
 
@@ -196,5 +197,6 @@ def create_app(
     add_preview_routes(app, require_principal, settings)
     add_activity_routes(app, require_principal, settings)
     add_activity_save_routes(app, require_principal, settings)
+    add_build_routes(app, require_principal, settings)
     _serve_pages(app, os.environ)
     return app

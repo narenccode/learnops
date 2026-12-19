@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from .. import messages
+from . import messages
 from .items import Entry
 from .result import Result, State
 from .unlock import SECTION, Node, Wait, nodes, waits

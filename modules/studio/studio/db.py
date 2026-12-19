@@ -21,6 +21,15 @@ from media_storage.base import MediaStore
 
 from studio import messages
 from studio.auth import AccessRefused
+from studio.build_store import (
+    HISTORY_PAGE,
+    Build,
+    BuildPage,
+    find_build,
+    list_builds,
+    read_build_file,
+    request_build,
+)
 from studio.course_access import CourseLink, CourseLinks
 from studio.package_store import (
     Author,
@@ -188,6 +197,74 @@ class PostgresPackages:
                     "package.save", author, context_id, {"idnumber": idnumber}
                 ),
             )
+
+    def request_build(
+        self, package: Package, mode: str, author: Author, *, context_id: str
+    ) -> tuple[Build, bool]:
+        """Queue a build of the package's current version and write its audit entry (`build.request`,
+        PRD OPS-06) in the same transaction; or return the one already queued or running (and False)
+        without a second entry. If the entry cannot be written nothing is queued."""
+        if self._connect_write is None or package.current is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.BUILD_DATABASE_FAILED
+            )
+        number = package.current.number
+
+        def audit(connection: "psycopg.Connection[Any]", build_id: uuid.UUID) -> None:
+            entry = AuditEntry(
+                module="studio",
+                actor=author.sub,
+                action="build.request",
+                iss=author.iss,
+                lti_context_id=context_id,
+                object_ids={
+                    "package_id": str(package.id),
+                    "version": number,
+                    "build_id": str(build_id),
+                    "mode": mode,
+                },
+            )
+            try:
+                record(connection, entry)
+            except AuditError:
+                # The error holds no value or database text; the code says what happened.
+                raise PackageStoreError(
+                    "audit_failed", messages.BUILD_AUDIT_FAILED
+                ) from None
+
+        with self._open(self._connect_write) as connection:
+            build_id, created = request_build(
+                connection, package.current.id, mode, author, before_commit=audit
+            )
+        try:
+            with self._open() as connection:
+                built = find_build(connection, build_id)
+        except PackageStoreError:
+            # The build is queued: do not tell the author that nothing was queued.
+            raise PackageStoreError(
+                "read_failed", messages.BUILD_READBACK_FAILED
+            ) from None
+        if built is None:  # it was just committed, so this means the read failed
+            raise PackageStoreError("read_failed", messages.BUILD_READBACK_FAILED)
+        return built, created
+
+    def find_build(self, build_id: uuid.UUID) -> Build | None:
+        with self._open() as connection:
+            return find_build(connection, build_id)
+
+    def builds_of(
+        self,
+        package_id: uuid.UUID,
+        *,
+        before: uuid.UUID | None = None,
+        limit: int = HISTORY_PAGE,
+    ) -> BuildPage:
+        with self._open() as connection:
+            return list_builds(connection, package_id, before=before, limit=limit)
+
+    def export_build(self, build: Build, destination: Path) -> None:
+        """Copy the file of a generated build to `destination`, checked against its hash."""
+        read_build_file(self._store, build, destination)
 
     def _open(
         self, connect: Callable[[], AbstractContextManager[Any]] | None = None
