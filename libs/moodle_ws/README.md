@@ -87,8 +87,9 @@ rows = get_submissions(client, [a.id for a in assignments])  # {assignment id: [
 
 Typed models (design §4.1; library documentation, not contract text, Q37). `Assignment` has `cmid`,
 the description (which holds the marking table), `max_grade`, `grading_type` (points, scale or none,
-from the sign of `grade`, decision 0019 check 2), `marking_workflow`, `team_submission` and the
-enabled `submission_types`. `Submission` has the learner's user id (0 on a group row), attempt,
+from the sign of `grade`, decision 0019 check 2), `marking_workflow`, `team_submission`, the
+enabled `submission_types` and `marking_allocation` (`markingallocation` as a whole number, or None when
+Moodle leaves it out or sends anything else; grading writes only when it is 0). `Submission` has the learner's user id (0 on a group row), attempt,
 status, group, last change, grading status, the online text with its format (1 is HTML) and the
 submitted files.
 
@@ -254,6 +255,12 @@ result = write_draft_grade(client, save_grade_params, max_grade, context)
 if not result.succeeded:
     show(result.outcome, result.message)  # never counted as written
 ```
+
+`read_grade_before(client, assignment_id, user_id)` reads, and never writes, the learner's grade and
+marking state before a write (`GradeBefore`: the grade text or None, whether the grades could be read,
+the state or None), so the caller can keep them for a mentor's undo by hand. A read that fails leaves its
+field unknown; the write's own checks still fail closed. The feedback comment is not read: no B4 function
+returns it before release (lab check 6).
 
 `write_draft_grade` is the only way a grade write reaches Moodle. It copies the parameters once, uses
 that copy for every check and for the write, and sends `mod_assign_save_grade` **at most once**:

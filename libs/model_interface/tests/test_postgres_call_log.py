@@ -32,16 +32,19 @@ SPEECH_META = {
 
 
 class Connection:
+    """Each INSERT returns a new id, as the database does; `ids` lists them in order."""
+
     def __init__(self, failure: Exception | None = None) -> None:
         self.failure = failure
         self.calls: list[tuple[str, Sequence[Any]]] = []
-        self.id = uuid.uuid4()
+        self.ids: list[uuid.UUID] = []
 
     def execute(self, query: str, params: Sequence[Any] | None = None) -> Any:
         if self.failure is not None:
             raise self.failure
         self.calls.append((query, tuple(params or ())))
-        row = (self.id,)
+        self.ids.append(uuid.uuid4())
+        row = (self.ids[-1],)
 
         class Cursor:
             def fetchone(self) -> tuple[uuid.UUID]:
@@ -50,18 +53,28 @@ class Connection:
         return Cursor()
 
 
-def test_a_model_record_is_one_row_with_its_meta_and_its_id_is_kept() -> None:
+def test_a_model_record_is_one_row_with_its_meta_and_its_id_is_returned() -> None:
     connection = Connection()
     logger = PostgresCallLogger(connection)
-    assert logger.last_id is None
-    logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
+    call_id = logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
     assert connection.calls == [
         (
             INSERT,
             ("model", "grade_draft", 1, "ok", "local", "m", 40, 0.0, 12, 3, "v1", None),
         )
     ]
-    assert logger.last_id == connection.id
+    assert call_id == connection.ids[0]
+
+
+def test_the_logger_keeps_no_shared_id_so_each_call_gets_its_own() -> None:
+    # Shraddha's review of #482: one logger serves every call of a service. Two calls whose
+    # records interleave must each get the id of their own row, never the other call's.
+    connection = Connection()
+    logger = PostgresCallLogger(connection)
+    first = logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
+    second = logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
+    assert (first, second) == tuple(connection.ids) and first != second
+    assert not hasattr(logger, "last_id")
 
 
 def test_a_speech_record_carries_no_tokens_or_prompt_whatever_the_meta_holds() -> None:
@@ -110,4 +123,3 @@ def test_a_row_that_cannot_be_written_raises_model_error_without_the_database_te
     assert "OSError" in text and "grade_draft" in text
     assert "pw" not in text and "postgresql://" not in text
     assert raised.value.__cause__ is None and raised.value.__suppress_context__
-    assert logger.last_id is None

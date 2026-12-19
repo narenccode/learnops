@@ -29,6 +29,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
+from uuid import UUID
 
 from . import messages
 from .call_log import CallLogger, CallRecord, is_test_run, resolve_call_logger
@@ -55,6 +56,9 @@ class Transcript:
     segments: list[dict[str, Any]] = field(repr=False)
     # provider, model, duration_s, latency_ms, cost_estimate (B5.4).
     meta: dict[str, Any]
+    # The shared.model_calls row of the attempt that produced it, when the logger gives ids.
+    # Not part of the B5 transcript document, so as_dict() leaves it out.
+    call_id: UUID | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """The B5 transcript document: {"segments": [...], "meta": {...}}."""
@@ -153,7 +157,7 @@ def transcribe(
         document = _document(chosen, reply, elapsed_ms(started))
         problem = _problem(document)
         if problem is None:
-            call_logger.record(
+            call_id = call_logger.record(
                 CallRecord(
                     TASK,
                     attempt,
@@ -162,7 +166,9 @@ def transcribe(
                     "speech",
                 )
             )
-            return Transcript(segments=document["segments"], meta=document["meta"])
+            return Transcript(
+                segments=document["segments"], meta=document["meta"], call_id=call_id
+            )
         # A broken answer: keep the reported meta only if it is itself valid.
         usable = document if _meta_is_valid(document["meta"]) else None
         latency_ms = document["meta"]["latency_ms"]

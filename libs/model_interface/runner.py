@@ -23,6 +23,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
+from uuid import UUID
 
 from jsonschema import Draft202012Validator
 
@@ -54,6 +55,9 @@ class Result:
     # Validated against the task's output schema. repr() leaves it out: it is model output.
     data: Any = field(repr=False)
     meta: dict[str, Any]  # a B5 model_result_meta record (PRD B5.1)
+    # The shared.model_calls row of the attempt that produced `data`, when the logger gives ids
+    # (PostgresCallLogger), for a consumer that stores it with its result. Not part of B5 meta.
+    call_id: UUID | None = None
 
 
 def _refuse_constant(name: str) -> None:
@@ -147,8 +151,8 @@ def run(
             )
         data, problem = _parse_output(response.text, spec.output_schema)
         if problem is None:
-            call_logger.record(CallRecord(task, attempt, "ok", meta))
-            return Result(data=data, meta=meta)
+            call_id = call_logger.record(CallRecord(task, attempt, "ok", meta))
+            return Result(data=data, meta=meta, call_id=call_id)
         call_logger.record(CallRecord(task, attempt, "invalid_output", meta))
     raise InvalidOutput(
         messages.INVALID_OUTPUT.format(

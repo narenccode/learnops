@@ -200,8 +200,12 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
   transaction rolls back. It reads no environment and opens no connection itself.
 - **If a row cannot be written,** it raises `ModelError` with the error type only (no database text), and
   the call's result is not returned.
-- `logger.last_id` is the id of the last row written, for a consumer that stores it with its result
-  (grading's `draft_set.model_call_id`).
+- **The row id comes back with the call:** `record()` returns the id of the row it wrote, and `run()`
+  and `transcribe()` put the id of the successful attempt's row on their result (`Result.call_id`,
+  `Transcript.call_id`), for a consumer that stores it with its result (grading's
+  `draft_set.model_call_id`). The logger keeps no state between calls, so concurrent calls through one
+  logger never see each other's id. With a logger that gives no ids (the in-memory test logger) it is
+  `None`. It is not part of the B5 meta or transcript document.
 - **Undo:** the down migration drops the table and every record in it; back it up first.
 
 ## Configuration
@@ -228,9 +232,19 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 ```
 
 - The provider is chosen by `SPEECH_PROVIDER`, under the same fake-provider rule as
-  `MODEL_PROVIDER`. `local` and `hosted` refuse with a clear error until a real speech service is
-  integrated (ADR 0002, PR #98: the speech service waits for lab facts); nothing is sent. `fake` is
-  for automated tests only. (Design Q19 is the model provider, not the speech service.)
+  `MODEL_PROVIDER`. `hosted` refuses with a clear error until a real hosted speech service is
+  integrated (ADR 0002, PR #98); nothing is sent. `fake` is for automated tests only.
+- **`local` is the lab whisper.cpp server** (decision 0031, `speech_transport.py`): one `POST <SPEECH_LOCAL_URL>/inference`
+  per call, a multipart upload with `response_format=verbose_json`, the language and word times. Standard library only. The
+  file is sent in 1 MiB chunks, never read whole, under the neutral name `audio.wav`. Settings: `SPEECH_LOCAL_URL`
+  (http or https, no user name or password), `SPEECH_MODEL` (the name stored in `meta.model`, for example `small.en`),
+  `SPEECH_TIMEOUT_S` (default 1800) and `SPEECH_CONNECT_TIMEOUT_S` (default 10). **`SPEECH_TIMEOUT_S` is the total time
+  of the whole call** (upload, inference and answer), enforced here with a monotonic deadline; it is not the server's own
+  600-second socket timeouts, which only limit how long one read or write may wait. An unreachable service, a timeout or
+  an HTTP error raises `ProviderUnavailable`; an answer that is not the expected shape raises `InvalidOutput`. There is no
+  fallback and no retry in the transport (the interface retries an invalid transcript once). No error holds the address,
+  the audio path or anything the service sent back. **NOT VERIFIED against a real server:** tests use a fake HTTP server;
+  the answer shape and the time unit (seconds) are confirmed by the first lab run with a speech clip. (Design Q19 is the model provider, not the speech service.)
 - Before any provider call, the language must be non-empty text and the audio file must exist and
   be readable on this host. The path is never echoed in an error.
 - The answer is checked against the B5 transcript schema and the time rule (a segment and a word end
@@ -249,8 +263,9 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   Model records have `kind="model"` (the default), so existing code is unchanged. For
   `shared.model_calls` this means a `kind` column, with the token and `prompt_version` columns
   empty for speech rows (the table is Module 3's, grading design §5.3).
-- Not built yet: `SPEECH_TIMEOUT_S` and the budget, and how long audio is split (checked in the
-  lab with a 90-minute file).
+- Not built yet: the budget guard, and splitting long audio (checked in the lab with a 90-minute file). **A real call
+  still needs a call logger:** outside a test run `transcribe()` refuses when none is configured, and the PostgreSQL
+  logger is not built (Q36).
 
 ## Not implemented
 
@@ -260,4 +275,4 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
 | Pydantic models for task schemas | Guide's decision |
 | Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
-| A real speech service behind `transcribe()` (local or hosted), `SPEECH_TIMEOUT_S`, splitting long audio | ADR 0002 (PR #98) and the lab |
+| The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

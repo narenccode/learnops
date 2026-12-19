@@ -271,6 +271,63 @@ def _read_back(
 
 
 @dataclass(frozen=True)
+class GradeBefore:
+    """The learner's grade and marking state as read before a write, kept so a mentor can undo
+    the write by hand (grading design §10.1, call order step 1). Read only; nothing is written.
+
+    `grade` is the stored grade as Moodle gave it, None for no grade; `grade_read` is False when
+    the grades could not be read, so None then means "not known". `state` is the marking-workflow
+    state, None when it could not be read. The feedback comment is not read: no B4 function returns
+    it before release (lab check 6, 25 Nov 2026)."""
+
+    grade: str | None
+    grade_read: bool
+    state: str | None
+
+
+def read_grade_before(
+    client: MoodleClient, assignmentid: int, userid: int
+) -> GradeBefore:
+    """Two reads (submission status, grades). A read that fails leaves its field unknown: this is
+    a record for the mentor, and the write's own checks still fail closed."""
+    if not (_is_id(assignmentid) and _is_id(userid)):
+        raise InvalidParameters(messages.INVALID_PARAMETERS)
+    try:
+        state = grading_status(
+            client.call(
+                GET_SUBMISSION_STATUS, {"assignid": assignmentid, "userid": userid}
+            )
+        )
+    except MoodleError:
+        state = None
+    try:
+        answer = client.call(GET_GRADES, {"assignmentids": [assignmentid]})
+    except MoodleError:
+        return GradeBefore(None, False, state)
+    has_grade = _has_grade(answer, assignmentid, userid)
+    if has_grade is None:
+        return GradeBefore(None, False, state)
+    if not has_grade:
+        return GradeBefore(None, True, state)
+    return GradeBefore(_stored_grade(answer, assignmentid, userid), True, state)
+
+
+def _stored_grade(answer: Mapping[str, Any], assignmentid: int, userid: int) -> str:
+    """The learner's grade of 0 or more, as text; only called after _has_grade found one."""
+    for entry in _rows(answer.get("assignments")) or []:
+        if _same_id(entry.get("assignmentid"), assignmentid):
+            for row in _rows(entry.get("grades")) or []:
+                number = (
+                    parse_grade(row.get("grade"))
+                    if row.get("userid") == userid
+                    else None
+                )
+                if number is not None and number >= 0:
+                    return str(number)
+    raise UnexpectedResponse(messages.UNEXPECTED.format(site="Moodle"))
+
+
+@dataclass(frozen=True)
 class WriteContext:
     """What R17 and R18 need about one assignment. Build it with read_write_context()."""
 

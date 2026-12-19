@@ -95,8 +95,7 @@ def test_the_table_has_metadata_columns_only(db: Any) -> None:
 
 def test_model_and_speech_records_land_with_their_own_fields(db: Any) -> None:
     logger = PostgresCallLogger(db)
-    logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
-    model_id = logger.last_id
+    model_id = logger.record(CallRecord("grade_draft", 1, "ok", MODEL_META))
     logger.record(CallRecord("transcribe", 1, "ok", SPEECH_META, "speech"))
     assert rows(db) == [
         ("model", "grade_draft", 1, "ok", "local", "m", 40, 0, 12, 3, "v1", None),
@@ -125,11 +124,16 @@ def test_every_attempt_of_a_run_is_logged_also_the_failed_one(
 ) -> None:
     configure_call_logger(PostgresCallLogger(db))
     fake.add_response("example_echo", INPUTS, "not json", {"echo": "ok"})
-    run("example_echo", INPUTS, ECHO_OUTPUT, registry=registry)
+    result = run("example_echo", INPUTS, ECHO_OUTPUT, registry=registry)
     assert [(r[2], r[3], r[4]) for r in rows(db)] == [
         (1, "invalid_output", "fake"),
         (2, "ok", "fake"),
     ]
+    # The result names its own row: the successful attempt, not the failed one.
+    assert db.execute(
+        "SELECT attempt, outcome FROM shared.model_calls WHERE id = %s",
+        (result.call_id,),
+    ).fetchone() == (2, "ok")
     assert "private" not in repr(
         db.execute("SELECT * FROM shared.model_calls").fetchall()
     )

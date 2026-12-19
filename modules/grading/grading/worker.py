@@ -30,7 +30,7 @@ from moodle_ws import (
     find_course,
     load_site,
 )
-from moodle_ws.http_transport import HttpTransport
+from moodle_ws.http_transport import HttpTransport, load_limits
 
 import model_interface as model
 from model_interface import config as model_config
@@ -41,19 +41,34 @@ from .errors import UsageError
 from .jobs.draft_job import DRAFT_MAX_RUN_S, draft_handler
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
+from .jobs.write_job import (
+    WRITE_MAX_RUN_S,
+    end_lost_writes,
+    lost_after_s,
+    write_handler,
+)
 from .jobs.queue import SettingsError, load_queue_settings
 from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
-KINDS = ("fetch", "http_check", "draft")
+KINDS = ("fetch", "http_check", "write", "draft")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
-# Queued and due, or running with a lease that ran out: what `claim` would take. A `write` job is
-# never reclaimed, but no worker here takes write jobs.
-CLAIMABLE = (
-    "type = %s AND ((status = 'queued' AND run_after <= now()) OR "
-    "(status = 'running' AND lease_expires_at < now()))"
-)
+_QUEUED_AND_DUE = "status = 'queued' AND run_after <= now()"
+_LEASE_RAN_OUT = "status = 'running' AND lease_expires_at < now()"
+
+
+def claimable(kind: str) -> str:
+    """The jobs of `kind` that `JobQueue.claim` would take, as a WHERE clause (one %s: the kind).
+
+    Queued and due, or running with a lease that ran out; but a `write` job is never reclaimed
+    (`claim` leaves out `type = 'write'` with an expired lease; B4 R11): it is left for the
+    mentor, so only a queued one counts (review on #468).
+    """
+    if kind == "write":
+        return f"type = %s AND {_QUEUED_AND_DUE}"
+    return f"type = %s AND (({_QUEUED_AND_DUE}) OR ({_LEASE_RAN_OUT}))"
+
 
 Connect = Callable[[str], Any]
 # A query that runs longer is cancelled (a fetch's statements each take milliseconds): without it a
@@ -129,7 +144,7 @@ def main(
             return _check_http(url, connect, stdout, stderr)
         if kind == "draft":
             return _check_draft(url, connect, env, stdout, stderr)
-        return _check(url, connect, transport, env, stdout, stderr)
+        return _check(kind, url, connect, transport, env, stdout, stderr)
     if settings.get("dry-run"):
         return _dry_run(kind, url, connect, stdout, stderr)
     configure_logging(env.get("GRADING_LOG_LEVEL", "INFO").strip().upper() or "INFO")
@@ -143,6 +158,22 @@ def main(
             )
         }
         limit = HTTP_CHECK_MAX_RUN_S
+    elif kind == "write":
+        try:
+            lost_after = lost_after_s(load_limits(env))
+        except (
+            MoodleError
+        ) as error:  # a bad MOODLE_WS_TIMEOUT_S or MOODLE_WS_DEADLINE_S
+            print(str(error), file=stderr)
+            return EXIT_ERROR
+        database = _open(url, connect, stderr)
+        if database is None:
+            return EXIT_ERROR
+        with database:
+            # Attempts a stopped worker left open become unknown, once no send can still be running.
+            end_lost_writes(database, lost_after)
+        handlers = {"write": write_handler(lambda: connect(url), transport, env)}
+        limit = WRITE_MAX_RUN_S
     elif kind == "draft":
         # Every model call is logged to shared.model_calls on a connection of its own (PRD B5.3).
         try:
@@ -184,7 +215,7 @@ def _dry_run(kind: str, url: str, connect: Connect, out: TextIO, err: TextIO) ->
     with database:
         rows = database.execute(
             "SELECT id, site_id, moodle_course_id, attempts, max_attempts FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY run_after, created_at",
+            f"WHERE {claimable(kind)} ORDER BY run_after, created_at",
             (kind,),
         ).fetchall()
     print(messages.WORKER_DRY_RUN.format(count=len(rows), kind=kind), file=out)
@@ -199,6 +230,7 @@ def _dry_run(kind: str, url: str, connect: Connect, out: TextIO, err: TextIO) ->
 
 
 def _check(
+    kind: str,
     url: str,
     connect: Connect,
     transport: Callable[[], MoodleTransport],
@@ -212,8 +244,8 @@ def _check(
     with database:
         courses = database.execute(
             "SELECT DISTINCT site_id, moodle_course_id FROM grading.job "
-            f"WHERE {CLAIMABLE} ORDER BY 1, 2",
-            ("fetch",),
+            f"WHERE {claimable(kind)} ORDER BY 1, 2",
+            (kind,),
         ).fetchall()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
     problems = 0
@@ -241,7 +273,7 @@ def _check(
             problems += 1
     if problems:
         return EXIT_PROBLEMS
-    print(messages.WORKER_CHECK_OK.format(courses=len(courses)), file=out)
+    print(messages.WORKER_CHECK_OK.format(courses=len(courses), kind=kind), file=out)
     return EXIT_OK
 
 
@@ -252,7 +284,8 @@ def _check_http(url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
         return EXIT_PROBLEMS
     with database:
         waiting = database.execute(
-            f"SELECT count(*) FROM grading.job WHERE {CLAIMABLE}", ("http_check",)
+            f"SELECT count(*) FROM grading.job WHERE {claimable('http_check')}",
+            ("http_check",),
         ).fetchone()[0]
         database.execute("SELECT count(*) FROM grading.submission_check").fetchone()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
@@ -274,7 +307,7 @@ def _check_draft(
         return EXIT_PROBLEMS
     with database:
         waiting = database.execute(
-            f"SELECT count(*) FROM grading.job WHERE {CLAIMABLE}", ("draft",)
+            f"SELECT count(*) FROM grading.job WHERE {claimable('draft')}", ("draft",)
         ).fetchone()[0]
         database.execute("SELECT count(*) FROM shared.model_calls").fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()

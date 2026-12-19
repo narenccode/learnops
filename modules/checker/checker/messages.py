@@ -82,6 +82,10 @@ DIFF_INVALID = (
 DIFF_WHOLE_FILE = "the whole file"
 
 ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
+ERR_UNKNOWN_ARGUMENTS = (
+    "{count} argument(s) were not understood, so nothing was run. Unknown option names: {names}. "
+    "Values are not repeated. Use --help to see the options of the command."
+)
 ERR_BOTH_MODES = (
     "--dry-run and --check cannot be used together (also when one of them comes from the "
     "--config file). Use one of them."

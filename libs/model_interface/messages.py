@@ -113,6 +113,36 @@ SPEECH_INVALID_OUTPUT: Final = (
     "transcript is returned. Check the speech provider."
 )
 SPEECH_TIMES_BACKWARDS: Final = "a segment or word ends before it starts"
+# The lab speech service (whisper.cpp server, decision 0031). No message holds the address, the audio path,
+# the audio, the transcript or any text the service sent back (PRD B5.3).
+SPEECH_LOCAL_SETTING_BAD: Final = (
+    "{variable} is not usable: {reason}. Nothing was sent to the speech service. Set it in .env "
+    "(see .env.example)."
+)
+SPEECH_LOCAL_URL_REASON: Final = (
+    "it must be an http or https address with a host, and no user name or password"
+)
+SPEECH_LOCAL_NUMBER_REASON: Final = "it must be a number of seconds above 0"
+SPEECH_LOCAL_UNREACHABLE: Final = (
+    "The lab speech service could not be reached. Nothing was transcribed. Check that it is running "
+    "and that SPEECH_LOCAL_URL names it."
+)
+SPEECH_LOCAL_TIMEOUT: Final = (
+    "The lab speech service did not answer within SPEECH_TIMEOUT_S seconds in total. Nothing was "
+    "transcribed. Raise the setting only after checking the service is not stuck."
+)
+SPEECH_LOCAL_HTTP_STATUS: Final = (
+    "The lab speech service refused or failed the request (HTTP {status}). Nothing was transcribed. "
+    "Check the service's own log."
+)
+SPEECH_LOCAL_ANSWER_TOO_BIG: Final = (
+    "The lab speech service sent an answer larger than {limit_mb} MB. It was not read. Nothing was "
+    "transcribed."
+)
+SPEECH_LOCAL_BAD_ANSWER: Final = (
+    "The lab speech service sent an answer that is not the expected verbose_json ({problem}). Nothing "
+    "was transcribed. Check the service version."
+)
 SPEECH_PROVIDER_PASSED: Final = (
     "A speech provider was passed to transcribe() outside a test run. Services use the provider "
     "named by SPEECH_PROVIDER; passing one is for automated tests only."
