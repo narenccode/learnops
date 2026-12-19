@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from .. import messages
+from . import messages
 from .ck08 import place
 from .items import PROTECTED, Entry, entries
 from .references import Activities, criteria_sets
