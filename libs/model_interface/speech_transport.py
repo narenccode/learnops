@@ -137,7 +137,7 @@ class WhisperServerTransport:
         size = audio_path.stat().st_size
         connection = self._connection()
         try:
-            self._send(connection, audio_path, boundary, head, tail, size, deadline)
+            self._upload(connection, audio_path, boundary, head, tail, size, deadline)
             body = self._answer(connection, deadline)
         except TimeoutError:
             raise ProviderUnavailable(messages.SPEECH_LOCAL_TIMEOUT) from None
@@ -159,7 +159,7 @@ class WhisperServerTransport:
             self._host, self._port, timeout=self._connect_timeout_s
         )
 
-    def _send(
+    def _upload(
         self,
         connection: http.client.HTTPConnection,
         audio_path: Path,
