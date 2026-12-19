@@ -123,6 +123,8 @@ services:
       context: .
       dockerfile: modules/video/Dockerfile
     command: ["python", "-m", "video.worker"]
+    # Also on the internal network of the lab speech service, so that it can reach it and no one else can.
+    networks: [default, video-speech]
     environment:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
       VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
@@ -177,3 +179,41 @@ services:
     restart: on-failure:5
     # A download can be long; the watcher stops between two polls, so give it a little time first.
     stop_grace_period: 30s
+
+  # Lab speech candidate (decision 0031): whisper.cpp server, OFF unless started with the profile:
+  # `docker compose --profile speech up -d video-speech`. It needs the weights file in VIDEO_SPEECH_MODELS_DIR
+  # (checked against the checksums in the decision record before first use). It has no published port and is on
+  # an internal network that only the Video worker shares: the server has no login and a `/load` request, so
+  # that boundary is its only protection. NOT VERIFIED: not built or started yet (README, "Speech service").
+  video-speech:
+    profiles: ["speech"]
+    build:
+      context: modules/video/docker/speech
+    command: ["-m", "/models/${VIDEO_SPEECH_MODEL:-ggml-small.en.bin}", "-t", "${VIDEO_SPEECH_CPUS:-4}"]
+    user: "10001:10001"
+    networks: [video-speech]
+    volumes:
+      - "${VIDEO_SPEECH_MODELS_DIR:-./models}:/models:ro"
+    # Caps from decision 0031: cpus = half the VM's cores (8 -> 4); 3 GiB for small.en, 5g for medium.en. Equal
+    # memory and swap limits so that the container cannot use swap to get past the cap.
+    cpus: ${VIDEO_SPEECH_CPUS:-4}
+    mem_limit: ${VIDEO_SPEECH_MEM:-3g}
+    memswap_limit: ${VIDEO_SPEECH_MEM:-3g}
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: on-failure:5
+
+networks:
+  # No route out of the VM, and no other service on it (decision 0031, gate 3).
+  video-speech:
+    internal: true

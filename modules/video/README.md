@@ -597,6 +597,28 @@ The database dump and restore were **tried** on a throwaway PostgreSQL 16; the c
 folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
 **restoring from S3**.
 
+## Speech service (lab candidate, decision 0031)
+
+`compose.yaml` has `video-speech`: the whisper.cpp HTTP server built from the pinned tag by `modules/video/docker/speech/Dockerfile`
+(no ffmpeg and no model inside). It is **off by default** and **NOT VERIFIED**: it has not been built or started yet. The three
+gates of the decision (resources, audio handling, network) must be `VERIFIED` before any B8.5 audio is sent; until then only a
+generated test file is used.
+
+```
+docker compose --profile speech build video-speech     # downloads the source at the pinned commit; checks it
+docker compose --profile speech up -d video-speech
+docker compose --profile speech stop video-speech       # undo: nothing else changes; weights stay where they are
+```
+
+- **Weights are not in the image and not in Git.** Put `ggml-small.en.bin` in `VIDEO_SPEECH_MODELS_DIR` (readable by uid 10001), after
+  checking its SHA-256 and SHA-1 against the decision record. The folder is mounted read-only.
+- **No published port.** The service is only on the internal network `video-speech`, which only the Video worker shares. Set
+  `SPEECH_LOCAL_URL=http://video-speech:8080`. The server has no login, so never add `ports:` to it.
+- **Caps** (decision 0031, gate 1): `VIDEO_SPEECH_CPUS` (half the cores), `VIDEO_SPEECH_MEM` (`3g`, or `5g` for `medium.en`), 64 processes,
+  read-only root, no capabilities, not root.
+- **Still needed before `SPEECH_PROVIDER=local` works:** the transport in `libs/model_interface` that calls `POST /inference`
+  (a separate PR, reviewed by the module's peer). Until then the speech interface refuses `local`.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```
