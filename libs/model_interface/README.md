@@ -200,8 +200,12 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
   transaction rolls back. It reads no environment and opens no connection itself.
 - **If a row cannot be written,** it raises `ModelError` with the error type only (no database text), and
   the call's result is not returned.
-- `logger.last_id` is the id of the last row written, for a consumer that stores it with its result
-  (grading's `draft_set.model_call_id`).
+- **The row id comes back with the call:** `record()` returns the id of the row it wrote, and `run()`
+  and `transcribe()` put the id of the successful attempt's row on their result (`Result.call_id`,
+  `Transcript.call_id`), for a consumer that stores it with its result (grading's
+  `draft_set.model_call_id`). The logger keeps no state between calls, so concurrent calls through one
+  logger never see each other's id. With a logger that gives no ids (the in-memory test logger) it is
+  `None`. It is not part of the B5 meta or transcript document.
 - **Undo:** the down migration drops the table and every record in it; back it up first.
 
 ## Configuration

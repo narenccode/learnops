@@ -61,15 +61,10 @@ class PostgresCallLogger:
 
     def __init__(self, connection: Connection) -> None:
         self._connection = connection
-        self._last_id: UUID | None = None
 
-    @property
-    def last_id(self) -> UUID | None:
-        """The id of the last row written: a consumer stores it with its result (for example
-        grading's `draft_set.model_call_id`)."""
-        return self._last_id
-
-    def record(self, record: CallRecord) -> None:
+    def record(self, record: CallRecord) -> UUID:
+        """Insert one row and return its id. The logger keeps no state between calls: one logger
+        serves concurrent calls, so the id is returned to this call alone (`Result.call_id`)."""
         try:
             written = self._connection.execute(INSERT, row(record)).fetchone()
         except Exception as error:
@@ -79,4 +74,5 @@ class PostgresCallLogger:
                     kind=record.kind, task=record.task, error=type(error).__name__
                 )
             ) from None
-        self._last_id = written[0]
+        call_id: UUID = written[0]
+        return call_id
