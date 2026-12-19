@@ -83,6 +83,25 @@ jobs:
           npm test
           npm run build
 
+      - uses: actions/setup-node@v4
+        if: hashFiles('modules/grading/frontend/package-lock.json') != ''
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: modules/grading/frontend/package-lock.json
+
+      - name: Grading pages (install from the lock file, vulnerability scan, format, lint, types, tests, build)
+        if: hashFiles('modules/grading/frontend/package-lock.json') != ''
+        working-directory: modules/grading/frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=critical
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
       - name: Symlink tests must pass, not skip
         run: |
           # Skips elsewhere are allowed. These three exist to prove that links cannot leave a

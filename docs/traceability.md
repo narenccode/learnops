@@ -3165,3 +3165,23 @@ open with the guide: this slice reports and skips, which is the design's proposa
 
 Removing each safeguard makes a test fail: the entry checks (link and device, dot-dot, repeated entry), the entry, byte and `.xml` limits, protected and repeated
 idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the validator run and the table read-back.
+
+## Grading: the review pages, part 1, the submissions list (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (the list), PRD C3.4, UI-01 to UI-07, EXT-07. Tests run with vitest against the same fake service
+`npm run dev` uses (`dev/fakeApi.ts`, made-up data). **Not served yet** by `grading.web`, and not run against the lab.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The list shows the launch's course and 50 submissions a page, with learner id, assignment, draft total, attention and state | FR-G-05, C3.4 | `App.test.tsx`: `shows the course and the first 50 submissions, with their states` |
+| An assignment idnumber with markup is printed as text, never as HTML | design §9.5, SEC-05 | `App.test.tsx`: `prints an assignment idnumber with markup as text` |
+| Flagged and unavailable criteria, an unavailable draft and a missing total are marked | C3.4 | `App.test.tsx`: `marks what needs attention and a draft that is unavailable` |
+| Pages link forward and back; the last page has no next link | C3.4 | `App.test.tsx`: `links the next page, and page 3 links back but not on`; `router.test.ts` |
+| No submissions yet says what to do; an unknown state is shown by its name | UI-05 | `App.test.tsx`: `says what to do when there are no submissions yet`, `shows a state it does not know by its name` |
+| A learner sees only the service's refusal and hint, no menu and no table | EXT-07, UI-05 | `App.test.tsx`: `shows a learner only the service's refusal` |
+| A refusal keeps the service's code, message and hint; a 401, a proxy page or a network failure get the page's own sentence | UI-05 | `api.test.ts` |
+| The page title and the no-JavaScript message come from the strings file | UI-07 | `htmlStrings.test.ts` |
+
+Demo step: `npm run dev`, open the list, go to page 3, narrow the window to a phone and see each submission as a card;
+`GRADING_FAKE_ROLE=learner npm run dev` shows the refusal. Checked by hand in a browser at 1366, 683 and 375 px: no
+horizontal scrolling (UI-02). Bloom level: Apply.
