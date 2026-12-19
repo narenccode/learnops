@@ -1063,10 +1063,10 @@ marked `truncated` and the criteria that depend on it are flagged for the mentor
 cannot be removed reliably, and the data map says so. Excerpts, check results and evidence, and
 similarity fingerprints are deleted after `GRADING_RETENTION_DAYS` (default 30, a setting). After the same
 period, a job's learner-identifying payload (the demo link of an `http_check` job, the repository URL of a
-`check` job) is removed: the payload of a job that has ended is emptied, and the job row keeps only its
-audit information (ids, type, site and course, status, attempts, error code, times and the requesting
-mentor's pseudonymous id), which holds no learner-originated value. A queued or running job is never
-changed, and the job row itself stays, so the records that refer to it remain valid. Drafts and approvals
+`check` job) is removed: the payload of a job that has ended is emptied, the requesting mentor's
+pseudonymous id on the job is cleared with it, and the job row keeps only non-identifying audit
+information (ids, type, site and course, status, attempts, error code and times). A queued or running job
+is never changed, and the job row itself stays, so the records that refer to it remain valid. Drafts and approvals
 keep the project retention in the data map. In the lab this is test data only (C-07).
 
 **Similarity (FR-G-04):** submissions are compared only within the same cohort, using fingerprints of
