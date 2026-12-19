@@ -2,7 +2,8 @@
 
 A `draft` job drafts one version once its checks have their results (queuing it after the fetch and
 the `http_check` result, and the worker command, come in the next pull request). The job:
-1. skips a version that is `stale`, and one that already has a draft set for this check run;
+1. skips a version that is `stale`, and one that already has a draft set for this check run; any
+   other version not `fetched` or `checked`, and a check run of another version, fail the job;
 2. decides which criteria can be drafted. A criterion is left out of the model call and stored
    `unavailable` when one of its checks has no result yet (`checks_not_run`: the sandbox checks are
    not built; the owner's decision, 18 Dec), or when it is judgement only and there is no excerpt
@@ -14,6 +15,10 @@ the `http_check` result, and the worker command, come in the next pull request).
    criterion: `ok`, `flagged` (the model asked for the mentor, a check failed or errored, an
    excerpt it was given was cut, or it is judgement only: "judgement, not checked", §9.5), or
    `unavailable` with the reason as its flag.
+
+The lease (review on #485): the job's lease is checked right before the model call and again,
+with the job's and the version's rows locked, in the transaction that stores the draft; a job that
+lost it stores nothing. The runner stops extending the lease after `DRAFT_MAX_RUN_S`.
 
 Excerpts go to judgement-only criteria (proposed): a criterion with checks is judged on them, so the
 report is not repeated for every criterion. Nothing from inputs, prompts or model output is logged.
@@ -37,11 +42,13 @@ from ..draft_schemas import (
     GradeDraftInputV1,
 )
 from ..draft_task import PROMPT_DIR, TASK_NAME, DraftOutputInvalid, run_grade_draft
-from .queue import Database, Job
+from .queue import Database, Job, still_held
 from .runner import Failed, Handler, JobContext, Retry
 
-# Proposed: one model call, its one retry, and the stores around them.
+# Proposed: one model call, its one retry, and the stores around them. The worker gives it to the
+# runner as `max_run_s`; it covers the library's two attempts at the transport's 120 s timeout.
 DRAFT_MAX_RUN_S: Final = 300.0
+DRAFTABLE: Final = ("fetched", "checked")
 CHECKS_NOT_RUN: Final = "checks_not_run"
 NO_EVIDENCE: Final = "no_evidence"
 TRUNCATED: Final = "excerpt_truncated"
@@ -136,11 +143,18 @@ def plan_draft(
     )
 
 
+def _always() -> bool:
+    return True
+
+
 def draft_version(
-    database: Database, version_id: uuid.UUID, check_run: uuid.UUID | None
+    database: Database,
+    version_id: uuid.UUID,
+    check_run: uuid.UUID | None,
+    held: Callable[[], bool] = _always,
 ) -> str:
     """Draft one version; returns what happened ("drafted", "unavailable", "stale",
-    "already_drafted")."""
+    "already_drafted", "lease_lost"). `held` says whether the job still holds its lease."""
     row = database.execute(
         "SELECT v.state, v.assignment_idnumber, s.parsed FROM grading.submission_version v "
         "JOIN grading.marking_table_snapshot s ON s.id = v.marking_table_snapshot_id "
@@ -159,6 +173,9 @@ def draft_version(
         (version_id, check_run, version),
     ).fetchone():
         return "already_drafted"
+    if state not in DRAFTABLE:
+        raise Failed("version_not_draftable")
+    _check_run_is_its_own(database, version_id, check_run)
     plan = plan_draft(
         str(idnumber),
         parsed,
@@ -166,13 +183,18 @@ def draft_version(
         _excerpts(database, version_id),
     )
 
+    def store(run: Any, call_id: uuid.UUID | None, failure: str | None) -> str:
+        prompt = version if run is None else run.prompt_version
+        args = (version_id, check_run, prompt, run, plan, call_id, failure)
+        return _store(database, held, *args)
+
     def unavailable(reason: str, call_id: uuid.UUID | None = None) -> str:
-        return _store(
-            database, version_id, check_run, version, None, plan, call_id, reason
-        )
+        return store(None, call_id, reason)
 
     if plan.task_input is None:
         return unavailable("no_draftable_criteria")
+    if not held():
+        return "lease_lost"
     try:
         run = run_grade_draft(plan.task_input)
     except model.ProviderUnavailable:
@@ -191,16 +213,22 @@ def draft_version(
     except model.ModelError:
         # The call could not be logged (shared.model_calls): its result is not used.
         raise Retry("model_log_unavailable") from None
-    return _store(
-        database,
-        version_id,
-        check_run,
-        run.prompt_version,
-        run,
-        plan,
-        run.call_id,
-        None,
-    )
+    return store(run, run.call_id, None)
+
+
+def _check_run_is_its_own(
+    database: Database, version_id: uuid.UUID, check_run: uuid.UUID | None
+) -> None:
+    """Another version's check results are never sent as this one's (review on #485)."""
+    if check_run is None:
+        return
+    owner = database.execute(
+        "SELECT version_id FROM grading.check_run WHERE id = %s", (check_run,)
+    ).fetchone()
+    if owner is None:
+        raise Failed("check_run_not_found")
+    if owner[0] != version_id:
+        raise Failed("check_run_mismatch")
 
 
 def _results(
@@ -238,6 +266,7 @@ def _excerpts(database: Database, version_id: uuid.UUID) -> list[Excerpt]:
 
 def _store(
     database: Database,
+    held: Callable[[], bool],
     version_id: uuid.UUID,
     check_run: uuid.UUID | None,
     version: str,
@@ -252,6 +281,17 @@ def _store(
         {c.key: c.evidence for c in run.response.criteria} if run is not None else {}
     )
     with database.transaction():
+        # After the model call: the lease and the version's state again, their rows locked.
+        if not held():
+            return "lease_lost"
+        locked = database.execute(
+            "SELECT state FROM grading.submission_version WHERE id = %s FOR UPDATE",
+            (version_id,),
+        ).fetchone()
+        if locked[0] == "stale":
+            return "stale"
+        if locked[0] not in DRAFTABLE:
+            raise Failed("version_not_draftable")
         draft_set = database.execute(
             "INSERT INTO grading.draft_set (version_id, check_run_id, model_call_id, "
             "prompt_version, status, reason_code) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
@@ -345,8 +385,14 @@ def draft_handler(connect: Callable[[], Any]) -> Handler:
         except ValueError:
             raise Failed("bad_payload") from None
         database = connect()
+
+        def held() -> bool:
+            if context.lease_lost.is_set():
+                return False
+            return still_held(database, job, lock=True)
+
         try:
-            draft_version(database, job.version_id, check_run)
+            draft_version(database, job.version_id, check_run, held)
         finally:
             close = getattr(database, "close", None)
             if close is not None:
