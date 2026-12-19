@@ -2821,6 +2821,7 @@ and the sandboxed checks are not built.
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
 | Design §5.3: a draft is queued once when a version's checks have results, from the fetch or from the http_check result | `test_a_fetched_version_without_an_http_check_queues_its_draft_at_once`, `test_storing_the_http_check_result_queues_the_draft_for_that_check_run`, `test_storing_the_result_queues_the_versions_draft`, `test_a_job_whose_lease_was_lost_stores_and_queues_nothing` | — | Apply |
+| Design §5.3, review of #489: an `http_check` job stores its result and queues the draft only while it holds its lease in the database (locked in the same transaction), even when the keeper's event is not set yet | `test_an_expired_database_lease_stores_and_queues_nothing`, `test_an_http_check_whose_database_lease_is_gone_stores_and_queues_nothing`, `test_storing_the_http_check_result_queues_the_draft_for_that_check_run` | — | Apply |
 | CLAUDE.md rule 9, OPS-05: `--check` tests the model settings, database and call log and calls no model | `test_check_tests_the_model_settings_and_call_log_and_calls_no_model` | — | Apply |
 
 ## Grading: the http_check worker (`modules/grading/grading/jobs/http_check_job.py`), Release 4
