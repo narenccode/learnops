@@ -383,6 +383,19 @@ CLI_BUILD_NOT_RESTORED = (
     "so restore it on a test site before anyone relies on it."
 )
 
+# -- studio import-mbz (FR-S-11, FR-S-08) --------------------------------------------------------
+CLI_IMPORT_DRY_RUN = "Dry run: nothing is written."
+CLI_IMPORT_COUNTS = (
+    "  {sections} sections and {activities} activities can be brought in."
+)
+CLI_IMPORT_ITEM = "  [{kind}] {place}: {message}"
+CLI_IMPORT_FILE = "  would write {path}"
+CLI_IMPORT_WRITTEN = "Written to {path}. To undo, delete that folder."
+CLI_IMPORT_CLEAN = "Result: the package has no problems."
+CLI_IMPORT_PROBLEMS = "Result: the package has problems. Fix the items marked [problem], then run studio validate."
+CLI_IMPORT_NEEDS_OUTPUT = "Name the new folder with --output, or use --dry-run or --check to only read the backup."
+CLI_IMPORT_OUTPUT_EXISTS = "{path} already exists, so nothing was written. Name a folder that does not exist yet."
+
 
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"

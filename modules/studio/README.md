@@ -294,10 +294,10 @@ Checks a course package against B1 and prints each error with what to do next. R
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
 - **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
-  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` also `output`; `record-restore`
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` and `import-mbz` also `output`; `record-restore`
   reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
   a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
-- `import-mbz` comes with its own pull request (FR-S-08).
+- `import-mbz` is described below (FR-S-08).
 
 **Undo:** nothing to undo; the command only reads.
 
@@ -332,6 +332,19 @@ Checks the package against B1, builds its Moodle backup in `full` mode with the 
   Moodle accepts it (design row 16).
 
 **Undo:** delete the file you wrote with `--output`. Nothing else was written.
+
+## The command line: `studio import-mbz` (FR-S-11, FR-S-08)
+
+`python -m studio import-mbz course.mbz --output my-course` (run as for `studio validate`) reads a Moodle backup, writes
+the course package into a new folder and prints every item it left out or changed (what is read is described under
+"Reading a `.mbz` back into a package").
+
+- `--dry-run` prints the files it would write and the report; `--check` prints the report. Neither writes anything.
+- **Exit codes:** 0 no problems; 1 the package has problems (it is still written, to be corrected); 2 the command could
+  not run (no file, not a backup, the folder exists).
+- **Undo:** delete the folder named with `--output`. It never writes into a folder that exists.
+- Settings: `STUDIO_BUILD_TIMEZONE`, `STUDIO_PROTECTED_IDNUMBERS`, `STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`.
+- `--config <file>`: as above; the keys are `dry-run`, `check` and `output`.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -399,8 +412,8 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
-slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` (above) writes it to
+a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
 - **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the

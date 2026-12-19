@@ -10,10 +10,15 @@ It writes one new file, the one named with `--output`, and never replaces a file
 record, which the guide decided it must (20 December 2026): an open limitation, stated in the README.
 `--dry-run` and `--check` build in memory and write nothing.
 
+`import-mbz` turns a Moodle backup into a package folder (FR-S-08) and prints everything it left out or
+changed. It writes only into a folder it makes itself, the one named with `--output`; deleting that folder
+undoes it. `--dry-run` prints the files it would write, `--check` only the report. Exit code 1 means the
+package has problems to fix; it is written all the same.
+
 `record-restore` records the harness's restore report for a build (FR-S-09): see `restore_results.py`.
 Exit code 1 means the report cannot be recorded for that build; `--undo` sets the build back to pending.
 
-All three take `--config <file>` (decision 0020, `cli_config.py`): a flag beats the file.
+All of them take `--config <file>` (decision 0020, `cli_config.py`): a flag beats the file.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -46,6 +52,9 @@ from .config import Settings, split_idnumbers
 from .db import writable_connection
 from .package_zip import ZipRefused, import_zip
 from .restore_results import NotRecorded, RestoreReport, record_result
+from .reverse.archive import Limits as BackupLimits
+from .reverse.archive import ReverseRefused
+from .reverse.importer import ImportResult, import_mbz
 
 PROTECTED_VARIABLE = "STUDIO_PROTECTED_IDNUMBERS"
 # Zero-width joiners are part of how Indic and Persian words are spelled, so they are shown as they are.
@@ -158,12 +167,33 @@ def _parser() -> argparse.ArgumentParser:
     restore.add_argument(
         "--config", help="YAML file; keys: dry-run, check, undo, mbz, build-id"
     )
+    reverse = commands.add_parser(
+        "import-mbz",
+        help="Turn a Moodle backup (.mbz) into a course package. Writes one new folder.",
+    )
+    reverse.add_argument("backup", help="a Moodle backup file (.mbz)")
+    reverse.add_argument(
+        "--output",
+        help="the new folder to write; an existing one is never written into",
+    )
+    reverse.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the files that would be written and what is left out; write nothing",
+    )
+    reverse.add_argument(
+        "--check",
+        action="store_true",
+        help="say whether the backup reads and what is left out; write nothing",
+    )
+    reverse.add_argument("--config", help="YAML file; keys: dry-run, check, output")
     return parser
 
 
 # The options each command can also read from its `--config` file.
 _CONFIG_KEYS: dict[str, dict[str, type]] = {
     "build": {"dry-run": bool, "check": bool, "output": str},
+    "import-mbz": {"dry-run": bool, "check": bool, "output": str},
     "validate": {"dry-run": bool, "check": bool},
     "record-restore": {
         "dry-run": bool,
@@ -493,6 +523,97 @@ def _record_restore(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _write_folder(folder: Path, files: dict[str, str]) -> None:
+    """Write the package into a folder this call makes; a half-written one is removed."""
+    shown = safe_text(str(folder))
+    try:
+        folder.mkdir()
+    except FileExistsError:
+        raise _Refused(messages.CLI_IMPORT_OUTPUT_EXISTS.format(path=shown)) from None
+    except OSError:
+        raise _Refused(messages.CLI_BUILD_OUTPUT_FOLDER.format(path=shown)) from None
+    try:
+        for name, text in files.items():
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="")
+    except OSError as error:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise _Refused(
+            messages.CLI_BUILD_WRITE_FAILED.format(
+                path=shown, reason=type(error).__name__
+            )
+        ) from None
+
+
+def _import_lines(name: str, result: ImportResult) -> list[str]:
+    report = result.report
+    lines = [
+        messages.CLI_PACKAGE.format(name=safe_text(name)),
+        messages.CLI_IMPORT_COUNTS.format(
+            sections=report.sections, activities=report.activities
+        ),
+    ]
+    lines.extend(
+        messages.CLI_IMPORT_ITEM.format(
+            kind=item.kind.replace("_", " "),
+            place=safe_text(item.place),
+            message=safe_text(item.message),
+        )
+        for item in report.items
+    )
+    return lines
+
+
+def _import(arguments: argparse.Namespace) -> int:
+    if arguments.dry_run and arguments.check:
+        raise _Refused(messages.CLI_DRY_RUN_AND_CHECK)
+    reading_only = arguments.dry_run or arguments.check
+    if arguments.output is None and not reading_only:
+        raise _Refused(messages.CLI_IMPORT_NEEDS_OUTPUT)
+    output = Path(arguments.output) if arguments.output is not None else None
+    if output is not None and output.exists():
+        shown = safe_text(str(output))
+        raise _Refused(messages.CLI_IMPORT_OUTPUT_EXISTS.format(path=shown))
+    try:
+        settings = Settings.from_env(os.environ)
+    except SettingsError as error:
+        raise _Refused(
+            messages.CLI_BUILD_BAD_SETTING.format(reason=safe_text(str(error)))
+        ) from None
+    path = Path(arguments.backup)
+    if not path.is_file():
+        raise _Refused(messages.CLI_NO_SUCH_PATH.format(path=safe_text(str(path))))
+    limits = settings.limits()
+    try:
+        result = import_mbz(
+            path,
+            timezone=settings.build_timezone,
+            config=settings.validation_config(),
+            limits=BackupLimits(
+                max_unpacked_bytes=limits.max_unzipped_bytes,
+                max_entries=limits.max_entries,
+            ),
+        )
+    except ReverseRefused as refused:
+        raise _Refused(safe_text(str(refused))) from None
+    lines = [messages.CLI_IMPORT_DRY_RUN] if arguments.dry_run else []
+    lines.extend(_import_lines(path.name, result))
+    if arguments.dry_run:
+        lines.extend(
+            messages.CLI_IMPORT_FILE.format(path=safe_text(name))
+            for name in result.files
+        )
+    if not reading_only and output is not None:
+        _write_folder(output, result.files)
+        lines.append(messages.CLI_IMPORT_WRITTEN.format(path=safe_text(str(output))))
+    lines.append(
+        messages.CLI_IMPORT_CLEAN if result.ok else messages.CLI_IMPORT_PROBLEMS
+    )
+    print("\n".join(lines))
+    return 0 if result.ok else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code (OPS-05)."""
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -502,6 +623,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _apply_config(parsed)
         run = {
             "build": _build,
+            "import-mbz": _import,
             "record-restore": _record_restore,
             "validate": _validate,
         }
