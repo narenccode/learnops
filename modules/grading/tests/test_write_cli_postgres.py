@@ -127,6 +127,42 @@ def test_the_dry_run_lists_each_version_and_changes_nothing(
     assert state(database, ready) == "approved"
 
 
+def test_a_send_the_gate_stopped_is_explained_by_the_dry_run(
+    database: Any, fake_reads: Any
+) -> None:
+    # Akshita's approval note on #468: the sentence for `send_stopped` is shown next to its code.
+    from grading.jobs import write_job
+
+    fresh(database)
+    version = approved(database)
+    assert grading_write()[0] == 0  # queued
+    write_job._intent(  # noqa: SLF001 - the attempt as the gate leaves it
+        database, write_job.approved_version(database, version), {"grade": "9"}
+    )
+    database.execute(
+        "UPDATE grading.write_attempt SET status = 'refused', error_code = 'send_stopped', "
+        "finished_at = now() WHERE version_id = %s",
+        (version,),
+    )
+    code, out, _ = grading_write("--dry-run")
+    assert code == 0 and "attempt refused (send_stopped). The grade was not sent" in out
+    assert "approve a criterion again" in out
+
+
+def test_a_queued_version_without_an_attempt_shows_no_attempt(
+    database: Any, fake_reads: Any
+) -> None:
+    fresh(database)
+    approved(database)
+    assert grading_write()[0] == 0
+    code, out, _ = grading_write("--dry-run")
+    assert (
+        code == 0
+        and "(queued)" in out
+        and "attempt" not in out.split("(queued)")[1][:20]
+    )
+
+
 def test_a_changed_submission_is_reported_not_marked_stale_by_a_dry_run(
     database: Any, fake_reads: Any
 ) -> None:

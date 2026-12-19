@@ -63,6 +63,8 @@ class Assessed:
     code: str = ""  # the precondition that failed, or the existing job's status
     plan: Plan | None = None
     job_id: uuid.UUID | None = None
+    # An earlier write attempt's status and error code, for a version already queued.
+    attempt: tuple[str, str | None] | None = None
 
 
 def candidates(
@@ -98,8 +100,17 @@ def assess(
         "SELECT id, status FROM grading.job WHERE idempotency_key = %s", (key,)
     ).fetchone()
     if existing is not None:
+        tried = database.execute(
+            "SELECT status, error_code FROM grading.write_attempt WHERE idempotency_key = %s",
+            (key,),
+        ).fetchone()
         return Assessed(
-            version_id, learner, "done", str(existing[1]), job_id=existing[0]
+            version_id,
+            learner,
+            "done",
+            str(existing[1]),
+            job_id=existing[0],
+            attempt=None if tried is None else (str(tried[0]), tried[1]),
         )
     try:
         plan = check_preconditions(client, database, course_id, version_id)
@@ -199,6 +210,7 @@ def _line(item: Assessed) -> str:
             learner=item.learner,
             job=item.job_id,
             status=item.code,
+            attempt=_attempt(item.attempt),
         )
     template = (
         messages.WRITE_PLAN_WAITING
@@ -208,6 +220,17 @@ def _line(item: Assessed) -> str:
     return template.format(
         version=item.version_id, learner=item.learner, code=item.code
     )
+
+
+def _attempt(attempt: tuple[str, str | None] | None) -> str:
+    """The earlier attempt's outcome; for a send the gate stopped, what to do (Akshita on #468)."""
+    if attempt is None:
+        return ""
+    status, code = attempt
+    if code is None:
+        return messages.WRITE_PLAN_ATTEMPT.format(status=status)
+    text = messages.WRITE_PLAN_ATTEMPT_CODE.format(status=status, code=code)
+    return f"{text}. {messages.WRITE_SEND_STOPPED}" if code == "send_stopped" else text
 
 
 def _queue(

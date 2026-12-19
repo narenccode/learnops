@@ -268,8 +268,10 @@ WORKER_CHECK_OK_HTTP: Final = (
     "reaches Moodle; it tests demo links from the lab's tools host."
 )
 WRITE_SEND_STOPPED: Final = (
-    "The grade was not sent: this worker lost its job, or the write waited too long after it was "
-    "recorded. Nothing reached Moodle; queue the write again."
+    "The grade was not sent: the worker lost its job, or the write waited too long after it was "
+    "recorded. Nothing reached Moodle. The same approval is never written twice, so to write it, "
+    "approve a criterion again in the review (a new approval is a new write); a retry of the "
+    "attempt itself (design 6.1) is not built yet."
 )
 WRITE_HELP: Final = (
     "Queue the approved grades of a course for the write worker (python -m grading.worker write), "
@@ -305,7 +307,12 @@ WRITE_PLAN_WAITING: Final = (
     "  version {version} (learner {learner}): waiting for review ({code})"
 )
 WRITE_PLAN_REFUSED: Final = "  version {version} (learner {learner}): refused: {code}"
-WRITE_PLAN_DONE: Final = "  version {version} (learner {learner}): already queued or written: job {job} ({status})"
+WRITE_PLAN_DONE: Final = (
+    "  version {version} (learner {learner}): already queued or written: job {job} ({status})"
+    "{attempt}"
+)
+WRITE_PLAN_ATTEMPT: Final = "; attempt {status}"
+WRITE_PLAN_ATTEMPT_CODE: Final = "; attempt {status} ({code})"
 WRITE_CHECK_OK: Final = "OK: no approved version is refused; {ready} ready to write."
 WRITE_CHECK_PROBLEMS: Final = (
     "{refused} approved version(s) would be refused (codes above); {ready} ready. Fix them in "
