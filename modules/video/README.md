@@ -371,9 +371,49 @@ location /video/uploads/ {
 }
 ```
 
-**NOT VERIFIED** on the lab until the first upload through it: the proxy block, the `Location` that `tusd` returns, a 700 MB
-and a 4 GB upload, and a resume after a restart of `video-tusd`. The smoke test accepts a base address with the prefix
-(`VIDEO_SMOKE_BASE_URL=https://tools.example/video`).
+**The page also reads its login token from `<prefix>/lti/session`** (a relative link). Without a rule for it, that request falls
+into `location /video/` and reaches `video-web`, which has no such route, so every upload is refused. An exact-match rule wins
+over `location /video/`, so it disturbs nothing else. It goes to the gateway, with the same proxy headers as its default rule:
+
+```
+location = /video/lti/session {
+    proxy_pass http://<gateway address>/lti/session;
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header Forwarded         "";
+}
+```
+
+After the reload, `curl -sk -o /dev/null -w '%{http_code}' https://<host>/video/lti/session` prints `401` (the gateway answered,
+there is no login); `404` means the rule is missing.
+
+**Verified on the lab tools machine, 18 December 2026** (generated test files, lab Moodle launch as a mentor; the checks wrote
+their findings in issue 112):
+
+| Check | Result |
+|---|---|
+| Upload of a 123 MB file through nginx | the SHA-256 of the uploaded `main.mp4` equals the original; the page says "Uploaded. The lesson is queued" |
+| 700 MB upload, `docker compose restart video-tusd` at about half | the page asked to choose the same file again; it **resumed from where it stopped**, not from 0%; the two SHA-256 are equal |
+| About 3.7 GB upload | the two SHA-256 are equal |
+| Learner launch | refused with 403 `launch_role` (checked by Shraddha on the gateway) |
+| Smoke test (`python -m video.smoke`) through the prefix | health, create lesson, upload, transcode and status list **passed**; captions, chapters, slides and `lesson.json` **not run** (no speech service) |
+
+Two findings from these runs:
+
+- **The worker image must be rebuilt after this change.** The smoke test runs inside `video-worker`. An image built before
+  this change refused a base address that ends in `/video`. `docker compose build video-worker`
+  from the current checkout fixed it.
+- **The smoke test's cleanup is too early on a lab without a speech service.** It removes its lesson straight after the
+  transcode step, but the `transcribe` job is still waiting or being retried, so `video remove` refuses the lesson as busy.
+  After the lesson showed "Failed (Failed at: transcribe)", `python -m video.remove <lesson folder>` worked (the folder goes
+  to the trash for 30 days). A follow-up should make the cleanup wait or accept the failed state; it is not part of this change.
+
+**NOT VERIFIED:** an upload that is cut by something other than a `video-tusd` restart (for example a network drop or a
+restart of nginx), and uploads of files above 4 GB.
 
 `UPLOAD_CHUNK_MB` (default 90, at most 95) is the size of each part the browser sends, to stay under that 100 MB limit. The page
 asks the service for it (`GET /upload-settings`, any signed-in session, answer `{chunk_bytes, max_bytes}`) before every upload, so
@@ -445,8 +485,8 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   **Verified on the lab tools machine, 17 December 2026:** through nginx, `/video/health` and `/video/app/` answered 200 and
   `/video/app` redirected to `https://<host>/video/app/` (without the two settings it redirected to `http://<host>/app/`).
   A mentor launch from the lab Moodle through the gateway opened the Video app at `/video/app/` the same day (by hand; the
-  learner refusal is not yet run). **NOT VERIFIED:** uploads behind the prefix: `/uploads-auth` and `video-tusd` still expect
-  `/uploads/` without a prefix, so the upload route needs separate work.
+  learner refusal was checked later, see "Behind a path prefix" under uploads). Uploads behind the prefix are handled in the
+  uploads section (`VIDEO_TUSD_BASE_PATH`, the `/video/lti/session` rule).
 - **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
   and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
   an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
