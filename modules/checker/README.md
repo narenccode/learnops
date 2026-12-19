@@ -2,10 +2,10 @@
 
 **State:** `checker check` (a Course Studio package folder or a `.mbz` backup) and `checker diff` are
 built. The other commands exit with `2`, so one that did nothing is never mistaken for a passed check.
-The rules are also a library (`checker.rules.run_rules`, which takes a B2 course model read with
-`checker.rules.parse_model`).
-`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
-`build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
+The rules are a shared library, [libs/course_rules](../../libs/course_rules/README.md) (`run_rules`, which takes
+a B2 course model read with `parse_model`).
+`course_rules.build_package_model` builds that model from a Course Studio package (FR-C-01), and
+`checker.builders.build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
 ## Compare two course models
 

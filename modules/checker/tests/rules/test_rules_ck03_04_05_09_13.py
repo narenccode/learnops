@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from checker.rules import Result, State, parse_model, run_rules
+from course_rules import Result, State, parse_model, run_rules
 
 EXAMPLES = (
     Path(__file__).resolve().parents[4] / "contracts" / "examples" / "course-model.v1"

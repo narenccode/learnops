@@ -13,7 +13,7 @@ from typing import Any
 
 from contracts.availability import PREVIOUS_ACTIVITY, resolve_previous_cmid
 
-from .rules.result import Item
+from course_rules.result import Item
 
 Model = Mapping[str, Any]
 ADDED, REMOVED, CHANGED, MOVED = "added", "removed", "changed", "moved"
