@@ -154,6 +154,46 @@ def test_a_refused_session_or_setup_means_the_test_could_not_run(
     assert removals.folders == []
 
 
+class BusyThenFree(Removals):
+    """A lesson whose last job is still retrying: removal is refused for a while, then works."""
+
+    def __init__(self, service: FakeService, refusals: int) -> None:
+        super().__init__(service)
+        self.refusals = refusals
+
+    def __call__(self, folder: str) -> bool:
+        if self.refusals > 0:
+            self.refusals -= 1
+            self.folders.append(folder)
+            return False
+        return super().__call__(folder)
+
+
+def test_cleanup_waits_while_the_lesson_is_still_busy(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Without a speech service the transcribe job keeps retrying for minutes: more than three tries.
+    service = FakeService("ready")
+    busy = BusyThenFree(service, refusals=12)
+    code, result, removals, _ = run(tmp_path, service, capsys, removals=busy)
+    assert states(result)["cleanup"] == "pass"
+    assert len(removals.folders) == 13
+
+
+def test_cleanup_gives_up_when_the_lesson_stays_busy_past_the_timeout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    service = FakeService("ready")
+    code, result, _, _ = run(
+        tmp_path,
+        service,
+        capsys,
+        removals=Removals(service, ok=False),
+        VIDEO_SMOKE_TIMEOUT_SECONDS="60",
+    )
+    assert code == 1 and states(result)["cleanup"] == "fail"
+
+
 def test_a_failed_cleanup_is_a_fail(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
