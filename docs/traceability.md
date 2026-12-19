@@ -2987,6 +2987,18 @@ STUDIO_PROTECTED_IDNUMBERS are refused like the two fixed ones. Tests are in `mo
 Demo step: open a package's activity in the editor (a later PR), change the text, save, and see version 2 in the package list; save again with the
 same text and see the number stay. Bloom level: Apply.
 
+## Lab speech service in Compose (FR-V-04, part; decision 0031)
+
+`video-speech` in `compose.yaml` and `modules/video/docker/speech/Dockerfile`. **NOT VERIFIED:** the image has not been built and the
+service has not been started; the compose test reads the files only. Gates 2 (audio handling) and 3 (network) of the decision are
+checked on the lab, not by this test.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Off by default; no published port; one internal network shared only with the Video worker | decision 0031 (gate 3); PRD OPS-10 | `modules/video/tests/test_video_compose_speech.py`: `test_it_is_off_unless_the_speech_profile_is_asked_for`, `test_it_publishes_no_port_and_does_not_use_the_host_network`, `test_it_is_on_exactly_one_internal_network_and_only_the_worker_shares_it` |
+| CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0031 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only`, `test_the_thread_count_follows_the_cpu_cap` |
+| Built from the pinned commit, which is checked; no ffmpeg, no model download, not root | decision 0031; decision 0026 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_has_no_ffmpeg_no_model_and_does_not_run_as_root` |
+
 ## Local speech transport (FR-M-02, FR-V-04; decision 0031)
 
 `libs/model_interface/speech_transport.py` sends the audio to the lab whisper.cpp server (`POST /inference`, `verbose_json`) and returns
