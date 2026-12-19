@@ -144,6 +144,8 @@ VM, after start: `docker inspect --format '{{.HostConfig.NanoCpus}} {{.HostConfi
 shows the numbers above, and `docker stats --no-stream` during the evidence run (the generated test WAV) shows the peak against the cap. Both outputs go into
 the results.
 
+**Caps and hardening read from the running container, 2026-12-19** (`docker inspect`, in the `learnops` project): user `10001:10001`; read-only root filesystem `true`; `cap_drop` `[ALL]`; `security_opt` `no-new-privileges:true`; `pids_limit` 64; `privileged` `false`; `nano_cpus` 4,000,000,000 (4 cores); `mem` 3,221,225,472 and `memswap` 3,221,225,472 (3 GiB, swap equal to memory). This is the live container, not the compose file.
+
 ## Audio handling, retention and logs (gate 2)
 
 **Status: NOT VERIFIED** (rows 1 to 4 confirmed on 2026-12-19, results in "Gate 2 results" below; row 5, retention of the extracted WAV, is open). Everything in the middle column was read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18:
