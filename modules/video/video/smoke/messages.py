@@ -6,7 +6,7 @@ phrases: they never hold an address, a token, a path or the text of an error, be
 
 NO_SETTING = "{name} is not set. Set it in the environment and run the test again."
 BAD_URL = (
-    "{name} must be an https address such as https://tools.example:8443 (http is accepted only for localhost, "
+    "{name} must be an https address such as https://tools.example:8443, or with the path a proxy serves Video under, such as https://tools.example/video (http is accepted only for localhost, "
     "127.0.0.1 or [::1]), because the session is sent with every request. Fix it and run the test again."
 )
 BAD_NUMBER = "{name} must be a whole number of seconds above zero. Fix it or remove it to use {default}."

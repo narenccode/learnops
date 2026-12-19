@@ -26,7 +26,9 @@ from grading.jobs import draft_job
 from grading.jobs.fetch_job import fetch_course
 from grading.jobs.http_check_job import http_check_handler
 from grading.jobs.queue import Job
-from grading.jobs.runner import JobContext, Retry
+from model_interface.providers.transport import DEFAULT_TIMEOUT_S
+from model_interface.runner import MAX_ATTEMPTS
+from grading.jobs.runner import Failed, JobContext, Retry
 from grading.worker import main as worker_main
 from model_interface.call_log import reset_call_logger
 from model_interface.providers import FakeProvider, get_provider, reset_provider
@@ -360,6 +362,96 @@ def test_a_second_run_of_the_same_draft_makes_no_second_call(
     assert len(fake.requests) == 1
 
 
+# --- review on #485: the lease, the check run's owner, the version's state ----------------------
+
+
+def test_a_job_that_lost_its_lease_before_the_call_makes_none(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    assert draft_job.draft_version(db, v, run, lambda: False) == "lease_lost"
+    assert fake.requests == [] and draft_set(db) is None
+
+
+def test_a_lease_lost_during_the_call_stores_nothing(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+    asked: list[bool] = []
+
+    def held() -> bool:  # held before the call, lost by the time it is stored
+        asked.append(True)
+        return len(asked) == 1
+
+    assert draft_job.draft_version(db, v, run, held) == "lease_lost"
+    assert len(fake.requests) == 1 and len(asked) == 2
+    assert draft_set(db) is None and drafts(db) == [] and state(db, v) == "fetched"
+
+
+def test_a_version_made_stale_during_the_call_is_not_stored(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+
+    def held() -> bool:  # a newer attempt arrives while the model answers
+        db.execute(
+            "UPDATE grading.submission_version SET state = 'stale' WHERE id = %s", (v,)
+        )
+        return True
+
+    assert draft_job.draft_version(db, v, run, held) == "stale"
+    assert len(fake.requests) == 1 and draft_set(db) is None
+
+
+def test_a_check_run_of_another_version_is_refused_and_never_sent(
+    db: Any, fake: FakeProvider
+) -> None:
+    v, other = version(db), version(db)
+    theirs = checked(db, other)
+    excerpt(db, v)
+    for run, code in (
+        (theirs, "check_run_mismatch"),
+        (uuid.uuid4(), "check_run_not_found"),
+    ):
+        with pytest.raises(Failed) as failed:
+            draft_job.draft_version(db, v, run)
+        assert failed.value.code == code
+    assert fake.requests == [] and draft_set(db) is None
+
+
+@pytest.mark.parametrize(
+    "not_draftable",
+    ["drafted", "in_review", "approved", "write_queued", "written", "write_unknown",
+     "conflict", "refused"],
+)  # fmt: skip
+def test_only_a_fetched_or_checked_version_is_drafted(
+    db: Any, fake: FakeProvider, not_draftable: str
+) -> None:
+    v = version(db, state=not_draftable)
+    run = checked(db, v)
+    with pytest.raises(Failed) as failed:
+        draft_job.draft_version(db, v, run)
+    assert failed.value.code == "version_not_draftable"
+    assert fake.requests == [] and draft_set(db) is None
+
+
+def test_a_checked_version_is_drafted(db: Any, fake: FakeProvider) -> None:
+    v = version(db, state="checked")
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+    assert draft_job.draft_version(db, v, run) == "drafted"
+    assert state(db, v) == "drafted"
+
+
 # --- when a draft is queued (design §5.3) --------------------------------------------------------
 
 
@@ -426,3 +518,85 @@ def test_check_tests_the_model_settings_and_call_log_and_calls_no_model(
     )
     code, _, err = run_worker("--check", env={**base, "MODEL_PROVIDER": "fake"})
     assert code == 1 and "MODEL_PROVIDER" in err
+
+
+# --- the runner's handler -----------------------------------------------------------------------
+
+
+def held_job(
+    db: Any, version_id: uuid.UUID, payload: dict[str, Any], expires: str = "1 minute"
+) -> Job:
+    """A `draft` job leased to worker "w" in grading.job, as the runner's claim leaves it."""
+    job_id, run_id = db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, payload, "
+        "status, attempts, max_attempts, lease_owner, lease_expires_at, idempotency_key, "
+        "started_at) VALUES (gen_random_uuid(), 'draft', 'moodle53', 6, %s, %s::jsonb, 'running', "
+        "1, 5, 'w', now() + %s::interval, %s, now()) RETURNING id, run_id",
+        (version_id, json.dumps(payload), expires, f"draft:{uuid.uuid4()}"),
+    ).fetchone()
+    return Job(job_id, run_id, "draft", "moodle53", 6, version_id, payload,
+               "running", 1, 5, "w", None)  # fmt: skip
+
+
+def draft_job_for(version_id: uuid.UUID | None, payload: dict[str, Any]) -> Job:
+    return Job(uuid.uuid4(), uuid.uuid4(), "draft", "moodle53", 6, version_id, payload,
+               "running", 1, 5, "w", None)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("with_version", "payload"),
+    [(False, {"check_run": None}), (True, {"check_run": "not-a-uuid"})],
+)
+def test_the_handler_fails_a_job_with_a_bad_payload_before_connecting(
+    with_version: bool, payload: dict[str, Any]
+) -> None:
+    def connect() -> Any:
+        raise AssertionError("no connection for a bad payload")
+
+    job = draft_job_for(uuid.uuid4() if with_version else None, payload)
+    with pytest.raises(Failed) as failed:
+        draft_job.draft_handler(connect)(JobContext(job, threading.Event()))
+    assert failed.value.code == "bad_payload"
+
+
+def test_the_handler_drafts_the_version_on_its_own_connection(
+    db: Any, fake: FakeProvider
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    answer(fake, db, v, run, ANSWER)
+    opened: list[Any] = []
+
+    def connect() -> Any:
+        opened.append(psycopg.connect(URL, autocommit=True))  # type: ignore[union-attr]
+        return opened[-1]
+
+    job = held_job(db, v, {"check_run": str(run)})
+    draft_job.draft_handler(connect)(JobContext(job, threading.Event()))
+    assert draft_set(db)[0] == "ok"
+    assert len(opened) == 1 and opened[0].closed
+
+
+@pytest.mark.parametrize("how", ["keeper_event", "expired_in_the_database"])
+def test_the_handler_of_a_job_without_its_lease_makes_no_call(
+    db: Any, fake: FakeProvider, how: str
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    lost = threading.Event()
+    if how == "keeper_event":
+        lost.set()
+    expires = "-1 second" if how == "expired_in_the_database" else "1 minute"
+    job = held_job(db, v, {"check_run": str(run)}, expires)
+
+    def connect() -> Any:
+        return psycopg.connect(URL, autocommit=True)  # type: ignore[union-attr]
+
+    draft_job.draft_handler(connect)(JobContext(job, lost))
+    assert fake.requests == [] and draft_set(db) is None
+
+
+def test_the_draft_time_limit_covers_the_librarys_two_attempts() -> None:
+    assert MAX_ATTEMPTS * DEFAULT_TIMEOUT_S < draft_job.DRAFT_MAX_RUN_S

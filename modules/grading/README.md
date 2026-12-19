@@ -380,13 +380,20 @@ PYTHONPATH=../../libs python -m grading.worker draft --check     # model setting
   output after the library's retry stores an `unavailable` draft set (`model_output_invalid`), not retried; a
   stale version is never drafted, and a draft set already made for the same check run and prompt is not made
   again. Nothing from inputs, prompts or model output is logged.
+- **Fences** (review on #485): only a `fetched` or `checked` version is drafted (any other state fails the job:
+  `version_not_draftable`); a check run must be the version's own (`check_run_mismatch`, `check_run_not_found`).
+  The job's lease is checked right before the model call and again, with the job's and the version's rows
+  locked, when the draft is stored: a job that lost its lease stores nothing. The runner stops a draft job after
+  `DRAFT_MAX_RUN_S` (300 s), which covers the library's two attempts at the transport's 120 s timeout.
 - **Settings:** `MODEL_PROVIDER` (`local` or `hosted`), `MODEL_NAME`, `MODEL_LOCAL_URL` and the database. **Not
-  yet:** the library has no real transport to the lab model (Q19), so outside tests a draft cannot be made yet;
+  yet:** the library has no real transport to the lab model (Q19; decision 0032 is proposed), so outside tests a draft cannot be made yet;
   the budget guard (`MODEL_BUDGET_USD`, design §4.2) is not built, so the worker has no spending cap: run it only
   against the local model. The review pages that show drafts are not built.
 - **Undo:** stop the worker. A draft set is removed with
   `DELETE FROM grading.draft WHERE draft_set_id = '<id>'; DELETE FROM grading.draft_set WHERE id = '<id>';`
-  (a test or lab database only; the version's state stays `drafted` until the next draft). Model call records
+  (a test or lab database only). To draft the version again, set its state back with
+  `UPDATE grading.submission_version SET state = 'checked' WHERE id = '<version>' AND state = 'drafted';`
+  (`fetched` if it has no check run). Model call records
   stay in `shared.model_calls` (project retention).
 
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
