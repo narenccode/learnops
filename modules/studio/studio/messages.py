@@ -567,3 +567,31 @@ REPORT_POINTS = (
     "whole number of points in Moodle and import again."
 )
 REPORT_PACKAGE_PROBLEM = "{message} {hint}"
+
+# -- studio record-restore (FR-S-09, design item 40) ---------------------------------------------
+RESTORE_NO_BUILD = (
+    "There is no build with this id. Check that the report is from a file Studio built."
+)
+RESTORE_NOT_GENERATED = (
+    "The build is {state}, so it has no file that could have been restored."
+)
+RESTORE_OTHER_FILE = (
+    "The file is not the one this build made (its SHA-256 differs). Download the build's file, restore "
+    "that one, and record its report."
+)
+RESTORE_OTHER_OUTCOME = "The build is already recorded as {outcome}. If that was wrong, run record-restore --undo first."
+CLI_RESTORE_BAD_REPORT = "{path} is not a restore report of the harness (build_id, moodle_version, outcome, message)."
+CLI_RESTORE_NEEDS_FILE = (
+    "Name the restored file with --mbz, so that it can be checked against the build."
+)
+CLI_RESTORE_BAD_SETTING = "A setting is wrong: {reason}"
+CLI_RESTORE_NO_DATABASE = (
+    "Set STUDIO_DATABASE_URL to the database of Studio, then run it again."
+)
+CLI_RESTORE_DATABASE_FAILED = "The database could not be used, so nothing was recorded. Check the address and the account's grants."
+CLI_RESTORE_REFUSED = "Not recorded: {reason}"
+CLI_RESTORE_RECORDED = "Recorded: build {build} is now {outcome}."
+CLI_RESTORE_WOULD = (
+    "Would record: build {build} becomes {outcome}. Nothing was written."
+)
+CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."

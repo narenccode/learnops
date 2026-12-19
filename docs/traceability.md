@@ -3178,3 +3178,13 @@ open with the guide: this slice reports and skips, which is the design's proposa
 
 Removing each safeguard makes a test fail: the entry checks (link and device, dot-dot, repeated entry), the entry, byte and `.xml` limits, protected and repeated
 idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the validator run and the table read-back.
+
+## Course Studio: studio record-restore (FR-S-09, design item 40)
+
+| Behaviour | Requirement | Test (modules/studio/tests/test_studio_record_restore.py) |
+|---|---|---|
+| The harness's result is recorded once, with an audit entry | FR-S-09, OPS-06 | test_the_result_is_recorded_with_its_audit_entry, test_recording_the_same_result_again_changes_nothing |
+| Only the build's own file; unknown or unbuilt builds refused | FR-S-09, module rule 1 | test_a_different_file_an_unknown_build_or_an_unbuilt_one_is_refused, test_a_report_that_is_not_the_harness_s_is_refused |
+| Dry run, check, undo | OPS-05 | test_a_dry_run_and_a_check_write_nothing, test_another_outcome_is_refused_until_the_first_is_undone, test_without_the_file_or_the_database_it_cannot_run |
+
+Demo step: record-restore the lab report of a downloaded build and show the build as passed. Bloom level: Apply.

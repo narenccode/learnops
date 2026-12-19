@@ -429,12 +429,32 @@ GRANT UPDATE (validation_state, validation_result, validation_claimed_by, valida
     ON studio.package_version TO studio_worker;
 ```
 
+### Recording a restore result (FR-S-09, design item 40)
+
+```powershell
+python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that was restored>
+```
+
+The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
+build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
+build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
+the same command with `--undo` sets the build back to not yet restore-tested. Run it with `STUDIO_DATABASE_URL` set
+to an account with these grants:
+
+```sql
+GRANT USAGE ON SCHEMA studio TO studio_recorder;
+GRANT USAGE ON SCHEMA shared TO studio_recorder;
+GRANT SELECT ON studio.build TO studio_recorder;
+GRANT UPDATE (restore_state, restore_result) ON studio.build TO studio_recorder;
+GRANT INSERT ON shared.audit_log TO studio_recorder;
+```
+
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
   separate pull request.
-- `sections-only` (FR-S-07) and the harness's restore result (`studio record-restore`) are later.
+- `sections-only` (FR-S-07) is later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
   to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
   with the shared storage mount.
