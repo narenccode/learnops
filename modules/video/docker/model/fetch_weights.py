@@ -118,8 +118,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             state = problem(args.folder / weight.name, weight)
             print(f"{weight.name}: {'would download' if state else 'already correct'}")
         return 0
-    args.folder.mkdir(parents=True, exist_ok=True)
     try:
+        args.folder.mkdir(parents=True, exist_ok=True)
         for weight in FILES:
             fetch_one(weight, args.folder)
             print(f"{weight.name}: ok")

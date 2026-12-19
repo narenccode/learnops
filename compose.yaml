@@ -232,8 +232,9 @@ services:
   # Lab model candidate (decision 0032): the llama.cpp server, OFF unless started with the profile:
   # `docker compose --profile model up -d video-model`. It needs the two weight files in VIDEO_MODEL_DIR (put there
   # and checked by modules/video/docker/model/fetch_weights.py). No published port, and an internal network that only
-  # the Video worker shares: the server has no login, so that boundary is its only protection. NOT VERIFIED: not
-  # built or started yet (README, "Model service").
+  # the Video worker shares: the server has no login, so that boundary is its only protection. The image was built on
+  # the lab on 2026-12-19 (decision 0032, "Build check"). NOT VERIFIED: the running container, the weights and the
+  # three gates (README, "Model service").
   video-model:
     profiles: ["model"]
     build:

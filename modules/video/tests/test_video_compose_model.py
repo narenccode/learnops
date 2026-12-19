@@ -229,3 +229,19 @@ def test_the_download_address_is_the_publishers_repository_at_the_pinned_revisio
         "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/"
     )
     assert fetch_weights.REVISION in url
+
+
+def test_a_folder_that_is_a_file_is_exit_2_not_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    not_a_folder = tmp_path / "models"
+    not_a_folder.write_bytes(b"x")  # OPS-05: 1 means --check found a problem, 2 means an error
+    assert fetch_weights.main([str(not_a_folder)]) == 2
+    assert "Weights not ready" in capsys.readouterr().err
+
+
+def test_the_weights_folder_is_ignored_by_git_and_not_sent_to_image_builds() -> None:
+    # VIDEO_MODEL_DIR defaults to ./models: about 4.4 GiB that `git add -A` and `context: .` must not take.
+    for name in (".gitignore", ".dockerignore"):
+        lines = (REPO / name).read_text(encoding="utf-8").splitlines()
+        assert any(line.strip().rstrip("/") in ("models", "/models") for line in lines), name

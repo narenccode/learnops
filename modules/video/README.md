@@ -724,7 +724,7 @@ transcript is sent; until then only a made-up transcript is used.
 docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
 python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
 python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
-python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct, 1 when not, 2 on an error
 docker compose --profile model up -d video-model
 docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
 ```
