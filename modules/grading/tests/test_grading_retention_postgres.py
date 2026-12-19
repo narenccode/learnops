@@ -116,6 +116,7 @@ def check(db: Any, days_ago: int) -> None:
 
 
 DEMO = "https://learner-21.example.test/private-demo"
+MENTOR = "mentor-sub-7"  # a pseudonymous LTI sub, test data
 
 
 def job(
@@ -126,10 +127,10 @@ def job(
     return db.execute(
         "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, payload, "
         "status, attempts, max_attempts, idempotency_key, lease_owner, lease_expires_at, "
-        "created_at, finished_at) VALUES (%s, 'http_check', 'moodle53', 6, %s, %s::jsonb, %s, 1, "
-        "3, %s, %s, CASE WHEN %s THEN now() + interval '1 minute' END, "
+        "created_at, finished_at, requested_by) VALUES (%s, 'http_check', 'moodle53', 6, %s, "
+        "%s::jsonb, %s, 1, 3, %s, %s, CASE WHEN %s THEN now() + interval '1 minute' END, "
         "now() - make_interval(days => %s), "
-        "CASE WHEN %s::int IS NULL THEN NULL ELSE now() - make_interval(days => %s::int) END) "
+        "CASE WHEN %s::int IS NULL THEN NULL ELSE now() - make_interval(days => %s::int) END, %s) "
         "RETURNING id",
         (
             uuid.uuid4(),
@@ -142,6 +143,7 @@ def job(
             created_days_ago,
             ended_days_ago,
             ended_days_ago,
+            MENTOR,
         ),
     ).fetchone()[0]
 
@@ -152,6 +154,13 @@ def payload(db: Any, job_id: uuid.UUID) -> dict[str, Any]:
             "SELECT payload FROM grading.job WHERE id = %s", (job_id,)
         ).fetchone()[0]
     )
+
+
+def requested_by(db: Any, job_id: uuid.UUID) -> str | None:
+    row = db.execute(
+        "SELECT requested_by FROM grading.job WHERE id = %s", (job_id,)
+    ).fetchone()
+    return None if row[0] is None else str(row[0])
 
 
 def count(db: Any, table: str) -> int:
@@ -310,6 +319,9 @@ def test_the_payload_of_jobs_that_ended_before_the_cutoff_is_emptied_and_the_row
     assert "emptied the payload of 3 ended job(s)" in out
     assert [payload(db, j) for j in old] == [{}, {}, {}]
     assert payload(db, recent)["demo_url"] == DEMO
+    # The mentor's pseudonymous id goes with the payload (Q72: non-identifying audit info only).
+    assert [requested_by(db, j) for j in old] == [None, None, None]
+    assert requested_by(db, recent) == MENTOR
     # The rows and their audit columns stay.
     assert count(db, "job") == 4
     assert (
@@ -365,6 +377,16 @@ def test_a_second_run_clears_nothing_and_audits_nothing(db: Any) -> None:
     code, out, _ = run(db)
     assert code == 0 and "emptied the payload of 0 ended job(s)" in out
     assert len(audit(db)) == 1
+
+
+def test_a_job_whose_payload_is_already_empty_still_loses_its_requester(
+    db: Any,
+) -> None:
+    j = job(db, "done", ended_days_ago=31)
+    db.execute("UPDATE grading.job SET payload = '{}'::jsonb WHERE id = %s", (j,))
+    code, out, _ = run(db)
+    assert code == 0 and "emptied the payload of 1 ended job(s)" in out
+    assert requested_by(db, j) is None
 
 
 def test_the_setting_moves_the_cutoff_for_job_payloads(db: Any) -> None:

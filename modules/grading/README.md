@@ -296,9 +296,9 @@ PYTHONPATH=../../libs python -m grading.retention --check     # settings and dat
   so changing the setting later does not shorten or lengthen it), and check results with their evidence
   (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
 - **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
-  `cancelled`) before the cutoff: the learner's demo link or repository URL. The job row stays with its ids,
-  type, site and course, status, attempts, error code, times and `requested_by`, so `check_run.job_id` and the
-  audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
+  `cancelled`) before the cutoff: the learner's demo link or repository URL. `requested_by` (a mentor's
+  pseudonymous id, or a command name) is cleared with it. The job row stays with its ids, type, site and
+  course, status, attempts, error code and times, so `check_run.job_id` and the audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
   next run. Audited as `retention.payload_cleared`.
 - **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
   retention in the data map (the guide, Q34). Similarity fingerprints will join this list when their tables exist.

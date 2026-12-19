@@ -61,13 +61,15 @@ KINDS: Final = (
     Kept("submission_check", "created_at < %(cutoff)s"),
 )
 
-# Q72: a job that ended before the cutoff loses its payload; the row and its audit columns stay.
-# Only ended statuses: a queued or running job still needs its payload, and the claim query never
-# picks an ended job back up. `payload <> '{}'` keeps an emptied job from being counted twice.
+# Q72: a job that ended before the cutoff loses its payload and the mentor's pseudonymous id
+# (`requested_by`; the guide keeps only non-identifying audit information); the row and its other
+# audit columns stay. Only ended statuses: a queued or running job still needs its payload, and the
+# claim query never picks an ended job back up. The last condition keeps a cleared job from being
+# counted twice.
 JOB_PAYLOAD: Final = Kept(
     "job",
     "status IN ('done', 'failed', 'cancelled') AND finished_at < %(cutoff)s "
-    "AND payload <> '{}'::jsonb",
+    "AND (payload <> '{}'::jsonb OR requested_by IS NOT NULL)",
 )
 
 
@@ -147,7 +149,7 @@ def delete_due(database: Any, at: Cutoff, batch: int = BATCH) -> dict[str, int]:
 
 
 def clear_job_payloads(database: Any, at: Cutoff, batch: int = BATCH) -> int:
-    """Empty the payload of jobs that ended before the cutoff (Q72); the rows stay.
+    """Empty the payload and clear `requested_by` of jobs that ended before the cutoff (Q72).
 
     SKIP LOCKED leaves a row a worker holds for the next run, and the status is checked again in
     the UPDATE itself, so a job that is requeued between the two statements is not touched.
@@ -158,7 +160,7 @@ def clear_job_payloads(database: Any, at: Cutoff, batch: int = BATCH) -> int:
         with database.transaction():
             count = len(
                 database.execute(
-                    "UPDATE grading.job SET payload = '{}'::jsonb WHERE id IN (SELECT id FROM "  # noqa: S608 - fixed names
+                    "UPDATE grading.job SET payload = '{}'::jsonb, requested_by = NULL WHERE id IN (SELECT id FROM "  # noqa: S608 - fixed names
                     f"grading.job WHERE {JOB_PAYLOAD.due} LIMIT %(batch)s FOR UPDATE SKIP LOCKED) "
                     f"AND {JOB_PAYLOAD.due} RETURNING id",
                     params,
