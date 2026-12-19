@@ -3164,3 +3164,12 @@ open with the guide: this slice reports and skips, which is the design's proposa
 
 Removing each safeguard makes a test fail: the entry checks (link and device, dot-dot, repeated entry), the entry, byte and `.xml` limits, protected and repeated
 idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the validator run and the table read-back.
+
+## Grading serves its review pages (`/app/`), SEC-05, UI-04
+
+`grading.web` mounts the built pages (`GRADING_STATIC_DIR`) at `/app/` through `libs/page_server`, so they get
+the same security headers as Video's. The route check (`unguarded_routes`) lets through only the page server
+mounted at exactly `/app`; any other mount, or another app at `/app`, is still reported. A folder without
+`index.html` stops the service at start, naming the setting. `.env.example`: `GRADING_STATIC_DIR` added and
+`GRADING_APP_URL` now ends in `/grading/app/`. Design §6.1 route table: an `/app/` row. Tests in
+`modules/grading/tests/test_web_pages.py`.

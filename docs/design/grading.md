@@ -395,6 +395,7 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 |---|---|---|
 | `/health` | GET | Status, version, database reachable, count of workers with a recent heartbeat (PRD OPS-03); no data |
 | LTI login, launch, JWKS | as defined by `libs/lti` | Mounted by the library (Module 2); listed so the mounting contract is explicit |
+| `/app/` | GET | The built review pages (`GRADING_STATIC_DIR`), served by `libs/page_server` with its security headers; static, no data, so no course check. The gateway's `GRADING_APP_URL` points here |
 | `/courses/{c}/submissions` | GET | Table: learner, draft total, flags, state (PRD §C3.4); paginated |
 | `/courses/{c}/submissions/{v}` | GET | Criteria rows, evidence, similarity flags, and the exact text and total that would be written to Moodle |
 | `/courses/{c}/submissions/{v}/criteria/{key}/approve` | POST | Body: `based_on_event_id` |
