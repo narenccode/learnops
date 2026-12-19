@@ -780,6 +780,9 @@ It holds no address, token or path. Exit codes: **0** pass, **1** fail (a requir
 out or the cleanup failed; the steps after it are `not run`), **2** not run (a setting or the session is missing or
 refused; every step is `not run`). A step that needs the speech service (captions, chapters, slides, `lesson.json`)
 is `not run`, and does not fail the test, until `VIDEO_SMOKE_CAPTIONS=true`.
+The cleanup removes the lesson with `video remove`, which refuses a lesson whose last job is still waiting or retrying. Without a speech
+service the `transcribe` job retries for minutes, so the cleanup tries again every `VIDEO_SMOKE_POLL_SECONDS` until the lesson can be
+removed, and fails only after `VIDEO_SMOKE_TIMEOUT_SECONDS` (found on the lab on 18 December 2026, when three tries were not enough).
 
 `--check` and `--dry-run` run no step: they print the same JSON with `not run` and exit 0 when the settings are
 complete, 2 when not. **Undo:** the test removes its own lesson; restore it within 30 days with
