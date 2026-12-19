@@ -46,6 +46,8 @@ COPY contracts /contracts
 # The session client of a tool behind the gateway (SEC-02), and the gateway's CSRF check (SEC-09).
 COPY libs/gateway_session ./gateway_session
 COPY libs/lti ./lti
+# The pages' security headers (SEC-05), shared with Grading.
+COPY libs/page_server ./page_server
 
 # ffmpeg and ffprobe (the LGPL build) and its licence text, and where the pipeline finds them. libopenh264 is
 # the H.264 encoder of that build (the transcode step refuses to run without FFMPEG_H264_ENCODER).
