@@ -5,6 +5,8 @@
     python -m grading.worker fetch --check        # settings, database, and Moodle for queued jobs
     python -m grading.worker http_check           # test demo links (never reaches Moodle)
     python -m grading.worker http_check --check   # settings and database
+    python -m grading.worker draft                # draft versions with one model call each
+    python -m grading.worker draft --check        # model settings, database, call log; no model call
 
 Exit codes (PRD OPS-05): 0 OK, 1 problems found (--check), 2 error. `--config <file>` gives the
 same options as a YAML file (decision 0020). Undo: stop the worker; what a fetch stored is removed
@@ -30,9 +32,13 @@ from moodle_ws import (
 )
 from moodle_ws.http_transport import HttpTransport, load_limits
 
+import model_interface as model
+from model_interface import config as model_config
+
 from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
+from .jobs.draft_job import DRAFT_MAX_RUN_S, draft_handler
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
 from .excerpts import load_excerpt_settings
@@ -47,7 +53,7 @@ from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
-KINDS = ("fetch", "http_check", "write")
+KINDS = ("fetch", "http_check", "write", "draft")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
 _QUEUED_AND_DUE = "status = 'queued' AND run_after <= now()"
 _LEASE_RAN_OUT = "status = 'running' AND lease_expires_at < now()"
@@ -140,6 +146,8 @@ def main(
     if settings.get("check"):
         if kind == "http_check":
             return _check_http(url, connect, stdout, stderr)
+        if kind == "draft":
+            return _check_draft(url, connect, env, stdout, stderr)
         return _check(kind, url, connect, transport, env, stdout, stderr)
     if settings.get("dry-run"):
         return _dry_run(kind, url, connect, stdout, stderr)
@@ -148,7 +156,11 @@ def main(
         stop = threading.Event()
         stop_on_signals(stop)
     if kind == "http_check":
-        handlers: Any = {"http_check": http_check_handler(lambda: connect(url))}
+        handlers: Any = {
+            "http_check": http_check_handler(
+                lambda: connect(url), settings=queue_settings
+            )
+        }
         limit = HTTP_CHECK_MAX_RUN_S
     elif kind == "write":
         try:
@@ -166,6 +178,18 @@ def main(
             end_lost_writes(database, lost_after)
         handlers = {"write": write_handler(lambda: connect(url), transport, env)}
         limit = WRITE_MAX_RUN_S
+    elif kind == "draft":
+        # Every model call is logged to shared.model_calls on a connection of its own (PRD B5.3).
+        try:
+            model.configure_call_logger(model.PostgresCallLogger(connect(url)))
+        except Exception as error:  # noqa: BLE001 - the driver's text can hold the address
+            print(
+                messages.WORKER_DATABASE_DOWN.format(kind=type(error).__name__),
+                file=stderr,
+            )
+            return EXIT_ERROR
+        handlers = {"draft": draft_handler(lambda: connect(url))}
+        limit = DRAFT_MAX_RUN_S
     else:
         handlers = {"fetch": fetch_handler(lambda: connect(url), transport, env)}
         limit = FETCH_MAX_RUN_S
@@ -270,6 +294,31 @@ def _check_http(url: str, connect: Connect, out: TextIO, err: TextIO) -> int:
         database.execute("SELECT count(*) FROM grading.submission_check").fetchone()
         database.execute("SELECT count(*) FROM grading.worker_heartbeat").fetchone()
     print(messages.WORKER_CHECK_OK_HTTP.format(count=waiting), file=out)
+    return EXIT_OK
+
+
+def _check_draft(
+    url: str, connect: Connect, env: Mapping[str, str], out: TextIO, err: TextIO
+) -> int:
+    """The model provider settings, the database, and the model call log; calls no model."""
+    try:
+        provider = model_config.provider_from_env(env, "MODEL_PROVIDER")
+    except model_config.ConfigError as error:
+        print(error, file=err)
+        return EXIT_PROBLEMS
+    database = _open(url, connect, err)
+    if database is None:
+        return EXIT_PROBLEMS
+    with database:
+        waiting = database.execute(
+            f"SELECT count(*) FROM grading.job WHERE {claimable('draft')}", ("draft",)
+        ).fetchone()[0]
+        database.execute("SELECT count(*) FROM shared.model_calls").fetchone()
+        database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
+    print(
+        messages.WORKER_CHECK_OK_DRAFT.format(count=waiting, provider=provider),
+        file=out,
+    )
     return EXIT_OK
 
 

@@ -53,8 +53,8 @@ modified>`, the Moodle fields that identify an attempt and its last change; `lea
 with `site_id` beside it (design §5.1); two Moodle assignments cannot map to the same B1 `idnumber` of a course;
 a check's `check_key` is `<criterion number>.<check number>` in the marking table, both counted from 1; check
 evidence is at most 500 characters; a check run's `job_id` may be empty for a run started by hand; a
-criterion's key is its number in the marking table; `draft_set.model_call_id` has no foreign key until
-`shared.model_calls` is migrated (Module 2's schema); whether scores are whole numbers is the guide's Q25, so the
+criterion's key is its number in the marking table; `draft_set.model_call_id` has no foreign key yet:
+`shared.model_calls` now exists (shared migration `0003_model_calls`), and a later grading migration adds the key; whether scores are whole numbers is the guide's Q25, so the
 code checks it, not the table. The database refuses non-finite or negative scores and requires at least one
 evidence item for any scored draft.
 

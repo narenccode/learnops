@@ -27,6 +27,7 @@ from .errors import (
     SchemaMismatch,
     UnregisteredTask,
 )
+from .postgres_log import PostgresCallLogger
 from .providers import configure_provider, create_provider, get_provider
 from .registry import TaskRegistry, TaskSpec, get_task, register_task
 
@@ -47,6 +48,7 @@ __all__ = [
     "InvalidOutput",
     "InvalidTaskName",
     "ModelError",
+    "PostgresCallLogger",
     "PromptError",
     "ProviderUnavailable",
     "Result",

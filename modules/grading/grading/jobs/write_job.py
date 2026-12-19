@@ -3,11 +3,15 @@
 A write is made per submission version, never per criterion, and only when every criterion is
 resolved: its latest approval event (the one no later event is based on) is `approve` or `edit`.
 Then, in the order of design §10.1:
-1. the grading-side preconditions: the version is not `stale`; it has a usable draft set; every
-   criterion of its marking table is approved or edited; the table's total equals the assignment's
-   maximum grade (`grade_scale_mismatch`); the grade is the sum of the approved scores;
-2. a `write_attempt` row with status `intent`, the values to write and Moodle's snapshot. Its key is
-   the version and the approval events written, so the same approval is never written twice;
+1. the preconditions, in `check_preconditions` (which `grading write --dry-run` and `--check` run
+   too, so they never disagree with the write): the version is not `stale`; it has a usable draft
+   set; every criterion of its marking table is approved or edited; the assignment is graded in
+   points, its total equals the table's (`grade_scale_mismatch`), marking workflow is on and
+   multiple marking is off (`markingallocation` 0); and Moodle's submission still has the attempt,
+   time modified and status of the fetch (precondition 2; otherwise the version becomes `stale`);
+2. a `write_attempt` row with status `intent`, the values to write, Moodle's snapshot and the grade
+   and state before (`previous_state`, for the mentor's undo by hand). Its key is the version and
+   the approval events written, so the same approval is never written twice;
 3. one `write_draft_grade` call (`libs/moodle_ws`), which makes Moodle's own checks (locked states,
    marking workflow, existing grade, groups, comments, range: B4 R3, R9, R12 to R18), sends once with
    state `readyforrelease`, and reads the grade back;
@@ -38,16 +42,25 @@ from typing import Any, ClassVar, Final
 
 from audit_log import AuditEntry, record
 from moodle_ws import (
+    Assignment,
+    GradeBefore,
     MoodleClient,
     MoodleError,
     MoodleTransport,
     get_assignments,
+    get_submissions,
     load_site,
+    read_grade_before,
 )
 from moodle_ws.allowlist import load_allowlist
 from moodle_ws.client import SAVE_GRADE
 from moodle_ws.config import SiteSettings
-from moodle_ws.grade_write import COMMENT_PLUGIN_DATA, Outcome, read_write_context
+from moodle_ws.grade_write import (
+    COMMENT_PLUGIN_DATA,
+    Outcome,
+    WriteContext,
+    read_write_context,
+)
 from moodle_ws.http_transport import TransportLimits, load_limits
 
 from .. import messages
@@ -129,11 +142,23 @@ class GatedTransport:
 
 
 class NotWritable(Exception):
-    """A grading-side precondition failed; nothing was recorded or sent. `code` says which."""
+    """A precondition failed; nothing was recorded or sent. `code` says which."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+class SubmissionChanged(NotWritable):
+    """Precondition 2: Moodle's submission is not the one fetched. The write marks the version
+    `stale` (design §5.4); a dry run only reports it."""
+
+    def __init__(self) -> None:
+        super().__init__("submission_changed")
+
+
+# The fields that identify a submission version (design §5.4; B4 §5 check 3), as the fetch stores them.
+IDENTIFYING: Final = ("attempt_number", "time_modified", "status")
 
 
 @dataclass(frozen=True)
@@ -183,6 +208,11 @@ class Approved:
                 f"{c.name}: {_number(score)} / {c.points}\n{self.feedback[c.key]}".rstrip()
             )
         return "\n\n".join(blocks)
+
+
+def grade_text(value: Decimal) -> str:
+    """A grade as the mentor reads it: 7.5, 8 (no trailing zeros)."""
+    return _number(value)
 
 
 def _number(value: Decimal) -> str:
@@ -271,6 +301,71 @@ def _head_events(
     return heads
 
 
+@dataclass(frozen=True)
+class Plan:
+    """What one write would send, after every precondition passed."""
+
+    approved: Approved
+    assignment: Assignment
+    context: WriteContext
+    before: GradeBefore
+
+
+def check_preconditions(
+    client: MoodleClient, database: Database, course_id: int, version_id: uuid.UUID
+) -> Plan:
+    """Every precondition of design §10.1 that is checked before the intent; reads only. Raises
+    NotWritable with the first that fails. The library checks the rest when it writes (B4)."""
+    approved = approved_version(database, version_id)
+    assignment = next(
+        (a for a in get_assignments(client, course_id) if a.cmid == approved.cmid), None
+    )
+    if assignment is None:
+        raise NotWritable("assignment_not_found")
+    if assignment.grading_type != "points":  # precondition 5
+        raise NotWritable("not_graded_in_points")
+    if approved.points != assignment.max_grade:
+        raise NotWritable("grade_scale_mismatch")
+    if not assignment.marking_workflow:  # precondition 3 (B4 R13)
+        raise NotWritable("marking_workflow_off")
+    if assignment.marking_allocation != 0:  # precondition 12: absent or 1 is refused
+        raise NotWritable("multiple_marking")
+    _same_submission(client, assignment.id, approved)
+    context = read_write_context(client, course_id, assignment.id)
+    before = read_grade_before(client, assignment.id, approved.learner)
+    return Plan(approved, assignment, context, before)
+
+
+def _same_submission(
+    client: MoodleClient, assignment_id: int, approved: Approved
+) -> None:
+    """Precondition 2: the learner's row in Moodle has the identifying fields of the fetch."""
+    if any(field not in approved.snapshot for field in IDENTIFYING):
+        raise NotWritable("snapshot_incomplete")  # design §5.4: then writing is blocked
+    rows = [
+        row
+        for row in get_submissions(client, [assignment_id])[assignment_id]
+        if row.user_id == approved.learner
+    ]
+    if len(rows) != 1:
+        raise SubmissionChanged()
+    now = {
+        "attempt_number": rows[0].attempt_number,
+        "time_modified": rows[0].time_modified,
+        "status": rows[0].status,
+    }
+    if any(now[field] != approved.snapshot[field] for field in IDENTIFYING):
+        raise SubmissionChanged()
+
+
+def _mark_stale(database: Database, version_id: uuid.UUID) -> None:
+    with database.transaction():
+        database.execute(
+            "UPDATE grading.submission_version SET state = 'stale' WHERE id = %s",
+            (version_id,),
+        )
+
+
 def write_version(
     client: MoodleClient,
     database: Database,
@@ -284,15 +379,14 @@ def write_version(
     """Write one approved version and return the attempt's status (design §10.1).
 
     `gate` is the one `client`'s transport asks before the send (`write_handler` wires both)."""
-    approved = approved_version(database, version_id)
-    assignment = next(
-        (a for a in get_assignments(client, course_id) if a.cmid == approved.cmid), None
-    )
-    if assignment is None:
-        raise NotWritable("assignment_not_found")
-    if approved.points != assignment.max_grade:
-        raise NotWritable("grade_scale_mismatch")
-    context = read_write_context(client, course_id, assignment.id)
+    try:
+        plan = check_preconditions(client, database, course_id, version_id)
+    except SubmissionChanged:
+        _mark_stale(
+            database, version_id
+        )  # a stale version is never written (design §5.4)
+        raise
+    approved, assignment, context = plan.approved, plan.assignment, plan.context
     grade = float(approved.total)
     params = {
         "assignmentid": assignment.id,
@@ -315,7 +409,7 @@ def write_version(
         raise NotWritable(
             "lease_lost"
         )  # the runner gave up on this job: record nothing
-    attempt, existing = _intent(database, approved, intended)
+    attempt, existing = _intent(database, approved, intended, _previous(plan.before))
     if attempt is not None and gate is not None:
         gate.attempt = attempt
     if attempt is None:
@@ -403,21 +497,35 @@ def _code(error: Exception) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", type(error).__name__).lower()[:64]
 
 
+def _previous(before: GradeBefore) -> dict[str, Any]:
+    """`write_attempt.previous_state`: what the mentor restores by hand to undo (design §10.1)."""
+    return {
+        "grade": before.grade,
+        "grade_read": before.grade_read,
+        "state": before.state,
+        "feedback": "not_readable",  # no B4 function returns it before release (lab check 6)
+    }
+
+
 def _intent(
-    database: Database, approved: Approved, intended: Mapping[str, Any]
+    database: Database,
+    approved: Approved,
+    intended: Mapping[str, Any],
+    previous: Mapping[str, Any] | None = None,
 ) -> tuple[uuid.UUID | None, tuple[uuid.UUID, str, float]]:
     """The new attempt's id; or None and the existing attempt (id, status, age in seconds)."""
     with database.transaction():
         row = database.execute(
             "INSERT INTO grading.write_attempt (version_id, draft_set_id, idempotency_key, "
-            "intended, moodle_snapshot) VALUES (%s, %s, %s, %s::jsonb, %s::jsonb) "
-            "ON CONFLICT (idempotency_key) DO NOTHING RETURNING id",
+            "intended, moodle_snapshot, previous_state) VALUES (%s, %s, %s, %s::jsonb, "
+            "%s::jsonb, %s::jsonb) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id",
             (
                 approved.version_id,
                 approved.draft_set_id,
                 approved.key,
                 json.dumps(intended),
                 json.dumps(dict(approved.snapshot)),
+                None if previous is None else json.dumps(dict(previous)),
             ),
         ).fetchone()
         if row is not None:

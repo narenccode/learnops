@@ -291,7 +291,9 @@ def run_worker(moodle: FakeMoodle, db: Any) -> str:
     deadline = time.monotonic() + 15
     status = ""
     while time.monotonic() < deadline:
-        status = db.execute("SELECT status FROM grading.job").fetchone()[0]
+        status = db.execute(
+            "SELECT status FROM grading.job WHERE type = 'fetch'"
+        ).fetchone()[0]
         if status != "running" and (status != "queued" or moodle.functions):
             break
         time.sleep(0.05)
@@ -503,6 +505,8 @@ def test_no_report_no_excerpt_and_a_known_version_adds_none(db: Any) -> None:
     moodle = FakeMoodle(rows=[with_report_file(21)])  # Moodle cannot find the file
     fetch(db, moodle)
     assert excerpts(db) == []
+    # The fetch queued the version's draft (design §5.3): its job goes first.
+    db.execute("DELETE FROM grading.job WHERE version_id IS NOT NULL")
     db.execute("DELETE FROM grading.submission_version")
     fetch(db, FakeMoodle())
     fetch(db, FakeMoodle())  # the same version again: stored once, one excerpt
