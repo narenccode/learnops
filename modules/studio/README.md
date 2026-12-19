@@ -139,7 +139,7 @@ package's `current.number` being 1. The writes use a database connection of thei
 **The database account.** One account serves the read routes and this one (`STUDIO_DATABASE_URL`). Do not use the
 owner or a superuser. This is the least it needs; `test_every_documented_grant_is_needed` takes each line away
 in turn and checks that the flow then fails, and `test_the_create_flow_works_with_only_the_documented_grants` runs
-create, list and export as an account with only these lines:
+create, list, export, a build request, reading that build and the build list as an account with only these lines:
 
 ```sql
 -- Run once, as the database owner, in Studio's database. studio_app is the account of STUDIO_DATABASE_URL.
@@ -149,13 +149,17 @@ GRANT SELECT ON shared.course_link TO studio_app;
 GRANT SELECT, INSERT ON studio.package TO studio_app;
 GRANT UPDATE (current_version_id) ON studio.package TO studio_app;
 GRANT SELECT, INSERT ON studio.package_version TO studio_app;
+GRANT SELECT ON studio.build TO studio_app;
+GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.build TO studio_app;
 GRANT INSERT ON shared.audit_log TO studio_app;
 ```
 
 The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
-rights are needed. Saving one activity (below) needs nothing more: it takes a row lock (`FOR UPDATE`, which the
-column `UPDATE` right above allows) and inserts a version, and `test_the_save_works_with_only_the_documented_grants`
-shows it. The build worker has an account of its own, with its own list, under "The build worker" below.
+rights are needed. The last two `studio.build` lines are for the build routes below: the web service may read a
+build and queue one, but it cannot change the state or the file of a build, which only the worker does. Saving one
+activity (below) needs nothing more: it takes a row lock (`FOR UPDATE`, which the column `UPDATE` right above
+allows) and inserts a version, and `test_the_save_works_with_only_the_documented_grants` shows it. The build worker
+has an account of its own, with its own list, under "The build worker" below.
 
 The checks come in this order, and the body is not read until the first six have passed:
 
@@ -182,6 +186,49 @@ with a cap of its own, so a header that lies cannot let a larger body through.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
+
+## Build routes (FR-S-06, FR-S-09, FR-S-10, SEC-09, OPS-06)
+
+A mentor of the course (or an administrator) asks for a build, follows it, and downloads any earlier one; a
+learner never can (EXT-07). The routes queue and read; the worker (below) makes the file. They need
+`STUDIO_DATABASE_URL`, `STUDIO_STORAGE_ROOT` and `GATEWAY_BASE_URL`, and the grants above.
+
+| Route | What it does |
+|---|---|
+| `POST /api/packages/{id}/builds` | Body `{"mode": "full"}`. Queues a build of the package's **current** version and answers 201 with the build; if one is already queued or running for that version and mode it answers 200 with that one and queues nothing. |
+| `GET /api/packages/{id}/builds` | The history of the package, newest first, a page at a time: `?limit=` (1 to 200, default 50) and `?before=<id>`. The answer is `{"builds": [...], "next_before": "<id>" or null}`; pass `next_before` as `before` to read the next, older page, until it is null. Every build can be reached (FR-S-09 "any previous version"). A size that is not a whole number from 1 to 200 is 400 `bad_limit`; a `before` that is not a build of this package is 400 `bad_cursor`. |
+| `GET /api/builds/{id}` | One build: its state, the version number and package hash it was made from, the SHA-256 and size of its file, and why it failed. The path of the file in storage is never shown. |
+| `GET /api/builds/{id}/download` | The `.mbz`. |
+
+- **The checks come in this order:** a gateway session (401); a mentor or an administrator (403 `not_allowed`); for
+  the request, the CSRF token and `Origin` (403 `csrf_refused`); the package or build in a course the person may
+  reach (403 for another course's, 404 for an unknown or malformed id, and 404 for a package with no version);
+  and only then the body: a `Content-Length` of at most 1 KB (411, 413), JSON with a `mode` of `full` or
+  `sections-only` (400 `bad_mode`). `sections-only` is 400 `mode_not_available` until FR-S-07.
+- **Two requests at once make one build.** The request takes a database lock for the version and mode, so the
+  second one finds the row of the first. A finished build (generated or failed) does not stop a new request: that
+  is how a failed build is tried again.
+- **One transaction:** the build row and its audit entry (`build.request`: the package id, the version number, the
+  build id and the mode, never text, OPS-06) are committed together. If the entry cannot be written (503
+  `audit_failed`) nothing is queued. A repeat request writes no second entry.
+- **A generated file is good only when it restores** (module rule 1). The download is named
+  `<slug>-v<n>.mbz` when the harness has said it restores, and `<slug>-v<n>-not-restore-tested.mbz` until it has.
+  A build whose restore the harness **failed** is not handed out: 409 `restore_failed` with the harness's message.
+  A build that is queued or running is 409 `build_not_ready`; one that failed is 409 `build_failed` with the
+  reasons the worker wrote. Design section 5 proposes that a failed restore stays downloadable for diagnosis; this
+  version refuses it, so that nobody restores a file the harness rejected. **This is waiting for the guide's
+  decision (design section 12 item 42):** until he answers, the design text and this behaviour differ on purpose.
+- **The file is checked on the way out.** Its SHA-256 is compared with the one the worker saved; a file that no
+  longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
+  copy is made in a folder of its own that is removed after the answer.
+- **Logs** name the route template, never the build id in the address, the key of the file or its content.
+- **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not
+  verified:** the real account of a deployment, a download of a file made by a real worker in a browser, and a
+  restore on Moodle 5.3. Until `studio record-restore` exists (design item 40) every build stays "not yet
+  restore-tested". The build and download screen is not built.
+
+**Undo:** there is no cancel route. A build queued by mistake is removed by the LearnOps administrator by deleting
+its row in `studio.build` (and, if it was made, the file named in its `mbz_path`); other builds are untouched.
 
 ## Package route that saves an activity (FR-S-01, FR-S-02, FR-S-10, SEC-02, SEC-05, SEC-09, OPS-06)
 
@@ -312,7 +359,7 @@ it can run on another host than the web service: the two share only the database
   the row records the path, the full SHA-256 and the size. A relative path only, never an address (C-08).
 - **`generated` is not "restores".** A finished build has `state = generated` and `restore_state = pending`. Only the
   harness can show that Moodle 5.3 restores the file (module rule 1; design item 40), and nothing here sets
-  `restore_state`. The download in a later pull request says "not yet restore-tested".
+  `restore_state`. The download (Build routes above) says "not restore-tested" in the file name until it has.
 - **A build that cannot be made** is `failed`, with the sentences of the refusal in `result` (every problem found, as
   `build_mbz` names them), and no file is stored. This covers a package with errors, a protected idnumber, an `h5p` or
   `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which is not
@@ -340,9 +387,9 @@ GRANT UPDATE (validation_state, validation_result, validation_claimed_by, valida
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
-- No route or command queues a build yet (the build route and `studio build` are separate pull requests), so tests
-  and the lab add a `studio.build` row by hand.
-- `sections-only` (FR-S-07), the build history and download (FR-S-09) and the harness's restore result are later.
+- A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
+  separate pull request.
+- `sections-only` (FR-S-07) and the harness's restore result (`studio record-restore`) are later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
   to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
   with the shared storage mount.
