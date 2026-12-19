@@ -22,7 +22,7 @@ import pytest
 from media_storage.local import LocalStore
 from psycopg import sql
 
-from studio import builds
+from studio import builds, validations
 from studio.config import Settings
 from studio.package_store import Author, create_package
 from test_package_store import B82
@@ -72,7 +72,8 @@ class Account:
 
 
 def build_as(account: Account, db: Any, course: Any, tmp_path: Path) -> str:
-    """Store a package as the owner, queue a build, run the worker as the account; the build's state."""
+    """Store a package as the owner, queue a build, run the worker's two jobs as the account: the
+    build's state, or the validation's when that did not finish."""
     store = LocalStore(tmp_path / "store")
     made = create_package(
         db, store, course(db, 42), "pkg", B82, Author(iss=ISS, sub="mentor-1")
@@ -80,6 +81,9 @@ def build_as(account: Account, db: Any, course: Any, tmp_path: Path) -> str:
     assert made.current is not None
     build_id = build(db, made.current.id)
     with psycopg.connect(account.url, autocommit=True) as connection:
+        validations.process_one(
+            connection, store, Settings.from_env({}), worker_id="worker-a"
+        )
         builds.process_one(
             connection,
             store,
@@ -88,10 +92,12 @@ def build_as(account: Account, db: Any, course: Any, tmp_path: Path) -> str:
             now=lambda: NOW,
         )
     row = db.execute(
-        "SELECT state FROM studio.build WHERE id = %s", (build_id,)
+        "SELECT b.state, v.validation_state FROM studio.build b "
+        "JOIN studio.package_version v ON v.id = b.package_version_id WHERE b.id = %s",
+        (build_id,),
     ).fetchone()
     assert row is not None
-    return str(row[0])
+    return str(row[0]) if row[1] == "done" else f"validation {row[1]}"
 
 
 def test_the_readme_has_a_block_of_worker_grants() -> None:

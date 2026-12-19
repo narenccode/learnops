@@ -419,3 +419,13 @@ BUILD_FILE_UNREADABLE = (
     "The file of this build could not be read from storage just now. Try again in a minute, and tell "
     "the LearnOps administrator if it keeps happening."
 )
+
+# Validation of a stored version (FR-S-03), recorded by the worker.
+VALIDATION_GAVE_UP = (
+    "This version could not be checked after {attempts} tries. Save it again; if it fails again, "
+    "ask an administrator."
+)
+VALIDATION_STORAGE_READ_FAILED = (
+    "The stored version could not be read, so it was not checked. Save it again, or ask an "
+    "administrator."
+)
