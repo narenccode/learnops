@@ -102,7 +102,14 @@ def load_queue_settings(environ: Mapping[str, str]) -> QueueSettings:
 
 
 def _whole_number(name: str, environ: Mapping[str, str]) -> int:
-    default, low, high = _SETTINGS[name]
+    return whole_number(name, environ, _SETTINGS)
+
+
+def whole_number(
+    name: str, environ: Mapping[str, str], table: Mapping[str, tuple[int, int, int]]
+) -> int:
+    """A whole-number setting from `table` (name: default, lowest, highest)."""
+    default, low, high = table[name]
     raw = environ.get(name)
     if raw is None:
         return default
