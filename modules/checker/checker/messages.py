@@ -253,6 +253,22 @@ TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of 
 
 # --- The integration harness (checker.integration, FR-C-08). Never format the address in.
 HELP_BACKUP = "the .mbz backup the harness restores into a new course"
+HELP_BUILD_ID = "the id of the Course Studio build that made the backup; writes restore-<id>-5.3.json"
+INTEGRATION_BAD_BUILD_ID = (
+    "--build-id must be 1 to 64 letters, digits, dots, dashes or underscores, "
+    "and start with a letter or digit; use the id on the Studio build page"
+)
+STAGE_BUILD_RESTORED = (
+    "The Studio build restored on Moodle 5.3. The result is in {file}."
+)
+STAGE_BUILD_FAILED = (
+    "The Studio build did not restore on Moodle 5.3. The result is in {file}."
+)
+RESTORE_REJECTED = "Moodle refused the backup at the step '{step}'."
+STAGE_BUILD_UNDECIDED = (
+    "The harness could not finish the restore, so Moodle has not said whether the build is good. "
+    "No result file was written and Studio keeps the build pending. Run the harness again."
+)
 INTEGRATION_NO_BACKUP = "Give the backup to restore with --backup <file.mbz>."
 INTEGRATION_BAD_TIMEOUT = "{name} must be a whole number of seconds above 0."
 INTEGRATION_BAD_ID = "A run id looks like integration-20261211T101500Z-1a2b3c."
