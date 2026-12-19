@@ -375,7 +375,11 @@ def test_a_total_time_already_used_up_means_no_connection_is_tried(
 ) -> None:
     calls: list[float | None] = []
     _slow_connect(monkeypatch, calls)
+    clock = iter(
+        [0.0] + [100.0] * 50
+    )  # the deadline is set at 0 s; every later look is at 100 s
+    monkeypatch.setattr(time, "monotonic", lambda: next(clock))
     with pytest.raises(ProviderUnavailable) as raised:
-        transport("http://127.0.0.1:9", timeout_s=1e-9).transcribe(audio, "en")
+        transport("http://127.0.0.1:9", timeout_s=5.0).transcribe(audio, "en")
     assert calls == []
     assert "SPEECH_TIMEOUT_S" in str(raised.value)
