@@ -1066,8 +1066,8 @@ period, a job's learner-identifying payload (the demo link of an `http_check` jo
 `check` job) is removed: the payload of a job that has ended is emptied, the requesting mentor's
 pseudonymous id on the job is cleared with it, and the job row keeps only non-identifying audit
 information (ids, type, site and course, status, attempts, error code and times). A queued or running job
-is never changed, and the job row itself stays, so the records that refer to it remain valid. Drafts and approvals
-keep the project retention in the data map. In the lab this is test data only (C-07).
+is never changed, and the job row itself stays, so the records that refer to it remain valid. Drafts and
+approvals keep the project retention in the data map. In the lab this is test data only (C-07).
 
 **Similarity (FR-G-04):** submissions are compared only within the same cohort, using fingerprints of
 repository code and report text. A flag is an indicator for the mentor, never a plagiarism decision.
