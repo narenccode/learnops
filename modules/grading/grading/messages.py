@@ -271,8 +271,9 @@ WORKER_CHECK_OK_HTTP: Final = (
 # --- the retention command (PRD C3.5 "What is kept"; design §9.4) --------------------------------
 
 RETENTION_HELP: Final = (
-    "Delete report excerpts and check results older than GRADING_RETENTION_DAYS. --dry-run counts "
-    "what is due and deletes nothing; --check tests the settings and the database."
+    "Delete report excerpts and check results older than GRADING_RETENTION_DAYS, and empty the "
+    "payload (demo link, repository URL) of jobs that ended before then. --dry-run counts what is "
+    "due and changes nothing; --check tests the settings and the database."
 )
 RETENTION_BAD_USAGE: Final = (
     "Those options were not understood. Use: python -m grading.retention [--dry-run | --check] "
@@ -284,12 +285,14 @@ RETENTION_NO_DATABASE: Final = (
 )
 RETENTION_CHECK_OK: Final = "OK: settings and database answer. Rows are kept for {days} day(s) (GRADING_RETENTION_DAYS)."
 RETENTION_DRY_RUN: Final = (
-    "Dry run: {excerpts} report excerpt(s) and {checks} check result(s) are due (kept {days} "
-    "day(s); cutoff {cutoff}). Nothing was deleted; run without --dry-run to delete them."
+    "Dry run: {excerpts} report excerpt(s) and {checks} check result(s) are due, and {jobs} "
+    "ended job(s) still hold a payload (kept {days} day(s); cutoff {cutoff}). Nothing was changed; "
+    "run without --dry-run to delete them and empty the payloads."
 )
 RETENTION_DONE: Final = (
-    "Deleted {excerpts} report excerpt(s) and {checks} check result(s) (kept {days} day(s); cutoff "
-    "{cutoff}). Each deletion is in the audit log. Deleted rows come back only from a backup."
+    "Deleted {excerpts} report excerpt(s) and {checks} check result(s), and emptied the payload of "
+    "{jobs} ended job(s) (kept {days} day(s); cutoff {cutoff}). Each change is in the audit log. "
+    "Deleted rows and payloads come back only from a backup."
 )
 WRITE_SEND_STOPPED: Final = (
     "The grade was not sent: this worker lost its job, or the write waited too long after it was "

@@ -1,5 +1,5 @@
-"""The retention command on PostgreSQL 16 (PRD C3.5 "What is kept", Q34; design §9.4; E6, SEC-07,
-OPS-06).
+"""The retention command on PostgreSQL 16 (PRD C3.5 "What is kept", Q34 and Q72; design §9.4; E6,
+SEC-07, OPS-06).
 
 Skipped unless TEST_DATABASE_URL names an EMPTY throwaway database and psycopg is installed. The
 shared and grading migrations are applied with the shared runner's discovery and reverted at the
@@ -64,6 +64,7 @@ def db(database: Any) -> Any:
     for table in (
         "grading.submission_check",
         "grading.check_run",
+        "grading.job",
         "grading.submission_excerpt",
         "grading.draft_set",
         "grading.submission_version",
@@ -114,6 +115,45 @@ def check(db: Any, days_ago: int) -> None:
     )
 
 
+DEMO = "https://learner-21.example.test/private-demo"
+
+
+def job(
+    db: Any, status: str, ended_days_ago: int | None = None, created_days_ago: int = 40
+) -> uuid.UUID:
+    """An http_check job holding a learner's demo link; ended `ended_days_ago` days ago if ended."""
+    running = status == "running"
+    return db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, payload, "
+        "status, attempts, max_attempts, idempotency_key, lease_owner, lease_expires_at, "
+        "created_at, finished_at) VALUES (%s, 'http_check', 'moodle53', 6, %s, %s::jsonb, %s, 1, "
+        "3, %s, %s, CASE WHEN %s THEN now() + interval '1 minute' END, "
+        "now() - make_interval(days => %s), "
+        "CASE WHEN %s::int IS NULL THEN NULL ELSE now() - make_interval(days => %s::int) END) "
+        "RETURNING id",
+        (
+            uuid.uuid4(),
+            version(db),
+            json.dumps({"demo_url": DEMO, "check_key": "1.1"}),
+            status,
+            f"http_check:{uuid.uuid4()}",
+            "w" if running else None,
+            running,
+            created_days_ago,
+            ended_days_ago,
+            ended_days_ago,
+        ),
+    ).fetchone()[0]
+
+
+def payload(db: Any, job_id: uuid.UUID) -> dict[str, Any]:
+    return dict(
+        db.execute(
+            "SELECT payload FROM grading.job WHERE id = %s", (job_id,)
+        ).fetchone()[0]
+    )
+
+
 def count(db: Any, table: str) -> int:
     return int(db.execute(f"SELECT count(*) FROM grading.{table}").fetchone()[0])  # noqa: S608
 
@@ -152,7 +192,7 @@ def test_expired_excerpts_and_old_check_results_are_deleted_and_the_rest_kept(
     check(db, days_ago=29)
     code, out, err = run(db)
     assert (code, err) == (0, "")
-    assert "Deleted 1 report excerpt(s) and 1 check result(s) (kept 30 day(s)" in out
+    assert "Deleted 1 report excerpt(s) and 1 check result(s), and emptied" in out
     assert (count(db, "submission_excerpt"), count(db, "submission_check")) == (1, 1)
     # The versions and their check runs (ids only) stay: they are under the project retention.
     assert (count(db, "submission_version"), count(db, "check_run")) == (4, 2)
@@ -208,6 +248,7 @@ def test_a_large_backlog_is_deleted_in_batches_each_audited(db: Any) -> None:
     assert retention.delete_due(db, at, batch=2) == {
         "submission_excerpt": 0,
         "submission_check": 5,
+        "job": 0,
     }
     assert [row[3] for row in audit(db)] == [2, 2, 1]
     assert count(db, "submission_check") == 0
@@ -230,7 +271,7 @@ def test_dry_run_counts_what_is_due_and_deletes_nothing(db: Any) -> None:
     code, out, err = run(db, "--dry-run")
     assert (code, err) == (0, "")
     assert "Dry run: 1 report excerpt(s) and 2 check result(s) are due" in out
-    assert "Nothing was deleted" in out
+    assert "Nothing was changed" in out
     assert (
         count(db, "submission_excerpt"),
         count(db, "submission_check"),
@@ -247,6 +288,106 @@ def test_check_tests_the_settings_and_database_and_deletes_nothing(db: Any) -> N
 
 def test_output_never_holds_the_text_or_the_address(db: Any) -> None:
     excerpt(db, days_ago=31, expires_in=-1)
+    job(db, "done", ended_days_ago=40)
     for argv in ([], ["--dry-run"], ["--check"]):
         _, out, err = run(db, *argv)
         assert "private" not in out + err and URL not in out + err
+        assert "learner-21" not in out + err  # never a payload value
+
+
+# --- job payloads (Q72) -------------------------------------------------------------------------
+
+
+def test_the_payload_of_jobs_that_ended_before_the_cutoff_is_emptied_and_the_rows_stay(
+    db: Any,
+) -> None:
+    old = [
+        job(db, status, ended_days_ago=31) for status in ("done", "failed", "cancelled")
+    ]
+    recent = job(db, "done", ended_days_ago=29)
+    code, out, err = run(db)
+    assert (code, err) == (0, "")
+    assert "emptied the payload of 3 ended job(s)" in out
+    assert [payload(db, j) for j in old] == [{}, {}, {}]
+    assert payload(db, recent)["demo_url"] == DEMO
+    # The rows and their audit columns stay.
+    assert count(db, "job") == 4
+    assert (
+        db.execute(
+            "SELECT count(*) FROM grading.job WHERE status IN ('done', 'failed', 'cancelled') "
+            "AND finished_at IS NOT NULL AND attempts = 1"
+        ).fetchone()[0]
+        == 4
+    )
+
+
+def test_a_queued_or_running_job_keeps_its_payload_however_old(db: Any) -> None:
+    queued = job(db, "queued", created_days_ago=90)
+    running = job(db, "running", created_days_ago=90)
+    run(db)
+    assert payload(db, queued)["demo_url"] == DEMO
+    assert payload(db, running)["demo_url"] == DEMO
+    assert audit(db) == []
+
+
+def test_a_check_run_that_refers_to_a_cleared_job_stays_valid(db: Any) -> None:
+    ended = job(db, "done", ended_days_ago=31)
+    db.execute(
+        "INSERT INTO grading.check_run (version_id, job_id) SELECT version_id, id FROM grading.job "
+        "WHERE id = %s",
+        (ended,),
+    )
+    run(db)
+    assert payload(db, ended) == {}
+    assert (
+        db.execute(
+            "SELECT count(*) FROM grading.check_run c JOIN grading.job j ON j.id = c.job_id"
+        ).fetchone()[0]
+        == 1
+    )
+
+
+def test_clearing_is_audited_with_the_table_count_and_cutoff_only(db: Any) -> None:
+    job(db, "done", ended_days_ago=31)
+    job(db, "failed", ended_days_ago=45)
+    run(db)
+    rows = audit(db)
+    assert [row[:4] for row in rows] == [
+        ("system:grading-retention", "retention.payload_cleared", "grading.job", 2)
+    ]
+    assert set(rows[0][4]) == {"table", "count", "cutoff"}
+    assert "learner-21" not in repr(rows)
+
+
+def test_a_second_run_clears_nothing_and_audits_nothing(db: Any) -> None:
+    job(db, "done", ended_days_ago=31)
+    run(db)
+    code, out, _ = run(db)
+    assert code == 0 and "emptied the payload of 0 ended job(s)" in out
+    assert len(audit(db)) == 1
+
+
+def test_the_setting_moves_the_cutoff_for_job_payloads(db: Any) -> None:
+    older = job(db, "done", ended_days_ago=8)
+    newer = job(db, "done", ended_days_ago=6)
+    run(db, days=7)
+    assert (payload(db, older), "demo_url" in payload(db, newer)) == ({}, True)
+
+
+def test_a_job_row_another_transaction_holds_is_left_for_the_next_run(db: Any) -> None:
+    held = job(db, "done", ended_days_ago=31)
+    free = job(db, "done", ended_days_ago=31)
+    assert psycopg is not None
+    with psycopg.connect(URL) as other:
+        other.execute("SELECT id FROM grading.job WHERE id = %s FOR UPDATE", (held,))
+        assert retention.clear_job_payloads(db, retention.cutoff(db, 30)) == 1
+        other.rollback()
+    assert (payload(db, free), payload(db, held)["demo_url"]) == ({}, DEMO)
+
+
+def test_dry_run_counts_ended_jobs_with_a_payload_and_changes_nothing(db: Any) -> None:
+    ended = job(db, "done", ended_days_ago=31)
+    job(db, "queued", created_days_ago=90)
+    code, out, _ = run(db, "--dry-run")
+    assert code == 0 and "and 1 ended job(s) still hold a payload" in out
+    assert payload(db, ended)["demo_url"] == DEMO and audit(db) == []

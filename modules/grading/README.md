@@ -253,22 +253,27 @@ is not built. **Undo:** the fetch's undo SQL above deletes the excerpts first, t
 **The retention command** (`grading/retention.py`; PRD C3.5 "What is kept"; design §9.4; E6, SEC-07, OPS-06):
 
 ```text
-PYTHONPATH=../../libs python -m grading.retention             # delete what is due; says how many rows went
-PYTHONPATH=../../libs python -m grading.retention --dry-run   # how many rows are due; deletes nothing
+PYTHONPATH=../../libs python -m grading.retention             # delete and empty what is due; says how many
+PYTHONPATH=../../libs python -m grading.retention --dry-run   # how many rows are due; changes nothing
 PYTHONPATH=../../libs python -m grading.retention --check     # settings and database answer
 ```
 
 - **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
   so changing the setting later does not shorten or lengthen it), and check results with their evidence
   (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
-- **What it never touches:** versions, drafts, approvals, write attempts and jobs. They keep the project
+- **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
+  `cancelled`) before the cutoff: the learner's demo link or repository URL. The job row stays with its ids,
+  type, site and course, status, attempts, error code, times and `requested_by`, so `check_run.job_id` and the
+  audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
+  next run. Audited as `retention.payload_cleared`.
+- **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
   retention in the data map (the guide, Q34). Similarity fingerprints will join this list when their tables exist.
 - **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
   its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
   cutoff in UTC; never text). A run with nothing due writes no audit entry.
 - **When:** on a schedule, once a day (cron, or a Compose service that runs it and exits). Exit codes: 0 OK, 2 an
   error (a wrong option or setting, or no database). `--config <file.yaml>` takes `dry-run` and `check`.
-- **Undo: none.** A deleted row comes back only from a database backup (OPS-08). Run `--dry-run` first to see the
+- **Undo: none.** A deleted row or an emptied payload comes back only from a database backup (OPS-08). Run `--dry-run` first to see the
   counts.
 
 **The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):

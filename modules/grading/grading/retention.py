@@ -5,10 +5,13 @@
     python -m grading.retention --check      # the settings and the database answer
 
 PRD C3.5 "What is kept" (Q34, decided by the guide): report excerpts, and check results with their
-evidence, are deleted after `GRADING_RETENTION_DAYS` (30 by default). Drafts, approvals, write
-attempts and jobs keep the project retention and are never touched here. Run it on a schedule
-(once a day is enough). Each batch is deleted together with its `shared.audit_log` entry
-(`system:grading-retention`, the table, the count and the cutoff: never text).
+evidence, are deleted after `GRADING_RETENTION_DAYS` (30 by default). After the same period the
+payload of a job that has ended (the learner's demo link or repository URL) is emptied (Q72,
+decided by the guide); the job row stays, so what refers to it stays valid, and a queued or running
+job is never touched. Drafts, approvals and write attempts keep the project retention and are never
+touched here. Run it on a schedule (once a day is enough). Each batch is changed together with its
+`shared.audit_log` entry (`system:grading-retention`, the table, the count and the cutoff: never
+text).
 
 Exit codes (PRD OPS-05): 0 OK, 2 error. `--config <file>` gives the same options as a YAML file.
 **Undo:** none. A deleted row comes back only from a database backup (OPS-08); look first with
@@ -58,6 +61,15 @@ KINDS: Final = (
     Kept("submission_check", "created_at < %(cutoff)s"),
 )
 
+# Q72: a job that ended before the cutoff loses its payload; the row and its audit columns stay.
+# Only ended statuses: a queued or running job still needs its payload, and the claim query never
+# picks an ended job back up. `payload <> '{}'` keeps an emptied job from being counted twice.
+JOB_PAYLOAD: Final = Kept(
+    "job",
+    "status IN ('done', 'failed', 'cancelled') AND finished_at < %(cutoff)s "
+    "AND payload <> '{}'::jsonb",
+)
+
 
 @dataclass(frozen=True)
 class Cutoff:
@@ -88,8 +100,24 @@ def due(database: Any, at: Cutoff) -> dict[str, int]:
                 params,
             ).fetchone()[0]
         )
-        for kind in KINDS
+        for kind in (*KINDS, JOB_PAYLOAD)
     }
+
+
+def _audit(database: Any, action: str, table: str, count: int, at: Cutoff) -> None:
+    record(
+        database,
+        AuditEntry(
+            module="grading",
+            actor=ACTOR,
+            action=action,
+            object_ids={
+                "table": f"grading.{table}",
+                "count": count,
+                "cutoff": _when(at.cutoff),
+            },
+        ),
+    )
 
 
 def delete_due(database: Any, at: Cutoff, batch: int = BATCH) -> dict[str, int]:
@@ -109,24 +137,40 @@ def delete_due(database: Any, at: Cutoff, batch: int = BATCH) -> dict[str, int]:
                     ).fetchall()
                 )
                 if count:
-                    record(
-                        database,
-                        AuditEntry(
-                            module="grading",
-                            actor=ACTOR,
-                            action="retention.deleted",
-                            object_ids={
-                                "table": f"grading.{kind.table}",
-                                "count": count,
-                                "cutoff": _when(at.cutoff),
-                            },
-                        ),
-                    )
+                    _audit(database, "retention.deleted", kind.table, count, at)
             total += count
             if count < batch:
                 break
         deleted[kind.table] = total
+    deleted[JOB_PAYLOAD.table] = clear_job_payloads(database, at, batch)
     return deleted
+
+
+def clear_job_payloads(database: Any, at: Cutoff, batch: int = BATCH) -> int:
+    """Empty the payload of jobs that ended before the cutoff (Q72); the rows stay.
+
+    SKIP LOCKED leaves a row a worker holds for the next run, and the status is checked again in
+    the UPDATE itself, so a job that is requeued between the two statements is not touched.
+    """
+    params = {"now": at.now, "cutoff": at.cutoff, "batch": batch}
+    total = 0
+    while True:
+        with database.transaction():
+            count = len(
+                database.execute(
+                    "UPDATE grading.job SET payload = '{}'::jsonb WHERE id IN (SELECT id FROM "  # noqa: S608 - fixed names
+                    f"grading.job WHERE {JOB_PAYLOAD.due} LIMIT %(batch)s FOR UPDATE SKIP LOCKED) "
+                    f"AND {JOB_PAYLOAD.due} RETURNING id",
+                    params,
+                ).fetchall()
+            )
+            if count:
+                _audit(
+                    database, "retention.payload_cleared", JOB_PAYLOAD.table, count, at
+                )
+        total += count
+        if count < batch:
+            return total
 
 
 class _Parser(argparse.ArgumentParser):
@@ -191,6 +235,7 @@ def main(
         template.format(
             excerpts=counts["submission_excerpt"],
             checks=counts["submission_check"],
+            jobs=counts["job"],
             days=days,
             cutoff=_when(at.cutoff),
         ),
