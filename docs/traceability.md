@@ -3134,3 +3134,14 @@ open with the guide: this slice reports and skips, which is the design's proposa
 
 Removing each safeguard makes a test fail: the entry checks (link and device, dot-dot, repeated entry), the entry, byte and `.xml` limits, protected and repeated
 idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the validator run and the table read-back.
+
+## Course Studio: importing a backup over the web (FR-S-08)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_imports_web.py`) |
+|---|---|---|
+| A backup becomes a stored package of the launch course, with the whole report | FR-S-08 | `test_a_backup_becomes_a_package_of_the_launch_course_with_its_report`, `test_a_slug_in_the_address_names_the_package_and_its_course_yaml` |
+| Learners, a missing session, CSRF token or Origin are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_imported` |
+| A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
+| The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
+
+Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet.

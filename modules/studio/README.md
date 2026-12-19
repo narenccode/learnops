@@ -445,6 +445,20 @@ file under `builds/<build id>/` that no row names: the folder name holds the bui
 delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
 undone under Database below.
 
+## Importing a Moodle backup over the web (FR-S-08)
+
+`POST /api/imports` takes a `.mbz` as the raw body and stores the package the import makes, for a mentor of the launch
+course or an administrator. The checks and limits are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
+`STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`; CSRF token and Origin). `?slug=` names the package; without it the
+slug made from the course's short name is used.
+
+- **201:** `{"package", "ok", "sections", "activities", "report"}`. The package is stored even when `ok` is false, so that
+  it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
+- **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
+- **Undo.** No route removes a package yet.
+- **Open:** the backup is read inside the request (in a thread, under the limits above). Whether that is "heavy work" for a
+  job queue (OPS-10) is not decided. No page uploads a backup yet.
+
 ## Session and course access (FR-S-10)
 
 Studio does no LTI itself. The LTI gateway (`libs/lti/gateway`) verifies the Moodle launch and sets the
