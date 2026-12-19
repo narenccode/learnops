@@ -61,7 +61,7 @@ Provider protocol: name, model, complete()    providers/base.py
 
 | Provider | Responsible for | State |
 |---|---|---|
-| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | Mock-tested. **Real endpoint pending** |
+| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | The real transport is `model_transport.LlamaServerTransport` (below). Tested against a fake HTTP server; **NOT VERIFIED** on the lab model service |
 | `HostedProvider` | Passing the request to its transport. Cost is what the transport reports, `None` when it reports nothing, never 0 | Mock-tested. **Real API pending** |
 | `FakeProvider` | Deterministic answers and failures for tests | Test runs only |
 
@@ -102,16 +102,26 @@ or the reverse, and no call can miss the shared log.
   requirement stays for the real thing:** a real hosted transport must take its key from the
   environment only (PRD B5.2) and refuse to start without one. How it does so is pending Q19.
 
-## Real server integration: PENDING
+## Real server integration: local transport written, NOT VERIFIED on the lab; hosted PENDING
 
-Nothing here has talked to a real server. The lab isn't ready, so `local` and `hosted` are tested
-with mock transports only (`tests/mock_transport.py`). That proves the interface, not the servers.
+**Local.** `model_transport.LlamaServerTransport` talks to the lab `llama-server` (decision 0032):
+one `POST <MODEL_LOCAL_URL>/v1/chat/completions`, not streaming. The versioned prompt is the system
+message and the task inputs are the user message (JSON); `temperature` 0, a fixed `seed`,
+`max_tokens` 4096 and the task's output schema as `response_format`. It sends no key, retries nothing and
+falls back to nothing: the interface owns the one retry, and the network boundary is the protection.
+`create_provider()` uses it when `MODEL_PROVIDER=local` and no transport is passed. Every failure
+(unreachable, timed out, an HTTP status, an answer of the wrong shape or over 16 MiB) is a
+`ProviderUnavailable` that names only the exception's class, never the address, prompt or answer.
+`MODEL_TIMEOUT_S` is enforced as a total deadline across connect, send and the whole answer.
+It is tested against a fake HTTP server only; the first run on the lab with a real model is
+**NOT VERIFIED** (decision 0032, gate 2). On the lab CPU a 30,000-token prompt takes tens of minutes, so
+`MODEL_TIMEOUT_S` has to be set well above its default of 120 there.
 
-When the lab endpoint and the Q19 answers exist, add a class with the `complete()` of
-`LocalTransport` or `HostedTransport` that returns a `TransportReply` and raises on failure, then
-pass it to `create_provider()` at service start. `run()` and application code don't change. A hosted
-transport must use the provider's official SDK (PRD B5.2), and needs a licence check and the spending
-cap (PRD A15.5) settled first.
+**Hosted** has no transport yet. When the Q19 answers exist, add a class with the `complete()` of
+`HostedTransport` that returns a `TransportReply` and raises on failure, then pass it to
+`create_provider()` at service start. `run()` and application code don't change. A hosted transport must
+use the provider's official SDK (PRD B5.2), and needs a licence check and the spending cap (PRD A15.5)
+settled first.
 
 ## Adding a task
 
@@ -216,7 +226,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_PROVIDER` | `local`, `hosted`, or `fake` in test runs only |
 | `MODEL_ALLOW_FAKE` | `true` only with `LEARNOPS_ENV=test`; anywhere else the service refuses to start |
 | `MODEL_NAME` | The model, for local and hosted. The fake keeps its fixed `fake-model` name. |
-| `MODEL_LOCAL_URL` | Local provider endpoint |
+| `MODEL_LOCAL_URL` | Local provider endpoint: the address of the lab model service, for example `http://video-model:8080` (no path, key or query) |
+| `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
 | `MODEL_HOSTED_API_KEY` | Reserved for the real hosted transport (Q19). Nothing reads it yet. |
 
 No key or token is ever stored in the repository.
@@ -272,8 +283,8 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 
 | Item | Waiting for |
 |---|---|
-| Real request to the lab endpoint. `LocalProvider` needs an injected `LocalTransport`; none exists for the real endpoint. | Q19 (endpoint protocol) |
+| A run of the real local transport against the lab model service and a lecture-sized prompt (a 30,000-token prompt takes tens of minutes on the lab CPU), and the lab value of `MODEL_TIMEOUT_S` | Lab gate 2 run (decision 0032) |
 | Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
 | Pydantic models for task schemas | Guide's decision |
-| Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
+| Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

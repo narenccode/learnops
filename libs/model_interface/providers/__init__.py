@@ -25,7 +25,13 @@ import os
 
 from .. import messages
 from ..call_log import is_test_run
-from ..config import PROVIDERS, ConfigError, fake_provider_allowed, provider_from_env
+from ..config import (
+    PROVIDERS,
+    ConfigError,
+    fake_provider_allowed,
+    model_timeout_from_env,
+    provider_from_env,
+)
 from ..errors import ProviderUnavailable
 from .base import Provider, ProviderRequest, ProviderResponse
 from .fake import FakeProvider
@@ -89,24 +95,31 @@ def create_provider(
 ) -> Provider:
     """The provider named by MODEL_PROVIDER, after the fake-provider rule.
 
-    Only the selected provider's transport is used. A transport is required for local and hosted
-    until the protocol and the SDK are decided (Q19).
+    Only the selected provider's transport is used. `local` uses the real llama-server transport
+    (decision 0032) unless a test passes its own; `hosted` still needs a transport (Q19).
     """
     selected = provider_from_env(os.environ, "MODEL_PROVIDER")
     if selected == "fake":
         return FakeProvider()
+    timeout_s = model_timeout_from_env(os.environ)  # one total time for every provider
     if selected == "hosted":
         if hosted_transport is None:
             raise ProviderUnavailable(messages.HOSTED_NOT_INTEGRATED)
         return HostedProvider(
-            model=os.environ.get("MODEL_NAME", ""), transport=hosted_transport
+            model=os.environ.get("MODEL_NAME", ""),
+            transport=hosted_transport,
+            timeout_s=timeout_s,
         )
     if local_transport is None:
-        raise ProviderUnavailable(messages.LOCAL_NOT_INTEGRATED)
+        # Imported here: the transport module imports this package's TransportError.
+        from ..model_transport import LlamaServerTransport
+
+        local_transport = LlamaServerTransport()
     return LocalProvider(
         url=os.environ.get("MODEL_LOCAL_URL", ""),
         model=os.environ.get("MODEL_NAME", ""),
         transport=local_transport,
+        timeout_s=timeout_s,
     )
 
 

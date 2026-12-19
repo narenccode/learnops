@@ -230,11 +230,8 @@ def test_a_failing_local_provider_never_tries_hosted_or_fake(
 
 @pytest.mark.parametrize(
     "selected, transports",
-    [
-        ("local", {"hosted_transport": MockTransport()}),
-        ("hosted", {"local_transport": MockTransport()}),
-    ],
-    ids=["local", "hosted"],
+    [("hosted", {"local_transport": MockTransport()})],
+    ids=["hosted"],
 )
 def test_a_transport_for_the_other_provider_is_never_used(
     monkeypatch: pytest.MonkeyPatch, selected: str, transports: dict[str, MockTransport]
@@ -247,6 +244,19 @@ def test_a_transport_for_the_other_provider_is_never_used(
     monkeypatch.setenv("MODEL_NAME", "m")
     with pytest.raises(ProviderUnavailable, match="Q19"):
         create_provider(**transports)
+
+
+def test_local_never_uses_the_hosted_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Local has its own real transport now; a hosted transport passed in is not used for it."""
+    monkeypatch.setenv("LEARNOPS_ENV", "test")
+    monkeypatch.setenv("MODEL_ALLOW_FAKE", "true")
+    monkeypatch.setenv("MODEL_PROVIDER", "local")
+    monkeypatch.setenv("MODEL_LOCAL_URL", URL)
+    monkeypatch.setenv("MODEL_NAME", "m")
+    hosted = MockTransport()
+    built = create_provider(hosted_transport=hosted)
+    assert built.name == "local"
+    assert getattr(built, "_wire", None) is not hosted
 
 
 def test_the_resolver_never_catches_a_selected_provider_failure(

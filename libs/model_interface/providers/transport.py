@@ -15,11 +15,13 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Final
 
 from .. import messages
-from ..config import ConfigError, Provider
+from ..config import DEFAULT_MODEL_TIMEOUT_S, ConfigError, Provider
 from ..errors import ProviderUnavailable
 from .base import ProviderRequest, ProviderResponse
 
-DEFAULT_TIMEOUT_S: Final = 120.0  # starting value from design §6.3; tune in the lab
+DEFAULT_TIMEOUT_S: Final = (
+    DEFAULT_MODEL_TIMEOUT_S  # MODEL_TIMEOUT_S overrides it (config.py)
+)
 
 
 @dataclass(frozen=True)

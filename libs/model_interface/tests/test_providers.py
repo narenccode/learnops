@@ -131,11 +131,12 @@ def test_hosted_is_not_implemented_yet(monkeypatch: pytest.MonkeyPatch) -> None:
         create_provider()
 
 
-def test_local_without_a_transport_is_not_integrated_yet(
+def test_local_without_its_settings_is_refused_by_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The real transport exists (decision 0032); what is missing now is the setting.
     monkeypatch.setenv("MODEL_PROVIDER", "local")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    with pytest.raises(ConfigError, match="MODEL_LOCAL_URL is not set"):
         create_provider()
 
 
