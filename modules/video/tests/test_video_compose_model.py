@@ -123,6 +123,9 @@ def test_the_image_builds_only_the_server_has_no_model_and_is_not_root() -> None
     code = code_lines()
     assert "--target llama-server" in code
     assert "LLAMA_BUILD_UI=OFF" in code
+    # At the pinned commit the server still links a UI library; with LLAMA_USE_PREBUILT_UI on (the default) the
+    # build downloads an unpinned "latest" archive from Hugging Face (found in the first lab build, 2026-12-19).
+    assert "LLAMA_USE_PREBUILT_UI=OFF" in code
     assert "huggingface" not in code.lower() and "curl" not in code
     assert "USER 10001:10001" in code
     assert "npm" not in code and "node" not in code.lower()
