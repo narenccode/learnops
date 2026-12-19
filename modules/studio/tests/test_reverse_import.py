@@ -915,3 +915,81 @@ def test_the_limits_have_stated_defaults() -> None:
     assert DEFAULT_MAX_UNPACKED_BYTES == 200 * 1024 * 1024
     assert DEFAULT_MAX_ENTRIES == 5000
     assert Limits() == Limits(DEFAULT_MAX_UNPACKED_BYTES, DEFAULT_MAX_ENTRIES)
+
+
+# --- found on a real Moodle course (lab, 19 December 2026) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "empty", ['{"op":"&","c":[],"showc":[]}', '{"op":"|","c":[],"show":true}']
+)
+def test_an_empty_restriction_is_no_restriction(tmp_path: Path, empty: str) -> None:
+    """Moodle keeps an empty tree where a restriction was added and removed again."""
+    files = base_files()
+    edit_xml(
+        files,
+        "sections/section_11/section.xml",
+        lambda root: set_text(root, "availabilityjson", empty),
+    )
+    edit_xml(
+        files,
+        "activities/page_100/module.xml",
+        lambda root: set_text(root, "availability", empty),
+    )
+    result = import_mbz(write(files, tmp_path))
+    assert not any("rule" in text for text in kinds(result, "warning"))
+
+
+def test_non_breaking_spaces_do_not_count_as_a_difference(tmp_path: Path) -> None:
+    files = base_files()
+    edit_xml(
+        files,
+        "activities/page_100/page.xml",
+        lambda root: set_text(
+            root, "page/content", "<p>\xa0One guide page.\xa0 \xa0</p>"
+        ),
+    )
+    result = import_mbz(write(files, tmp_path))
+    assert not any("preview" in text for text in kinds(result, "warning"))
+
+
+def test_the_points_of_a_left_out_protected_assignment_are_not_part_of_the_total(
+    tmp_path: Path,
+) -> None:
+    """The gradebook total of a real course counts the final project, which the package leaves out."""
+    files = base_files()
+    add_activity(
+        files,
+        "assign",
+        180,
+        section_id=13,
+        title="Final project",
+        idnumber="final-project",
+    )
+
+    def change(root: ET.Element) -> None:
+        for item in root.iter("grade_item"):
+            if item.findtext("itemtype") == "course":
+                set_text(
+                    item, "grademax", "110.00000"
+                )  # 100 of the weeks and 10 of the project
+
+    edit_xml(files, "gradebook.xml", change)
+    result = import_mbz(write(files, tmp_path))
+    document = yaml.safe_load(result.files["course.yaml"])
+    assert document["course"]["total_points"] == 100
+    assert not any("total_points" in text for text in kinds(result, "problem"))
+
+
+def test_a_section_that_was_empty_says_so(tmp_path: Path) -> None:
+    files = base_files()
+    edit_xml(
+        files,
+        "sections/section_14/section.xml",
+        lambda root: set_text(root, "sequence", ""),
+    )
+    result = import_mbz(write(files, tmp_path))
+    assert any(
+        "section 7" in text and "empty" in text
+        for text in kinds(result, "not_imported")
+    )

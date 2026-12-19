@@ -443,6 +443,9 @@ REPORT_GENERAL_SECTION = (
 REPORT_SECTION_EMPTY = (
     "Nothing in this section could be brought in, so the section was left out."
 )
+REPORT_SECTION_BLANK = (
+    "This section is empty, so it was left out. There is nothing to do."
+)
 REPORT_PROTECTED = (
     "`{idnumber}` is a protected course item that the course template owns, so it was left out. It "
     "stays in the Moodle course; there is nothing to do."

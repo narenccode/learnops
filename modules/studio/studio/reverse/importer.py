@@ -175,7 +175,12 @@ def _convert(
             kept[cmid] = entry["idnumber"]
             taken.add(entry["idnumber"])
         if not entries:
-            notes.add("not_imported", place, messages.REPORT_SECTION_EMPTY)
+            why = (
+                messages.REPORT_SECTION_EMPTY
+                if section.sequence
+                else messages.REPORT_SECTION_BLANK
+            )
+            notes.add("not_imported", place, why)
             continue
         if not title:
             title = f"Section {section.number}"
@@ -210,13 +215,23 @@ def _convert(
     slug = re.sub(r"[^a-z0-9]+", "-", course.shortname.lower()).strip("-") or "course"
     notes.add("warning", "course", messages.REPORT_SLUG.format(slug=slug))
     points = sum(entry.get("points", 0) for item in staged for entry in item.entries)
+    total = _whole(course.total_points, points)
+    # The gradebook total of a real course counts the protected assignments, which the package does
+    # not hold. Only when they explain the whole difference is the total that of the package.
+    left_out = sum(
+        _points(activity.grade) or 0
+        for activity in course.activities.values()
+        if activity.kind == "assign" and activity.idnumber in protected
+    )
+    if total == points + left_out:
+        total = points
     document = {
         "schema": "learnops.course/v1",
         "course": {
             "shortname": course.shortname,
             "fullname": course.fullname,
             "slug": slug,
-            "total_points": _whole(course.total_points, points),
+            "total_points": total,
             "mode": "full",
         },
         "sections": sections,
@@ -290,7 +305,7 @@ def _activity(
         return None
     if not activity.visible:
         notes.add("warning", place, messages.REPORT_HIDDEN)
-    if activity.availability:
+    if activity.availability and not _no_rule(activity.availability):
         notes.add("warning", place, messages.REPORT_ACTIVITY_RULE)
 
     html = activity.html or ""
@@ -353,6 +368,8 @@ def _check_reading(
 
 
 def _squeeze(html: str) -> str:
+    # Moodle writes a non-breaking space as the character, the renderer as `&nbsp;`: the same text.
+    html = html.replace("&nbsp;", "\xa0")
     return _SPACES.sub(" ", _BETWEEN_TAGS.sub("><", html)).strip()
 
 
@@ -420,7 +437,7 @@ def _unlock(
     A package can say two things: complete the earlier task, and start from a date. A rule made of
     anything else is not guessed at: the section is imported open and the rule is listed."""
     unlock: dict[str, Any] = {"after": None}
-    if not section.availability:
+    if not section.availability or _no_rule(section.availability):
         return unlock
     conditions = _understood(section.availability)
     if conditions is None:
@@ -447,6 +464,15 @@ def _unlock(
                     ),
                 )
     return unlock
+
+
+def _no_rule(availability: str) -> bool:
+    """True for a restriction tree with no conditions: Moodle keeps one after a rule is removed."""
+    try:
+        rule = json.loads(availability)
+    except ValueError:
+        return False
+    return isinstance(rule, dict) and rule.get("c") == []
 
 
 def _understood(availability: str) -> list[dict[str, Any]] | None:
