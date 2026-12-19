@@ -173,17 +173,43 @@ build checklist. The fix:
 
 | File | What it is | Size (bytes) | SHA-256 |
 |---|---|---|---|
-| `b8-2-sample-course.temporary.v2.mbz` | **Current** temporary B8.2 baseline (full course, course 14) | 15,034 | `ac3a4adc0e8c2b389463bb8cff99c83fccf17ee780db5ce0067ab662de9487f0` |
-| `b8-2-merged-with-b8-1.temporary.v2.mbz` | **Current** merged B8.2 + B8.1 baseline for CK-07 and CK-08 (course 20) | 25,559 | `3a03ffaf272f4d39ca0c17b53a9426ef084462d16e5ac806b84653b7fc3bccb3` |
+| `b8-2-sample-course.temporary.v3.mbz` | **Current** temporary B8.2 baseline, v3 (restored and backed up again on 15 December 2026) | 15,158 | `67a2783bfad785b0f61cafbff40f11c6ade33be5f86479bc5a30bb288a40fe8e` |
+| `b8-2-merged-with-b8-1.temporary.v3.mbz` | **Current** merged B8.2 + B8.1 baseline, v3, for CK-07 and CK-08 | 24,223 | `e54dd575652d3c5a2b8be30171f24ac94a9f64e46e5ba5fa2f82c1b3905cd88d` |
+| `b8-2-sample-course.temporary.v2.mbz` | v2, replaced by v3 (full course, course 14) | 15,034 | `ac3a4adc0e8c2b389463bb8cff99c83fccf17ee780db5ce0067ab662de9487f0` |
+| `b8-2-merged-with-b8-1.temporary.v2.mbz` | v2 merged, replaced by v3 (course 20) | 25,559 | `3a03ffaf272f4d39ca0c17b53a9426ef084462d16e5ac806b84653b7fc3bccb3` |
 | `b8-2-sample-course.temporary.mbz` | v1, replaced (marking workflow off) | 14,980 | `1e9e840461b661c9c0035c0cd72365b520e435c7f60393fb0bffc34e3adabfd9` |
 | `b8-2-sections-only.temporary.mbz` | v1 sections-only, the file merged into course 16; replaced | 13,823 | `619997e6a90cc6d4f0623b0ca7a93cc5dce7a0dccd6b92bb110dda6a0e579687` |
 | `b8-2-merged-with-b8-1.temporary.mbz` | v1 merged (course 16), replaced (marking workflow off) | 23,931 | `8da093862398566a4b239c640d3013908c35bddeda330995a5b6626a1b8b449f` |
+
+**v3 variants** (release `testdata-b8-3-v3`; built from the v3 baselines):
+
+| File | Size (bytes) | SHA-256 |
+|---|---|---|
+| `ck-01-unreachable-by-past-date.mbz` | 16,467 | `3194c21520e45fce9d720cb236e5f3ba416e2ddc58051e83add6080a1acd293e` |
+| `ck-04-unlock-missing-activity.mbz` | 14,904 | `0595ff8f0a754fab3120532e3368b1992963e3df24184eb09a32ea4df848ca1e` |
+| `ck-05-circular-unlock.mbz` | 16,235 | `63e08d2d1dae805379e6a50ec65e46f2a5b625cded32d9404911769ee84f528e` |
+| `ck-06-duplicate-idnumber.synthetic.mbz` | 14,796 | `05c680916f283e9167159893922596ee80f1583e6f36ff91500442ef071132fe` |
+| `ck-06-invalid-idnumber.mbz` | 16,372 | `f491992459aca04558aed478ddc2f2ee49aac6fa06a69f882a3c62c3333e6fe7` |
+| `ck-07-protected-item-changed.mbz` | 23,830 | `21851770b4abe0e8d6b5e4f16dd2e166b06e7c9e0a44f931bd4a7d3896358f06` |
+| `ck-08-completion-criteria-missing-item.synthetic.mbz` | 23,622 | `eccd23b38a5348f315a8aee82a565b075f78cd73bdc26f71670c57075c9563a1` |
+| `ck-10-no-marking-workflow.mbz` | 16,570 | `41d2a43218f8289d71b1856855f2fab128c6d52f4961d032f4c63c13351346cf` |
+| `ck-11-graded-practice-h5p.mbz` | 1,256,021 | `da95728a701c8af295443db8a59af94adaec6198c10e385c9cf21a418827ba64` |
+| `ck-13-unlock-without-completion.mbz` | 14,730 | `641c0f1dffeb8329236626cd8c3a9040634c590bbbc381ac07ff208c44ffacff` |
 
 **Where the files are.** None is committed (`*.mbz` is ignored). The v1 files were handed to the B8.3 owner on
 [#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7252039773) (2026-11-29), and the two v2
 files on [#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7272081726) (2026-11-30). Only
 the v2 files are for the release `testdata-b8-3-v1` (guide, #256 point 3). Like the B8.1 file, they carry the
 private lab address and nothing else about the lab. The address is not written anywhere in the repository.
+
+**v3 (15 to 18 December 2026).** The two v3 baselines and ten variants (below) are published unedited as the release
+`testdata-b8-3-v3` (the guide, [#112](https://github.com/narenccode/learnops/issues/112), 23 November 2026, item 4: backups are
+release assets, never committed; every backup holds the site address and no setting removes it). Sizes and SHA-256 of each
+file are in the release notes (`SHA256SUMS.txt`). Checked on 17 December 2026: no `users.xml`, no names or e-mail addresses,
+and the only password text is Moodle's null marker. Known: hand edits lost the marking-table comment markers (one line in
+decision 0019 and in the grading design); in the CK-04 and CK-11 variants the editor moved table header rows from `<thead>`
+into `<tbody>` (visible text identical, the checker reads both). The merged baseline's "Sample task" assignment is the
+B8.1 template's.
 
 **Not done or not verified.**
 - **v2 approved:** the guide approved the two v2 files as the temporary clean baseline for the B8.3 variants

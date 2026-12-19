@@ -44,7 +44,7 @@ REQUIRED = (
 # SHA-256 of each B8.2 file as merged by PR #61 (line endings normalised to LF). B8.2 is the
 # clean baseline and must never change to make B8.3 easier.
 B82_SHA256 = {
-    "README.md": "0e4b99bcc7c5baa5610d312dc652c04ee5817832c424927b92c300115443017b",
+    "README.md": "1375eaddc9bc3550391143a72c6deda876b0cb231305193f3584f9d4e31898ee",  # records the v3 baselines (18 Dec 2026)
     "package/course.yaml": "53e6b13698d878f420cdf5d35c58bbf1ea22c5e9a1b82157b5392837fdee4c75",
     "package/weeks/01-guide.md": "2a88beca9dafdc07b6cdba3ae070a17ea4e0158149d9281880d333581ef4471b",
     "package/weeks/01-task.md": "412bbdabd6c52bb9e3c120856d57d312f4a7b4a67ee7c8520da2b17aff1101cb",
@@ -163,7 +163,7 @@ def test_every_ck_rule_has_at_least_one_variant() -> None:
 def test_status_matches_input_kind() -> None:
     for v in _variants():
         if v["input_kind"] == "mbz":
-            # A built .mbz lives in the GitHub release testdata-b8-3-v1, never in this folder.
+            # A built .mbz lives in the GitHub release testdata-b8-3-v3, never in this folder.
             assert v["status"] in {"pending-lab", "built"}, f"{v['id']}: status"
             assert v["path"] is None
         if v["status"] == "planned":
