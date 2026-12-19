@@ -3014,8 +3014,9 @@ checked on the lab, not by this test.
 ## Local speech transport (FR-M-02, FR-V-04; decision 0031)
 
 `libs/model_interface/speech_transport.py` sends the audio to the lab whisper.cpp server (`POST /inference`, `verbose_json`) and returns
-the B5.4 transcript. **NOT VERIFIED against a real server:** every test uses a fake HTTP server on 127.0.0.1; the real answer shape
-and the time unit are confirmed by the first lab run with a speech clip.
+the B5.4 transcript. Every test uses a fake HTTP server on 127.0.0.1. **Checked against the real lab server on 19 December 2026**
+(decision 0031, gate 2 results): a 17.6 s speech clip, the answer shape and the time unit (seconds) are as the
+parser expects. **NOT VERIFIED:** a long real recording and the accuracy of the words.
 
 | Rule | Source | Test(s) |
 |---|---|---|

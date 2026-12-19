@@ -16,9 +16,10 @@ service that cannot be reached, timed out or answered with an HTTP error; Invali
 that is not the expected shape). The interface retries an invalid transcript once; nothing else is
 retried. No error text holds the address, the audio path, or anything the service sent back.
 
-NOT VERIFIED against a real server: the answer shape is read from the project's source at the pinned
-commit only partly (decision 0031), so the parser accepts what the B5 contract needs and ignores
-other fields. The first lab run with a speech clip confirms the shape and the time unit (seconds).
+Checked against a real server on 19 December 2026 (decision 0031): a 17.6 s speech clip came back as
+segments with start, end, text and words, each word with start, end and word, in seconds. The parser
+accepts what the B5 contract needs and ignores other fields. Not checked: a long real recording, and
+the accuracy of the words. The tests still use a fake HTTP server.
 """
 
 from __future__ import annotations
