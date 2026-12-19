@@ -1,8 +1,8 @@
-"""The rule engine's rules that need only a B2 course model (FR-C-03; checker design §3.4).
+"""The shared rule library (design item 10; FR-C-03, checker design §3.4). It imports no module.
 
 `run_rules` validates the model against B2 first, then returns one result per rule and item it
 applies to. CK-01 to CK-13 are built. Read a model with `parse_model`, so that points stay
-exact.
+exact. `build_package_model` builds a model from a Course Studio package (FR-C-01).
 """
 
 from collections.abc import Callable, Collection, Mapping
@@ -26,9 +26,19 @@ from .ck11 import ck11
 from .ck12 import ck12
 from .ck13 import ck13
 from .numbers import parse_model
+from .package import BuiltModel, PackageInvalid, build_package_model
 from .result import Result, State
 
-__all__ = ["InvalidModel", "Result", "State", "parse_model", "run_rules"]
+__all__ = [
+    "BuiltModel",
+    "InvalidModel",
+    "PackageInvalid",
+    "Result",
+    "State",
+    "build_package_model",
+    "parse_model",
+    "run_rules",
+]
 
 
 class InvalidModel(Exception):

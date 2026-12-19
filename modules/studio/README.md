@@ -329,8 +329,9 @@ build. No route queues a build and no command runs one yet.
 - **The points total.** `validate_package` still lists B1.2 rule 3 as not checked, because B8.3's CK-03 variant
   (`total_points: 120`) has to stay a valid B1 package. So the build calls `contracts.course_rules.check_points_total`
   itself and refuses a package whose assignments are worth a different number than `total_points` (100 when it is absent),
-  naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026); if the rule moves into
-  `libs/course_rules` (design item 10), the call moves with it.
+  naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026). The checker rules now
+  live in [libs/course_rules](../../libs/course_rules/README.md) (design item 10); this B1 rule stays in
+  `libs/contracts`. Studio does not call `run_rules` yet.
 - **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
 - **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
