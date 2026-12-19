@@ -149,3 +149,10 @@ def test_forwarded_headers_are_never_trusted_from_every_address() -> None:
         "FORWARDED_ALLOW_IPS: '*'" not in text
         and 'FORWARDED_ALLOW_IPS: "*"' not in text
     )
+
+
+def test_the_web_service_is_given_the_media_base_url_from_the_environment() -> None:
+    # The snippet step and the page's content-security-policy read MEDIA_BASE_URL inside this container.
+    env = services()["video-web"]["environment"]
+    assert isinstance(env, dict)
+    assert env["MEDIA_BASE_URL"] == "${MEDIA_BASE_URL:-}"
