@@ -512,6 +512,13 @@ what needs attention (flagged or unavailable criteria), and state, 50 a page. Th
 text, never as HTML (§9.5). Below 40rem each row is a card, so nothing scrolls sideways at 375 px, 683 px or 1366 px
 (UI-02, checked in a browser at the three sizes).
 
+**The submission detail** (`#/submissions/<version>`, opened from the list), read only: per criterion the draft score
+and status, its flags in plain words, the draft feedback, the evidence (a quote from the learner's work is set apart and
+labelled as such, design §9.5), each check with its result, and the mentor's decision if there is one. At the bottom,
+the exact total and feedback text the write would send, and that LearnOps never releases a grade. That preview is a
+field the service adds with this page (`preview: {total, points_total, text}`, null until every criterion has a score
+and none is rejected; built from the write's own composition, design §9.5); until then the page says when it appears.
+
 ```
 cd modules/grading/frontend
 npm ci --ignore-scripts      # from the lock file
@@ -522,7 +529,7 @@ npm test; npm run lint; npm run typecheck; npm run build   # what CI runs (with 
 
 The build goes to `frontend/dist/`, relative links throughout, meant to be served at `<prefix>/app/` with the service's
 routes at `<prefix>/api/`. **Not yet:** serving the build from `grading.web` (a later PR, with the page server moved to a
-shared library), the detail page, decisions, and the status page. Undo: the pages change nothing; delete `frontend/`.
+shared library), the detail's `preview` field in the service, decisions, and the status page. Undo: the pages change nothing; delete `frontend/`.
 
 ## Tests
 

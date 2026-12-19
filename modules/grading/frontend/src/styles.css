@@ -97,13 +97,13 @@ small {
   font-weight: 600;
 }
 
-table.submissions {
+table.cards {
   width: 100%;
   border-collapse: collapse;
 }
 
-table.submissions th,
-table.submissions td {
+table.cards th,
+table.cards td {
   text-align: left;
   padding: 0.5rem;
   border-bottom: 1px solid #c9ced8;
@@ -111,40 +111,114 @@ table.submissions td {
   overflow-wrap: anywhere;
 }
 
-table.submissions tbody th {
+table.cards tbody th {
   font-weight: 600;
 }
 
-/* A phone or a narrow window: one card per submission, each value with its column's name. */
+/* A phone or a narrow window: each row becomes a card, each value with its column's name. */
 @media (max-width: 40rem) {
-  table.submissions thead {
+  table.cards thead {
     position: absolute;
     left: -999px;
   }
 
-  table.submissions,
-  table.submissions tbody,
-  table.submissions tr,
-  table.submissions th,
-  table.submissions td {
+  table.cards,
+  table.cards tbody,
+  table.cards tr,
+  table.cards th,
+  table.cards td {
     display: block;
     width: 100%;
   }
 
-  table.submissions tr {
+  table.cards tr {
     border: 1px solid #c9ced8;
     margin-bottom: 0.75rem;
     padding: 0.25rem 0;
   }
 
-  table.submissions th,
-  table.submissions td {
+  table.cards th,
+  table.cards td {
     border-bottom: none;
     padding: 0.25rem 0.75rem;
   }
 
-  table.submissions tbody td::before {
+  table.cards tbody td::before {
     content: attr(data-label) ": ";
     font-weight: 600;
   }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.facts dt {
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.feedback {
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.flags,
+.evidence,
+.checks {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.pass {
+  color: #11643a;
+  font-weight: 600;
+}
+
+/* Text from the learner's work: set apart and labelled, so it reads as data (design §9.5). */
+.learner-text {
+  margin: 0.25rem 0;
+  border-left: 4px solid #5f6673;
+  background: #f3f4f7;
+  padding: 0.25rem 0.75rem;
+}
+
+.learner-text figcaption {
+  font-size: 0.875rem;
+  color: #4a5160;
+}
+
+.learner-text blockquote {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evidence-text,
+.preview-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  margin: 0.25rem 0;
+}
+
+.preview {
+  border: 2px solid #1f2430;
+  padding: 0 1rem 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.preview .total {
+  font-weight: 700;
 }

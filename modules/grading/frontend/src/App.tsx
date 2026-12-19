@@ -1,5 +1,6 @@
 import { readSession } from "./api";
 import { Problem } from "./pages/Problem";
+import { SubmissionDetail } from "./pages/SubmissionDetail";
 import { SubmissionList } from "./pages/SubmissionList";
 import { useLoad } from "./pages/useLoad";
 import { useRoute } from "./router";
@@ -23,10 +24,7 @@ export function App() {
               <p className="course">{session.data.course.title}</p>
             )}
             <nav aria-label={strings.appName}>
-              <a
-                href="#/submissions"
-                aria-current={route.page === "submissions" ? "page" : undefined}
-              >
+              <a href="#/submissions" aria-current={route.page === "missing" ? undefined : "page"}>
                 {strings.navSubmissions}
               </a>
             </nav>
@@ -38,6 +36,9 @@ export function App() {
         {session.status === "failed" && <Problem message={session.message} hint={session.hint} />}
         {session.status === "ready" && route.page === "submissions" && (
           <SubmissionList course={session.data.course.id} page={route.number} />
+        )}
+        {session.status === "ready" && route.page === "submission" && (
+          <SubmissionDetail course={session.data.course.id} version={route.version} />
         )}
         {session.status === "ready" && route.page === "missing" && <p>{strings.notFound}</p>}
       </main>

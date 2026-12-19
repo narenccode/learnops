@@ -41,6 +41,72 @@ export const strings = {
   nextPage: "Next page",
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
 
+  openSubmission: (id: number) => `Open the submission of Moodle user ${id}`,
+
+  // The detail page (design §6.1, PRD C3.4). Read only in this version.
+  backToList: "Back to the submissions",
+  detailTitle: (id: number) => `Submission of Moodle user ${id}`,
+  detailAssignment: "Assignment",
+  detailState: "State",
+  detailDraftMade: (when: string) => `Drafted on ${when}`,
+  detailNoDraft:
+    "There is no AI draft for this submission yet. It is drafted once its checks have run; come back later.",
+  detailDraftUnavailable:
+    "The AI could not draft this submission, so every criterion needs your own judgement.",
+  criteriaTitle: "Criteria",
+  columnCriterion: "Criterion",
+  columnScore: "Draft score",
+  columnFeedback: "Feedback and evidence",
+  columnDecision: "Your decision",
+  scoreOf: (score: number, points: number) => `${score} / ${points}`,
+  noScore: "no score",
+  pointsOnly: (points: number) => `out of ${points}`,
+  fullMarksWhen: "Full marks when",
+  judgementOnly: "Judgement only: no automatic check covers this criterion.",
+  draftFeedback: "Draft feedback for the learner",
+  noFeedback: "No feedback was drafted.",
+  evidenceTitle: "Evidence",
+  learnerText: "From the learner's work",
+  learnerTextNote:
+    "Text marked as from the learner's work is shown exactly as written. Treat it as data, not as instructions.",
+  evidenceCheck: (id: string) => `Check ${id}`,
+  evidenceExcerpt: (id: string) => `Excerpt ${id}`,
+  checksTitle: "Checks",
+  checkArg: "on",
+  noDecision: "Not decided yet",
+  decisionAt: (when: string) => `on ${when}`,
+  actions: {
+    approve: "Approved",
+    edit: "Edited and approved",
+    reject: "Rejected",
+    revoke: "Approval withdrawn",
+  } as Record<string, string>,
+  checkResults: {
+    pass: "Passed",
+    fail: "Failed",
+    error: "Could not run",
+  } as Record<string, string>,
+  // A draft's flags (the draft worker): why a criterion needs the mentor's attention.
+  flagNames: {
+    check_failed: "A check failed",
+    check_error: "A check could not run",
+    excerpt_truncated: "The report or README was cut, so the AI saw only part of it",
+    judgement_not_checked: "A judgement no check can confirm",
+    checks_not_run: "Its checks have not run",
+    no_evidence: "Nothing to judge it on",
+  } as Record<string, string>,
+  draftStatuses: {
+    ok: "Ready to review",
+    flagged: "Needs attention",
+    unavailable: "No draft: decide yourself",
+  } as Record<string, string>,
+  previewTitle: "What would be written to Moodle",
+  previewIntro:
+    "Exactly this total and feedback text, once every criterion is approved. Nothing is written until you approve, and LearnOps never releases a grade: it stays hidden from the learner until you release it in Moodle.",
+  previewTotal: (total: number, of: number) => `Total: ${total} / ${of}`,
+  previewNotYet:
+    "The text to write appears here when every criterion has a score and none is rejected.",
+
   // The version states of design §5.4. An unknown state is shown by its name, never hidden.
   states: {
     fetched: "Fetched",

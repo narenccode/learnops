@@ -3185,3 +3185,23 @@ FR-G-05 in part (the list), PRD C3.4, UI-01 to UI-07, EXT-07. Tests run with vit
 Demo step: `npm run dev`, open the list, go to page 3, narrow the window to a phone and see each submission as a card;
 `GRADING_FAKE_ROLE=learner npm run dev` shows the refusal. Checked by hand in a browser at 1366, 683 and 375 px: no
 horizontal scrolling (UI-02). Bloom level: Apply.
+
+## Grading: the review pages, part 2, the submission detail (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (per-submission detail), PRD C3.4, design §6.1 and §9.5, UI-02, UI-05, UI-07. Tests run with vitest
+against the fake service (`dev/fakeApi.ts`, made-up data). **Not served yet**, and the service does not return
+`preview` yet (it comes with the review read routes).
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| A list row links to its submission | FR-G-05 | `detail.test.tsx`: `is opened from the list` |
+| Each criterion shows its draft score, status, flags, feedback and the mentor's decision; an undrafted one says so | FR-G-05, C3.4 | `detail.test.tsx`: `shows each criterion with its draft score, status, feedback and decision` |
+| Learner text (quotes, check evidence) is printed as text, never as HTML, and marked as from the learner's work | design §9.5, SEC-05 | `detail.test.tsx`: `prints learner text as text, marked as from the learner's work` |
+| Each check shows its result; only learner evidence is marked | design §9.5 | `detail.test.tsx`: `shows each check with its result, and marks only learner evidence` |
+| The exact total and text the write would send are shown; before every criterion is scored the page says so; LearnOps never releases a grade | design §6.1, §9.5, C-09 | `detail.test.tsx`: `shows the exact total and text the write would send`, `explains that nothing is written until every criterion is scored` |
+| Another course's submission shows the service's refusal and what to do | SEC-02, UI-05 | `detail.test.tsx`: `shows the service's refusal for a submission of another course` |
+| The detail address takes only a uuid | design §6.1 | `router.test.ts`: `the detail address` |
+
+Demo step: `npm run dev`, open the list, open Moodle user 9002 (every criterion scored: the preview shows the total and
+text) and Moodle user 9001 (one criterion not drafted: no preview yet). Checked by hand in a browser at 1366, 683 and
+375 px: no horizontal scrolling, one card per criterion on the phone (UI-02). Bloom level: Apply.
