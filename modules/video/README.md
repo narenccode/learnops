@@ -661,6 +661,13 @@ With the feature off the service prints that and exits; Compose does not restart
 setting (the message names it) exits 2: Compose tries five times and then leaves it stopped, so `docker compose ps` shows
 `Exited (2)`; fix `.env` and start it again. **After a reboot of the host it does not start by itself** (unlike the
 services that use `unless-stopped`): run `docker compose --profile bbb up -d video-bbb-poll` again.
+
+**A lab server with its own certificate authority and a name DNS does not know.** The service then fails with a
+certificate error or "name not known". Add `modules/video/compose.lab-ca.yaml`, which mounts the authority's
+certificate (public half) and sets `SSL_CERT_FILE` for this service only, and maps the server's name to its address.
+Set `VIDEO_BBB_CA_FILE`, `VIDEO_BBB_HOST_NAME` and `VIDEO_BBB_HOST_IP` in `.env`, then add `-f compose.yaml -f
+modules/video/compose.lab-ca.yaml` before `--profile bbb` in each command above. Undo: leave the second `-f` out and
+recreate the service. A server with a public certificate and a DNS name needs none of this. **NOT VERIFIED on the lab yet.**
 It has no port and no health check, because it is a loop and not a server; `--check` and the logs are how you look
 at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
 running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
