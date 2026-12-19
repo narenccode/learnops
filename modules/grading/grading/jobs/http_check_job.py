@@ -21,7 +21,7 @@ from typing import Any, Final
 
 from ..http_ok import HttpOkResult, check_http_ok
 from .draft_job import queue_draft
-from .queue import QueueSettings
+from .queue import QueueSettings, still_held
 from .runner import Failed, Handler, JobContext, Retry
 
 # Proposed: the check's own budget is 10 s (PRD C3.5); this leaves room for the database.
@@ -89,6 +89,10 @@ def http_check_handler(
             raise
         try:
             with database.transaction():
+                # The local event can lag database lease expiry. Lock and fence the claim
+                # before storing results or queuing downstream work.
+                if not still_held(database, context.job, lock=True):
+                    return
                 for key, argument in checks:
                     database.execute(
                         INSERT_CHECK,

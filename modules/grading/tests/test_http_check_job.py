@@ -54,11 +54,16 @@ def drafts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
 
 class Database:
-    def __init__(self) -> None:
+    def __init__(self, held: bool = True) -> None:
         self.rows: list[tuple[Any, ...]] = []
         self.closed = False
+        self.held = held
 
     def execute(self, query: str, params: Any = None) -> Any:
+        if "SELECT 1 FROM grading.job" in query:
+            assert "FOR UPDATE" in query
+            assert params[1:] == ("w", 1)
+            return LeaseCursor(self.held)
         assert "INSERT INTO grading.submission_check" in query
         assert (
             "'http_ok'" in query and "false" in query
@@ -72,13 +77,22 @@ class Database:
         self.closed = True
 
 
+class LeaseCursor:
+    def __init__(self, held: bool) -> None:
+        self.held = held
+
+    def fetchone(self) -> tuple[int] | None:
+        return (1,) if self.held else None
+
+
 def run(
     the_payload: dict[str, Any],
     result: HttpOkResult = PASS,
     database: Database | None = None,
     lost: bool = False,
+    held: bool = True,
 ) -> tuple[Database, list[object]]:
-    db = database or Database()
+    db = database or Database(held)
     asked: list[object] = []
 
     def check(url: object) -> HttpOkResult:
@@ -117,6 +131,14 @@ def test_a_job_whose_lease_was_lost_stores_and_queues_nothing(
     drafts: list[tuple[Any, ...]],
 ) -> None:
     db, _ = run(payload(), lost=True)
+    assert db.rows == [] and drafts == []
+
+
+def test_an_expired_database_lease_stores_and_queues_nothing(
+    drafts: list[tuple[Any, ...]],
+) -> None:
+    db, asked = run(payload(), held=False)
+    assert asked == [URL]  # the local lease_lost event remained unset
     assert db.rows == [] and drafts == []
 
 
