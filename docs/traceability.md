@@ -2905,3 +2905,14 @@ STUDIO_PROTECTED_IDNUMBERS are refused like the two fixed ones. Tests are in `mo
 
 Demo step: open a package's activity in the editor (a later PR), change the text, save, and see version 2 in the package list; save again with the
 same text and see the number stay. Bloom level: Apply.
+
+## Course Studio: validation of stored versions, queued for the worker (FR-S-03, part)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_validation_sql.py`) |
+|---|---|---|
+| Every new version waits for validation; a save queues it again | FR-S-03, OPS-10 | `test_a_new_version_waits_for_validation`, `test_every_save_is_validated_again` |
+| The worker runs the B1 rules and records errors per item, and the rules not run | FR-S-03, UI-05 | `test_the_worker_records_that_a_good_package_has_no_errors`, `test_errors_are_recorded_per_item` |
+| A version that cannot be read fails with a sentence; a stopped worker is retried, then given up | OPS-10 | `test_a_stored_file_that_changed_fails_with_a_sentence`, `test_a_lease_that_ran_out_is_taken_again_then_given_up`, `test_a_worker_that_lost_the_version_records_nothing` |
+| The log holds no package text | OPS-04 | `test_the_log_holds_no_text_of_the_package` |
+
+Demo step: save a package without its guide page's file, let the worker run, read `validation_result` of the version. Bloom level: Apply. **FR-S-03 is not complete:** no route or page shows the result, and the checker's rules are not run.
