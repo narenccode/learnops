@@ -75,6 +75,7 @@ COMMANDS: tuple[Command, ...] = (
         plan=messages.PLAN_INTEGRATION,
         options=(
             Option("backup", messages.HELP_BACKUP),
+            Option("build-id", messages.HELP_BUILD_ID),
             Option("expectations", messages.HELP_EXPECTATIONS),
             Option("undo", messages.HELP_UNDO),
         ),
