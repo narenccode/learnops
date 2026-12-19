@@ -409,7 +409,7 @@ Not claimed:
 ### Shared media extractor and CK-12 (FR-C-01, FR-C-03), Release 1
 
 Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: standard-library
-`html.parser`), `modules/checker/checker/rules/ck12.py`, tests in
+`html.parser`), `libs/course_rules/ck12.py`, tests in
 `libs/contracts/tests/test_media_refs_extractor.py` and
 `modules/checker/tests/rules/test_rules_ck12.py`. No contract changes.
 
@@ -431,7 +431,7 @@ Not claimed:
 
 ### Package to B2 model builder (FR-C-01), Release 1
 
-Files: `modules/checker/checker/builders/package.py`; tests in
+Files: `libs/course_rules/package.py`; tests in
 `modules/checker/tests/builders/test_package_builder.py`. No contract changes. The mapping is
 decision 0003 (#4 synthetic cmids, #7 nulls, #8 dates in the site time zone, #16 marking workflow
 null, #17 and #25 total points, #19 `submit`), applied as written.
@@ -1352,7 +1352,7 @@ Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_
 | A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
 | An unknown argument is refused and its value is not repeated | OPS-05, C-06 | `test_an_unknown_argument_is_refused_without_its_value` (`test_checker_unknown_arguments.py`) |
 
-## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-06, CK-10 and CK-11 (`libs/course_rules`), Release 1
 
 Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model supplied by the caller; no model builder
 (FR-C-01), report (FR-C-04) or command uses them yet, and no B8.3 planted error has been run. Tests:
@@ -1366,7 +1366,7 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
 
-## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`libs/course_rules`), Release 1
 
 Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
 report or command; no B8.3 planted error has been run). Tests:
@@ -1408,7 +1408,7 @@ on the B2 contract examples with small changes.
 Not claimed: no model built from a real course has been compared (the model builders are not merged), and B2
 holds no body text, marking-table rows or submission types.
 
-## Course Checker rules CK-07 and CK-08 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-07 and CK-08 (`libs/course_rules`), Release 1
 
 Files: `ck07.py`, `ck08.py`, `references.py`; tests in
 `modules/checker/tests/rules/test_rules_ck07_ck08.py`, on small made-up B2 models.
@@ -1722,7 +1722,7 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
-## Course Checker learner-path simulation, CK-01 and CK-02 (`modules/checker/checker/rules`), Release 1
+## Course Checker learner-path simulation, CK-01 and CK-02 (`libs/course_rules`), Release 1
 
 **FR-C-02 and FR-C-03 are not complete:** no model builder, report or command; CK-07 and CK-08 are not built here; no
 B8.3 planted error has been run. Tests: `modules/checker/tests/rules/test_rules_ck01_ck02.py`.
@@ -2995,3 +2995,17 @@ and the time unit are confirmed by the first lab run with a speech clip.
 | `SPEECH_TIMEOUT_S` is a total deadline, apart from socket timeouts | decision 0031 (peer review of 464) | `test_the_total_deadline_is_enforced_even_though_the_socket_is_alive` |
 | Typed errors, no fallback, no retry, nothing from the server or the path in a message or log | PRD B5.2, B5.3 | `test_a_service_that_is_not_running_is_unavailable`, `test_an_http_error_is_unavailable_and_shows_nothing_the_server_said`, `test_an_answer_that_is_not_the_expected_shape_is_invalid_output`, `test_a_failure_is_logged_without_text_and_raised_with_no_retry` |
 | Bad or missing settings are refused before anything is sent | PRD B5.2 | `test_a_bad_address_is_a_config_error`, `test_a_bad_time_limit_is_a_config_error`, `test_the_settings_come_from_the_environment_with_defaults`, `test_a_missing_or_bad_setting_is_a_config_error_and_names_the_variable`, `test_speech_provider_local_builds_the_real_transport_from_the_environment`, `test_speech_provider_local_without_its_settings_refuses_before_sending` |
+
+## Shared course rule library (`libs/course_rules`), Release 2
+
+Supports FR-S-03, which is **not implemented**: Course Studio does not call the library yet. The CK rules and the
+package model builder moved here from `modules/checker` with no change in behaviour (design item 10); their tests
+stay in `modules/checker/tests`.
+
+| Check | Source | Tests (in `libs/course_rules/tests/test_public_api.py`) |
+|---|---|---|
+| `run_rules(model, reference=None, protected_idnumbers=())` is offered on a B2 model | Studio design item 10; FR-C-03 | `test_run_rules_has_the_interface_of_design_item_10`, `test_a_contract_example_has_no_finding` |
+| A planted error is found from the package folder | FR-C-01, FR-C-03, B8.3 | `test_a_planted_error_is_found_from_the_package` |
+| The library loads nothing from the checker | CLAUDE.md §4; Studio module rule 5 | `test_importing_the_library_loads_nothing_from_the_checker` |
+
+Demo step: `pytest libs/course_rules`. Bloom level: Apply.
