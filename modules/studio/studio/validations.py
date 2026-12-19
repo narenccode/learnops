@@ -236,3 +236,16 @@ def _rule(result: Result) -> dict[str, Any]:
         "fix_hint": result.fix_hint,
         "reason_code": result.reason_code,
     }
+
+
+def read_validation(
+    connection: psycopg.Connection[Any], version_id: UUID
+) -> tuple[str, dict[str, Any] | None]:
+    """The state of a version's validation, and its result once there is one (FR-S-03)."""
+    row = connection.execute(
+        "SELECT validation_state, validation_result FROM studio.package_version WHERE id = %s",
+        (version_id,),
+    ).fetchone()
+    if row is None:
+        raise PackageStoreError("not_found", messages.PACKAGES_FAILED)
+    return row[0], row[1]
