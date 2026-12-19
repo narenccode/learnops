@@ -27,11 +27,11 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
 - The front-end setup: session, package list and package page, served at `/app/`.
 - The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
-- The `.mbz` writer (Moodle 5.3 format, `full` mode) and the build worker; no route or command queues a build yet.
+- The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
 
 ### Known limitations
 
-See `docs/releases/r2.md`: no route or command asks for a build, a changed order is not saved, the harness restore check has not been run, and validation checks B1 only.
+See `docs/releases/r2.md`: a changed order is not saved, restore results are not recorded in Studio, and validation results are not shown.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
