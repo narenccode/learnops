@@ -429,3 +429,141 @@ VALIDATION_STORAGE_READ_FAILED = (
     "The stored version could not be read, so it was not checked. Save it again, or ask an "
     "administrator."
 )
+
+# --- Reverse import: a Moodle backup back to a package (FR-S-08) -------------------------------------
+REVERSE_NOT_OPENABLE = (
+    "The backup file {name} could not be opened. Check that the file is there and that it is a "
+    ".mbz file, then try again."
+)
+REVERSE_NOT_A_BACKUP = (
+    "{name} is not a Moodle backup that can be read: it is not a complete, compressed archive. Back "
+    "up the course again in Moodle and use the .mbz file it makes."
+)
+REVERSE_UNSAFE_MEMBER = (
+    "{name} holds an entry that is not allowed ({entry}), so nothing was read. Do not use this file. "
+    "Back up the course again in Moodle."
+)
+REVERSE_DUPLICATE_ENTRY = "{name} holds the entry {entry} twice, so nothing was read. Back up the course again in Moodle."
+REVERSE_TOO_MANY_ENTRIES = (
+    "{name} holds more than {limit} entries, so nothing was read. Back up the course without "
+    "files, or ask the LearnOps administrator for a larger limit."
+)
+REVERSE_TOO_LARGE = (
+    "{name} unpacks to more than {limit} MB, so it was stopped and nothing was read. Back up the "
+    "course without files, or ask the LearnOps administrator for a larger size limit."
+)
+REVERSE_XML_TOO_LARGE = (
+    "{entry} inside {name} is larger than {limit} MB for an .xml file, so nothing was read. Back up "
+    "the course again in Moodle; if it happens again, tell the LearnOps administrator."
+)
+REVERSE_MISSING_FILE = (
+    "{name} has no {entry}, so it is not a complete course backup. Back up the whole course again "
+    "in Moodle, with its activities."
+)
+REVERSE_BAD_XML = (
+    "{entry} in {name} could not be read as XML ({reason}). Back up the course again in Moodle; if "
+    "it happens again, send the file to the LearnOps administrator."
+)
+REVERSE_MISSING_FIELD = (
+    "{entry} in {name} has no {field}, so the course could not be read. Back up the course again "
+    "in Moodle."
+)
+REVERSE_UNKNOWN_TIMEZONE = (
+    "The time zone '{name}' is not one Studio knows, so nothing was read. Use a name such as "
+    "Europe/London or UTC."
+)
+REVERSE_NOTHING = (
+    "{name} holds nothing Studio can bring in: no section has a page, an assignment or a label "
+    "with an idnumber a package accepts. Nothing was imported. Check that the right course was "
+    "backed up."
+)
+
+# What the report says about one item. `place` names where; each message says what to do.
+REPORT_KIND = (
+    "A {kind} is not something Studio makes, so it was left out. Add it in Moodle after the "
+    "package is restored."
+)
+REPORT_WEB_LINK = (
+    "A web link was left out: a package has no place for its address. Add the link in Moodle after "
+    "the package is restored, or put it in the text of a page."
+)
+REPORT_NO_IDNUMBER = (
+    "It has no idnumber that a package accepts (lowercase letters and digits with single hyphens), "
+    "so it was left out. Give it an idnumber in Moodle and import again."
+)
+REPORT_DUPLICATE = (
+    "The idnumber `{idnumber}` is already used by an item before it, so this one was left out. "
+    "Give each its own idnumber in Moodle and import again."
+)
+REPORT_GENERAL_SECTION = (
+    "It is in the general section (section 0), which a package has no place for, so it was left "
+    "out. Move it into a week in Moodle and import again."
+)
+REPORT_SECTION_EMPTY = (
+    "Nothing in this section could be brought in, so the section was left out."
+)
+REPORT_SECTION_BLANK = (
+    "This section is empty, so it was left out. There is nothing to do."
+)
+REPORT_PROTECTED = (
+    "`{idnumber}` is a protected course item that the course template owns, so it was left out. It "
+    "stays in the Moodle course; there is nothing to do."
+)
+REPORT_SLUG = (
+    "Moodle stores no slug, so it was made from the short name: `{slug}`. Change it in course.yaml "
+    "if you want another one; it cannot change after the first build."
+)
+REPORT_HIDDEN = (
+    "It is hidden in Moodle. A package has no hidden items, so it was imported as learners see it. "
+    "Take it out of the package if it should stay hidden."
+)
+REPORT_MEDIA = (
+    "Its text refers to files kept in Moodle (pictures or downloads). The files were not imported, "
+    "so those links are broken in the package. Add the files to the package and fix the links."
+)
+REPORT_REMOVED = (
+    "When the course is built, the cleaning takes out: {removed}. Remove them from the text if they "
+    "are not wanted."
+)
+REPORT_CHANGED = (
+    "The text does not read back exactly as Moodle showed it. Open the preview and fix the text if "
+    "it is wrong."
+)
+REPORT_COMPLETION = (
+    'It is not set to complete when a learner submits, but a package can only say "submit" for an '
+    "assignment, so it was set. Change it in Moodle if that is wrong."
+)
+REPORT_ACTIVITY_RULE = (
+    "It has an access rule of its own, which a package cannot hold (only a section has one), so "
+    "the rule was not imported. Put the rule on the section instead. The rule was: {rule}"
+)
+REPORT_UNLOCK = (
+    'Its unlock rule is not one a package can say (only "complete the earlier task" and "from a '
+    'start date"), so the section was imported open. Check who may open it. The rule was: {rule}'
+)
+REPORT_UNLOCK_LEFT_OUT = (
+    "Its unlock rule waits for an item that was left out, so the section was imported open. Check "
+    "who may open it."
+)
+REPORT_SECTION_TITLE = (
+    "Section {number} has no name in Moodle, so it was called 'Section {number}'. Change the "
+    "title in course.yaml if you want another one."
+)
+REPORT_TIME_OF_DAY = (
+    "Its start time is {time}, but a package keeps only the date, so the time of day is dropped "
+    "and the date {date} is kept."
+)
+REPORT_TABLE_MISSING = (
+    "An assignment needs a marking table and this one has none. Add one in the package, or in "
+    "Moodle before you import again."
+)
+REPORT_TABLE_UNREADABLE = "The marking table cannot be read. {message} {hint}"
+REPORT_TABLE_CELL = (
+    "A cell of the marking table holds a '|' or a line break, which the table form of a package "
+    "cannot write, so the table stays as HTML. Rewrite the cell in Moodle and import again."
+)
+REPORT_POINTS = (
+    "Its maximum grade ({grade}) is not a whole number of points, which a package needs. Set a "
+    "whole number of points in Moodle and import again."
+)
+REPORT_PACKAGE_PROBLEM = "{message} {hint}"
