@@ -12,6 +12,7 @@ def test_the_image_copies_the_shared_storage_adapter_and_its_key_rules() -> None
     assert "COPY libs/audit_log ./audit_log" in DOCKERFILE
     assert "COPY libs/gateway_session ./gateway_session" in DOCKERFILE
     assert "COPY libs/lti ./lti" in DOCKERFILE
+    assert "COPY libs/page_server ./page_server" in DOCKERFILE
 
 
 def test_the_libraries_are_copied_before_the_user_is_dropped() -> None:
