@@ -185,6 +185,24 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
+## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
+
+`grading/similarity/fingerprint.py` computes report fingerprints and the pair score; nothing calls it yet (the
+fetch worker will add report fingerprints and a similarity worker the flags, in later pull requests). It imports
+only the standard library, so the sandbox can copy it unchanged when code fingerprints are added.
+
+- **Reports:** words, case-folded; spacing and punctuation do not count.
+- **Code:** not yet; code fingerprints come in the next pull request.
+- **Method:** winnowing of k-gram hashes. What it returns holds hashes, file paths and line numbers only, never
+  text. The method version (`winnow1-k7-w4` by default) names k and the window, so fingerprints of two methods
+  are never compared.
+- **Score:** the larger of the two containment ratios. A flag is an indicator for the mentor to look, never proof.
+
+Settings (not secrets; provisional until the calibration set fixes them; a wrong value stops at start and names
+the setting): `GRADING_SIMILARITY_K` (default 7, 3 to 50), `GRADING_SIMILARITY_WINDOW` (4, 1 to 100),
+`GRADING_SIMILARITY_THRESHOLD_CODE` (0.5) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
+most 1. **Undo:** nothing is stored by this code; remove the settings to go back to the defaults.
+
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
