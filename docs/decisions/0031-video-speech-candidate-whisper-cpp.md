@@ -217,8 +217,7 @@ The speech service was first started in its own Compose project, then in the `le
   release; I list them from the image before I ask for the licence reading, as 0026 did.
 - The server's behaviour on the running container (audio kept, logs, upload limit, failed requests): the source says the above;
   the container confirms it (gate 2). The 97-minute WAV is about 187 MB (5,832.58 s at 32,000 bytes a second).
-- The weights' own hash: after download, the SHA-256 I compute is compared with the Hugging Face value in the table above and the
-  SHA-1 with the project's `models/README.md`; both results are recorded here.
+- The weights' own hash: **checked on 2026-12-19** on the `tools` VM, on the file the service runs from: size 487,614,201 bytes, SHA-256 `c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d` and SHA-1 `db8a495a91d927739e50b3fc1cc4c6b8f6c2d022`. All three equal the values in the table above (Hugging Face file list and the project's `models/README.md`).
 - Voice-activity detection (`--vad`) needs another model file; it is **not used** in the first run. If I test it, I read that file's
   licence first and ask again.
 - Behaviour on a 90-minute recording: nothing is claimed until measured.
