@@ -137,3 +137,55 @@ def test_an_unexpected_error_is_exit_2_without_its_text(store: LocalStore,
     assert main([LESSON], store, runner) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
+
+
+class Connection:
+    """Stands for a database connection: the call logger only needs `execute`."""
+
+    def execute(self, query: str, params: object = None) -> object:
+        raise AssertionError("nothing is called in these tests")
+
+
+def real_run(store: LocalStore, runner: FakeRunner, env: dict[str, str],
+             connect: object = None) -> int:  # fmt: skip
+    """A run that passes no provider, as the worker does: the logger must be set up by the command."""
+    kwargs = {"connect": connect} if connect is not None else {}
+    return cli.main([LESSON], env=env, store=store, runner=runner, **kwargs)  # type: ignore[arg-type]
+
+
+def test_a_real_run_without_a_database_address_stops_before_any_work(store: LocalStore,
+        runner: FakeRunner, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    assert real_run(store, runner, env={}) == 2
+    assert "VIDEO_DATABASE_URL" in capsys.readouterr().err
+    assert runner.commands == []  # no audio was taken out
+
+
+def test_a_database_that_is_down_stops_the_run_and_shows_only_the_error_type(store: LocalStore,
+        runner: FakeRunner, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    def down(url: str) -> object:
+        raise ConnectionError("password=hunter2 host=db.example.invalid")
+
+    env = {"VIDEO_DATABASE_URL": "postgresql://u:hunter2@db.example.invalid/x"}
+    assert real_run(store, runner, env, connect=down) == 2
+    shown = capsys.readouterr().err
+    assert (
+        "ConnectionError" in shown
+        and "hunter2" not in shown
+        and "db.example" not in shown
+    )
+    assert runner.commands == []
+
+
+def test_a_real_run_logs_its_speech_calls_to_the_database(store: LocalStore,
+        runner: FakeRunner) -> None:  # fmt: skip
+    from model_interface import PostgresCallLogger
+    from model_interface.call_log import get_call_logger
+
+    real_run(
+        store,
+        runner,
+        {"VIDEO_DATABASE_URL": "postgresql://x"},
+        connect=lambda url: Connection(),
+    )
+    logger = get_call_logger()
+    assert isinstance(logger, PostgresCallLogger)

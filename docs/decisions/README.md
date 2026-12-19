@@ -26,6 +26,7 @@ reviewed at each release gate.
 - [0023](0023-release-0-contract-freeze.md): the Release 0 contract freeze (B1 to B8 v1; B4 frozen since 0018). It is not a Moodle version exception; it is listed here because this page is the index of decision records.
 - [0029](0029-harness-report.md): the harness writes one report with a status for every stage (FR-C-08). Not a Moodle version exception.
 - [0030](0030-harness-takes-a-backup-and-enrols-its-roles.md): the harness takes a `--backup` file and enrols the learner as Student and the mentor as Teacher itself (FR-C-08). Not a Moodle version exception.
+- [0032](0032-video-model-endpoint-llama-cpp.md): the lab language-model endpoint candidate for the `local` provider (llama.cpp server, OpenAI-compatible chat, one named model, three gates). Not a Moodle version exception.
 
 - [0028](0028-moodle-backup-format-5-3-findings.md): what a Moodle 5.3 backup holds for a page, an assignment, a URL and a label (Studio, FR-S-06). Not a Moodle version exception; the Moodle 4.5 half is not needed (guide, 14 December 2026; decision 0017).
 

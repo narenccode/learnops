@@ -50,6 +50,9 @@ class Assignment:
     submission_types: frozenset[
         str
     ]  # enabled submission plugins, such as onlinetext and file
+    # `markingallocation` (0 or 1), or None when Moodle leaves it out or it is not a whole number.
+    # Grading writes only when it is 0 (grading design §10.1 precondition 12; the guide, 26 Nov).
+    marking_allocation: int | None = None
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,13 @@ def _assignment(row: Any, course_id: int) -> Assignment:
         marking_workflow=_flag(row.get("markingworkflow")),
         team_submission=_flag(row.get("teamsubmission")),
         submission_types=_enabled_submission_types(_list(row.get("configs"))),
+        marking_allocation=_optional_int(row.get("markingallocation")),
     )
+
+
+def _optional_int(value: Any) -> int | None:
+    # type() and not isinstance(): True is not a setting value.
+    return value if type(value) is int else None
 
 
 def _enabled_submission_types(configs: list[Any]) -> frozenset[str]:
