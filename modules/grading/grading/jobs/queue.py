@@ -273,6 +273,14 @@ _HELD: Final = (
 )
 
 
+def still_held(database: Database, claim: Job) -> bool:
+    """Reads only: does this claim still hold its job in the database? The same fence as every
+    update above. The keeper's `lease_lost` event is set only after a renewal fails, so a lease
+    can expire in the database before that event is set (review on #468)."""
+    held = database.execute(f"SELECT 1 FROM grading.job WHERE {_HELD}", _fence(claim))
+    return held.fetchone() is not None
+
+
 def _fence(claim: Job) -> tuple[UUID, str | None, int]:
     return (claim.id, claim.lease_owner, claim.attempts)
 
