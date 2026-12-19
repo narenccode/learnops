@@ -207,7 +207,8 @@ def draft_version(
         raise Retry("model_unavailable") from None
     except model.CallLoggerMissing:
         raise Failed("model_log_missing") from None
-    except (model.InvalidOutput, model.InvalidMeta, DraftOutputInvalid):
+    except DraftOutputInvalid as error:
+        # The call succeeded and was logged; only its value could not be read.
         return _store(
             database,
             version_id,
@@ -215,7 +216,20 @@ def draft_version(
             version,
             None,
             plan,
-            _call_id(),
+            error.call_id,
+            "model_output_invalid",
+        )
+    except (model.InvalidOutput, model.InvalidMeta):
+        # The library gave up after its attempts, so no result names a row: model_call_id stays
+        # empty. The failed attempts are still in shared.model_calls (design §5.2).
+        return _store(
+            database,
+            version_id,
+            check_run,
+            version,
+            None,
+            plan,
+            None,
             "model_output_invalid",
         )
     except model.InvalidInput:
@@ -226,20 +240,22 @@ def draft_version(
             version,
             None,
             plan,
-            _call_id(),
+            None,
             "model_input_invalid",
         )
     except model.ModelError:
         # The call could not be logged (shared.model_calls): its result is not used.
         raise Retry("model_log_unavailable") from None
     return _store(
-        database, version_id, check_run, run.prompt_version, run, plan, _call_id(), None
+        database,
+        version_id,
+        check_run,
+        run.prompt_version,
+        run,
+        plan,
+        run.call_id,
+        None,
     )
-
-
-def _call_id() -> uuid.UUID | None:
-    logger = model.get_call_logger()
-    return logger.last_id if isinstance(logger, model.PostgresCallLogger) else None
 
 
 def _results(

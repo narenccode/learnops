@@ -220,6 +220,11 @@ def test_a_version_is_drafted_with_one_call_and_each_criterion_decided(
     assert draft_job.draft_version(db, v, run) == "drafted"
     assert len(fake.requests) == 1
     assert draft_set(db) == ("ok", None, "grade_draft/v1", True)
+    # The draft set names the row of its own call (Result.call_id, review of #482).
+    assert db.execute(
+        "SELECT m.task, m.outcome FROM grading.draft_set d "
+        "JOIN shared.model_calls m ON m.id = d.model_call_id"
+    ).fetchall() == [("grade_draft", "ok")]
     assert drafts(db) == [
         ("1", "ok", 6, [], [{"kind": "check", "id": "1.1"}]),
         ("2", "flagged", 3, ["judgement_not_checked"],
@@ -309,11 +314,13 @@ def test_invalid_output_after_the_retry_is_an_unavailable_draft_not_a_retry(
     excerpt(db, v)
     answer(fake, db, v, run, "not json")
     assert draft_job.draft_version(db, v, run) == "unavailable"
+    # The library gave up after its retry, so no result names a row: the draft set keeps no call
+    # id, and both failed attempts are still logged.
     assert draft_set(db) == (
         "unavailable",
         "model_output_invalid",
         "grade_draft/v1",
-        True,
+        False,
     )
     assert {row[1] for row in drafts(db)} == {"unavailable"}
     outcomes = db.execute(

@@ -366,7 +366,9 @@ PYTHONPATH=../../libs python -m grading.worker draft --check     # model setting
 - **One model call per version** through `libs/model_interface` (`grade_draft`, prompt `grade_draft/v1`), with
   the identity-free `GradeDraftInputV1`: no learner id, name or Moodle id. The library makes its one retry for
   invalid JSON and logs every attempt to `shared.model_calls`; the worker configures the PostgreSQL call logger
-  on a connection of its own, and the draft set keeps the call's id.
+  on a connection of its own, and the draft set keeps the id of its call's row (`Result.call_id`, returned
+  with the call). When the library gives up after its retry there is no result, so that draft set keeps no
+  id; the failed attempts are still logged.
 - **Criteria left out of the call,** stored `unavailable` with the reason as their flag, never guessed:
   `checks_not_run` when one of their checks has no result (the sandboxed checks are not built yet; owner's
   decision, 18 Dec), and `no_evidence` for a judgement-only criterion with no excerpt to judge.
