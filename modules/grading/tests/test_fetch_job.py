@@ -231,6 +231,18 @@ def test_a_database_that_does_not_answer_is_named_by_its_error_class_only() -> N
     )  # --check: a database that does not answer is a problem
 
 
+def test_the_claimable_filter_follows_the_queue_for_each_kind() -> None:
+    # `JobQueue.claim` never reclaims a write job whose lease ran out (B4 R11): the dry run and
+    # --check of the write kind must not list it; other kinds are reclaimed (review on #468).
+    from grading.worker import claimable
+
+    assert "lease_expires_at" not in claimable("write")
+    assert "status = 'queued'" in claimable("write")
+    for kind in ("fetch", "http_check", "draft"):
+        assert "lease_expires_at < now()" in claimable(kind)
+    assert all(claimable(kind).count("%s") == 1 for kind in ("write", "fetch"))
+
+
 def test_a_bad_queue_setting_is_exit_2_with_its_name() -> None:
     env = {
         **ENV,
