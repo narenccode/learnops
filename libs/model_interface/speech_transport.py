@@ -169,10 +169,18 @@ class WhisperServerTransport:
         size: int,
         deadline: float,
     ) -> None:
+        # Opening the connection counts against the total time too: it may wait the connect timeout,
+        # but never longer than what is left of the total, and not at all if that is already used up.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        capped_by_total = remaining < self._connect_timeout_s
+        connection.timeout = min(self._connect_timeout_s, remaining)
         try:
             connection.connect()
         except TimeoutError:
-            # The connect timeout is its own limit, not the total one.
+            if capped_by_total:
+                raise
             raise ProviderUnavailable(messages.SPEECH_LOCAL_UNREACHABLE) from None
         _set_timeout(connection, deadline)
         connection.putrequest("POST", self._path)

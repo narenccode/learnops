@@ -7,6 +7,7 @@ service, and no audio here is a recording (a few synthetic bytes, CLAUDE.md rule
 from __future__ import annotations
 
 import json
+import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -330,3 +331,51 @@ def test_speech_provider_local_without_its_settings_refuses_before_sending(
     monkeypatch.setenv("SPEECH_PROVIDER", "local")
     with pytest.raises(ConfigError):
         transcribe(audio)
+
+
+def _slow_connect(monkeypatch: pytest.MonkeyPatch, calls: list[float | None]) -> None:
+    def create_connection(
+        address: object, timeout: float | None = None, *args: object, **kwargs: object
+    ) -> socket.socket:
+        calls.append(timeout)
+        raise TimeoutError  # a connection that never completes within its timeout
+
+    monkeypatch.setattr(socket, "create_connection", create_connection)
+
+
+def test_opening_the_connection_counts_against_the_total_time(
+    monkeypatch: pytest.MonkeyPatch, audio: Path
+) -> None:
+    # The connect timeout (30 s) is longer than the total (0.5 s): the connection may wait only what is left.
+    calls: list[float | None] = []
+    _slow_connect(monkeypatch, calls)
+    with pytest.raises(ProviderUnavailable) as raised:
+        transport(
+            "http://127.0.0.1:9", timeout_s=0.5, connect_timeout_s=30.0
+        ).transcribe(audio, "en")
+    assert len(calls) == 1 and calls[0] is not None and calls[0] <= 0.5
+    assert "SPEECH_TIMEOUT_S" in str(raised.value)
+
+
+def test_a_slow_connection_within_the_total_is_the_unreachable_error(
+    monkeypatch: pytest.MonkeyPatch, audio: Path
+) -> None:
+    calls: list[float | None] = []
+    _slow_connect(monkeypatch, calls)
+    with pytest.raises(ProviderUnavailable) as raised:
+        transport(
+            "http://127.0.0.1:9", timeout_s=60.0, connect_timeout_s=2.0
+        ).transcribe(audio, "en")
+    assert calls == [2.0]
+    assert "SPEECH_TIMEOUT_S" not in str(raised.value)
+
+
+def test_a_total_time_already_used_up_means_no_connection_is_tried(
+    monkeypatch: pytest.MonkeyPatch, audio: Path
+) -> None:
+    calls: list[float | None] = []
+    _slow_connect(monkeypatch, calls)
+    with pytest.raises(ProviderUnavailable) as raised:
+        transport("http://127.0.0.1:9", timeout_s=1e-9).transcribe(audio, "en")
+    assert calls == []
+    assert "SPEECH_TIMEOUT_S" in str(raised.value)
