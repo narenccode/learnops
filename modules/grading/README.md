@@ -517,8 +517,22 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `approve-all` names the draft set the page showed: after a redraft it is refused with `draft_changed`;
   otherwise `needs_review`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
   why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason.
-  **Undo:** events are never deleted; a mentor revokes a decision (the revoke route comes with the decision
-  routes). **Not yet:** approve, edit, reject and revoke per criterion; the pages.
+  **Undo:** events are never deleted; a mentor revokes a decision (below).
+- **`POST /api/courses/{course}/submissions/{version}/criteria/{key}/approve`**, **`/edit`**, **`/reject`**
+  and **`/revoke`** (FR-G-05, FR-G-07; design §5.3, §6.1; `web/decision_route.py`): one criterion, with the
+  CSRF check. Body: `based_on_event_id` (the decision's `event` from the detail view, null before the first),
+  optionally `draft_set` (the set the page showed), and for `edit` a `score` from 0 to the criterion's points
+  and `feedback` (text, at most 10000 characters). Each saves one append-only event with the score and
+  feedback before and after; `approve` keeps the current values, `reject` and `revoke` keep none. If
+  `based_on_event_id` is not the criterion's latest event, someone else decided meanwhile: 409
+  `edit_conflict`, nothing saved, and the page keeps what was typed. The version becomes `approved` when
+  every criterion's latest event is an approve or edit, and goes back to `drafted` when one is not. Audited as
+  `approval.approve` (`.edit`, `.reject`, `.revoke`) with ids only. Other refusals: `no_score` (approve with
+  no drafted score: use edit), `decision_unchanged`, `nothing_to_revoke`, `bad_score`, `bad_feedback`,
+  `bad_decision` (a body that cannot be read; never repeated), `criterion_not_found`, `no_usable_draft`
+  (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
+  `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
+  deleted. **Not yet:** the pages.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
