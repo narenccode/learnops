@@ -1,7 +1,7 @@
 """Studio build worker (PRD FR-S-06, OPS-10).
 
-It starts, answers GET /health, and takes build jobs from the queue in PostgreSQL (`studio.builds`), one
-after another; when the queue is empty it waits `STUDIO_WORKER_POLL_SECONDS`. It stops cleanly on SIGTERM
+It starts, answers GET /health, and takes two kinds of job from PostgreSQL: validations of stored versions
+(`studio.validations`) and builds (`studio.builds`), one of each in turn; when the queue is empty it waits `STUDIO_WORKER_POLL_SECONDS`. It stops cleanly on SIGTERM
 or SIGINT. Without a database and package storage it takes no jobs and says so. It accepts no request
 other than /health, so it can run on another host than the web service (design section 3).
 
@@ -21,7 +21,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from studio import builds, messages
+from studio import builds, messages, validations
 from studio.config import Settings, load_or_exit
 from studio.db import writable_connection
 from studio.health import health_payload
@@ -75,7 +75,12 @@ def make_work(settings: Settings) -> Callable[[], bool] | None:
         with writable_connection(
             url, timeout_seconds=settings.database_timeout_seconds
         ) as connection:
-            return builds.process_one(connection, store, settings, worker_id=worker_id)
+            # One of each, so that neither queue can hold back the other.
+            checked = validations.process_one(
+                connection, store, settings, worker_id=worker_id
+            )
+            built = builds.process_one(connection, store, settings, worker_id=worker_id)
+            return checked or built
 
     return work
 
