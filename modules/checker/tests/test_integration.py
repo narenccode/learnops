@@ -334,3 +334,72 @@ def test_the_open_site_hook_gets_the_stage_time_limit(
     monkeypatch.setenv("CHECKER_HARNESS_TIMEOUT_SECONDS", "90")
     run(lab)
     assert seen == [90]
+
+
+BUILD = "0b6f2c1e-9d34-4a57-8e0a-5c1d7f3a9b42"
+
+
+def build_result(lab: dict[str, Any]) -> dict[str, Any]:
+    text = (run_folder(lab) / f"restore-{BUILD}-5.3.json").read_text(encoding="utf-8")
+    loaded: dict[str, Any] = json.loads(text)
+    return loaded
+
+
+@pytest.fixture
+def readable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake backup is not a zip, so the build's own check is answered with the sample's."""
+    monkeypatch.setattr(
+        integration, "check_build", lambda backup: (integration.check_sample(), "")
+    )
+
+
+def test_a_studio_build_that_restores_writes_one_json_with_four_fields(
+    lab: dict[str, Any], readable: None
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 0
+
+    assert stages(lab)["build"] == "pass"
+    saved = build_result(lab)
+    assert set(saved) == {"build_id", "moodle_version", "outcome", "message"}
+    assert saved["build_id"] == BUILD
+    assert saved["moodle_version"] == "5.3"
+    assert saved["outcome"] == "passed"
+    assert saved["message"].startswith("Course TMP-R1-h-")
+
+
+def test_a_studio_build_that_does_not_restore_is_reported_failed(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "restore"
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert stages(lab)["build"] == "fail"
+    saved = build_result(lab)
+    assert saved["outcome"] == "failed"
+    assert "restore" in saved["message"] and "secret-lab" not in saved["message"]
+
+
+def test_a_build_the_checker_cannot_read_fails_the_check_but_is_still_restored(
+    lab: dict[str, Any],
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 1
+
+    result = stages(lab)
+    assert result["check"] == "fail"
+    assert result["restore"] == result["build"] == "pass"
+    assert build_result(lab)["outcome"] == "passed"
+
+
+def test_a_run_without_a_build_id_writes_no_build_result(lab: dict[str, Any]) -> None:
+    assert run(lab) == 0
+    assert not list(run_folder(lab).glob("restore-*.json"))
+    assert stages(lab)["build"] == "not run"
+
+
+@pytest.mark.parametrize("bad", ["", "../x", "a/b", "_x", "x" * 65, "a b"])
+def test_a_build_id_that_is_not_a_plain_id_stops_the_run_before_any_sign_in(
+    lab: dict[str, Any], bad: str
+) -> None:
+    assert run(lab, "--build-id", bad) == 2
+    assert lab["site"].events == []
+    assert not (lab["artefacts"] / "integration").exists()

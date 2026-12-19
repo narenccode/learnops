@@ -109,6 +109,13 @@ PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz
 PYTHONPATH=libs:modules/checker python -m checker integration --undo <run-id>
 ```
 
+**A backup that Course Studio built (FR-C-08, FR-S-06).** Add `--build-id <id>`, the id on the Studio build page
+(1 to 64 letters, digits, dots, dashes or underscores). The check stage then reads that backup instead of the sample
+package (a backup the checker cannot read fails the check stage; the restore still runs), and the build stage is
+`pass` only when the backup restored. The run folder gets `restore-<id>-5.3.json` with four fields: `build_id`,
+`moodle_version` (`5.3`), `outcome` (`passed` or `failed`) and `message`. Studio records it with its own command; the
+harness never opens Studio's database (design item 40). Without `--build-id` the build stage stays "not run".
+
 You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
 (`check.json`; an error finding fails the run), then restores the backup into a **new** course
 (`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
