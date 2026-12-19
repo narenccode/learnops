@@ -243,8 +243,9 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   600-second socket timeouts, which only limit how long one read or write may wait. An unreachable service, a timeout or
   an HTTP error raises `ProviderUnavailable`; an answer that is not the expected shape raises `InvalidOutput`. There is no
   fallback and no retry in the transport (the interface retries an invalid transcript once). No error holds the address,
-  the audio path or anything the service sent back. **NOT VERIFIED against a real server:** tests use a fake HTTP server;
-  the answer shape and the time unit (seconds) are confirmed by the first lab run with a speech clip. (Design Q19 is the model provider, not the speech service.)
+  the audio path or anything the service sent back. Tests use a fake HTTP server. **Checked against a real server on 19 December 2026**
+  (decision 0031, gate 2 results): a 17.6 s speech clip came back with the expected shape and the time unit is
+  seconds. **NOT VERIFIED:** a long real recording and the accuracy of the words. (Design Q19 is the model provider, not the speech service.)
 - Before any provider call, the language must be non-empty text and the audio file must exist and
   be readable on this host. The path is never echoed in an error.
 - The answer is checked against the B5 transcript schema and the time rule (a segment and a word end
