@@ -8,7 +8,8 @@ Order of work, so that a partial result is never written:
 4. Copy any old files to .trash/<lesson>/, then overwrite. If the second write fails, the old
    content is put back (or the new first file deleted), so both files stay as they were.
 
-NOT VERIFIED with a real ffmpeg or a real speech service.
+Run for real on the lab on 19 Dec 2026 on a generated tone video (decision 0031, "Gate 2 results"); the words'
+accuracy and long lessons are not verified. The tests use fakes.
 """
 
 import json

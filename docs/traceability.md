@@ -1547,9 +1547,9 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 `python -m video.captions <lesson>` (`modules/video/video/captions/`) takes the sound out of the
 lesson's `720p.mp4` with ffmpeg, transcribes it through `model_interface.transcribe(audio_path,
 language="en")` and writes `transcript.en.json` and `captions.en.vtt`. Every test uses a **fake
-ffmpeg runner and the fake speech provider**: the step is **NOT VERIFIED** with a real ffmpeg or a
-real speech service, and outside a test run it stops with the speech interface's error, because no
-real speech provider and no `shared.model_calls` logger exist yet. The caption limits (42 characters
+ffmpeg runner and the fake speech provider**. The step was **run for real on the lab on 19 Dec 2026** (a
+generated tone video, the real ffmpeg and speech service; success and failure both left the scratch folder empty;
+decision 0031, "Gate 2 results"). **NOT VERIFIED:** word accuracy, a long lesson, a SIGKILLed process. A real run needs `VIDEO_DATABASE_URL` to log the speech calls. The caption limits (42 characters
 a line, 2 lines, 7 seconds) are **PROPOSED**, not set by the PRD.
 
 **Call shape of `transcribe` for captions: decided by owner and peer, 7 December 2026** (point 1 of the
@@ -1569,6 +1569,8 @@ builds `captions.en.vtt` itself.
 | Caption limits (PROPOSED): 42 characters, 2 lines, 7 seconds, also for a word longer than a line or longer than 7 s; captions in start order and never overlapping (speech that starts together is combined or shown one after another, no word dropped); `&`, `<`, `>` escaped. `--check` does not enforce these limits | FR-V-04 | `modules/video/tests/captions/test_captions_vtt.py`: all tests |
 | `--dry-run` changes and calls nothing; `--check` is read only (exit 0 or 1); `--config` YAML, the command line wins, bad files and options exit 2 | C-05, OPS-05, decision 0020 | `modules/video/tests/captions/test_captions_cli.py`: all tests |
 | ffmpeg settings from the environment; `FFMPEG_TIMEOUT_SECONDS` default 7200, a bad value is refused | OPS-02 | `test_ffmpeg_settings_come_from_the_environment` |
+| A real run (no provider passed) sets up the PostgreSQL call logger from `VIDEO_DATABASE_URL` before any sound is taken out; without the address, or with the database down, it stops with exit 2 and a message that holds no address or password | B5.3, FR-V-04 | `test_captions_cli.py`: `test_a_real_run_without_a_database_address_stops_before_any_work`, `test_a_database_that_is_down_stops_the_run_and_shows_only_the_error_type`, `test_a_real_run_logs_its_speech_calls_to_the_database` |
+| The pipeline gives the transcribe step `VIDEO_DATABASE_URL` and the `SPEECH_*` settings and nothing else of the secrets; the Compose worker passes the `SPEECH_*` settings, empty unless set | FR-V-04, SEC | `tests/jobs/test_job_runner.py`: `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit`; `tests/test_video_compose_speech.py`: `test_the_worker_passes_the_speech_settings_and_they_are_empty_unless_set` |
 
 ## Video chapters step (FR-V-05, part only), Release 3
 

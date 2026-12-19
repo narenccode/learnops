@@ -137,6 +137,13 @@ services:
       VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
       MEDIA_STORAGE: local
       MEDIA_ROOT: /srv/learnops-media
+      # The transcribe step reads these (decision 0031). Empty means not set: the step then stops with a clear
+      # message. With the speech profile on: SPEECH_PROVIDER=local, SPEECH_LOCAL_URL=http://video-speech:8080.
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-}
+      SPEECH_LOCAL_URL: ${SPEECH_LOCAL_URL:-}
+      SPEECH_MODEL: ${SPEECH_MODEL:-}
+      SPEECH_TIMEOUT_S: ${SPEECH_TIMEOUT_S:-}
+      SPEECH_CONNECT_TIMEOUT_S: ${SPEECH_CONNECT_TIMEOUT_S:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

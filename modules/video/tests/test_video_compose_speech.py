@@ -99,3 +99,17 @@ def test_the_health_check_uses_bash_and_the_image_installs_it() -> None:
     installs = [line for line in dockerfile().splitlines() if "apt-get install" in line]
     # The runtime stage is the last one: its install line must name bash.
     assert installs and " bash " in installs[-1]
+
+
+def test_the_worker_passes_the_speech_settings_and_they_are_empty_unless_set() -> None:
+    """Without these the transcribe step never sees SPEECH_LOCAL_URL: found when wiring the real step."""
+    env = services()["video-worker"]["environment"]
+    assert isinstance(env, dict)
+    for name in (
+        "SPEECH_PROVIDER",
+        "SPEECH_LOCAL_URL",
+        "SPEECH_MODEL",
+        "SPEECH_TIMEOUT_S",
+        "SPEECH_CONNECT_TIMEOUT_S",
+    ):
+        assert env[name] == "${" + name + ":-}"
