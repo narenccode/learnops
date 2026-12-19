@@ -42,7 +42,9 @@ def test_the_settings_have_the_documented_defaults() -> None:
     assert environment["RETENTION_RAW_DAYS"] == "${RETENTION_RAW_DAYS:-30}"
     assert environment["RETENTION_INTERVAL_HOURS"] == "${RETENTION_INTERVAL_HOURS:-24}"
     assert environment["VIDEO_DATABASE_URL"] == "${VIDEO_DATABASE_URL:-}"
-    assert "VIDEO_LESSON_MAX_AGE_DAYS" not in environment  # not passed: lessons are never timed out here
+    assert (
+        "VIDEO_LESSON_MAX_AGE_DAYS" not in environment
+    )  # not passed: lessons are never timed out here
 
 
 def test_it_uses_the_same_media_folder_as_the_other_video_services() -> None:
