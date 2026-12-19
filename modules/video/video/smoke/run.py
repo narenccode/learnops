@@ -290,9 +290,13 @@ class SmokeRun:
                 removed = self.remove(folder)
             except Exception:  # noqa: BLE001 - the text of the error is never shown (it can hold a path)
                 removed = False
-            if removed or self.now() >= give_up:
+            remaining = give_up - self.now()
+            if removed or remaining <= 0:
                 break
-            self.sleep(self.s.poll_seconds)
+            # Never sleep past the deadline, and never start an attempt after it.
+            self.sleep(min(self.s.poll_seconds, remaining))
+            if self.now() >= give_up:
+                break
         if not removed:
             self.fail("cleanup", messages.REMOVE_FAILED)
             return

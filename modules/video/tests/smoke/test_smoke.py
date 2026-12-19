@@ -3,6 +3,7 @@
 Every test uses a fake service: NOT VERIFIED against the real service or the lab."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,8 @@ def run(
     capsys: pytest.CaptureFixture[str],
     argv: list[str] | None = None,
     removals: Removals | None = None,
+    sleep: Callable[[float], None] | None = None,
+    now: Callable[[], float] | None = None,
     **extra: str,
 ) -> tuple[int, dict[str, object], Removals, str]:
     removals = removals or Removals(service)
@@ -55,8 +58,8 @@ def run(
         env=env(tmp_path, **extra),
         client=service,
         remove=removals,
-        sleep=lambda _s: None,
-        now=lambda: float(next(clock)),
+        sleep=sleep or (lambda _s: None),
+        now=now or (lambda: float(next(clock))),
     )
     seen = capsys.readouterr()
     last = seen.out.strip().splitlines()[-1]
@@ -192,6 +195,35 @@ def test_cleanup_gives_up_when_the_lesson_stays_busy_past_the_timeout(
         VIDEO_SMOKE_TIMEOUT_SECONDS="60",
     )
     assert code == 1 and states(result)["cleanup"] == "fail"
+
+
+def test_cleanup_makes_no_attempt_after_the_deadline_when_the_poll_is_longer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The poll interval (30 s) is longer than the time left (10 s): the sleep is cut to the time left
+    # and no removal starts after the deadline, even one that would have worked.
+    service = FakeService("ready")
+    t = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        t[0] += seconds
+
+    busy = BusyThenFree(service, refusals=1)
+    code, result, removals, _ = run(
+        tmp_path,
+        service,
+        capsys,
+        removals=busy,
+        sleep=sleep,
+        now=lambda: t[0],
+        VIDEO_SMOKE_TIMEOUT_SECONDS="10",
+        VIDEO_SMOKE_POLL_SECONDS="30",
+    )
+    assert states(result)["cleanup"] == "fail"
+    assert len(removals.folders) == 1
+    assert sleeps[-1] == 10
 
 
 def test_a_failed_cleanup_is_a_fail(
