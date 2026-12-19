@@ -498,7 +498,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
   both need the CSRF check. A version is approved in bulk only when it is clean: not stale, not queued or
-  written; its latest draft set is usable with a draft for every criterion; every draft is `ok` (none
+  written; its latest draft set that is not discarded (the one the review view shows) is usable with a draft for every criterion; every draft is `ok` (none
   flagged or unavailable: the guide's pilot rule, 26 Nov 2026); and no criterion is decided yet. Then one
   `approve` event per criterion keeps the drafted score and feedback (before and after are the same), the
   version becomes `approved`, and one audit entry (`approval.approve_all` or `approval.approve_unchanged`,

@@ -171,6 +171,21 @@ def test_a_newer_draft_than_the_page_showed_is_refused(db: Any) -> None:
     assert events(db, v) == []
 
 
+def test_a_discarded_newer_draft_set_does_not_hide_the_one_the_page_showed(
+    db: Any,
+) -> None:
+    v = version(db, learner=6351)
+    shown = drafted(db, v, second="ok")
+    db.execute(
+        "INSERT INTO grading.draft_set (version_id, prompt_version, status, reason_code, "
+        "created_at) VALUES (%s, 'grade_draft/v1', 'discarded', 'discarded_by_mentor', "
+        "now() + interval '1 minute')",
+        (v,),
+    )
+    response = approve_all(client(), v, shown)
+    assert response.status_code == 200 and state(db, v) == "approved"
+
+
 def test_a_version_already_decided_is_not_approved_twice(db: Any) -> None:
     v = version(db, learner=6401)
     drafts = drafted(db, v, second="ok")

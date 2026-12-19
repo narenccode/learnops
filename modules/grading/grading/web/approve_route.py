@@ -85,9 +85,10 @@ def approve_clean(
             return "stale"
         if state in PAST_REVIEW:
             return "past_review"
+        # The set the review view shows: the latest one that is not discarded.
         latest = conn.execute(
             "SELECT id, status FROM grading.draft_set WHERE version_id = %s "
-            "ORDER BY created_at DESC LIMIT 1",
+            "AND status <> 'discarded' ORDER BY created_at DESC LIMIT 1",
             (version_id,),
         ).fetchone()
         if latest is None or latest[1] != "ok":
