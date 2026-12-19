@@ -249,3 +249,73 @@ def test_the_weights_folder_is_ignored_by_git_and_not_sent_to_image_builds() -> 
         assert any(
             line.strip().rstrip("/") in ("models", "/models") for line in lines
         ), name
+
+
+# OPS-05 and decision 0020: every command-line tool takes --config, YAML, option names as keys,
+# the command line wins, an unknown key or a wrong type is exit 2.
+
+
+def config(tmp_path: Path, text: str) -> str:
+    path = tmp_path / "weights.yaml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_the_folder_and_the_mode_can_come_from_a_config_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "models"
+    file = config(tmp_path, f"folder: {folder.as_posix()}\ndry-run: true\n")
+    assert fetch_weights.main(["--config", file]) == 0
+    assert "would download" in capsys.readouterr().out
+    assert not folder.exists()  # a dry run changes nothing
+
+
+def test_the_command_line_wins_over_the_config_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = tmp_path / "from-config"
+    file = config(tmp_path, f"folder: {other.as_posix()}\ncheck: true\n")
+    assert fetch_weights.main([str(tmp_path / "from-flag"), "--config", file]) == 1
+    assert "from-config" not in capsys.readouterr().out and not other.exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "folder: x\nunknown: 1\n",  # an unknown key
+        "dry-run: yes please\n",  # the wrong type
+        "check: 1\n",  # a number is not true or false
+        "- a\n- list\n",  # not a mapping
+        "folder: a\nfolder: b\n",  # a repeated key
+        "folder: [unclosed\n",  # not YAML
+    ],
+)
+def test_a_bad_config_is_exit_2_and_changes_nothing(
+    tmp_path: Path, text: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        fetch_weights.main([str(tmp_path / "m"), "--config", config(tmp_path, text)])
+        == 2
+    )
+    assert "config" in capsys.readouterr().err.lower()
+    assert not (tmp_path / "m").exists()
+
+
+def test_a_missing_config_file_is_exit_2(tmp_path: Path) -> None:
+    assert (
+        fetch_weights.main([str(tmp_path), "--config", str(tmp_path / "none.yaml")])
+        == 2
+    )
+
+
+def test_no_folder_from_either_source_is_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert fetch_weights.main(["--config", config(tmp_path, "dry-run: true\n")]) == 2
+    assert "folder" in capsys.readouterr().err
+
+
+def test_dry_run_and_check_together_are_refused_from_any_source(tmp_path: Path) -> None:
+    file = config(tmp_path, "dry-run: true\n")
+    assert fetch_weights.main([str(tmp_path), "--check", "--config", file]) == 2

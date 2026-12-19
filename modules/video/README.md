@@ -729,7 +729,7 @@ docker compose --profile model up -d video-model
 docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
 ```
 
-- **No `--config` file.** `fetch_weights.py` takes only the folder (and `--dry-run` or `--check`); the two file names, sizes and hashes are fixed in the code by decision 0032, so there is nothing to configure.
+- **`--config FILE`** (OPS-05, decision 0020): a YAML file with the keys `folder`, `dry-run` and `check`; the command line wins. A bad file, an unknown key or a wrong type is exit 2. The file names, sizes and hashes of the weights stay fixed in the code by decision 0032. It needs PyYAML (already pinned) only when `--config` is used.
 - **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
   from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
   values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
