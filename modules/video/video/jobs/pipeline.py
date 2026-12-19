@@ -90,7 +90,7 @@ _EXTRA_NAMES = {
     "transcode": _AUDIT,
     "slides": _AUDIT,
     "manifest": _AUDIT,
-    "transcribe": _PROXIES,
+    "transcribe": (*_PROXIES, *_AUDIT),  # the call logger writes shared.model_calls
     "chapters": _PROXIES,
     "summary": (*_PROXIES, *_AUDIT),
 }

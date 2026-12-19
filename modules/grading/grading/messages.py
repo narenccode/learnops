@@ -25,9 +25,7 @@ UNKNOWN_ONLINETEXT_FORMAT: Final = (
 
 # --- the grading command line (PRD OPS-05, UI-05) -------------------------------------------------
 
-PROGRAM_HELP: Final = (
-    "LearnOps grading assistant (Release 4). Only `fetch` exists so far."
-)
+PROGRAM_HELP: Final = "LearnOps grading assistant (Release 4): `fetch` reads a course, `write` queues approved grades."
 FETCH_HELP: Final = (
     "Read a course's assignments and submissions from Moodle. --dry-run lists what a fetch would "
     "take; --check tests that Moodle answers. Without either, it queues a fetch job for the fetch "
@@ -42,7 +40,9 @@ HELP_CHECK: Final = (
     "Test that Moodle answers: exit 0 if OK, 1 if the course is not found."
 )
 HELP_CONFIG: Final = "A YAML file with the options above as keys (decision 0020)."
-ERR_USAGE: Final = "{detail} Run `python -m grading fetch --help` for the options."
+ERR_USAGE: Final = (
+    "{detail} Run `python -m grading <fetch|write> --help` for the options."
+)
 ERR_MISSING: Final = (
     "--{name} is required, on the command line or in the --config file."
 )
@@ -241,7 +241,7 @@ WORKER_HELP: Final = (
     "would claim; --check tests the settings, the database and Moodle for the queued jobs."
 )
 WORKER_BAD_USAGE: Final = (
-    "Those options were not understood. Use: python -m grading.worker fetch|http_check "
+    "Those options were not understood. Use: python -m grading.worker fetch|http_check|draft "
     "[--dry-run | --check] [--config FILE]."
 )
 WORKER_NO_DATABASE: Final = (
@@ -262,8 +262,70 @@ WORKER_CHECK_MOODLE: Final = "Course {course} on {site}: {error}"
 WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
-WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued fetch jobs."
+WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_OK_DRAFT: Final = (
+    "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
+    "MODEL_PROVIDER is {provider}. No model was called."
+)
 WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
+)
+WRITE_SEND_STOPPED: Final = (
+    "The grade was not sent: the worker lost its job, or the write waited too long after it was "
+    "recorded. Nothing reached Moodle. The same approval is never written twice, so to write it, "
+    "approve a criterion again in the review (a new approval is a new write); a retry of the "
+    "attempt itself (design 6.1) is not built yet."
+)
+WRITE_HELP: Final = (
+    "Queue the approved grades of a course for the write worker (python -m grading.worker write), "
+    "which writes them to Moodle as readyforrelease, never released. Needs --approved-only. "
+    "--dry-run lists every version with what it would write; --check lists the versions a "
+    "precondition refuses (exit 1 if any)."
+)
+HELP_APPROVED_ONLY: Final = "Required: only versions whose every criterion a mentor approved or edited are written."
+HELP_WRITE_DRY_RUN: Final = "List every version with its result and the grade it would write; nothing is queued or sent."
+HELP_WRITE_CHECK: Final = "List the versions a precondition refuses: exit 0 if none, 1 if any. Nothing is queued or sent."
+WRITE_NEEDS_APPROVED_ONLY: Final = (
+    "grading write needs --approved-only: it only ever writes grades a mentor approved. Nothing "
+    "was read, queued or sent."
+)
+WRITE_NO_DATABASE: Final = (
+    "grading write needs the grading database, where the approvals are: set GRADING_DATABASE_URL. "
+    "Nothing was queued or sent."
+)
+WRITE_DATABASE_DOWN: Final = (
+    "The grading database did not answer ({kind}), so nothing was queued or sent. Try again, or "
+    "check GRADING_DATABASE_URL."
+)
+WRITE_PLAN_HEADER: Final = (
+    "Write plan for course {course_id} on {site}: {ready} ready, {waiting} waiting for review, "
+    "{refused} refused, {done} already queued or written. Nothing is queued or sent (dry run)."
+)
+WRITE_PLAN_READY: Final = (
+    "  version {version} (learner {learner}): ready: {grade} / {points}, state readyforrelease, "
+    "feedback {comment} characters as the mentor saw it; before: grade {before_grade}, "
+    "state {before_state}"
+)
+WRITE_PLAN_WAITING: Final = (
+    "  version {version} (learner {learner}): waiting for review ({code})"
+)
+WRITE_PLAN_REFUSED: Final = "  version {version} (learner {learner}): refused: {code}"
+WRITE_PLAN_DONE: Final = (
+    "  version {version} (learner {learner}): already queued or written: job {job} ({status})"
+    "{attempt}"
+)
+WRITE_PLAN_ATTEMPT: Final = "; attempt {status}"
+WRITE_PLAN_ATTEMPT_CODE: Final = "; attempt {status} ({code})"
+WRITE_CHECK_OK: Final = "OK: no approved version is refused; {ready} ready to write."
+WRITE_CHECK_PROBLEMS: Final = (
+    "{refused} approved version(s) would be refused (codes above); {ready} ready. Fix them in "
+    "Moodle or in the review, or fetch again for a changed submission."
+)
+WRITE_QUEUED_JOB: Final = "Queued write job {id}."
+WRITE_QUEUED: Final = (
+    "Queued {queued} write job(s) for course {course_id} on {site}; {refused} refused, {waiting} "
+    "waiting for review, {done} already queued or written (run --dry-run to see each). Start the "
+    "worker to send them: python -m grading.worker write. Undo: before it runs, cancel a queued job "
+    "(module README); after a write, the mentor changes the grade in Moodle while it is unreleased."
 )
