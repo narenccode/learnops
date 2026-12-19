@@ -46,6 +46,7 @@ class Reviews(Protocol):
     ) -> dict[str, Any] | None: ...
 
 
+# A discarded draft set leaves the review view (design §6.2): the latest other set is shown, or none.
 # The latest draft set of each current version, its total when every criterion has a score, and
 # how many criteria are flagged or unavailable.
 LIST: Final = """
@@ -59,7 +60,8 @@ SELECT v.id, v.assignment_idnumber, v.learner_ref, v.state, ds.status,
        count(*) OVER ()
 FROM grading.submission_version v
 LEFT JOIN LATERAL (
-    SELECT s.id, s.status FROM grading.draft_set s WHERE s.version_id = v.id
+    SELECT s.id, s.status FROM grading.draft_set s
+    WHERE s.version_id = v.id AND s.status <> 'discarded'
     ORDER BY s.created_at DESC LIMIT 1) ds ON true
 WHERE v.site_id = %s AND v.moodle_course_id = %s AND v.state <> 'stale'
 ORDER BY v.assignment_idnumber, v.learner_ref, v.id
@@ -73,7 +75,8 @@ VERSION: Final = (
 )
 DRAFT_SET: Final = (
     "SELECT id, check_run_id, status, reason_code, prompt_version, created_at "
-    "FROM grading.draft_set WHERE version_id = %s ORDER BY created_at DESC LIMIT 1"
+    "FROM grading.draft_set WHERE version_id = %s AND status <> 'discarded' "
+    "ORDER BY created_at DESC LIMIT 1"
 )
 DRAFTS: Final = (
     "SELECT criterion_key, score, status, flags, evidence, feedback FROM grading.draft "

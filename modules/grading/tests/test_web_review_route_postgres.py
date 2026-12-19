@@ -353,3 +353,40 @@ def test_a_database_that_does_not_answer_is_503_and_logs_the_error_type_only(
     assert response.status_code == 503
     assert response.json()["code"] == "database_unavailable"
     assert "secret-pw" not in caplog.text and "secret-pw" not in response.text
+
+
+# --- discarded draft sets leave the review view (design §6.2; review of #503) --------------------
+
+
+def discarded(db: Any, v: uuid.UUID, minutes: int = 1) -> uuid.UUID:
+    return db.execute(
+        "INSERT INTO grading.draft_set (version_id, prompt_version, status, reason_code, "
+        "created_at) VALUES (%s, 'grade_draft/v1', 'discarded', 'discarded_by_mentor', "
+        "now() + make_interval(mins => %s)) RETURNING id",
+        (v, minutes),
+    ).fetchone()[0]
+
+
+def test_a_discarded_latest_set_falls_back_to_the_latest_active_set(db: Any) -> None:
+    v = version(db, learner=4807)
+    kept = drafted(db, v)
+    hidden = discarded(db, v)
+    row = listed(client().get("/api/courses/6/submissions").json(), v)
+    assert row is not None and row["draft"] == "ok"
+    response = client().get(f"/api/courses/6/submissions/{v}")
+    assert response.status_code == 200
+    assert response.json()["draft_set"]["id"] == str(kept)
+    assert str(hidden) not in response.text
+
+
+def test_a_version_with_only_discarded_sets_has_no_current_draft_set(db: Any) -> None:
+    v = version(db, learner=4808)
+    hidden = discarded(db, v)
+    row = listed(client().get("/api/courses/6/submissions").json(), v)
+    assert row is not None and row["draft"] is None
+    response = client().get(f"/api/courses/6/submissions/{v}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["draft_set"] is None
+    assert all(c["draft"] is None for c in body["criteria"])
+    assert str(hidden) not in response.text
