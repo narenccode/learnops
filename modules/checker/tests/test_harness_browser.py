@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from checker.errors import UsageError
-from checker.integration import StepFailed
+from checker.integration import RestoreRejected, StepFailed
 
 pytest.importorskip("playwright.sync_api")
 
@@ -202,3 +202,23 @@ def test_a_missing_control_stops_with_the_step_and_a_screenshot_but_no_address(
     assert caught.value.screenshot is not None
     assert "repo_upload_file" in caught.value.controls
     assert "127.0.0.1" not in caught.value.controls
+
+
+def test_moodles_own_error_page_is_a_rejection_but_a_silent_page_is_not(
+    site: Any, moodle: Moodle, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backup = tmp_path / "bad.mbz"
+    backup.write_bytes(b"imitation")
+    monkeypatch.setitem(
+        STEPS,
+        "process",
+        '<div role="main"><div class="alert alert-danger">The backup is not valid.</div></div>',
+    )
+    with pytest.raises(RestoreRejected) as caught:
+        site.restore(backup, "TMP-R1-h-x")
+    assert "127.0.0.1" not in str(caught.value)
+
+    monkeypatch.setitem(STEPS, "process", '<div role="main">Still working</div>')
+    with pytest.raises(StepFailed) as other:
+        site.restore(backup, "TMP-R1-h-x")
+    assert not isinstance(other.value, RestoreRejected)

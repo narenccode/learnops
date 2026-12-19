@@ -68,6 +68,13 @@ class StepFailed(Exception):
         self.controls = controls
 
 
+class RestoreRejected(StepFailed):
+    """Moodle itself refused the backup: its own error page was on the screen.
+
+    Only this, never a timeout or a missing control, lets the build be reported `failed`.
+    """
+
+
 class HarnessSite(RoleBrowser, Protocol):
     def require_admin(self) -> None: ...
 
@@ -185,6 +192,7 @@ def _run(
         _check_stage(folder, *checked),
     ]
     todo = ["restore", "enrol", "role tests"]
+    rejected = False
     try:
         entry["id"] = course_id = site.restore(backup, shortname)
         _save(folder, record)
@@ -204,6 +212,7 @@ def _run(
         stages.append(Stage(todo.pop(0), PASS if code == EXIT_OK else FAIL, detail))
     except (StepFailed, UsageError) as error:
         failed = todo.pop(0)
+        rejected = isinstance(error, RestoreRejected)
         detail = str(error)
         shot = getattr(error, "screenshot", None)
         if shot:
@@ -218,7 +227,7 @@ def _run(
             for name in todo
         ]
     if build_id:
-        stages[0] = _build_stage(folder, build_id, stages)
+        stages[0] = _build_stage(folder, build_id, stages, rejected)
     stages += [
         Stage("grading smoke test", NOT_RUN, messages.STAGE_GRADING),
         Stage("video smoke test", NOT_RUN, messages.STAGE_VIDEO),
@@ -226,13 +235,20 @@ def _run(
     return _report(folder, run_id, stages)
 
 
-def _build_stage(folder: Path, build_id: str, stages: list[Stage]) -> Stage:
+def _build_stage(
+    folder: Path, build_id: str, stages: list[Stage], rejected: bool = False
+) -> Stage:
     """A Studio build is good only when it restores (design 5, module rule 1).
 
     The result goes to a file that Studio's own command reads; the harness never opens Studio's database.
+    `failed` is written only when the restore passed or Moodle itself rejected the backup. A harness
+    fault (a timeout, a missing control, no course id) writes no file, so the build stays pending and
+    a good build is never marked failed because of the harness.
     """
     restore = next(s for s in stages if s.name == "restore")
     passed = restore.status == PASS
+    if not passed and not rejected:
+        return Stage("build", FAIL, messages.STAGE_BUILD_UNDECIDED)
     name = f"restore-{build_id}-{MOODLE_VERSION}.json"
     saved = {
         "build_id": build_id,

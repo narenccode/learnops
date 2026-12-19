@@ -35,6 +35,11 @@ class FakeSite:
         self._step("admin")
 
     def restore(self, backup: Path, shortname: str) -> int:
+        if self.fail == "rejected":
+            self.events.append("restore")
+            raise integration.RestoreRejected(
+                "Moodle refused the backup at the step 'x'."
+            )
         self._step("restore")
         course_id = 10 + len(self.courses)
         self.courses[course_id] = shortname
@@ -367,16 +372,36 @@ def test_a_studio_build_that_restores_writes_one_json_with_four_fields(
     assert saved["message"].startswith("Course TMP-R1-h-")
 
 
-def test_a_studio_build_that_does_not_restore_is_reported_failed(
+def test_a_build_that_moodle_rejects_is_reported_failed(
     lab: dict[str, Any], readable: None
 ) -> None:
-    lab["site"].fail = "restore"
+    lab["site"].fail = "rejected"
     assert run(lab, "--build-id", BUILD) == 1
 
     assert stages(lab)["build"] == "fail"
     saved = build_result(lab)
     assert saved["outcome"] == "failed"
-    assert "restore" in saved["message"] and "secret-lab" not in saved["message"]
+    assert "refused" in saved["message"] and "secret-lab" not in saved["message"]
+
+
+def test_a_harness_fault_writes_no_result_so_the_build_stays_pending(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "restore"  # a timeout: Moodle did not say the backup is bad
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert stages(lab)["build"] == "fail"
+    assert stages(lab)["restore"] == "fail"
+    assert not list(run_folder(lab).glob("restore-*.json"))
+
+
+def test_a_course_id_not_found_after_the_restore_writes_no_result(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "after-create"
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert not list(run_folder(lab).glob("restore-*.json"))
 
 
 def test_a_build_the_checker_cannot_read_fails_the_check_but_is_still_restored(

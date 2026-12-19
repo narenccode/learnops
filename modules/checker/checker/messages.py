@@ -486,6 +486,11 @@ STAGE_BUILD_RESTORED = (
 STAGE_BUILD_FAILED = (
     "The Studio build did not restore on Moodle 5.3. The result is in {file}."
 )
+RESTORE_REJECTED = "Moodle refused the backup at the step '{step}'."
+STAGE_BUILD_UNDECIDED = (
+    "The harness could not finish the restore, so Moodle has not said whether the build is good. "
+    "No result file was written and Studio keeps the build pending. Run the harness again."
+)
 INTEGRATION_NO_BACKUP = "Give the backup to restore with --backup <file.mbz>."
 INTEGRATION_BAD_TIMEOUT = "{name} must be a whole number of seconds above 0."
 INTEGRATION_BAD_ID = "A run id looks like integration-20261211T101500Z-1a2b3c."

@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import quote
 
 from . import messages
-from .integration import StepFailed
+from .integration import RestoreRejected, StepFailed
 from .moodle_browser import STEP_WAIT_MS, error_kind, open_page
 from .role_browser import RoleSite
 
@@ -25,6 +25,10 @@ CONTROLS = """() => [...document.querySelectorAll('input, select, textarea, butt
    ['submit', 'button'].includes(e.type) ? (e.value || e.innerText).trim().slice(0, 40) : '']
   .join('|')).join('\\n')"""
 SYSTEM_RESTORE = "/backup/restorefile.php?contextid=1"
+# Moodle shows its own refusal of a backup as an error notification in the main region.
+# Not yet seen on the real lab: until a deliberately broken backup shows the real page, anything
+# this does not match counts as a harness fault and writes no build result.
+MOODLE_ERROR = "[role='main'] .alert-danger, [role='main'] .notifyproblem"
 COURSE_ID = "() => (window.M && M.cfg && M.cfg.courseId > 1) ? M.cfg.courseId : null"
 
 
@@ -32,6 +36,7 @@ class HarnessBrowser(RoleSite):
     def __init__(self, *args: Any, timeout_seconds: int = 1800, **options: Any) -> None:
         super().__init__(*args, **options)
         self._long_ms = timeout_seconds * 1000
+        self._restoring = False
 
     @contextmanager
     def _page(self) -> Iterator[Any]:
@@ -49,6 +54,10 @@ class HarnessBrowser(RoleSite):
             reason = messages.ROLES_STEP_FAILED.format(
                 step=self._step, kind=error_kind(error)
             )
+            if self._restoring and _moodle_refused(page):
+                raise RestoreRejected(
+                    messages.RESTORE_REJECTED.format(step=self._step), shot, controls
+                ) from None
             raise StepFailed(reason, shot, controls) from None
 
     def _press(self, page: Any, selector: str, step: str) -> None:
@@ -59,6 +68,13 @@ class HarnessBrowser(RoleSite):
             page.click(selector)
 
     def restore(self, backup: Path, shortname: str) -> int:
+        self._restoring = True
+        try:
+            return self._restore(backup, shortname)
+        finally:
+            self._restoring = False
+
+    def _restore(self, backup: Path, shortname: str) -> int:
         with self._page() as page:
             self._step = "open the restore page"
             open_page(page, self._base + SYSTEM_RESTORE)
@@ -158,3 +174,11 @@ class HarnessBrowser(RoleSite):
                 f"{form} input[type='submit']",
                 "confirm the deletion",
             )
+
+
+def _moodle_refused(page: Any) -> bool:
+    """Is Moodle's own error notification on the page? A page that cannot be read says no."""
+    try:
+        return bool(page.locator(MOODLE_ERROR).first.is_visible())
+    except Exception:
+        return False
