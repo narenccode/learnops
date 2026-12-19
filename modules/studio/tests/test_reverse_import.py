@@ -993,3 +993,22 @@ def test_a_section_that_was_empty_says_so(tmp_path: Path) -> None:
         "section 7" in text and "empty" in text
         for text in kinds(result, "not_imported")
     )
+
+
+def test_the_report_names_the_activity_and_the_rule_that_was_left_out(
+    tmp_path: Path,
+) -> None:
+    """B1 has `unlock` on a section only, so an activity's own rule cannot be kept (review of #474)."""
+    rule = '{"op":"&","c":[{"type":"date","d":">=","t":1797000000}],"showc":[true]}'
+    files = base_files()
+    edit_xml(
+        files,
+        "activities/page_100/module.xml",
+        lambda root: set_text(root, "availability", rule),
+    )
+    result = import_mbz(write(files, tmp_path))
+    (warning,) = [
+        item for item in result.report.of("warning") if "access rule" in item.message
+    ]
+    assert "wk-01-guide" in warning.place
+    assert rule in warning.message

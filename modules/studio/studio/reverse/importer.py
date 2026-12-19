@@ -306,7 +306,13 @@ def _activity(
     if not activity.visible:
         notes.add("warning", place, messages.REPORT_HIDDEN)
     if activity.availability and not _no_rule(activity.availability):
-        notes.add("warning", place, messages.REPORT_ACTIVITY_RULE)
+        notes.add(
+            "warning",
+            place,
+            messages.REPORT_ACTIVITY_RULE.format(
+                rule=activity.availability[:MAX_RULE_SHOWN]
+            ),
+        )
 
     html = activity.html or ""
     if "@@PLUGINFILE@@" in html:

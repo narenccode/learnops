@@ -358,6 +358,8 @@ unpacked and 5,000 entries).
   are not imported, so their links break); what the build's cleaning would take out of a page; a start time that is not
   midnight; an unlock rule a package cannot say (the section is imported open and the rule is quoted); the slug, which
   Moodle does not store and is made from the short name.
+- **An activity's own access rule is not imported.** B1 has `unlock` on a section only, so a package cannot hold it. The
+  report names the activity and shows the rule, so that it can be set on the section or again in Moodle.
 - **Protected items** (`final-project`, `course-feedback` and the idnumbers a site adds) are left out and named (B1.4). The points of a left-out
   protected assignment are taken off the course total, when they are what makes it differ from the package's points.
 - **Page text stays HTML.** Bodies already accept HTML, so a page is not converted to Markdown. It is read back the way a

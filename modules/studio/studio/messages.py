@@ -526,7 +526,7 @@ REPORT_COMPLETION = (
 )
 REPORT_ACTIVITY_RULE = (
     "It has an access rule of its own, which a package cannot hold (only a section has one), so "
-    "the rule was not imported. Put the rule on the section instead."
+    "the rule was not imported. Put the rule on the section instead. The rule was: {rule}"
 )
 REPORT_UNLOCK = (
     'Its unlock rule is not one a package can say (only "complete the earlier task" and "from a '
