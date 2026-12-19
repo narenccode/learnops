@@ -24,6 +24,7 @@ from contracts import ConfigError, ValidationConfig, ValidationReport, validate_
 from contracts.source import DirectorySource
 
 from . import messages
+from .config import split_idnumbers
 from .package_zip import ZipRefused, import_zip
 
 PROTECTED_VARIABLE = "STUDIO_PROTECTED_IDNUMBERS"
@@ -85,8 +86,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _validation_config() -> ValidationConfig:
     """The protected idnumbers a site adds to the two defaults (PRD B1.4)."""
-    raw = os.environ.get(PROTECTED_VARIABLE, "")
-    identifiers = [part.strip() for part in raw.split(",") if part.strip()]
+    identifiers = split_idnumbers(os.environ.get(PROTECTED_VARIABLE, ""))
     try:
         return ValidationConfig(protected_idnumbers=identifiers)
     except ConfigError as error:
