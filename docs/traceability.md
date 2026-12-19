@@ -1547,9 +1547,9 @@ real ffmpeg, so the helper is **NOT VERIFIED** until the tools host exists and d
 `python -m video.captions <lesson>` (`modules/video/video/captions/`) takes the sound out of the
 lesson's `720p.mp4` with ffmpeg, transcribes it through `model_interface.transcribe(audio_path,
 language="en")` and writes `transcript.en.json` and `captions.en.vtt`. Every test uses a **fake
-ffmpeg runner and the fake speech provider**: the step is **NOT VERIFIED** with a real ffmpeg and the real
-speech service end to end (the local provider and the `shared.model_calls` logger now exist; the lab run is
-recorded in decision 0031 when done). A real run needs `VIDEO_DATABASE_URL` to log the speech calls. The caption limits (42 characters
+ffmpeg runner and the fake speech provider**. The step was **run for real on the lab on 19 Dec 2026** (a
+generated tone video, the real ffmpeg and speech service; success and failure both left the scratch folder empty;
+decision 0031, "Gate 2 results"). **NOT VERIFIED:** word accuracy, a long lesson, a SIGKILLed process. A real run needs `VIDEO_DATABASE_URL` to log the speech calls. The caption limits (42 characters
 a line, 2 lines, 7 seconds) are **PROPOSED**, not set by the PRD.
 
 **Call shape of `transcribe` for captions: decided by owner and peer, 7 December 2026** (point 1 of the

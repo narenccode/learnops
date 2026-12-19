@@ -137,8 +137,12 @@ step ends, also when ffmpeg, the speech call or the write fails (tests with a fa
 It is **not** removed when the process is killed (`SIGKILL`) or the machine stops: such a folder stays in the
 container's temporary space until the container is replaced.
 
-**NOT VERIFIED** with a real ffmpeg and the real speech service end to end: the tests use a fake runner and the
-fake speech provider. The lab run (README, "Speech service") is recorded in decision 0031 when it has been done.
+**Run for real on the lab on 19 Dec 2026**, on a generated 8 s tone video (test data, no speech), with the real ffmpeg
+and the real speech service: after a success and after a failure (speech service unreachable) the scratch folder was
+empty and the lesson folder held only the expected files (decision 0031, "Gate 2 results"). The run needs the
+database account to have INSERT on `shared.model_calls` and SELECT on its `id` column (the logger's `RETURNING id`),
+and the speech task name fix of PR 491. **NOT VERIFIED:** the accuracy of the words, a long lesson, and a process
+killed with SIGKILL (its scratch folder stays). The tests themselves still use a fake runner and the fake provider.
 
 ## Chapters step (part of FR-V-05)
 
