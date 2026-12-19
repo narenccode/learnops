@@ -26,12 +26,12 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - The marking table as HTML, and safe HTML for Page and Assignment bodies.
 - A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
 - The front-end setup: session, package list and package page, served at `/app/`.
-- The outline of a package with keyboard move, the week preview in a sandboxed frame, and the item form with a Markdown box and preview of unsaved text (its Save needs a route that is not merged yet).
-- The `.mbz` writer as a library (Moodle 5.3 format, `full` mode); not yet called by any route or command.
+- The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
+- The `.mbz` writer (Moodle 5.3 format, `full` mode) and the build worker; no route or command queues a build yet.
 
 ### Known limitations
 
-See `docs/releases/r2.md`: the item form cannot save yet, no build route, no restore on Moodle 5.3, and validation checks B1 only.
+See `docs/releases/r2.md`: no route or command asks for a build, a changed order is not saved, the harness restore check has not been run, and validation checks B1 only.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
