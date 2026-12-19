@@ -1,9 +1,14 @@
-"""`studio validate <package>`: check a course package folder or zip (PRD FR-S-11, OPS-05).
+"""`studio validate <package>` and `studio build <package>` (PRD FR-S-11, OPS-05).
 
-Read-only: it unpacks a zip into a temporary folder that is removed afterwards, and writes nothing
-else. Exit code 0 = no B1 errors, 1 = B1 errors found, 2 = the package could not be read or the
-command was wrong. Only the B1 checks run here; the course rules (FR-S-03) are listed as "not
-checked" every time, so a clean result is never read as a full check.
+`validate` is read-only: it unpacks a zip into a temporary folder that is removed afterwards, and
+writes nothing else. Exit code 0 = no B1 errors, 1 = B1 errors found, 2 = the package could not be
+read or the command was wrong. Only the B1 checks run here; the course rules (FR-S-03) are listed as
+"not checked" every time, so a clean result is never read as a full check.
+
+`build` checks the package the same way and then builds its `.mbz` with the library the worker uses.
+It writes one new file, the one named with `--output`, and never replaces a file. It keeps no build
+record: the web routes and the worker do that. `--dry-run` and `--check` build in memory and write
+nothing.
 
 `--config` (design CLI table, decision 0020) is not offered yet: the reader for it lives inside
 modules/checker, and shared code belongs in libs/, not in a copy. The README says so.
@@ -12,9 +17,11 @@ modules/checker, and shared code belongs in libs/, not in a copy. The README say
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import sys
 import tempfile
+import time
 import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
@@ -24,7 +31,10 @@ from contracts import ConfigError, ValidationConfig, ValidationReport, validate_
 from contracts.source import DirectorySource
 
 from . import messages
-from .config import split_idnumbers
+from .backup import BuildRefused, build_mbz
+from .backup.course_model import read_course
+from .config import ConfigError as SettingsError
+from .config import Settings, split_idnumbers
 from .package_zip import ZipRefused, import_zip
 
 PROTECTED_VARIABLE = "STUDIO_PROTECTED_IDNUMBERS"
@@ -81,6 +91,30 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="the same read-only check; exit 1 if it finds errors",
     )
+    build = commands.add_parser(
+        "build",
+        help="Build a course package folder or zip into a Moodle backup (.mbz). Writes one new file.",
+    )
+    build.add_argument("package", help="a course package folder, or a zip of one")
+    build.add_argument(
+        "--mode",
+        choices=("full", "sections-only"),
+        default="full",
+        help="full is the default; sections-only is not offered here yet",
+    )
+    build.add_argument(
+        "--output", help="the new file to write; an existing file is never replaced"
+    )
+    build.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="say which sections and activities would be written, and where; write nothing",
+    )
+    build.add_argument(
+        "--check",
+        action="store_true",
+        help="say whether the package would validate and build; exit 1 if not; write nothing",
+    )
     return parser
 
 
@@ -96,13 +130,21 @@ def _validation_config() -> ValidationConfig:
 
 
 def _read(path: Path, config: ValidationConfig) -> ValidationReport:
+    with tempfile.TemporaryDirectory() as temp:
+        return _read_folder(path, config, Path(temp))[1]
+
+
+def _read_folder(
+    path: Path, config: ValidationConfig, scratch: Path
+) -> tuple[Path, ValidationReport]:
+    """The package folder (a zip is unpacked into `scratch`) and what B1 says about it."""
     shown = safe_text(str(path))
     try:
         if path.is_dir():
-            return validate_package(DirectorySource(path), config=config)
+            return path, validate_package(DirectorySource(path), config=config)
         if path.is_file():
-            with tempfile.TemporaryDirectory() as temp:
-                return import_zip(path, Path(temp) / "package", config=config)
+            folder = scratch / "package"
+            return folder, import_zip(path, folder, config=config)
     except ZipRefused as refused:
         raise _Refused(safe_text(str(refused))) from None
     except OSError as error:
@@ -161,6 +203,141 @@ def _validate(arguments: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _now() -> int:
+    """The Unix time written into the file; a function so a test can fix it."""
+    return int(time.time())
+
+
+def _write_new(path: Path, data: bytes) -> None:
+    """Write `data` to a file that does not exist yet; `x` makes the write fail rather than replace one."""
+    with path.open("xb") as handle:
+        handle.write(data)
+
+
+def _check_output_place(output: Path) -> None:
+    shown = safe_text(str(output))
+    if output.exists():
+        raise _Refused(messages.CLI_BUILD_OUTPUT_EXISTS.format(path=shown))
+    if not output.parent.is_dir():
+        raise _Refused(messages.CLI_BUILD_OUTPUT_FOLDER.format(path=shown))
+
+
+def _problem_lines(name: str, report: ValidationReport) -> list[str]:
+    lines = [messages.CLI_PACKAGE.format(name=safe_text(name))]
+    for number, issue in enumerate(report.errors, start=1):
+        lines.append(
+            messages.CLI_ERROR.format(number=number, message=safe_text(issue.message))
+        )
+        lines.append(messages.CLI_WHAT_TO_DO.format(hint=safe_text(issue.fix_hint)))
+    return lines
+
+
+def _not_built(lines: list[str], count: int) -> int:
+    lines.append(
+        messages.CLI_BUILD_NOT_BUILT_ONE
+        if count == 1
+        else messages.CLI_BUILD_NOT_BUILT_MANY.format(count=count)
+    )
+    print("\n".join(lines))
+    return 1
+
+
+def _plan_lines(
+    folder: Path, settings: Settings, config: ValidationConfig
+) -> list[str]:
+    course = read_course(folder, timezone=settings.build_timezone, config=config)
+    lines: list[str] = []
+    for section in course.sections:
+        lines.append(
+            messages.CLI_BUILD_SECTION.format(
+                number=section.number, title=safe_text(section.title)
+            )
+        )
+        lines.extend(
+            messages.CLI_BUILD_ACTIVITY.format(
+                idnumber=safe_text(activity.idnumber), kind=safe_text(activity.kind)
+            )
+            for activity in section.activities
+        )
+    return lines
+
+
+def _build(arguments: argparse.Namespace) -> int:
+    if arguments.dry_run and arguments.check:
+        raise _Refused(messages.CLI_DRY_RUN_AND_CHECK)
+    if arguments.mode != "full":
+        raise _Refused(messages.CLI_BUILD_MODE_NOT_YET)
+    reading_only = arguments.dry_run or arguments.check
+    if arguments.output is None and not reading_only:
+        raise _Refused(messages.CLI_BUILD_NEEDS_OUTPUT)
+    output = Path(arguments.output) if arguments.output is not None else None
+    if output is not None:
+        _check_output_place(
+            output
+        )  # a dry run and a check refuse what a real run would refuse
+    try:
+        settings = Settings.from_env(os.environ)
+    except SettingsError as error:
+        raise _Refused(
+            messages.CLI_BUILD_BAD_SETTING.format(reason=safe_text(str(error)))
+        ) from None
+    config = settings.validation_config()
+    path = Path(arguments.package)
+    with tempfile.TemporaryDirectory() as temp:
+        folder, report = _read_folder(path, config, Path(temp))
+        name = _display_name(path)
+        if not report.ok:
+            return _not_built(_problem_lines(name, report), len(report.errors))
+        try:
+            data = build_mbz(
+                folder,
+                now=_now(),
+                timezone=settings.build_timezone,
+                config=config,
+            )
+            plan = _plan_lines(folder, settings, config) if arguments.dry_run else []
+        except BuildRefused as refused:
+            lines = [messages.CLI_PACKAGE.format(name=safe_text(name))]
+            lines.extend(safe_text(reason) for reason in refused.reasons)
+            return _not_built(lines, len(refused.reasons))
+    lines = [messages.CLI_BUILD_DRY_RUN] if arguments.dry_run else []
+    lines.append(messages.CLI_PACKAGE.format(name=safe_text(name)))
+    if arguments.dry_run:
+        lines.append(messages.CLI_BUILD_MODE.format(mode=arguments.mode))
+        lines.extend(plan)
+        lines.append(
+            messages.CLI_BUILD_WOULD_WRITE.format(path=safe_text(str(output)))
+            if output is not None
+            else messages.CLI_BUILD_NO_OUTPUT_YET
+        )
+    if reading_only or output is None:
+        lines.append(messages.CLI_BUILD_RESULT_WOULD_BUILD)
+        print("\n".join(lines))
+        return 0
+    shown = safe_text(str(output))
+    try:
+        _write_new(output, data)
+    except (
+        FileExistsError
+    ):  # made by someone else since the check above: not ours to remove
+        raise _Refused(messages.CLI_BUILD_OUTPUT_EXISTS.format(path=shown)) from None
+    except OSError as error:
+        output.unlink(missing_ok=True)  # a half-written file is worse than none
+        raise _Refused(
+            messages.CLI_BUILD_WRITE_FAILED.format(
+                path=shown, reason=type(error).__name__
+            )
+        ) from None
+    lines.append(
+        messages.CLI_BUILD_RESULT_BUILT.format(
+            path=shown, size=len(data), sha=hashlib.sha256(data).hexdigest()
+        )
+    )
+    lines.append(messages.CLI_BUILD_NOT_RESTORED)
+    print("\n".join(lines))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code (OPS-05)."""
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -168,7 +345,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if any(a == "--config" or a.startswith("--config=") for a in arguments):
             raise _Refused(messages.CLI_CONFIG_NOT_YET)
-        return _validate(_parser().parse_args(arguments))
+        parsed = _parser().parse_args(arguments)
+        return _build(parsed) if parsed.command == "build" else _validate(parsed)
     except _Refused as refused:
         print(str(refused), file=sys.stderr)
         return 2
