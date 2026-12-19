@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from .. import messages
+from . import messages
 from .ck02 import impossible
 from .ck05 import proven_circles
 from .items import Entry

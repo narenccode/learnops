@@ -222,6 +222,14 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "This job is no longer waiting, so it could not be cancelled.",
         "Only a queued job can be cancelled here. Refresh its status.",
     ),
+    "bad_page": (
+        "That page number is not valid.",
+        "Use a whole number from 1, or go back to the first page of submissions.",
+    ),
+    "submission_not_found": (
+        "This submission was not found for the current course.",
+        "Go back to the submission list of the course you opened the grading assistant from.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
@@ -270,6 +278,33 @@ WORKER_CHECK_OK_DRAFT: Final = (
 WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
+)
+
+# --- the retention command (PRD C3.5 "What is kept"; design §9.4) --------------------------------
+
+RETENTION_HELP: Final = (
+    "Delete report excerpts and check results older than GRADING_RETENTION_DAYS, and empty the "
+    "payload (demo link, repository URL) of jobs that ended before then. --dry-run counts what is "
+    "due and changes nothing; --check tests the settings and the database."
+)
+RETENTION_BAD_USAGE: Final = (
+    "Those options were not understood. Use: python -m grading.retention [--dry-run | --check] "
+    "[--config FILE]."
+)
+RETENTION_NO_DATABASE: Final = (
+    "The retention command needs the grading database: set GRADING_DATABASE_URL to a postgresql:// "
+    "address. Its value is never shown."
+)
+RETENTION_CHECK_OK: Final = "OK: settings and database answer. Rows are kept for {days} day(s) (GRADING_RETENTION_DAYS)."
+RETENTION_DRY_RUN: Final = (
+    "Dry run: {excerpts} report excerpt(s) and {checks} check result(s) are due, and {jobs} "
+    "ended job(s) still hold a payload (kept {days} day(s); cutoff {cutoff}). Nothing was changed; "
+    "run without --dry-run to delete them and empty the payloads."
+)
+RETENTION_DONE: Final = (
+    "Deleted {excerpts} report excerpt(s) and {checks} check result(s), and emptied the payload of "
+    "{jobs} ended job(s) (kept {days} day(s); cutoff {cutoff}). Each change is in the audit log. "
+    "Deleted rows and payloads come back only from a backup."
 )
 WRITE_SEND_STOPPED: Final = (
     "The grade was not sent: the worker lost its job, or the write waited too long after it was "

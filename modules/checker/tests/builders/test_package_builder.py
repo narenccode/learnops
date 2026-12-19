@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from checker.builders import PackageInvalid, build_package_model
+from course_rules import PackageInvalid, build_package_model
 from contracts import DirectorySource, validate_course_model
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
