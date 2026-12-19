@@ -2895,3 +2895,27 @@ panel, build and keyboard move are later pull requests.
 | Unsaved text is rendered with the preview's cleaning (no script, event handler or `javascript:` link), with marking-table problems and what was removed; nothing is stored and no package is read | FR-S-05 | `tests/test_studio_activity_web.py` |
 | A render needs the staff role first, then the CSRF token and Origin, then a length within the cap, then a well-formed body; the text and the token are never logged | SEC-09, SEC-05, OPS-04 | `tests/test_studio_activity_web.py` |
 | The render text is capped at 64 KB counted in bytes; a lone surrogate is a 400, not a 500; at most two renders run at once and the next gets a 429 that says to wait | SEC-05 | `tests/test_studio_activity_web.py` |
+
+## FR-S-01 (part), FR-S-02 (part): save the text of one activity (`modules/studio/studio/activity_save_web.py`), Release 2
+
+`PUT /api/packages/{id}/activities/{idnumber}?base=<n>` stores a new version with one body file changed. Not met:
+FR-S-01 (the editor), FR-S-03 (validation on save, design item 36). The idnumbers a site adds with
+STUDIO_PROTECTED_IDNUMBERS are refused like the two fixed ones. Tests are in `modules/studio/tests/test_studio_activity_save_web.py` (fakes) and
+`test_studio_activity_sql.py` (PostgreSQL 16).
+
+| What is shown | Requirement | Test |
+|---|---|---|
+| Learner, other course, unknown id, no version refused; checks run before anything is read | FR-S-10, SEC-02, EXT-07 | `test_a_learner_is_refused_and_nothing_is_read_or_saved`, `test_a_mentor_of_another_course_is_refused`, `test_an_unknown_package_and_a_malformed_id_are_a_404` |
+| CSRF token and Origin, before the package is looked up | SEC-09 | `test_a_save_without_the_right_token_and_origin_is_refused`, `test_the_csrf_check_comes_before_the_package_is_looked_up` |
+| `base`: malformed is 400, stale is 409 and nothing is saved | FR-S-02 | `test_a_missing_or_malformed_base_is_a_400`, `test_a_base_that_is_not_the_stored_version_is_a_409_and_nothing_is_saved`, `test_a_stale_base_is_a_409_and_adds_nothing` |
+| Body: length required, 1 MiB cap, clean UTF-8 only | SEC-05 | `test_a_body_that_does_not_say_how_large_it_is_is_a_411`, `test_a_body_over_the_limit_is_a_413_and_is_not_read_or_saved`, `test_a_body_that_is_not_clean_utf8_text_is_a_400` |
+| Only the named body file changes; text stored as sent | FR-S-01 | `test_a_mentor_and_an_administrator_save_one_activity_and_nothing_else_changes`, `test_text_is_stored_as_it_was_sent_line_endings_and_a_missing_last_newline_too`, `test_a_saved_activity_is_a_new_version_with_only_that_text_changed` |
+| Activity by idnumber; protected, unknown, duplicate, no body, shared body refused | FR-S-01, PRD B1.4 | `test_an_idnumber_that_is_not_in_the_package_is_a_404`, `test_a_protected_item_is_refused_before_the_package_is_even_read`, `test_an_item_the_site_protects_is_refused_like_the_two_defaults`, `test_the_two_defaults_stay_protected_when_the_site_adds_more`, `test_an_item_the_site_does_not_protect_is_still_saved`, `test_two_activities_with_one_idnumber_are_refused_not_guessed`, `test_an_activity_without_a_body_file_is_a_409_and_is_not_given_one`, `test_a_body_file_shared_by_two_activities_is_refused_so_one_edit_cannot_change_two` |
+| A body path cannot leave the package or be `course.yaml` | SEC-05 | `test_a_body_path_that_leaves_the_package_or_is_the_course_file_is_refused`, `test_a_body_file_that_is_not_in_the_package_is_refused_and_not_created` |
+| New version and audit entry are one transaction; identical text stores nothing | OPS-06 | `test_the_audit_entry_of_a_save_is_written_with_the_version`, `test_the_same_text_again_stores_nothing_and_writes_no_audit_entry`, `test_an_audit_entry_that_cannot_be_written_stores_nothing`, `test_a_hook_that_refuses_rolls_the_save_back_and_removes_the_file` |
+| A database error inside the transaction removes the file written first (a save and a create); an error while COMMIT itself runs keeps it, because the version may exist and needs its file (review of #462) | FR-S-02, OPS-06 | `test_a_database_error_after_the_file_is_stored_removes_the_file`, `test_an_error_while_committing_keeps_the_file_the_new_version_may_need`, `test_a_hook_that_fails_with_a_database_error_is_a_database_unavailable`, `test_an_error_while_committing_keeps_the_file_the_new_package_may_need` |
+| Of two saves from one version exactly one wins | FR-S-02 | `test_of_two_saves_from_the_same_version_exactly_one_wins` |
+| The documented grants are enough | SEC-02 | `test_the_save_works_with_only_the_documented_grants` |
+
+Demo step: open a package's activity in the editor (a later PR), change the text, save, and see version 2 in the package list; save again with the
+same text and see the number stay. Bloom level: Apply.

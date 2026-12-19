@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
+import psycopg
 import pytest
 from psycopg import sql
 from fastapi.testclient import TestClient
@@ -269,6 +270,54 @@ def test_a_hook_that_fails_with_a_database_error_is_a_database_unavailable(
         )
     assert caught.value.code == "database_unavailable"
     assert count(db, "studio.package") == 0
+    # Review of #462: the same gap as in save_version. The file is written before the transaction.
+    assert list((tmp_path / "store").rglob("*.zip")) == []
+
+
+class CommitLost:
+    """A connection whose COMMIT is carried out, and then reports a lost connection (outcome unknown)."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def transaction(self) -> Any:
+        real = self._real.transaction()
+
+        class Lost:
+            def __enter__(self) -> Any:
+                return real.__enter__()
+
+            def __exit__(self, *details: Any) -> None:
+                real.__exit__(*details)
+                if details[0] is None:
+                    raise psycopg.OperationalError("connection lost while committing")
+
+        return Lost()
+
+
+@needs_database
+def test_an_error_while_committing_keeps_the_file_the_new_package_may_need(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    link = UUID(str(course(db, 7)))
+    store = LocalStore(tmp_path / "store")
+    with pytest.raises(PackageStoreError) as caught:
+        create_package(
+            CommitLost(db),  # type: ignore[arg-type]
+            store,
+            link,
+            "lost",
+            folder(tmp_path),
+            Author(iss=ISS, sub="u"),
+        )
+    assert caught.value.code == "database_unavailable"
+    assert count(db, "studio.package") == 1  # it did commit
+    assert (
+        len(list((tmp_path / "store").rglob("*.zip"))) == 1
+    )  # and its file is still there
 
 
 # --- a slug the table's index cannot hold (review of #432: B1 gives the slug no length) --------------------
