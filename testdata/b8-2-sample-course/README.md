@@ -216,6 +216,9 @@ B8.1 template's.
   ([#256](https://github.com/narenccode/learnops/issues/256#issuecomment-7283924722), 2026-11-30). Both are
   published in the release `testdata-b8-3-v1` (2026-11-30). GitHub's SHA-256 digests of the two assets equal
   the values in the table above.
+- **v3 not approved by the guide as the baseline.** The approval above (#256, 30 November 2026) is for v2. No
+  comment on #256 or #112 approves v3 as the baseline; the v3 files are the current ones by the B8.3 owner's decision,
+  to be confirmed by the guide.
 - **CK-10 and the template's `tpl-sample-task`: settled.** Its marking workflow is off, but its grade type is
   None. The guide (same comment) defined "graded" as grade type Point or Scale, so CK-10 does not apply to it,
   and the merged baseline gives no CK-10 finding from the template. The definition is written into the PRD and

@@ -52,7 +52,7 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 | `ck-06-duplicate-idnumber` | CK-06 | mbz | built (synthetic) | two activities share `wk-01-task` (scripted: Moodle refuses a second equal ID number) |
 | `ck-06-invalid-idnumber` | CK-06 | mbz | built | idnumber `Week 1 Task` |
 | `ck-07-protected-item-changed` | CK-07 | mbz | built | Final project max grade 100 to 80 |
-| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved by the guide, issue #232 point 4); merged B8.1 + B8.2 v2 baseline; built 30 Nov 2026, labelled synthetic; the hand comparison by idnumber shows CK-07 has nothing to report on it; no checker run |
+| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved by the guide, issue #232 point 4); built 30 Nov 2026 from the merged B8.1 + B8.2 v2 baseline, rebuilt from the v3 baseline in December 2026 (the file in the release `testdata-b8-3-v3`), labelled synthetic; on the v3 file the checker reports exactly one error; the v2 file was only compared by hand by idnumber (CK-07 has nothing to report on it) and never run through a checker |
 | `ck-09-marking-table-sum` | CK-09 | package | built | table adds to 20, task worth 25 |
 | `ck-10-no-marking-workflow` | CK-10 | mbz | built | marking workflow off |
 | `ck-11-graded-practice-h5p` | CK-11 | mbz | built | practice H5P `wk-01-practice` with grade 10 |
@@ -81,10 +81,12 @@ It gives the activity `--source-idnumber` the idnumber of `--duplicate-of` in it
 item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE_INDEX`, copies every other byte
 unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
 idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup. The
-fixture was built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
-`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v3`; a peer
-rebuilt it from the released baseline and got the same SHA-256. No checker has been run on it, so "only CK-06 fires"
-is not shown.
+fixture was first built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
+`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes); a peer rebuilt that v2 file from the released
+baseline and got the same SHA-256. The file in the release `testdata-b8-3-v3` is a different file: it was rebuilt from
+the v3 baseline in December 2026 (size and SHA-256 in the B8.2 README, section 5a). The peer's match was for the v2
+build and has not been repeated for v3. On the v3 file the checker reports exactly one error; the v2 file was never
+run through a checker.
 
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
 by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
