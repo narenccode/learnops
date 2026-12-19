@@ -10,6 +10,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from contracts import ConfigError as ContractsConfigError
+from contracts import ValidationConfig
 
 from studio import messages
 from studio.logs import configure_logging
@@ -22,6 +26,11 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_WEB_PORT = 8000
 DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
+# How long a worker holds a build before another may take it. It must cover one whole build: the worker
+# renews the lease between the steps of a build, not during one.
+DEFAULT_WORKER_LEASE_SECONDS = 60.0
+# The zone in which a section's `start_date` is a midnight (see studio.backup).
+DEFAULT_BUILD_TIMEZONE = "UTC"
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 5.0
 STORAGE_PREFIX = "STUDIO_STORAGE"  # the prefix libs/media_storage builds STUDIO_STORAGE_ROOT and the rest from
 DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
@@ -81,6 +90,39 @@ def _whole_number(env: Mapping[str, str], name: str, default: int) -> int:
             messages.CONFIG_BAD_LIMIT.format(name=name, value=raw, default=default)
         )
     return value
+
+
+def _timezone(env: Mapping[str, str], name: str, default: str) -> str:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        ZoneInfo(raw)
+    except (
+        KeyError,
+        ValueError,
+        OSError,
+    ):  # an unknown name, a name that is no path, no database
+        raise ConfigError(
+            messages.CONFIG_BAD_TIMEZONE.format(name=name, value=raw, default=default)
+        ) from None
+    return raw
+
+
+def split_idnumbers(raw: str) -> tuple[str, ...]:
+    """The idnumbers of a comma-separated list: spaces and empty parts dropped, the order kept."""
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _protected_idnumbers(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    identifiers = split_idnumbers(env.get(name, ""))
+    try:
+        ValidationConfig(protected_idnumbers=identifiers)
+    except ContractsConfigError as error:
+        raise ConfigError(
+            messages.CONFIG_BAD_PROTECTED.format(name=name, reason=str(error))
+        ) from None
+    return identifiers
 
 
 def _gateway_url(env: Mapping[str, str], name: str) -> str | None:
@@ -154,6 +196,14 @@ class Settings:
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_MB * _MB
     max_unzipped_bytes: int = DEFAULT_MAX_UNZIPPED_MB * _MB
     max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES
+    worker_lease_seconds: float = DEFAULT_WORKER_LEASE_SECONDS
+    build_timezone: str = DEFAULT_BUILD_TIMEZONE
+    # The idnumbers a site adds to final-project and course-feedback (PRD B1.4).
+    protected_idnumbers: tuple[str, ...] = ()
+
+    def validation_config(self) -> ValidationConfig:
+        """The B1 checks as this site sets them."""
+        return ValidationConfig(protected_idnumbers=self.protected_idnumbers)
 
     def limits(self) -> Limits:
         """The limits of a zip as settings: the other limits of the zip are fixed in `Limits`."""
@@ -206,6 +256,13 @@ class Settings:
             max_zip_entries=_whole_number(
                 env, "STUDIO_MAX_ZIP_ENTRIES", DEFAULT_MAX_ZIP_ENTRIES
             ),
+            worker_lease_seconds=_seconds(
+                env, "STUDIO_WORKER_LEASE_SECONDS", DEFAULT_WORKER_LEASE_SECONDS
+            ),
+            build_timezone=_timezone(
+                env, "STUDIO_BUILD_TIMEZONE", DEFAULT_BUILD_TIMEZONE
+            ),
+            protected_idnumbers=_protected_idnumbers(env, "STUDIO_PROTECTED_IDNUMBERS"),
         )
 
 

@@ -4,11 +4,13 @@ Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
 **Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
-package routes (list, open and export a package, and create one from a zip), the stored packages and versions behind
+package routes (list, open and export a package, create one from a zip, and save one activity's text), the stored packages and versions behind
 them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
-turns a page body into HTML exists, and no route calls it. It has **no editor, no way to save a new version of a package,
-no validation on save and no builds yet**, and the build worker starts and takes no jobs. Nothing here reads or changes
-Moodle, and nothing was run against a launch from a live Moodle.
+turns a page body into HTML exists, and the preview route calls it. One route saves the text of one activity as a new
+version. It has **no editor of its own, no validation on save and no route or command that asks for a build**. The build
+worker takes a queued build and stores its `.mbz` (below), but until a build route exists a build has to be queued by
+hand. Nothing here proves that a `.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch
+from a live Moodle.
 
 ## Course package zips (FR-S-02)
 
@@ -34,7 +36,7 @@ uses it to keep versions, the create route unpacks an upload with it, and `studi
 ## Stored packages and versions (FR-S-02)
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
-zip per version in the storage folder. The three read routes and the create route below call it; no route saves a new version yet. The Studio image copies `libs/media_storage`
+zip per version in the storage folder. The three read routes, the create route and the activity save route below call it. The Studio image copies `libs/media_storage`
 and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
 
 - `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
@@ -120,7 +122,7 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
   404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
   cached.
-- **Not done:** saving a new version of a package, validation on save, the preview tab and the editor (the
+- **Not done:** validation on save, the preview tab and the editor (the
   front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
   route is run against a live Moodle launch.
 
@@ -151,8 +153,9 @@ GRANT INSERT ON shared.audit_log TO studio_app;
 ```
 
 The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
-rights are needed. Saving a new version and the build worker will need more (`UPDATE`, and `studio.build`); the
-pull request that adds them extends this list and its test.
+rights are needed. Saving one activity (below) needs nothing more: it takes a row lock (`FOR UPDATE`, which the
+column `UPDATE` right above allows) and inserts a version, and `test_the_save_works_with_only_the_documented_grants`
+shows it. The build worker has an account of its own, with its own list, under "The build worker" below.
 
 The checks come in this order, and the body is not read until the first six have passed:
 
@@ -169,13 +172,60 @@ with a cap of its own, so a header that lies cannot let a larger body through.
   is not lost; the worker validates. `studio validate` and the build report the errors.
 - **One transaction:** the package, its version 1 and the audit entry (`package.create`, ids only, OPS-06) are
   committed together. If the entry cannot be written (503 `audit_failed`) or the name is taken (409
-  `slug_taken`) nothing is stored, and the zip file made first is removed again.
+  `slug_taken`) nothing is stored, and the zip file made first is removed again. So it is for a database error
+  inside the transaction (503 `database_unavailable`). **An error while COMMIT itself runs keeps the file:** the
+  version may have been committed (the connection was lost after the server wrote it), and a version without its
+  file is unusable, while an orphan file is harmless.
 - **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
   the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
   large upload. The other tests use fakes.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
+
+## Package route that saves an activity (FR-S-01, FR-S-02, FR-S-10, SEC-02, SEC-05, SEC-09, OPS-06)
+
+`PUT /api/packages/{id}/activities/{idnumber}?base=<n>` takes the Markdown of **one activity** as the raw body
+(any content type; it is read as UTF-8 text) and stores a new version of the package in which only that
+activity's body file differs. `base` is the version number the author opened. It answers 200 with
+`{package_id, version: {number, content_hash, created_at}, changed}`; `changed` is `false` when the text was
+the same as the stored one, which stores nothing and writes no audit entry. The activity is named by its
+`idnumber`, never by its position or title. It uses the same settings and the same database account as the create
+route, with no further grants.
+
+The checks come in this order, and the body is not read until the first seven have passed:
+
+1. a gateway session (401); 2. a mentor or an administrator, never a learner (403 `not_allowed`, EXT-07);
+3. the CSRF token and the `Origin` (403 `csrf_refused`; 503 `gateway_url_not_set`); 4. the package: an unknown or
+malformed id is 404, a package of another course is 403, a package without a version is 404;
+5. `base` is digits only, from 1, no leading zero (400 `bad_base`); 6. a protected item (`final-project`,
+`course-feedback`, or an idnumber the site adds with `STUDIO_PROTECTED_IDNUMBERS`) is 403 `activity_protected`
+(PRD B1.4: Studio never changes it; the idnumber is refused before the package is read, so it does not matter whether
+the package has such an activity); 7. a `Content-Length` within
+1 MiB (411 `length_required`, 413 `text_too_large`). The body must then be UTF-8 without a NUL character (400
+`text_not_utf8`).
+
+- **Only the named body file changes.** The stored version is copied out and unpacked with every check of the zip
+  itself, the activity is found in `course.yaml` (404 `activity_not_found`; 422 `activity_duplicate` if two
+  activities share the idnumber), and the text is written to the file `course.yaml` names for it. That path must
+  stay inside the package, must not be `course.yaml` or a file that is not there (422 `body_path_unsafe`,
+  `body_missing`), and no other activity may use the same file (422 `body_shared`). An activity with no body file
+  is 409 `activity_no_body`: the route adds no file and changes no structure.
+- **A stale `base` is a 409 `version_conflict`** and stores nothing: the text is never put on top of newer work.
+  The copy that was read must be the version `base` names, and the store checks the same again under a row lock, so
+  of two saves from the same version exactly one wins.
+- **One transaction:** the new version and the audit entry (`package.save`: the package id, the version number and the activity's idnumber, never text,
+  OPS-06) are committed together. If the entry cannot be written (503 `audit_failed`) or the database fails inside
+  the transaction (503 `database_unavailable`) nothing is stored, and the zip file made first is removed again.
+  **An error while COMMIT itself runs keeps the file:** the version may have been committed (the connection was
+  lost after the server wrote it), and a version without its file is unusable, while an orphan file is harmless.
+- **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
+- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
+  a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.
+
+**Undo:** there is no delete route. The earlier version is still stored: the LearnOps administrator makes it current
+again by setting `current_version_id` of the package to that version's row (`studio.package_version`) in the
+database. A new version is never removed by a later one.
 
 ## The command line: `studio validate` (FR-S-11, part)
 
@@ -216,10 +266,11 @@ there is no preview tab yet.
   wrong table is listed in `problems`.
 - The result is approximate: it is not how Moodle's theme will show the page.
 
-## Building a `.mbz` (FR-S-06, library only)
+## Building a `.mbz` (FR-S-06)
 
 `studio.backup.build_mbz(folder, now=<unix time>, timezone="UTC")` turns a valid course package folder into the bytes of a
-Moodle backup (`.mbz`) in `full` mode. It is a library call: no job, no build record, no route and no command yet.
+Moodle backup (`.mbz`) in `full` mode. It is a library call; the build worker (next section) calls it for each queued
+build. No route queues a build and no command runs one yet.
 
 - **Format.** Moodle 5.3 only (decision 0017). The element names and their order come from decision 0028.
 - **Activities.** Page, assignment (points, marking workflow, completion on submit, the submission types) and label. A section
@@ -242,6 +293,65 @@ Moodle backup (`.mbz`) in `full` mode. It is a library call: no job, no build re
 `.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
+
+## The build worker (FR-S-06, FR-S-09, OPS-10)
+
+`python -m studio.worker` takes build jobs from the queue and writes the `.mbz`. It runs outside any web request, and
+it can run on another host than the web service: the two share only the database and the package storage
+(design section 3). The queue is the rows of `studio.build` (design section 12 item 12); no broker is added.
+
+- **Taking a job.** The worker claims the oldest `queued` build with `FOR UPDATE SKIP LOCKED`, so two workers never
+  take one row. It holds the build for `STUDIO_WORKER_LEASE_SECONDS` and renews that between the steps of a build.
+  When the queue is empty it waits `STUDIO_WORKER_POLL_SECONDS`; after a job it looks for the next one at once.
+- **A worker that stops.** Its build keeps `running` until the lease runs out, then another worker takes it. After 3
+  takes the build is `failed` with a sentence that says so, so a package that kills its worker is not tried for ever.
+  Keep the lease longer than one build takes: it is not renewed while a build is being written.
+- **One build.** It reads the stored zip of the version the build names (not the newest one), checks it against the
+  version's hash, unpacks it with the upload limits, and calls `build_mbz` with `STUDIO_BUILD_TIMEZONE` and the site's
+  protected idnumbers. The file goes to the storage folder under `builds/<build id>/<start of its SHA-256>.mbz`, and
+  the row records the path, the full SHA-256 and the size. A relative path only, never an address (C-08).
+- **`generated` is not "restores".** A finished build has `state = generated` and `restore_state = pending`. Only the
+  harness can show that Moodle 5.3 restores the file (module rule 1; design item 40), and nothing here sets
+  `restore_state`. The download in a later pull request says "not yet restore-tested".
+- **A build that cannot be made** is `failed`, with the sentences of the refusal in `result` (every problem found, as
+  `build_mbz` names them), and no file is stored. This covers a package with errors, a protected idnumber, an `h5p` or
+  `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which is not
+  available until FR-S-07 (the build says so).
+- **Logs** name the build id and the outcome (`generated`, `failed`, `lost`). They never hold a path, the package text
+  or the text of an error: a database that cannot be reached is logged by the error's class only.
+- **Without `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`** the worker answers `/health` and takes no jobs, and
+  says so once at start.
+
+**The worker's database account.** Give the worker its own account (`STUDIO_DATABASE_URL` of the worker container),
+not the web service's: it needs less. `test_a_build_runs_with_only_the_documented_grants` runs a build as a role with
+only these lines, and `test_every_documented_worker_grant_is_needed` takes each in turn.
+
+```sql
+-- Run once, as the database owner. studio_worker is the account of the worker's STUDIO_DATABASE_URL.
+GRANT USAGE ON SCHEMA studio TO studio_worker;
+GRANT SELECT ON studio.package_version TO studio_worker;
+GRANT SELECT ON studio.build TO studio_worker;
+GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_path, mbz_sha256, result, finished_at)
+    ON studio.build TO studio_worker;
+```
+
+**Not done, and not verified.**
+- **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
+  once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
+- No route or command queues a build yet (the build route and `studio build` are separate pull requests), so tests
+  and the lab add a `studio.build` row by hand.
+- `sections-only` (FR-S-07), the build history and download (FR-S-09) and the harness's restore result are later.
+- `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
+  to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
+  with the shared storage mount.
+- No build was restored in Moodle, and no worker ran on a second host.
+
+**Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
+when a worker starts, or failed after 3 takes. To remove one build, delete its `studio.build` row and the file named in
+its `mbz_path`; earlier builds are untouched. A worker that dies between writing the file and recording it leaves a
+file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
+delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
+undone under Database below.
 
 ## Session and course access (FR-S-10)
 
@@ -292,7 +402,10 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 |---|---|---|
 | `STUDIO_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` |
 | `STUDIO_WEB_PORT` | Port on the tools host. Compose publishes it on `127.0.0.1` only | `8000` |
-| `STUDIO_WORKER_POLL_SECONDS` | How often the worker wakes up | `5` |
+| `STUDIO_WORKER_POLL_SECONDS` | How long the worker waits when the queue is empty | `5` |
+| `STUDIO_WORKER_LEASE_SECONDS` | How long a worker holds a build before another may take it. Longer than one build takes | `60` |
+| `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
+| `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -426,13 +539,23 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo, which deletes every package, version and build row.** Back the database up first (the whole of it, so
-that the dump can be restored, as above):
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0002_build_lease`: it removes the
+queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
+table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
+`NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
+are checked. What to do with those rows: a `running` row has no lease any more, so no worker takes it again; set it to `failed`
+(`UPDATE studio.build SET state = 'failed' WHERE id = ...`). A `generated` row cannot be changed, and that includes the
+restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
+named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
+runs both.
+The second one undoes `0001`, which **deletes every
+package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash
 pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
-PYTHONPATH=libs python -m db_migrate down studio
+PYTHONPATH=libs python -m db_migrate down studio   # 0002: the queue's columns
+PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
 ```
 
 ## Undo
@@ -445,4 +568,4 @@ docker compose down
 
 To remove the images too: `docker compose down --rmi local`. Nothing outside the containers is changed.
 The database undo is under Database above, and deleting a package or its files is under "Undo" of the stored
-packages and of the route that creates one. Later pull requests add more routes; their undo steps are added with them.
+packages, of the route that creates one and of the route that saves an activity. Later pull requests add more routes; their undo steps are added with them.
