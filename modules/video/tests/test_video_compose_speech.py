@@ -91,3 +91,11 @@ def test_the_image_has_no_ffmpeg_no_model_and_does_not_run_as_root() -> None:
     assert "ffmpeg" not in code and "download" not in code.lower()
     assert "USER 10001:10001" in code
     assert "--convert" not in code
+
+
+def test_the_health_check_uses_bash_and_the_image_installs_it() -> None:
+    test = speech()["healthcheck"]["test"]  # type: ignore[index]
+    assert test[:2] == ["CMD", "bash"]
+    installs = [line for line in dockerfile().splitlines() if "apt-get install" in line]
+    # The runtime stage is the last one: its install line must name bash.
+    assert installs and " bash " in installs[-1]

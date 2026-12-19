@@ -23,9 +23,11 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
     && cmake --build build --target whisper-server -j"$(nproc)"
 
 FROM ubuntu:22.04
-# libgomp1: the OpenMP runtime the static build still needs. Nothing else is installed.
+# libgomp1: the OpenMP runtime the static build still needs. bash: the Compose health check opens a TCP
+# connection with it (`/dev/tcp`); the base image has it already, and it is named here so that the
+# dependency is written down and does not depend on the base image. Nothing else is installed.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
+    && apt-get install -y --no-install-recommends bash libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin speech
 COPY --from=build /src/build/bin/whisper-server /usr/local/bin/whisper-server
