@@ -507,10 +507,37 @@ class Scripted:
         raise AssertionError(f"unexpected Moodle call: {function}")
 
 
-def gated_write(db: Any, version: uuid.UUID, moodle: Scripted, lost: Any) -> str:
+def claimed(db: Any, version: uuid.UUID) -> Job:
+    """The version's write job as this worker claimed it: running, its lease a minute ahead."""
+    from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+
+    db.execute("DELETE FROM grading.job WHERE type = 'write'")
+    job = JobQueue(db, QueueSettings()).enqueue(
+        JobRequest(
+            uuid.uuid4(),
+            "write",
+            "moodle53",
+            6,
+            f"write:{version}:g",
+            version_id=version,
+        )
+    )
+    row = db.execute(
+        "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = 'write@g#1', "
+        "lease_expires_at = now() + interval '1 minute', started_at = now() WHERE id = %s "
+        "RETURNING id, run_id, type, site_id, moodle_course_id, version_id, payload, status, "
+        "attempts, max_attempts, lease_owner, error_code",
+        (job.id,),
+    ).fetchone()
+    return Job(*row)
+
+
+def gated_write(
+    db: Any, version: uuid.UUID, moodle: Scripted, lost: Any, claim: Job | None = None
+) -> str:
     from moodle_ws import MoodleClient, load_site
 
-    gate = write_job.SendGate(db, lost)
+    gate = write_job.SendGate(db, lost, claim or claimed(db, version))
     client = MoodleClient(
         load_site("moodle53", ENV), write_job.GatedTransport(moodle, gate)
     )
@@ -538,6 +565,39 @@ def test_a_lease_lost_after_the_intent_stops_the_send(
     assert "mod_assign_save_grade" not in moodle.functions
     assert attempt(database, version)[:2] == ("refused", "send_stopped")
     assert state(database, version) == "refused"
+
+
+# vnaags on #468: the database's lease is checked at the send, not only the keeper's event, which
+# is set only after a renewal fails. Each fencing condition, broken while Moodle is read.
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "lease_expires_at = now() - interval '1 second'",  # the lease ran out
+        "lease_owner = 'write@other#1'",  # another worker holds it
+        "attempts = 0",  # not this claim's attempt (a write never has a second, job_write_single_attempt)
+        # no longer running: cancelled, with the ending fields the table requires
+        "status = 'cancelled', lease_owner = NULL, lease_expires_at = NULL, finished_at = now()",
+    ],
+)
+def test_a_lease_the_database_no_longer_holds_stops_the_send(
+    database: Any, fake_reads: Any, broken: str
+) -> None:
+    import threading
+
+    version = approved(database)
+    claim, lost = (
+        claimed(database, version),
+        threading.Event(),
+    )  # the event is never set
+
+    def expire() -> None:
+        database.execute(f"UPDATE grading.job SET {broken} WHERE id = %s", (claim.id,))
+
+    moodle = Scripted(before_send=expire)
+    assert gated_write(database, version, moodle, lost, claim) == "refused"
+    assert not lost.is_set()
+    assert "mod_assign_save_grade" not in moodle.functions
+    assert attempt(database, version)[:2] == ("refused", "send_stopped")
 
 
 def test_an_intent_older_than_the_send_window_is_never_sent(
