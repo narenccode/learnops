@@ -157,3 +157,10 @@ def test_the_upload_path_of_tusd_follows_the_prefix_setting() -> None:
     command = services()["video-tusd"]["command"]
     assert isinstance(command, list)
     assert "-base-path=${VIDEO_TUSD_BASE_PATH:-/uploads/}" in command
+
+
+def test_the_web_service_is_given_the_media_base_url_from_the_environment() -> None:
+    # The snippet step and the page's content-security-policy read MEDIA_BASE_URL inside this container.
+    env = services()["video-web"]["environment"]
+    assert isinstance(env, dict)
+    assert env["MEDIA_BASE_URL"] == "${MEDIA_BASE_URL:-}"

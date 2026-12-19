@@ -31,6 +31,7 @@ from studio.package_store import (
     export_version,
     find_package,
     list_packages,
+    save_version,
 )
 from studio.package_zip import Limits
 
@@ -58,7 +59,8 @@ def writable_connection(
 ) -> "psycopg.Connection[Any]":
     """A connection for the routes that save: the same limits as the read-only one, and it can write.
 
-    Only `PostgresPackages.create` uses it, and only inside a transaction of its own."""
+    Only `PostgresPackages.create` and `PostgresPackages.save` use it, each inside a transaction of its
+    own."""
     milliseconds = max(1, math.ceil(timeout_seconds * 1000))
     return psycopg.connect(
         url,
@@ -140,26 +142,6 @@ class PostgresPackages:
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             )
-
-        def audit(
-            connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
-        ) -> None:
-            entry = AuditEntry(
-                module="studio",
-                actor=author.sub,
-                action="package.create",
-                iss=author.iss,
-                lti_context_id=context_id,
-                object_ids={"package_id": str(package_id), "version": number},
-            )
-            try:
-                record(connection, entry)
-            except AuditError:
-                # The error holds no value or database text; the code says what happened.
-                raise PackageStoreError(
-                    "audit_failed", messages.STORE_AUDIT_FAILED
-                ) from None
-
         with self._open(self._connect_write) as connection:
             return create_package(
                 connection,
@@ -169,7 +151,42 @@ class PostgresPackages:
                 folder,
                 author,
                 limits=limits,
-                before_commit=audit,
+                before_commit=_audit("package.create", author, context_id),
+            )
+
+    def save(
+        self,
+        course_link_id: uuid.UUID,
+        package_id: uuid.UUID,
+        folder: Path,
+        author: Author,
+        *,
+        base_number: int,
+        context_id: str,
+        idnumber: str,
+        limits: Limits = Limits(),
+    ) -> Version:
+        """Store `folder` as the next version of the package, if `base_number` is still its current
+        version, and write the audit entry in the same transaction (PRD OPS-06). Content equal to the
+        current version stores nothing and writes no entry. If the entry cannot be written nothing is
+        stored."""
+        if self._connect_write is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+        with self._open(self._connect_write) as connection:
+            return save_version(
+                connection,
+                self._store,
+                course_link_id,
+                package_id,
+                folder,
+                author,
+                base_number=base_number,
+                limits=limits,
+                before_commit=_audit(
+                    "package.save", author, context_id, {"idnumber": idnumber}
+                ),
             )
 
     def _open(
@@ -181,6 +198,42 @@ class PostgresPackages:
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
+
+
+def _audit(
+    action: str,
+    author: Author,
+    context_id: str,
+    more: dict[str, str] | None = None,
+) -> Callable[["psycopg.Connection[Any]", uuid.UUID, int], None]:
+    """The hook of a save: the audit entry, written in the transaction of the version (OPS-06). It holds
+    ids and the version number only, never text of the package. `more` adds ids of the thing saved,
+    such as the idnumber of an activity (an identifier, not its text)."""
+
+    def hook(
+        connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
+    ) -> None:
+        entry = AuditEntry(
+            module="studio",
+            actor=author.sub,
+            action=action,
+            iss=author.iss,
+            lti_context_id=context_id,
+            object_ids={
+                "package_id": str(package_id),
+                "version": number,
+                **(more or {}),
+            },
+        )
+        try:
+            record(connection, entry)
+        except AuditError:
+            # The error holds no value or database text; the code says what happened.
+            raise PackageStoreError(
+                "audit_failed", messages.STORE_AUDIT_FAILED
+            ) from None
+
+    return hook
 
 
 def _down() -> AccessRefused:

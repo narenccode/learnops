@@ -54,6 +54,9 @@ services:
       # Approving a lesson moves files, so this service shares the media folder and its owner with the worker.
       MEDIA_STORAGE: local
       MEDIA_ROOT: /srv/learnops-media
+      # The address put in front of a lesson's relative media path for the Moodle snippet and the page's
+      # media source (https only; empty = the snippet step says it is not set). Read at start: restart after a change.
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

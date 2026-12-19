@@ -143,8 +143,12 @@ Tables in schema `studio`. PRD §C1.5 names three tables and their main fields; 
 | `POST /api/packages` | create package, or import a zip (FR-S-02) | Mentor, Administrator |
 | `GET /api/packages/{id}` | current package content | Mentor (own), Administrator |
 | `PUT /api/packages/{id}` | save a new version and validate it (FR-S-03). Saving is light: it stores the version. Whether the validation result comes back in the same response or is queued for the worker and read from a status route (UI-04) is the OPS-10 decision of §12 item 36 | Mentor (own), Administrator |
+| `PUT /api/packages/{id}/activities/{idnumber}?base=<n>` | save the Markdown of one activity as a new version; a stale `base` is 409 and nothing is stored; no B1 check (item 36); added with the editor's item form | Mentor (own), Administrator |
 | `GET /api/packages/{id}/export` | zip download (FR-S-02) | Mentor (own), Administrator |
-| `GET /api/packages/{id}/preview/{section}` | rendered learner view (FR-S-05) | Mentor (own), Administrator |
+| `GET /api/packages/{id}/preview/{section}` | rendered learner view (FR-S-05); `{section}` is the week `number`, digits only | Mentor (own), Administrator |
+| `GET /api/packages/{id}/outline` | weeks and activities of the current version, no body text (FR-S-01); added with the preview | Mentor (own), Administrator |
+| `GET /api/packages/{id}/activities/{idnumber}` | the Markdown body of one activity of the current version, with its type, title, points, week, the version number it belongs to (a later save names it) and whether the activity has a body file at all (FR-S-01). Found by `idnumber`, never by position; the same checks as the outline route (staff only, the course link, a stored version). An idnumber used twice in one package is refused (422) rather than guessed; a body that is missing, too large or not text is refused (422) saying which file | Mentor (own), Administrator |
+| `POST /api/render` | the learner-view HTML of the Markdown text in the body (`{"text": ..., "assignment_points": optional}`), with the same cleaning as the preview, the marking-table problems and what the cleaning removed (FR-S-05). Nothing is stored: every save is a new version, so a draft is shown without saving. Staff only, CSRF token and Origin (SEC-09), text capped at 64 KB (a page body is a few KB; the render is plain Python and takes longer than linearly on some inputs; 413 with the limit), at most two renders at once in a service (the next gets 429 and is told to wait), a lone surrogate or other malformed body is a 400, the text is never logged | Mentor, Administrator |
 | `POST /api/packages/{id}/builds` | request a build with `mode`; returns a build id (FR-S-06, 07) | Mentor (own), Administrator |
 | `GET /api/builds/{id}` | status and result (UI-04 progress) | Mentor (own), Administrator |
 | `GET /api/builds/{id}/download` | `.mbz` download (FR-S-09) | Mentor (own), Administrator |
@@ -545,7 +549,7 @@ Items marked **Needs guide** need the guide's decision. "Needs the lab" refers t
 | 15 | Round-trip equivalence (module rule 8) depends on the checker diff (FR-C-05) covering all fields Studio writes. | No | Agree the compared fields with Module 2. |
 | 16 | Retention of package versions and `.mbz` files; PRD gives none for Studio. | No | **Needs guide** (also needed for the data map). |
 | 17 | Session expiry could lose unsaved edits (B3: 2 h idle). | No | Proposal: autosave drafts. Confirm. |
-| 18 | Preview accuracy: "approximately" is not measurable. | No | Define a checklist of what the preview must show (headings, links, marking table). Confirm. |
+| 18 | Preview accuracy: "approximately" is not measurable. | No | Define a checklist of what the preview must show (headings, links, marking table). Confirm. **Proposed with the first preview route (not confirmed yet):** the preview shows, per activity, the title, the headings, lists, links, images and tables of the body, and for an assignment the marking table with its points; it lists what the cleaning removed and every marking-table problem; it does not show Moodle's own page chrome, completion state, dates or theme. |
 | 19 | Who measures the 15-minute target and with which mentor? | No | **Needs guide**. |
 | 20 | CLI "documented undo" form (§6 is a Proposal). | No | **Needs guide**. |
 | 21 | Package of record: Studio's database vs Git (A15 says Moodle becomes master after the first run). | No | Confirm with the guide. |

@@ -25,6 +25,34 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "The build worker could not open its health port {port}, so it did not start. "
     "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
+WORKER_NO_WORK = (
+    "The build worker has no database or no package storage set, so it takes no jobs. "
+    "Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT to let it build."
+)
+CONFIG_BAD_TIMEZONE = (
+    "{name} is '{value}', which is not a time zone name. "
+    "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
+)
+CONFIG_BAD_PROTECTED = (
+    "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
+    "final-project,course-feedback, or remove it."
+)
+BUILD_MODE_NOT_AVAILABLE = (
+    "The sections-only mode is not available yet, so this build was not made. "
+    "Request a full build, or wait for the release that adds sections-only."
+)
+BUILD_STORAGE_READ_FAILED = (
+    "The package could not be read from storage just now, so it was not built. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_STORAGE_WRITE_FAILED = (
+    "The backup file could not be stored just now, so the build failed and no file was kept. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_GAVE_UP = (
+    "The worker stopped {attempts} times before this build finished, so it was not tried again. "
+    "Request the build again, and tell the LearnOps administrator if it keeps failing."
+)
 
 CONFIG_BAD_URL = (
     "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "
@@ -107,7 +135,49 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+ZIP_MEMBER_MISSING = (
+    "The package has no file {entry}. Add it to the package, or change the course.yaml entry "
+    "that names it."
+)
+ZIP_MEMBER_TOO_LARGE = (
+    "The file {entry} is larger than {limit}, so it is not shown in the preview. Split it into "
+    "smaller files."
+)
 
+# --- the outline and the preview of a stored package (preview_web.py, FR-S-05) ---------------------
+PREVIEW_SECTION_NOT_FOUND = (
+    "This package has no week {section}. Choose one of the weeks in the outline."
+)
+PREVIEW_COURSE_UNREADABLE = (
+    "The stored course.yaml cannot be read ({reason}). Open the package in the editor or run "
+    "studio validate on it, fix that, and save a new version."
+)
+PREVIEW_REASON_NOT_TEXT = "it is not text"
+PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
+PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+# --- one activity's text, and a preview of text that is not saved (activity_web.py, FR-S-01, FR-S-05) ---
+ACTIVITY_NOT_FOUND = "This package has no activity {idnumber}. Choose one of the activities in the outline."
+ACTIVITY_AMBIGUOUS = (
+    "Two activities of this package have the idnumber {idnumber}, so Studio cannot tell which one to "
+    "open. Make every idnumber unique in course.yaml and save a new version."
+)
+RENDER_BAD_REQUEST = (
+    "The text to preview was not sent in the expected form, so nothing was shown. Reload the page and "
+    "try again; tell your administrator if it happens again."
+)
+RENDER_BUSY = (
+    "Studio is making other previews right now, so this one was not made. Wait a few seconds and "
+    "choose Preview again."
+)
+RENDER_TOO_LARGE = "The text is longer than {limit}, so it was not previewed. Split it into smaller pages."
+RENDER_LENGTH_REQUIRED = "The text did not say how large it is, so it was not read. Reload the page and try again."
+PREVIEW_BODY_HINT = (
+    "Fix the file named in course.yaml and save a new version; the other activities are shown "
+    "as they are."
+)
+PREVIEW_BODY_NOT_TEXT = (
+    "The file {entry} is not text in UTF-8, so it is not shown. Save it as UTF-8 text."
+)
 # --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
@@ -191,6 +261,42 @@ UPLOAD_LENGTH_REQUIRED = (
 UPLOAD_GATEWAY_URL_NOT_SET = (
     "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
     "the LearnOps administrator to set it to the address users open."
+)
+ACTIVITY_BAD_BASE = (
+    "The save did not say which version you opened. Reload the package in Course Studio, open the "
+    "activity again and save from there."
+)
+ACTIVITY_LENGTH_REQUIRED = (
+    "The text did not say how large it is, so it was not read and nothing was saved. Save it again "
+    "from Course Studio."
+)
+ACTIVITY_TEXT_TOO_LARGE = (
+    "The text is larger than {limit}. Split it over more than one activity, or remove what the "
+    "course does not need, and save again."
+)
+ACTIVITY_TEXT_NOT_UTF8 = (
+    "The text is not valid UTF-8 text, so nothing was saved. Save it again from Course Studio, or "
+    "remove any special characters that came from another program."
+)
+ACTIVITY_PROTECTED = (
+    "The activity {idnumber} is a protected item (the final project, the course feedback or an item "
+    "your site protects). Course Studio never changes it; change it in Moodle."
+)
+ACTIVITY_NO_BODY = (
+    "The activity {idnumber} has no text file in course.yaml, so there is nothing to save the text "
+    "into. Add a body file to the activity first."
+)
+ACTIVITY_BODY_SHARED = (
+    "The text file of the activity {idnumber} is also used by another activity, so saving here would "
+    "change both. Give each activity its own file in course.yaml and save a new version."
+)
+ACTIVITY_BODY_UNSAFE = (
+    "The text file named for the activity {idnumber} is not a file inside the package, so it was not "
+    "changed. Fix the path in course.yaml and save a new version."
+)
+ACTIVITY_BODY_MISSING = (
+    "The text file named for the activity {idnumber} is not in the package, so it was not changed. "
+    "Add the file or fix the path in course.yaml and save a new version."
 )
 CONFIG_BAD_LIMIT = (
     "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
