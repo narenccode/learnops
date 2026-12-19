@@ -712,6 +712,37 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
   `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
   clip confirms the real answer. A real call through the interface still needs a call logger, which is not built yet (Q36).
 
+## Model service (lab candidate, decision 0032)
+
+`compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default** and **NOT VERIFIED**: it
+has not been built or started yet, and nothing calls it yet (the transport for the `local` model provider is a separate pull
+request). The three gates of the decision (resources, prompt and text handling, network) must be `VERIFIED` before any real
+transcript is sent; until then only a made-up transcript is used.
+
+```
+docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
+python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
+python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct
+docker compose --profile model up -d video-model
+docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
+```
+
+- **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
+  from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
+  values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
+- **No published port.** The service is only on the internal network `video-model`, which only the Video worker shares. Set
+  `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
+  `ports:` to it.
+- **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
+  read-only root, no capabilities, not root. The 8 GiB is an **estimate** until the gate 2 run measures the peak.
+- **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
+  not a limit on the whole call.
+- **NOT VERIFIED:** that the server builds without its web app (`LLAMA_BUILD_UI=OFF`) and with the other CMake options of the
+  Dockerfile, the container itself, the weights download, and every row of the gates. A model call from the worker (the transport and
+  its total-timeout setting) comes in the next pull request.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```

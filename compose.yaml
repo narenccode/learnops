@@ -127,8 +127,8 @@ services:
       context: .
       dockerfile: modules/video/Dockerfile
     command: ["python", "-m", "video.worker"]
-    # Also on the internal network of the lab speech service, so that it can reach it and no one else can.
-    networks: [default, video-speech]
+    # Also on the internal networks of the lab speech and model services, so that it can reach them and no one else can.
+    networks: [default, video-speech, video-model]
     environment:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
       VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
@@ -144,6 +144,11 @@ services:
       SPEECH_MODEL: ${SPEECH_MODEL:-}
       SPEECH_TIMEOUT_S: ${SPEECH_TIMEOUT_S:-}
       SPEECH_CONNECT_TIMEOUT_S: ${SPEECH_CONNECT_TIMEOUT_S:-}
+      # The chapters and summary steps read these (decision 0032). Empty means not set: the step then stops with a
+      # clear message. With the model profile on: MODEL_PROVIDER=local, MODEL_LOCAL_URL=http://video-model:8080.
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -224,7 +229,60 @@ services:
       retries: 3
     restart: on-failure:5
 
+  # Lab model candidate (decision 0032): the llama.cpp server, OFF unless started with the profile:
+  # `docker compose --profile model up -d video-model`. It needs the two weight files in VIDEO_MODEL_DIR (put there
+  # and checked by modules/video/docker/model/fetch_weights.py). No published port, and an internal network that only
+  # the Video worker shares: the server has no login, so that boundary is its only protection. NOT VERIFIED: not
+  # built or started yet (README, "Model service").
+  video-model:
+    profiles: ["model"]
+    build:
+      context: modules/video/docker/model
+    # -c is the model's own context limit; --parallel 1 keeps all of it for one request; -to is a socket timeout, not
+    # a limit on the whole call (the interface's total timeout is the transport's setting).
+    command:
+      - "-m"
+      - "/models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+      - "-t"
+      - "${VIDEO_MODEL_CPUS:-4}"
+      - "-c"
+      - "32768"
+      - "--parallel"
+      - "1"
+      - "--no-webui"
+      - "--no-slots"
+      - "-to"
+      - "3600"
+    user: "10001:10001"
+    networks: [video-model]
+    volumes:
+      - "${VIDEO_MODEL_DIR:-./models}:/models:ro"
+    # Caps from decision 0032: cpus = half the VM's cores (8 -> 4); 8 GiB (weights 4.4 GiB + key-value cache 1.75 GiB
+    # + buffers, an estimate until the gate 2 run). Equal memory and swap limits, so that the container cannot use
+    # swap to get past the cap.
+    cpus: ${VIDEO_MODEL_CPUS:-4}
+    mem_limit: ${VIDEO_MODEL_MEM:-8g}
+    memswap_limit: ${VIDEO_MODEL_MEM:-8g}
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Loading 4.4 GiB of weights takes a while.
+      start_period: 120s
+    restart: on-failure:5
+
 networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
+    internal: true
+  # Same for the model service (decision 0032, gate 3).
+  video-model:
     internal: true
