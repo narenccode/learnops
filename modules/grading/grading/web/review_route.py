@@ -56,8 +56,7 @@ SELECT v.id, v.assignment_idnumber, v.learner_ref, v.state, ds.status,
             THEN (SELECT sum(d.score) FROM grading.draft d WHERE d.draft_set_id = ds.id) END,
        (SELECT count(*) FROM grading.draft d WHERE d.draft_set_id = ds.id AND d.status = 'flagged'),
        (SELECT count(*) FROM grading.draft d WHERE d.draft_set_id = ds.id
-            AND d.status = 'unavailable'),
-       count(*) OVER ()
+            AND d.status = 'unavailable')
 FROM grading.submission_version v
 LEFT JOIN LATERAL (
     SELECT s.id, s.status FROM grading.draft_set s
@@ -67,6 +66,11 @@ WHERE v.site_id = %s AND v.moodle_course_id = %s AND v.state <> 'stale'
 ORDER BY v.assignment_idnumber, v.learner_ref, v.id
 LIMIT %s OFFSET %s
 """
+# Counted on its own, so a page past the last one still reports the course's total (review of #503).
+COUNT: Final = (
+    "SELECT count(*) FROM grading.submission_version "
+    "WHERE site_id = %s AND moodle_course_id = %s AND state <> 'stale'"
+)
 VERSION: Final = (
     "SELECT v.id, v.assignment_idnumber, v.learner_ref, v.state, s.parsed "
     "FROM grading.submission_version v "
@@ -126,7 +130,8 @@ class PostgresReviews:
     def page(self, access: CourseAccess, number: int) -> dict[str, Any]:
         course = access.course
         try:
-            with self._connect(read_only=True) as conn:
+            # One transaction, so the total and the page see the same versions.
+            with self._connect(read_only=True) as conn, conn.transaction():
                 rows = conn.execute(
                     LIST,
                     (
@@ -136,12 +141,15 @@ class PostgresReviews:
                         (number - 1) * PAGE_SIZE,
                     ),
                 ).fetchall()
+                (total_count,) = conn.execute(
+                    COUNT, (course.site_id, course.moodle_course_id)
+                ).fetchone()
         except Exception as error:  # noqa: BLE001 - driver text can contain the DB address
             _down("review.list", error)
         return {
             "page": number,
             "page_size": PAGE_SIZE,
-            "total": int(rows[0][8]) if rows else 0,
+            "total": int(total_count),
             "submissions": [
                 {
                     "version": str(v_id),
@@ -153,7 +161,7 @@ class PostgresReviews:
                     "flagged": int(flagged),
                     "unavailable": int(unavailable),
                 }
-                for v_id, idnumber, learner, state, draft_status, total, flagged, unavailable, _ in rows
+                for v_id, idnumber, learner, state, draft_status, total, flagged, unavailable in rows
             ],
         }
 

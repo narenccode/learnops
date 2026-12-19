@@ -226,6 +226,9 @@ def test_the_list_is_paged_and_a_bad_page_is_refused_without_repeating_it(
     last_page = (total + PAGE_SIZE - 1) // PAGE_SIZE
     last = web.get(f"/api/courses/6/submissions?page={last_page}").json()
     assert len(last["submissions"]) == total - (last_page - 1) * PAGE_SIZE
+    # Past the last page: no rows, but the course's total is still reported (review of #503).
+    beyond = web.get(f"/api/courses/6/submissions?page={last_page + 1}").json()
+    assert beyond["submissions"] == [] and beyond["total"] == total
     for bad in ("0", "-1", "two", "1e3", "9999999"):
         response = web.get(f"/api/courses/6/submissions?page={bad}")
         assert response.status_code == 400 and bad not in response.text
