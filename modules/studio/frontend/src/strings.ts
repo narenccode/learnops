@@ -82,7 +82,7 @@ export const strings = {
     "Reload the page to see the newest text. Your changes here are kept until you reload, so copy them first.",
   reload: "Reload the page",
   previewing: "Making the preview…",
-  previewUnsaved: "This preview shows the text above, saved or not.",
+  previewUnsaved: "This preview shows the text you wrote, saved or not. Choose Write to keep editing.",
   protectedNote: "This activity cannot be changed in Studio.",
   orderReset: "The activities are back in their first order.",
 } as const;
