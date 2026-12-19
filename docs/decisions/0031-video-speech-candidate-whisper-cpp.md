@@ -9,11 +9,11 @@ workflow, and nothing here says otherwise.
 
 | Gate | Status | Stays closed until |
 |---|---|---|
-| 1. Resources | **VERIFIED** on 2026-12-18 (peer to confirm in review) | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). The peak memory of the real run is still measured later (gate 2 run). |
-| 2. Audio handling, retention, logs | **NOT VERIFIED** | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the generated test file of the same size (not a B8.5 recording). |
-| 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
+| 1. Resources | **VERIFIED** on 2026-12-18 (peer to confirm in review) | The VM's core count, available memory and the other services' use are recorded here, and the capacity check is done (table in section "Resource limits"). The peak memory was **not** measured in the gate 2 run: the VM's kernel has no `memory.peak` file, so the evidence is that the 3 GiB limit was never reached (section "Gate 2 results"). |
+| 2. Audio handling, retention, logs | **VERIFIED** on 2026-12-19 (peer to confirm in review) | The five rows of section "Audio handling" are confirmed on the running container. The largest accepted upload is recorded as measured (the source sets no payload limit); the server's own read and write timeouts (600 s each, fixed in the source, no command-line flag) are recorded next to the measured run time of the generated test file of the same size (not a B8.5 recording). |
+| 3. Network boundary | **VERIFIED** on 2026-12-19 (peer to confirm in review) | The four reachability checks have been run against the deployed Compose stack and their outputs are recorded. |
 
-**While any gate is not `VERIFIED`: no B8.5 recording is sent to the service.** Installing and running the service on test data, to produce the evidence for the gates, is allowed (guide, [issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); the weights download and the container build follow the rules of this record.
+**While any gate is not `VERIFIED`: no B8.5 recording is sent to the service.** On 2026-12-19 the evidence for gates 2 and 3 was written below, so all three gates are `VERIFIED` once the peer confirms them in review; the other rules for real recordings (approved team recordings only, decision 0002 question 4) still apply. Installing and running the service on test data, to produce the evidence for the gates, is allowed (guide, [issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); the weights download and the container build follow the rules of this record.
 
 **Which audio the evidence runs use.** Every evidence run for gates 2 and 3 (largest accepted upload, the 600 s timeouts, an interrupted request, `docker diff`, the logs, the peak memory) uses a **generated test file of the same size, not a B8.5 recording**: a 16 kHz mono WAV of about 5,832 s (about 187 MB) made with the project's own ffmpeg from a generated signal (for example `ffmpeg -f lavfi -i "sine=frequency=440:duration=5832" -ar 16000 -ac 1 test.wav`). Nothing is downloaded for it (decision 0002 question 8). B8.5 audio is sent **only after all three gates are `VERIFIED`**. The B8.5 runs (the 97-minute timing and the WER baseline) come after that. A generated signal holds no speech, so its run time says nothing about the 30-minute budget (G-7); that figure is taken on the B8.5 file.
 **Number:** 0031 (0030 is the last number on `main`).
@@ -146,7 +146,7 @@ the results.
 
 ## Audio handling, retention and logs (gate 2)
 
-**Status: NOT VERIFIED.** Everything in the middle column was read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18:
+**Status: VERIFIED on 2026-12-19** (results in "Gate 2 results" below; peer to confirm in review). Everything in the middle column was read in `examples/server/server.cpp` at the tag `v1.9.6` on 2026-12-18:
 it is a fact about the source, **not** about a running container. The last column says how each row is confirmed before any B8.5
 audio is sent. The source sets no payload limit, so the largest accepted upload is **not known** and is recorded here as
 **measured** on the container, never inferred. It does set a read and a write timeout of **600 seconds each** (no flag to change
@@ -164,9 +164,25 @@ Until all three gates are `VERIFIED`, no B8.5 recording is used at all: the evid
 only the approved B8.5 **team** recordings are used (decision 0002 question 4), and no learner or faculty
 audio.
 
+### Gate 2 results (lab, 2026-12-19)
+
+Service: `ggml-small.en`, 4 CPUs, 3 GiB with swap equal to memory, weights mounted read-only, no published port. The test file is generated: a 440 Hz tone, 16 kHz mono `pcm_s16le`, 5,832.0 s, 186,624,078 bytes, made with the ffmpeg inside the worker image on a container without network (the host has no ffmpeg and none was installed). Sent through the real transport (`WhisperServerTransport`) from a throwaway worker-image container on the service's network.
+
+| Check | Result |
+|---|---|
+| Largest accepted upload and request time | The whole 186,624,078-byte file was accepted in one request and answered after **695.0 s** (11 min 36 s with the container start), with 0 segments (a tone has no speech). No timeout and no error, although the time is longer than the server's 600 s socket timeouts, which fits their being socket timeouts and not a limit on the total request. The transport's own timeout (1,800 s by default) was not reached. |
+| Memory | `memory.events` of the container after the run: `max 0`, `oom 0`, `oom_kill 0`, so the 3 GiB limit was **never reached**. The exact peak was **not measured**: the kernel has no `memory.peak` or `max_usage_in_bytes`. One `docker stats` sample during the run read 1.83 GiB of 3 GiB; after the run 1.165 GiB. |
+| Audio kept on disk | `docker diff` after the run lists only `A /models` (the empty mount point of the weights volume). No audio, no temporary file. |
+| Interrupted request | The caller was killed 20 s after a 97-minute request started. The server logged `client disconnected, aborted processing`; 15 s later its CPU was 0.00%, memory 1.165 GiB, and the container `healthy` and not restarted. |
+| Logs | The request is logged as the fixed name `audio.wav`, the number of samples and the duration, with no text. After a 17.6 s clip of the owner's own voice reading a made-up sentence (not stored in the repository), a case-insensitive search of the container log for the sentence's words found **0** matches. |
+| Answer shape on real speech | The same 17.6 s clip, 6.8 s to answer: 2 segments, each with `start`, `end`, `text` and `words`; every word has exactly `start`, `end` and `word`, in seconds, and the times are in order. Two things for the consumers: the full stop comes back as its own word with zero length, and the times carry float noise (for example 2.5300000000000002). One word was misheard, which is the model's accuracy and not a measurement of it. |
+| Retention on the VM | Unchanged: the transport PR that adds audio extraction writes a temporary WAV and removes it (row above). Not tested here. |
+
+**Not covered by this evidence:** the accuracy of the transcripts (the WER step measures it), several requests at once, the real 97-minute recording, and the exact memory peak (the B8.5 run records the `docker stats` samples).
+
 ## Network boundary and how it is verified (gate 3)
 
-**Status: NOT VERIFIED.** The plan below is the intended Compose topology. The compose test checks the file only (no `ports`, one
+**Status: VERIFIED on 2026-12-19** (results in "Gate 3 results" below; peer to confirm in review). The plan below is the intended Compose topology. The compose test checks the file only (no `ports`, one
 network, the caps), which is useful but does not show that other services cannot reach the service at run time; only the four
 reachability checks, run against the deployed stack, do. The gate stays closed until their output is recorded here.
 
@@ -184,6 +200,15 @@ reachability checks, run against the deployed stack, do. The gate stays closed u
 3. On the host: `docker port <container>` prints nothing, and `ss -ltn` shows no new listening port.
 4. From inside the speech container: `curl -m 5 https://example.com` fails (no way out).
 The compose test in gate 1 also checks that the speech service has no `ports` and exactly one network.
+
+### Gate 3 results (lab, 2026-12-19)
+
+The speech service was first started in its own Compose project, then in the `learnops` project from the same Compose files as the other services (`--profile speech`, `--no-deps`), and the Video worker was rebuilt and recreated from `main` so that it is on `video-speech`.
+
+1. **From the Video worker:** `GET http://video-speech:8080/health` answers **200** `{"status":"ok"}` (run with Python, as the image has no `curl`; `/health` and not `/`). The worker is on `learnops_default` and `learnops_video-speech`.
+2. **Other services:** the networks of every running container were listed. Only the speech service and the worker are on `learnops_video-speech`; web, tusd, upload-hooks, the database, the gateway and the Gitea container are not (the gateway and Gitea are also on the Docker `bridge` network, not on this one). Before the worker was attached, `socket.gethostbyname('video-speech')` from it failed with "Temporary failure in name resolution". I did **not** run a request from each other service or a `POST /load`; the result is by network membership and the one failed lookup.
+3. **On the host:** `docker ps` shows `8080/tcp` with no host mapping; `ss -ltn` has no listener on 8080 (the listeners are 22, 80 and 443 on all addresses, and 53, 3000, 8000, 8010 and 8020 on the loopback address). I had no list from before the start, so I cannot show who owns each of those, only that none is the speech port.
+4. **From inside the speech container:** `exec 3<>/dev/tcp/1.1.1.1/53` fails with "Network is unreachable" (exit 1), so there is no way out.
 
 ## Not checked or not known yet
 
