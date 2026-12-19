@@ -17,6 +17,9 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -60,13 +63,20 @@ RETURNING v.id, v.validation_attempts, v.storage_path, v.content_hash
 
 _GIVE_UP = """
 UPDATE studio.package_version
-   SET validation_state = 'failed', validation_result = %s, validation_lease_expires_at = NULL
+   SET validation_state = 'failed', validation_result = %s, validation_lease_expires_at = NULL,
+       validation_claimed_by = NULL
  WHERE validation_state = 'running' AND validation_lease_expires_at < now() AND validation_attempts >= %s
 """
 
 _FINISH = """
 UPDATE studio.package_version
-   SET validation_state = %s, validation_result = %s, validation_lease_expires_at = NULL
+   SET validation_state = %s, validation_result = %s, validation_lease_expires_at = NULL,
+       validation_claimed_by = NULL
+ WHERE id = %s AND validation_claimed_by = %s AND validation_state = 'running'
+"""
+
+_RENEW = """
+UPDATE studio.package_version SET validation_lease_expires_at = now() + make_interval(secs => %s)
  WHERE id = %s AND validation_claimed_by = %s AND validation_state = 'running'
 """
 
@@ -120,7 +130,8 @@ def process_one(
     job = claim_next(connection, worker_id, lease_seconds=settings.worker_lease_seconds)
     if job is None:
         return False
-    state, result = _run(store, settings, job)
+    with _lease_kept(connection, job, worker_id, settings.worker_lease_seconds):
+        state, result = _run(store, settings, job)
     recorded = finish(connection, job.id, worker_id, state, result)
     log.info(
         "validation_finished",
@@ -131,6 +142,45 @@ def process_one(
         },
     )
     return True
+
+
+@contextmanager
+def _lease_kept(
+    connection: psycopg.Connection[Any],
+    job: Job,
+    worker_id: str,
+    lease_seconds: float,
+) -> Iterator[None]:
+    """Renew the lease while the block runs, so that a long validation is not taken by another worker.
+
+    A thread does it, because one step (the validator, the rules) can outlast a lease; a psycopg
+    connection may be shared between threads. A worker that stops takes the thread with it, so its
+    lease still runs out."""
+    done = threading.Event()
+    interval = lease_seconds * 0.33
+
+    def renew() -> None:
+        while not done.wait(interval):
+            try:
+                held = connection.execute(
+                    _RENEW, (lease_seconds, job.id, worker_id)
+                ).rowcount
+            except psycopg.Error:
+                log.warning(
+                    "validation_lease_not_renewed",
+                    extra={"action": "validation", "version_id": str(job.id)},
+                )
+                return
+            if held != 1:
+                return  # another worker has it; finish() will record nothing
+
+    keeper = threading.Thread(target=renew, daemon=True)
+    keeper.start()
+    try:
+        yield
+    finally:
+        done.set()
+        keeper.join()
 
 
 def _run(store: MediaStore, settings: Settings, job: Job) -> tuple[str, dict[str, Any]]:

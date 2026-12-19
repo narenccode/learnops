@@ -8,8 +8,10 @@ the SQL. Only the B1 rules run here; the checker's rules wait for Module 2's sha
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import logging
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -174,6 +176,32 @@ def test_a_worker_that_lost_the_version_records_nothing(world: World) -> None:
         world.db, made.current.id, "worker-a", "done", {"ok": True}
     )
     assert world.state(made.current.id)[:2] == ("running", None)
+
+
+def test_a_validation_that_outlives_its_first_lease_is_not_taken_by_another_worker(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = world.stored()
+    taken: list[object] = []
+    real = validations.validate_package
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(3)  # twice the lease
+        taken.append(validations.claim_next(world.db, "worker-b", lease_seconds=60))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(validations, "validate_package", slow)
+    short = dataclasses.replace(SETTINGS, worker_lease_seconds=1.5)
+    assert validations.process_one(world.db, world.store, short, worker_id="worker-a")
+    assert taken == [None]
+    state, _, attempts, _ = world.state(made.current.id)
+    assert (state, attempts) == ("done", 1)
+
+
+def test_a_finished_version_names_no_worker(world: World) -> None:
+    made = world.stored()
+    world.run()
+    assert world.state(made.current.id)[3] is None
 
 
 def test_the_log_holds_no_text_of_the_package(
