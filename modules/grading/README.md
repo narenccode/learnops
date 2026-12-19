@@ -273,6 +273,17 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
   A version that is `stale`, has no usable draft set, has a criterion not approved (or rejected or revoked),
   or whose table total is not the assignment's maximum grade (`grade_scale_mismatch`) is refused, and the job
   ends failed with that code. Nothing is sent.
+- **Moodle-side preconditions, before anything is recorded** (design §10.1; one function,
+  `check_preconditions`, so the coming `grading write --dry-run` and `--check` report what the write would do):
+  the assignment is graded in points (`not_graded_in_points`, precondition 5), marking workflow is on
+  (`marking_workflow_off`, 3), and multiple marking is off: `markingallocation` present and 0
+  (`multiple_marking`, 12; absent is refused). **Precondition 2:** the learner's submission is read again, and
+  if its attempt, time modified or status differ from the fetch snapshot (or the learner's row is gone), the
+  version becomes `stale` and the job fails `submission_changed`: the next fetch makes a new version. A snapshot
+  without those fields blocks the write (`snapshot_incomplete`, design §5.4).
+- **The grade and state before** are read and kept in `write_attempt.previous_state` (design §10.1 step 1), for
+  the mentor's undo by hand: the grade (or none, or not readable) and the marking state. The feedback comment
+  is recorded as not readable: no B4 function returns it before release (lab check 6).
 - The grade is the sum of the approved scores. The feedback is one block per criterion (name, score out of
   points, the approved feedback), the text the mentor saw.
 - Order (design §10.1): a `grading.write_attempt` row with status `intent` first, keyed by the version and the
@@ -302,10 +313,7 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
 - `--dry-run` and `--check` list only queued write jobs: a write job is never reclaimed, so a crashed one is not
   shown as one the worker would claim.
 - **Not yet:** the `grading write` command and the web route that queue write jobs, and the review pages that
-  make the approval events. **Design §10.1 precondition 2** (Moodle's current submission state equals the
-  fetch snapshot) and the attempt's `previous_state` (design step 1) are **not built**: the worker does not
-  re-read the submission. They come in the pull request that adds the `grading write` command, before anything
-  queues a write (review on #468). Tested on fakes only: no lab write through the worker yet.
+  make the approval events. Tested on fakes only: no lab write through the worker yet.
 - **Undo:** a written grade is undone by the mentor in Moodle while it is unreleased (manual undo, the guide on
   #186); LearnOps does not write it back. The library's write and undo steps were checked on the lab in L4.
 
