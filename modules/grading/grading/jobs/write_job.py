@@ -64,7 +64,7 @@ from moodle_ws.grade_write import (
 from moodle_ws.http_transport import TransportLimits, load_limits
 
 from .. import messages
-from .queue import Database
+from .queue import Database, Job, still_held
 from .runner import Failed, Handler, JobContext
 
 ACTOR: Final = "system:grading-write"
@@ -105,12 +105,17 @@ class SendStopped(MoodleError):
 class SendGate:
     """Opened by `write_version` once the attempt's intent is recorded; checked right before the send."""
 
-    def __init__(self, database: Database, lease_lost: threading.Event) -> None:
-        self.database, self.lease_lost = database, lease_lost
+    def __init__(
+        self, database: Database, lease_lost: threading.Event, claim: Job
+    ) -> None:
+        self.database, self.lease_lost, self.claim = database, lease_lost, claim
         self.attempt: uuid.UUID | None = None
 
     def check(self) -> None:
         if self.lease_lost.is_set() or self.attempt is None:
+            raise SendStopped(messages.WRITE_SEND_STOPPED)
+        # The database's lease, not only the keeper's event, which is set late (review on #468).
+        if not still_held(self.database, self.claim):
             raise SendStopped(messages.WRITE_SEND_STOPPED)
         still_open = self.database.execute(
             "SELECT 1 FROM grading.write_attempt WHERE id = %s AND status = 'intent' "
@@ -645,7 +650,7 @@ def write_handler(
             raise Failed("moodle_site_not_configured") from None
         database = connect()
         try:
-            gate = SendGate(database, context.lease_lost)
+            gate = SendGate(database, context.lease_lost, job)
             client = MoodleClient(site, GatedTransport(transport(), gate))
             # The status is not used: every outcome, `in_progress` included, ends this job as done.
             # A write job is never retried, and `in_progress` means another worker holds the attempt

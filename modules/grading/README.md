@@ -337,7 +337,9 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
   written again (`already_ended`). LearnOps never writes again by itself (B4 R11): the mentor decides.
 - **A worker that gave up on a job never sends late.** The runner cannot stop a handler thread past its time
   limit, so the send is gated: right before `mod_assign_save_grade` the transport checks that the job's lease is
-  still held and that the attempt is still `intent` and younger than `SEND_WINDOW_S` (120 s, database time);
+  still held, both the keeper's `lease_lost` event and the database row (the same job, still `running`, this
+  worker as owner, this claim's attempt count, lease not expired), since the event is set only after a renewal
+  fails; and that the attempt is still `intent` and younger than `SEND_WINDOW_S` (120 s, database time);
   otherwise nothing is sent and the attempt ends `refused` (`send_stopped`; the same approval is never written
   twice, so the mentor approves again to write it; `grading write --dry-run` shows the explanation). A lease lost
   before the intent records nothing (`lease_lost`). The recovery wait is the send window plus the longest one
