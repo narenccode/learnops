@@ -2,10 +2,10 @@
 
 **State:** `checker check` (a Course Studio package folder or a `.mbz` backup) and `checker diff` are
 built. The other commands exit with `2`, so one that did nothing is never mistaken for a passed check.
-The rules are also a library (`checker.rules.run_rules`, which takes a B2 course model read with
-`checker.rules.parse_model`).
-`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
-`build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
+The rules are a shared library, [libs/course_rules](../../libs/course_rules/README.md) (`run_rules`, which takes
+a B2 course model read with `parse_model`).
+`course_rules.build_package_model` builds that model from a Course Studio package (FR-C-01), and
+`checker.builders.build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
 ## Compare two course models
 
@@ -108,6 +108,17 @@ PYTHONPATH=libs:modules/checker python -m checker integration --check
 PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz>
 PYTHONPATH=libs:modules/checker python -m checker integration --undo <run-id>
 ```
+
+**A backup that Course Studio built (FR-C-08, FR-S-06).** Add `--build-id <id>`, the id on the Studio build page
+(1 to 64 letters, digits, dots, dashes or underscores). The check stage then reads that backup instead of the sample
+package (a backup the checker cannot read fails the check stage; the restore still runs), and the build stage is
+`pass` only when the backup restored. The run folder gets `restore-<id>-5.3.json` with four fields: `build_id`,
+`moodle_version` (`5.3`), `outcome` (`passed` or `failed`) and `message`. Studio records it with its own command; the
+harness never opens Studio's database (design item 40). A result is written only when the backup restored or Moodle itself refused it (its own error notification was on
+the page). If the harness itself fails (a timeout, a missing control, no course id), no file is written, the build
+stays pending in Studio and the run says so: run it again. The error notification Moodle shows is not yet seen on
+the real lab; until a deliberately broken backup is run there, only the known notification styles count as a refusal.
+Without `--build-id` the build stage stays "not run".
 
 You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
 (`check.json`; an error finding fails the run), then restores the backup into a **new** course

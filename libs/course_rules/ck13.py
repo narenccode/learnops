@@ -5,7 +5,7 @@ from typing import Any
 
 from contracts.availability import PREVIOUS_ACTIVITY
 
-from .. import messages
+from . import messages
 from .result import Result, State
 from .unlock import Node, nodes, waits
 

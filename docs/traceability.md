@@ -409,7 +409,7 @@ Not claimed:
 ### Shared media extractor and CK-12 (FR-C-01, FR-C-03), Release 1
 
 Files: `libs/contracts/media_refs.py` (the one extractor, no new dependency: standard-library
-`html.parser`), `modules/checker/checker/rules/ck12.py`, tests in
+`html.parser`), `libs/course_rules/ck12.py`, tests in
 `libs/contracts/tests/test_media_refs_extractor.py` and
 `modules/checker/tests/rules/test_rules_ck12.py`. No contract changes.
 
@@ -431,7 +431,7 @@ Not claimed:
 
 ### Package to B2 model builder (FR-C-01), Release 1
 
-Files: `modules/checker/checker/builders/package.py`; tests in
+Files: `libs/course_rules/package.py`; tests in
 `modules/checker/tests/builders/test_package_builder.py`. No contract changes. The mapping is
 decision 0003 (#4 synthetic cmids, #7 nulls, #8 dates in the site time zone, #16 marking workflow
 null, #17 and #25 total points, #19 `submit`), applied as written.
@@ -786,7 +786,7 @@ PRD G-2 and C2.7 (FR-C-03, rules CK-01 to CK-13), which is made in Release 1.
 | B8.2 is unchanged (SHA-256 of every file) and B8.3 holds no secrets or email addresses | B8.2, C-07 | `test_b82_is_unchanged`, `test_no_secrets_or_learner_data` |
 | Scripted CK-08 fixture maker (`testdata/b8-3-planted-errors/make_ck08_fixture.py`): discovers activity ids, changes one criterion to an unused id, keeps the activity, adds no idnumber, records SHA-256 before and after, labels the output synthetic; `--dry-run`, `--check`, undo = delete the outputs; refuses unsafe archives and DTD/entity XML; reads `completion.xml` at the archive root and updates its size line in `.ARCHIVE_INDEX`; never overwrites a file and removes a partial output if writing fails. Tested on synthetic backups and, when it has been downloaded, on the released B8.1 backup alone (layout checked 2026-11-28); that does **not** cover the merged B8.2 + B8.1 backup, whether Moodle checks `.ARCHIVE_INDEX` on restore, or CK-07 non-triggering, which stay PENDING (when this maker was added; CK-08 has since been built as a release file, is `assertable: true` and is asserted in `modules/checker/tests/test_planted_errors.py`) | B8.3, C2.3, rules A7-9 | `libs/contracts/tests/test_b8_3_ck08_fixture_maker.py` (35 test cases; 3 of them run only when the released B8.1 backup is downloaded) |
 | Scripted CK-06 duplicate-idnumber fixture maker (`testdata/b8-3-planted-errors/make_ck06_duplicate_fixture.py`): Moodle refuses a second activity with an idnumber already in the course (lab probe, 29 Nov 2026), so, under the guide's answer 6 on issue #256, one activity is given the idnumber of another in its `module.xml` (and grade item); both activities stay; sizes of edited files updated in `.ARCHIVE_INDEX`; records SHA-256 before and after, labels the output synthetic; `--dry-run`, `--check`, undo = delete the outputs; reuses the CK-08 tool's archive reader and writer. Tested on synthetic backups; also run on 30 Nov 2026 on the approved temporary B8.2 v2 baseline (one `module.xml`, 906 to 905 bytes, `--check` passes; rebuilt by a peer with the same SHA-256 as the file in the release `testdata-b8-3-v1`); it does not show that no other rule fires (no checker exists yet) | B8.3, C2.3 | `libs/contracts/tests/test_b8_3_ck06_duplicate_fixture_maker.py` |
-| Ten `.mbz` variants (CK-01, 04, 05, 06 twice, 07, 08, 10, 11, 13) built on Moodle 5.3 and published as the release `testdata-b8-3-v1` (not in Git): eight with Moodle's own screens, two synthetic (CK-06 duplicate, CK-08); each compared with its baseline by idnumber, a hand comparison, no checker run; Moodle behaviour and open questions recorded in [0022](decisions/0022-b8-3-lab-results-moodle-5-3.md) | C-03, B8.3, C2.3 | `test_built_mbz_variant_names_its_release_file_and_says_if_synthetic`, `test_status_matches_input_kind` in `libs/contracts/tests/test_b8_3_planted_errors.py` (they check the YAML entries, not the `.mbz` files); built on Moodle 5.3 only for Release 0 (the guide, issue #112, item 22; see [0014](decisions/0014-b8-3-mbz-variants-moodle-5-3.md) and the [register](decisions/README.md)) |
+| Ten `.mbz` variants (CK-01, 04, 05, 06 twice, 07, 08, 10, 11, 13) built on Moodle 5.3 and published as the release `testdata-b8-3-v3` (not in Git; v3 replaces the v1 release's v2 baselines): eight with Moodle's own screens, two synthetic (CK-06 duplicate, CK-08) rebuilt from the v3 baselines on 18 December 2026; each compared with its baseline by idnumber, and the checker reports each planted error (a lab run on 18 December 2026, except CK-07, which needs the B8.1 template model); Moodle behaviour and open questions recorded in [0022](decisions/0022-b8-3-lab-results-moodle-5-3.md) | C-03, B8.3, C2.3 | `test_built_mbz_variant_names_its_release_file_and_says_if_synthetic`, `test_status_matches_input_kind` in `libs/contracts/tests/test_b8_3_planted_errors.py` (they check the YAML entries, not the `.mbz` files); built on Moodle 5.3 only for Release 0 (the guide, issue #112, item 22; see [0014](decisions/0014-b8-3-mbz-variants-moodle-5-3.md) and the [register](decisions/README.md)) |
 | D2 demo: `checker check <package> --json` runs the B1 validator on a package; four B1-level planted packages (`missing-body`, `duplicate-id`, `protected-id`, `invalid-mode`, a subset of B8.3) each give exactly one error, listed in `answer.yaml` with `layer: B1`. No CK rule runs; no requirement ID is implemented (interim demo, issue #107) | B8.3, C2.3; OPS-05, C-05 (CLI options) | `libs/contracts/tests/test_b8_3_planted_errors.py` (folders listed as B1 variants) and `scripts/demos/tests/test_demo_d2_course_package_checker.py` (40 tests) |
 | The Checker design text agrees with itself and with the decisions it cites (Moodle 5.3 only; CK-02 as an explaining rule, decided by the guide on 29 November 2026 (§12 item 24); the CK-07/CK-08 boundary as the guide accepted it on 29 November 2026 (decision 0003 #4, #9, #18 and #21), with its unsettled points listed in §12 item 25; CK-08 judging only references that are present, with three criterion examples valid against the B2 schema; one `not checked` state with an item in every JSON entry; the B4 boundary), and the CK-08 expected reason keeps `also_expected: []`. Text consistency only: no checker exists. Approval of the design is the guide's decision and no test enforces it | C2.3, C2.7, C-03; FR-C-03, FR-C-04 (design, Release 1) | `test_moodle_5_3_only_no_second_site`, `test_json_example_summary_matches_its_entries`, `test_report_never_says_clean`, `test_ck_02_is_in_every_explained_by_list`, `test_ck_02_is_everywhere_described_as_decided`, `test_ck_07_and_ck_08_boundary_is_written_down`, `test_ck_08_examples_are_the_three_required_cases_and_agree_with_the_rule`, `test_ck_08_examples_are_valid_b2_criteria`, `test_b4_is_not_claimed_to_supply_idnumbers`, `test_ck_08_expected_reason_keeps_also_expected_empty`, `test_ck_02_variant_does_not_claim_an_explained_item`, `test_guide_answers_are_recorded_as_decided_and_the_open_items_stay_open` (in `libs/contracts/tests/test_checker_design_consistency.py`) |
 | The checker finds 100 % of the planted errors and nothing on B8.2 | C2.7, G-2 | **Not tested**: the checker does not exist (Release 1). The tests above check the dataset only |
@@ -1352,7 +1352,7 @@ Files: `modules/checker/checker/`, tests in `modules/checker/tests/test_checker_
 | A crash exits `2`, never `1` ("problems found"), and shows only the error class; text the console cannot show is escaped | OPS-05, C-06 | `test_an_unexpected_error_is_exit_2_and_named_by_class_only`, `test_a_path_the_console_cannot_show_does_not_crash` |
 | An unknown argument is refused and its value is not repeated | OPS-05, C-06 | `test_an_unknown_argument_is_refused_without_its_value` (`test_checker_unknown_arguments.py`) |
 
-## Course Checker rules CK-06, CK-10 and CK-11 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-06, CK-10 and CK-11 (`libs/course_rules`), Release 1
 
 Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model supplied by the caller; no model builder
 (FR-C-01), report (FR-C-04) or command uses them yet, and no B8.3 planted error has been run. Tests:
@@ -1366,7 +1366,7 @@ Part of FR-C-03: **FR-C-03 is not complete.** The rules run on a B2 model suppli
 | CK-10: a graded assignment without marking workflow is a finding; unknown is `not checked`; an ungraded assignment is not judged | FR-C-03, B1.2 rule 4, C-09 | `test_ck10_a_graded_assignment_without_marking_workflow`, `test_ck10_an_assignment_without_idnumber_is_named_by_title_and_section`, `test_ck10_an_item_without_title_is_still_named`, `test_ck10_an_ungraded_assignment_is_not_judged`, `test_ck10_an_unknown_marking_workflow_is_not_checked`, `test_ck10_a_package_model_is_not_checked` |
 | CK-11: an H5P activity with a grade item is a finding | FR-C-03, B7 | `test_ck11_a_practice_activity_with_a_grade_item`, `test_ck11_judges_only_h5p`, `test_ck11_also_applies_to_a_package_model` |
 
-## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-03, CK-04, CK-05, CK-09 and CK-13 (`libs/course_rules`), Release 1
 
 Part of FR-C-03: **FR-C-03 is not complete** (CK-01, CK-02, CK-07, CK-08, CK-12 are not built; no model builder,
 report or command; no B8.3 planted error has been run). Tests:
@@ -1408,7 +1408,7 @@ on the B2 contract examples with small changes.
 Not claimed: no model built from a real course has been compared (the model builders are not merged), and B2
 holds no body text, marking-table rows or submission types.
 
-## Course Checker rules CK-07 and CK-08 (`modules/checker/checker/rules`), Release 1
+## Course Checker rules CK-07 and CK-08 (`libs/course_rules`), Release 1
 
 Files: `ck07.py`, `ck08.py`, `references.py`; tests in
 `modules/checker/tests/rules/test_rules_ck07_ck08.py`, on small made-up B2 models.
@@ -1777,7 +1777,7 @@ Moodle 5.3 lab on 7 December 2026.
 | Moodle 5.3 source (review on #318): warning code 3 "No submissions found" for an assignment asked for with an empty entry is an empty list and blocks no other assignment; any other warning (code 1 included) refuses the read; a description Moodle does not show yet is `None`, half of one is refused; a course id must be a whole number | Design §4.1; MOODLE_503_STABLE `mod/assign/externallib.php` | `test_no_submissions_comes_with_warning_3_and_is_an_empty_list`, `test_warning_3_for_one_assignment_does_not_block_the_others`, `test_any_other_warning_still_refuses_the_read`, `test_warning_3_with_rows_is_refused`, `test_a_hidden_description_is_none_and_does_not_block_the_course`, `test_half_a_description_is_refused`, `test_a_course_id_that_is_not_a_whole_number_is_refused` |
 | Bad ids are refused before sending; an answer that does not fit (warning, wrong type, missing field, other course or assignment) is `UnexpectedResponse`, never partial data | Design §4.1 | `test_a_bad_course_id_is_refused_before_sending`, `test_bad_assignment_ids_are_refused_before_sending`, `test_an_assignments_answer_that_does_not_fit_is_refused`, `test_a_submissions_answer_that_does_not_fit_is_refused` |
 
-## Course Checker learner-path simulation, CK-01 and CK-02 (`modules/checker/checker/rules`), Release 1
+## Course Checker learner-path simulation, CK-01 and CK-02 (`libs/course_rules`), Release 1
 
 **FR-C-02 and FR-C-03 are not complete:** no model builder, report or command; CK-07 and CK-08 are not built here; no
 B8.3 planted error has been run. Tests: `modules/checker/tests/rules/test_rules_ck01_ck02.py`.
@@ -2073,7 +2073,7 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 
 ## Course Checker integration harness (`modules/checker/checker/integration.py`, `harness_browser.py`), Release 1
 
-FR-C-08, part: **not complete** (no Studio build, no grading or video smoke test). Lab runs on Moodle 5.3+,
+FR-C-08, part: **not complete** (no grading or video smoke test; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
 run and reported by the module owner, on the branch before merge. 11 December 2026 (before the check stage
 was added): restore, enrol and 25 of 25 role checks passed, and `--undo` deleted a restored course.
 **15 December 2026**, over https with the temporary merged-baseline backup (v3): the check, restore, enrol and
@@ -2087,6 +2087,7 @@ harness enrolling the test accounts (decision 0030).
 | One command restores, enrols, tests roles and writes one report; stages that cannot run are listed | FR-C-08 | `test_a_clean_run_restores_enrols_tests_and_writes_one_report`, `test_stage_order_puts_enrolment_before_sign_in` |
 | The sample package is checked, its report saved; an error finding fails the run and the other stages still run | FR-C-08 | `test_the_check_stage_reads_the_sample_course_and_saves_its_report`, `test_an_error_in_the_course_fails_the_run_but_the_other_stages_still_run`, `test_a_missing_time_zone_stops_the_run_before_any_sign_in` |
 | A failed stage fails the run and the later ones are "not run" | FR-C-08 | `test_a_failed_restore_stops_the_later_stages_and_exits_1`, `test_a_failing_role_check_makes_the_run_fail` |
+| A Studio build (`--build-id`) is checked from its backup and reported as one JSON per build and Moodle version: `build_id`, `moodle_version`, `outcome`, `message`; `passed` only when it restored | FR-C-08, FR-S-06 | `test_a_studio_build_that_restores_writes_one_json_with_four_fields`, `test_a_build_that_moodle_rejects_is_reported_failed`, `test_a_harness_fault_writes_no_result_so_the_build_stays_pending`, `test_a_course_id_not_found_after_the_restore_writes_no_result`, `test_moodles_own_error_page_is_a_rejection_but_a_silent_page_is_not`, `test_a_build_the_checker_cannot_read_fails_the_check_but_is_still_restored`, `test_a_run_without_a_build_id_writes_no_build_result`, `test_a_build_id_that_is_not_a_plain_id_stops_the_run_before_any_sign_in` |
 | Undo deletes exactly the recorded courses, even one made before a failure, and keeps what it cannot delete | Design 6.3, OPS-05 | `test_undo_deletes_exactly_the_courses_of_that_run_and_its_files`, `test_a_course_made_before_a_failure_is_still_found_and_deleted`, `test_a_course_that_cannot_be_deleted_stays_recorded`, `test_delete_presses_only_when_the_page_names_the_harness_course` |
 | Neither the report nor an error holds the lab address or a password | A7 rule 3 | `test_the_report_holds_no_address_or_password`, `test_a_missing_control_stops_with_the_step_and_a_screenshot_but_no_address` |
 | Restore, enrol and look-up through Moodle's own pages | FR-C-08, A7 rule 1 | `test_restore_goes_through_the_pages_and_returns_the_new_course_id`, `test_enrol_picks_the_account_and_the_named_role`, `test_find_course_knows_a_missing_course` |
@@ -2385,7 +2386,7 @@ PRD C2.7, first acceptance line. The four package variants and the B8.2 package 
 | What holds | Requirement | Tests |
 |---|---|---|
 | Each of the 14 planted errors is reported on its element, with nothing unexpected | FR-C-02, FR-C-03 | `test_a_planted_error_in_a_package_is_found`, `test_a_planted_error_in_a_backup_is_found` |
-| The sample package has no error; the sample backups only the missing tables | FR-C-02 | `test_the_sample_course_package_has_no_error`, `test_a_sample_course_backup_has_no_error_but_the_missing_tables` |
+| The sample package has no error, and neither have the v3 sample backups (they carry their marking tables) | FR-C-02 | `test_the_sample_course_package_has_no_error`, `test_a_sample_course_backup_has_no_error` |
 
 ## Video lesson status (`modules/video/video/status/`, `libs/gateway_session`), FR-V-10 (part), Release 3
 
@@ -2527,6 +2528,22 @@ setting ignored, the report text put in the snapshot) each failed a test.
 | E6, SEC-07, design §9.5: best-effort scrubbing of email addresses, phone numbers and credential URLs before storing; ordinary text left as it is | `test_emails_phone_numbers_and_credential_urls_are_removed`, `test_ordinary_report_text_is_left_as_it_is` | — | Apply |
 | Design §9.5: a cut excerpt is marked `truncated`, never silently; the cap counts the scrubbed text | `test_a_text_under_the_cap_is_kept_whole_and_not_marked`, `test_a_longer_text_is_cut_at_the_cap_and_marked_truncated`, `test_the_cap_counts_the_scrubbed_text`, `test_the_excerpt_is_scrubbed_then_cut_and_marked_truncated` | — | Apply |
 | Design §6.3: `GRADING_RETENTION_DAYS` and `GRADING_EXCERPT_MAX_CHARS_REPORT` default to 30 and 8000; a wrong value is refused with its name and stops the worker at the start | `test_the_settings_default_to_30_days_and_8000_characters`, `test_a_setting_out_of_range_is_refused_with_its_name`, `test_a_wrong_retention_setting_stops_the_worker_at_the_start` | — | Apply |
+
+## Grading: the retention command (`modules/grading/grading/retention.py`), Release 4
+
+Tests in `modules/grading/tests/test_grading_retention.py` (usage and settings, no database) and
+`modules/grading/tests/test_grading_retention_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). PRD C3.5 "What is
+kept" (Q34, decided by the guide on 17 Dec 2026); design §9.4. Four deliberate breaks (excerpts deleted by age instead of
+their own expiry, a dry run that deletes, check results deleted whatever their age, the audit entry left out) each failed
+a test. For job payloads (Q72), three more breaks (active jobs included, already emptied payloads counted again, the
+wrong audit action) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| E6, PRD C3.5: expired excerpts and check results older than `GRADING_RETENTION_DAYS` are deleted; versions, check runs, drafts and approvals are kept | `test_expired_excerpts_and_old_check_results_are_deleted_and_the_rest_kept`, `test_an_excerpt_goes_by_its_own_expiry_not_by_the_current_setting`, `test_the_setting_moves_the_cutoff_for_check_results`, `test_nothing_due_deletes_nothing_and_audits_nothing` | — | Apply |
+| OPS-06, design §6.4: each deleted batch is audited as `system:grading-retention` with the table, count and cutoff only; a backlog is deleted in batches | `test_each_deletion_is_audited_with_the_table_count_and_cutoff_only`, `test_a_large_backlog_is_deleted_in_batches_each_audited` | — | Apply |
+| E6, PRD C3.5 (Q72, decided by the guide on 19 Dec 2026): the payload of a job that ended before the cutoff is emptied and its `requested_by` cleared (also when the payload was already empty); the row stays, so a check run that refers to it stays valid; queued and running jobs keep theirs; a row another transaction holds is left for the next run; an emptied payload is not counted again; each batch is audited as `retention.payload_cleared` with the table, count and cutoff only | `test_the_payload_of_jobs_that_ended_before_the_cutoff_is_emptied_and_the_rows_stay`, `test_a_job_whose_payload_is_already_empty_still_loses_its_requester`, `test_a_queued_or_running_job_keeps_its_payload_however_old`, `test_a_check_run_that_refers_to_a_cleared_job_stays_valid`, `test_the_setting_moves_the_cutoff_for_job_payloads`, `test_a_job_row_another_transaction_holds_is_left_for_the_next_run`, `test_a_second_run_clears_nothing_and_audits_nothing`, `test_clearing_is_audited_with_the_table_count_and_cutoff_only`, `test_dry_run_counts_ended_jobs_with_a_payload_and_changes_nothing` | — | Apply |
+| CLAUDE.md rule 9, OPS-05: `--dry-run` counts and deletes nothing, `--check` tests the settings and database, a wrong call or setting stops before the database; output never holds text or the address | `test_dry_run_counts_what_is_due_and_deletes_nothing`, `test_check_tests_the_settings_and_database_and_deletes_nothing`, `test_output_never_holds_the_text_or_the_address`, `test_a_wrong_call_or_setting_stops_before_the_database` | — | Apply |
 
 ## Grading: the fetch job (`modules/grading/grading/jobs/fetch_job.py`), Release 4
 
@@ -2741,6 +2758,22 @@ link, the audit entry outside the transaction) each failed a test.
 | OPS-06, design §6.4: each request is audited as `fetch` with who, where and ids only, in the same transaction as the job: neither is saved without the other | `test_the_audit_entry_holds_who_where_and_ids_only`; live: `test_the_job_and_its_audit_entry_are_written_together`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job_and_logs_why` | — | Apply |
 | UI-05, OPS-02: no database or one that does not answer is 503 in the error shape; a bad queue setting stops the service with its name | `test_without_a_database_a_fetch_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_bad_queue_setting_stops_the_service_with_its_name` | — | Apply |
 | Design §5.3 (review on #420): a fetch still queued or running is reused, also by 20 requests at once (one job); a finished fetch does not stop the next one, which is a new run (`fetch:<site>:<course>:all:<run>`); a failure is logged by its class only | live: `test_a_finished_fetch_does_not_stop_the_next_one`, `test_many_requests_at_once_queue_one_job`, `test_an_audit_entry_that_cannot_be_written_leaves_no_job_and_logs_why` | — | Analyse |
+
+## Grading: the review view, read routes (`modules/grading/grading/web/review_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_review_route_postgres.py` (PostgreSQL 16, the session and course-link fakes;
+skipped without `TEST_DATABASE_URL`). Design §6.1, §6.4, §9.5. Four deliberate breaks (the detail not scoped to the
+course, stale versions listed, the access audit left out, the first event shown instead of the latest) each failed a
+test. For the preview, two more (decisions ignored, no range check) each failed a test. Does not complete FR-G-05: the decision routes, bulk approve and the pages follow.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-05 (list): the course's current versions with their draft summary, paged; no names; a bad page refused without repeating it | `test_the_list_shows_current_versions_with_their_draft_summary`, `test_a_draft_with_an_unavailable_criterion_has_no_total`, `test_the_list_is_paged_and_a_bad_page_is_refused_without_repeating_it` | — | Apply |
+| FR-G-05 (detail), FR-G-07: criteria, drafts, evidence, checks and the current decision (the latest event) for one version; learner text returned as data | `test_a_submission_shows_criteria_drafts_checks_and_the_current_decision`, `test_the_latest_event_is_the_decision_shown` | — | Apply |
+| SEC-02, design §6.1: only the launched course and its site; stale versions are not listed | `test_stale_versions_and_other_courses_and_sites_are_not_listed`, `test_another_courses_or_sites_submission_is_not_found`, `test_a_course_the_session_did_not_launch_is_refused_before_any_read` | — | Apply |
+| Design §6.2 (review of #503): a discarded draft set leaves the list and the detail; the latest other set is shown, or none. A page past the last one is empty but still reports the course total (`test_the_list_is_paged_and_a_bad_page_is_refused_without_repeating_it`) | `test_a_discarded_latest_set_falls_back_to_the_latest_active_set`, `test_a_version_with_only_discarded_sets_has_no_current_draft_set` | — | Apply |
+| FR-G-05 (detail), FR-G-06, design §6.1, §9.5, §10.1 step 6: the preview shows the total and the exact text the write would send, from each decision or the draft before one; none while a criterion is rejected, unscored or out of range, or for a draft set the write would not use; a discarded draft set is never shown | `test_before_any_decision_the_preview_is_built_from_the_drafts`, `test_a_decision_replaces_the_draft_in_the_preview`, `test_a_rejected_criterion_or_one_without_a_score_has_no_preview`, `test_a_decided_score_out_of_range_has_no_preview`, `test_an_unavailable_draft_set_has_no_preview`, `test_a_discarded_latest_set_falls_back_to_the_latest_active_set`, `test_once_every_criterion_is_approved_the_preview_is_exactly_what_the_write_sends` | Open a drafted submission; the preview shows the text and total; approve every criterion; the write sends that text | Apply |
+| OPS-06, design §6.4: opening a submission is audited as an access event with ids only; a database that does not answer is 503 and logs the error type only | `test_opening_a_submission_is_audited_as_an_access_event_with_ids_only`, `test_a_database_that_does_not_answer_is_503_and_logs_the_error_type_only` | — | Apply |
 
 ## Grading: job progress and cancellation (`modules/grading/grading/web/jobs_route.py`), Release 4
 
@@ -3081,6 +3114,20 @@ parser expects. **NOT VERIFIED:** a long real recording and the accuracy of the 
 | Typed errors, no fallback, no retry, nothing from the server or the path in a message or log | PRD B5.2, B5.3 | `test_a_service_that_is_not_running_is_unavailable`, `test_an_http_error_is_unavailable_and_shows_nothing_the_server_said`, `test_an_answer_that_is_not_the_expected_shape_is_invalid_output`, `test_a_failure_is_logged_without_text_and_raised_with_no_retry` |
 | Bad or missing settings are refused before anything is sent | PRD B5.2 | `test_a_bad_address_is_a_config_error`, `test_a_bad_time_limit_is_a_config_error`, `test_the_settings_come_from_the_environment_with_defaults`, `test_a_missing_or_bad_setting_is_a_config_error_and_names_the_variable`, `test_speech_provider_local_builds_the_real_transport_from_the_environment`, `test_speech_provider_local_without_its_settings_refuses_before_sending` |
 
+## Shared course rule library (`libs/course_rules`), Release 2
+
+Supports FR-S-03, which is **not implemented**: Course Studio does not call the library yet. The CK rules and the
+package model builder moved here from `modules/checker` with no change in behaviour (design item 10); their tests
+stay in `modules/checker/tests`.
+
+| Check | Source | Tests (in `libs/course_rules/tests/test_public_api.py`) |
+|---|---|---|
+| `run_rules(model, reference=None, protected_idnumbers=())` is offered on a B2 model | Studio design item 10; FR-C-03 | `test_run_rules_has_the_interface_of_design_item_10`, `test_a_contract_example_has_no_finding` |
+| A planted error is found from the package folder | FR-C-01, FR-C-03, B8.3 | `test_a_planted_error_is_found_from_the_package` |
+| The library loads nothing from the checker | CLAUDE.md §4; Studio module rule 5 | `test_importing_the_library_loads_nothing_from_the_checker` |
+
+Demo step: `pytest libs/course_rules`. Bloom level: Apply.
+
 ## Grading: the draft job, part 1: drafting a version (`modules/grading/grading/jobs/draft_job.py`), Release 4
 
 Tests in `modules/grading/tests/test_draft_job_postgres.py` (PostgreSQL 16, `libs/model_interface`'s fake provider with
@@ -3099,3 +3146,57 @@ stay `checks_not_run`.
 | PRD B5.3, review of #482: the draft set names the `shared.model_calls` row of its own call (`Result.call_id`), never the shared logger's; a value the module cannot read keeps the call's id; after the library's retry fails there is none | `test_a_version_is_drafted_with_one_call_and_each_criterion_decided`, `test_invalid_output_after_the_retry_is_an_unavailable_draft_not_a_retry`, `test_run_grade_draft_makes_one_call_and_validates_in_code`, `test_unreadable_model_output_does_not_expose_model_data` | — | Apply |
 | Design §5.3: the runner's handler fails a job with a bad payload before connecting, and drafts the version on a connection of its own that it closes | `test_the_handler_fails_a_job_with_a_bad_payload_before_connecting`, `test_the_handler_drafts_the_version_on_its_own_connection` | — | Apply |
 | Design §5.3, review of #485: a job that lost its lease (the keeper's event or the database's lease) makes no call and stores nothing; only a `fetched` or `checked` version is drafted, and one made stale during the call is not stored; a check run of another version fails the job and its results are never sent; the time limit covers the library's two attempts | `test_a_job_that_lost_its_lease_before_the_call_makes_none`, `test_a_lease_lost_during_the_call_stores_nothing`, `test_the_handler_of_a_job_without_its_lease_makes_no_call`, `test_only_a_fetched_or_checked_version_is_drafted`, `test_a_checked_version_is_drafted`, `test_a_version_made_stale_during_the_call_is_not_stored`, `test_a_check_run_of_another_version_is_refused_and_never_sent`, `test_the_draft_time_limit_covers_the_librarys_two_attempts` | — | Apply |
+
+## Course Studio: validation of stored versions, queued for the worker (FR-S-03, part)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_validation_sql.py`) |
+|---|---|---|
+| Every new version waits for validation; a save queues it again | FR-S-03, OPS-10 | `test_a_new_version_waits_for_validation`, `test_every_save_is_validated_again` |
+| The worker runs the B1 rules and records errors per item, and the rules not run | FR-S-03, UI-05 | `test_the_worker_records_that_a_good_package_has_no_errors`, `test_errors_are_recorded_per_item` |
+| A version that cannot be read fails with a sentence; a stopped worker is retried, then given up | OPS-10 | `test_a_stored_file_that_changed_fails_with_a_sentence`, `test_a_lease_that_ran_out_is_taken_again_then_given_up`, `test_a_worker_that_lost_the_version_records_nothing`, `test_a_validation_that_outlives_its_first_lease_is_not_taken_by_another_worker`, `test_a_finished_version_names_no_worker` |
+| The log holds no package text | OPS-04 | `test_the_log_holds_no_text_of_the_package` |
+| The checker's rules run on a package that passes B1; findings per item, and the rules not run | FR-S-03, FR-C-03 | `test_a_good_package_has_no_checker_finding_and_lists_what_was_not_checked`, `test_a_checker_finding_is_recorded_for_its_item`, `test_the_checker_rules_do_not_run_on_a_package_that_fails_b1` |
+
+Demo step: save a package without its guide page's file, let the worker run, read `validation_result` of the version. Bloom level: Apply. **FR-S-03 is not complete:** no route or page shows the result.
+
+## Shared page server (`libs/page_server`), SEC-05
+
+Video's page headers (`modules/video/video/pages.py`) moved into a shared library so Grading can serve its review
+pages the same way without copying code; Video's file now only reads its settings (`MEDIA_BASE_URL`,
+`VIDEO_FRAME_ANCESTORS`). Video's own page tests are unchanged and still pass. Tests in
+`libs/page_server/tests/test_pages.py`. Three deliberate breaks (no nosniff, http allowed as a source, the page
+cached) each failed a test. A fourth (the user-name check removed) did not: the origin pattern still refuses an
+address with a user name or password, so that check and the pattern are two layers for the same rule.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| SEC-05: every page response carries nosniff, no-referrer and the module's Content-Security-Policy; the page is never cached, hashed files a year; no way out of the folder | `test_every_page_response_has_nosniff_the_policy_and_no_referrer`, `test_the_page_is_never_cached_and_hashed_files_are_cached_for_a_year`, `test_headers_do_not_open_a_way_out_of_the_folder` | — | Apply |
+| SEC-05: the policy allows no inline script, plugins, other base or framing by default; only an https origin (path, query and fragment dropped; port 1 to 65535) becomes a media or framing source | `test_the_policy_allows_no_inline_script_no_plugins_no_other_base_and_no_framing`, `test_images_and_media_come_from_the_media_server_only_when_it_is_an_https_address`, `test_anything_but_a_plain_https_address_is_not_a_source`, `test_only_the_origin_of_an_address_reaches_the_header`, `test_a_port_from_1_to_65535_is_kept`, `test_framing_sites_are_https_origins_only` | — | Analyze |
+| SEC-05 (Video, unchanged): Video's pages keep the same headers and settings | `modules/video/tests/test_video_pages.py`, `test_every_shared_library_the_module_imports_is_in_the_image` | — | Apply |
+
+## FR-S-08: reverse import of a `.mbz` (`modules/studio/studio/reverse`), Release 2, library only
+
+Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
+protected item to the backup and show each named in the report. Bloom level: Analyse. The command `studio import-mbz`, the upload route
+and `POST /api/imports` are later slices. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+(restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
+open with the guide: this slice reports and skips, which is the design's proposal.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A built package comes back with the same sections, activities, points and unlock; only the section `idnumber` and the slug differ; it rebuilds and reads back the same | FR-S-08, module rule 8 (library part) | `test_a_built_package_comes_back_with_the_same_structure`, `test_the_imported_package_rebuilds_and_reads_back_the_same`, `test_the_slug_is_made_from_the_short_name_and_said_so`, `test_the_same_backup_gives_the_same_files_every_time` |
+| Marking tables come back as Markdown tables that read the same; page HTML is kept and renders the same | FR-S-08, B1.3 | `test_marking_tables_come_back_as_markdown_tables_that_read_the_same`, `test_a_page_keeps_its_html_and_renders_the_same`, `test_a_table_the_markdown_reader_would_change_stays_html_and_is_reported`, `test_a_table_cell_with_a_bar_cannot_be_written_and_is_reported` |
+| An unlock rule becomes `after` or `start_date`; one a package cannot say is quoted and the section is imported open, never guessed | FR-S-08, B1.2 | `test_a_start_date_comes_back_as_a_date_in_the_chosen_time_zone`, `test_a_start_time_that_is_not_midnight_says_the_time_of_day_is_dropped`, `test_an_unlock_rule_that_b1_cannot_say_is_reported_and_the_section_is_left_open`, `test_a_section_that_waits_for_a_left_out_item_is_reported` |
+| Items of other kinds, web links, items without a usable or with a repeated idnumber, general-section items and empty sections are reported and left out | FR-S-08, design item 14 | `test_an_item_of_a_kind_studio_does_not_make_is_reported_and_left_out`, `test_a_web_link_is_reported_because_b1_has_no_place_for_its_address`, `test_an_item_without_an_idnumber_b1_accepts_is_reported`, `test_an_idnumber_used_twice_is_imported_once`, `test_items_in_the_general_section_are_reported`, `test_a_section_with_nothing_to_bring_in_is_reported_and_left_out` |
+| Protected items (the two defaults and a site's own) are left out and named; the defaults match the schema's | PRD B1.4, rule 8 | `test_the_two_protected_items_are_left_out_and_named`, `test_an_idnumber_a_site_protects_is_left_out_too`, `test_the_protected_defaults_are_the_ones_the_schema_rejects` |
+| Hidden items, files kept in Moodle, what the build cleaning removes, text that reads back differently, completion and grade differences are reported | FR-S-08, SEC-05 | `test_hidden_items_and_sections_are_reported`, `test_media_files_are_not_brought_in_and_the_page_says_so`, `test_what_the_build_cleaning_would_take_out_is_listed`, `test_text_that_does_not_read_back_the_same_is_reported`, `test_an_assignment_without_completion_on_submit_is_reported_because_b1_has_one_value`, `test_a_grade_that_is_not_a_whole_number_of_points_is_reported` |
+| The result goes through the shared validator and the points-total rule; findings are `problem`s named by idnumber and `ok` is false | FR-S-08, B1.2 | `test_an_assignment_that_takes_no_submission_makes_the_package_invalid_and_says_so`, `test_an_assignment_without_a_marking_table_is_a_problem_of_the_package`, `test_a_table_whose_points_do_not_add_up_is_a_problem_of_the_package`, `test_the_course_total_is_read_from_the_gradebook` |
+| Found on a real course (lab, 19 December): an empty restriction is no restriction, a non-breaking space is not a difference, the protected assignment's points are not in the total, an empty section says it is empty | FR-S-08, B1.2, B1.4 | `test_an_empty_restriction_is_no_restriction`, `test_non_breaking_spaces_do_not_count_as_a_difference`, `test_the_points_of_a_left_out_protected_assignment_are_not_part_of_the_total`, `test_a_section_that_was_empty_says_so` |
+| An unknown time zone refuses before anything is read | FR-S-08 | `test_an_unknown_time_zone_refuses_before_anything_is_read` |
+| Learner data in a backup is never read or copied | PRD A7 rule 4, SEC-01 | `test_learner_data_in_a_backup_is_never_read_or_copied` |
+| An unsafe entry (dot-dot, absolute, backslash, link, device), a repeated entry, too many entries, too much unpacked (counted while reading), an oversized `.xml` refuse the whole backup | SEC-05 | `test_an_unsafe_member_name_refuses_the_whole_backup`, `test_a_link_or_special_member_refuses_the_whole_backup`, `test_the_same_member_twice_refuses_the_backup`, `test_more_entries_than_the_limit_refuses_the_backup`, `test_a_backup_that_unpacks_to_more_than_the_limit_is_refused_while_reading`, `test_one_xml_file_over_the_limit_refuses_the_backup` |
+| A file that is not gzip or tar, a damaged or missing file, a missing or broken XML file, a course without a name or with nothing to bring in is refused naming the file | UI-05 | `test_a_file_that_is_not_gzip_is_refused_with_what_to_do`, `test_a_tar_that_is_not_compressed_is_refused`, `test_a_damaged_archive_is_refused`, `test_a_file_that_does_not_exist_or_is_a_folder_is_refused`, `test_a_backup_missing_a_file_it_needs_names_that_file`, `test_a_file_that_is_not_xml_is_named`, `test_a_course_without_a_name_is_refused`, `test_a_backup_with_no_sections_to_bring_in_is_refused` |
+| The limits have stated defaults (200 MB, 5,000 entries) | OPS-05 | `test_the_limits_have_stated_defaults` |
+
+Removing each safeguard makes a test fail: the entry checks (link and device, dot-dot, repeated entry), the entry, byte and `.xml` limits, protected and repeated
+idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the validator run and the table read-back.

@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from decimal import Decimal, Inexact, localcontext
 from typing import Any
 
-from .. import messages
+from . import messages
 from .items import Entry, entries
 from .numbers import exact, shown
 from .result import Result, State

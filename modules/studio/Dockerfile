@@ -30,6 +30,8 @@ COPY libs/media_paths ./media_paths
 # The package store and the zip import check a package against B1 with `contracts`. That library looks
 # for the schemas two folders above its own file, which is /contracts here (as in the Video image).
 COPY libs/contracts ./contracts
+# The checker's rules, run by the worker on a stored version (FR-S-03; design item 10).
+COPY libs/course_rules ./course_rules
 COPY contracts /contracts
 
 # The built pages, which studio-web serves at /app/ (STUDIO_STATIC_DIR).

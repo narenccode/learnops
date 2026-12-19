@@ -277,12 +277,38 @@ worker stores one `grading.submission_excerpt` row in the same transaction as th
   become markers such as `[email removed]`. Names in free text are **not** removed: that cannot be done reliably;
 - then it is **cut at `GRADING_EXCERPT_MAX_CHARS_REPORT`** (default 8000 characters) and a cut excerpt is marked
   `truncated`, never silently;
-- it **expires after `GRADING_RETENTION_DAYS`** (default 30, decided by the guide, Q34). The job that deletes
-  expired excerpts is not built yet.
+- it **expires after `GRADING_RETENTION_DAYS`** (default 30, decided by the guide, Q34), and the retention
+  command (below) deletes it.
 
 The report text itself is held in memory only: it is never printed, logged, or put in `moodle_snapshot`. A
 wrong value in either setting stops the worker at the start. README excerpts come from the sandbox (§9.2), which
 is not built. **Undo:** the fetch's undo SQL above deletes the excerpts first, then the versions.
+
+**The retention command** (`grading/retention.py`; PRD C3.5 "What is kept"; design §9.4; E6, SEC-07, OPS-06):
+
+```text
+PYTHONPATH=../../libs python -m grading.retention             # delete and empty what is due; says how many
+PYTHONPATH=../../libs python -m grading.retention --dry-run   # how many rows are due; changes nothing
+PYTHONPATH=../../libs python -m grading.retention --check     # settings and database answer
+```
+
+- **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
+  so changing the setting later does not shorten or lengthen it), and check results with their evidence
+  (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
+- **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
+  `cancelled`) before the cutoff: the learner's demo link or repository URL. `requested_by` (a mentor's
+  pseudonymous id, or a command name) is cleared with it. The job row stays with its ids, type, site and
+  course, status, attempts, error code and times, so `check_run.job_id` and the audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
+  next run. Audited as `retention.payload_cleared`.
+- **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
+  retention in the data map (the guide, Q34). Similarity fingerprints will join this list when their tables exist.
+- **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
+  its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
+  cutoff in UTC; never text). A run with nothing due writes no audit entry.
+- **When:** on a schedule, once a day (cron, or a Compose service that runs it and exits). Exit codes: 0 OK, 2 an
+  error (a wrong option or setting, or no database). `--config <file.yaml>` takes `dry-run` and `check`.
+- **Undo: none.** A deleted row or an emptied payload comes back only from a database backup (OPS-08). Run `--dry-run` first to see the
+  counts.
 
 **The http_check worker** (`grading/jobs/http_check_job.py`; FR-G-02; design §5.3, §9.3; §13 row 16):
 
@@ -457,6 +483,22 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
   job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
   409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
+- **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
+  course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
+  version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
+  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), and how many criteria are flagged
+  or unavailable. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
+- **`GET /api/courses/{course}/submissions/{version}`**: per criterion, its name, points and full-marks text;
+  the draft (score, status, flags, evidence with quotes, feedback); its check results; and the current
+  decision (the latest approval event: id, action, score, feedback), whose id a decision sends back as
+  `based_on_event_id`. **`preview`**: the total, the points total and the exact feedback text the write
+  would send, built by the write worker's own function (`write_job.comment_text`): each criterion's decision,
+  or its draft before one. It is null while a criterion has no score, is rejected or is out of range, and for
+  a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
+  Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
+  learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
+  Both are read-only (the view writes only its audit entry) and not cached. **Not yet:** the decision routes
+  (approve, edit, reject, revoke), bulk approve and the pages.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
