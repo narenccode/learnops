@@ -4,8 +4,8 @@ create_speech_provider() builds the provider named by SPEECH_PROVIDER, through t
 fake-provider rule as the model providers (config.provider_from_env, decision record 0001 #3).
 There is no fallback: the selected provider is used or the call fails.
 
-The local (lab Whisper-family) and hosted speech services are not integrated yet (ADR 0002, PR #98), so
-both refuse with a clear error and send nothing. The fake provider is for automated tests: it calls
+The local provider is the lab whisper.cpp server (decision 0031, speech_transport.py). The hosted speech
+service is not integrated yet (ADR 0002, PR #98): it refuses with a clear error and sends nothing. The fake provider is for automated tests: it calls
 no model and is built from the B5 contract example.
 """
 
@@ -66,8 +66,23 @@ def ensure_integrated(provider: SpeechProvider) -> None:
         )
 
 
-class LocalSpeechProvider(_NotIntegrated):
+class SpeechTransport(Protocol):
+    """What does the real request: one audio file in, one SpeechReply out (decision 0031)."""
+
+    def transcribe(self, audio_path: Path, language: str) -> SpeechReply: ...
+
+
+class LocalSpeechProvider:
+    """The lab speech service (whisper.cpp server). The wire work is the injected transport's; tests
+    inject a fake one. There is no fallback: a failure is the transport's typed error."""
+
     name: Provider = "local"
+
+    def __init__(self, transport: SpeechTransport) -> None:
+        self._wire = transport
+
+    def transcribe(self, audio_path: Path, language: str) -> SpeechReply:
+        return self._wire.transcribe(audio_path, language)
 
 
 class HostedSpeechProvider(_NotIntegrated):
@@ -120,5 +135,10 @@ def create_speech_provider() -> SpeechProvider:
     if selected == "fake":
         return FakeSpeechProvider()
     if selected == "local":
-        return LocalSpeechProvider()
+        # Imported here: speech_transport imports SpeechReply from this module.
+        from .speech_transport import WhisperServerTransport, settings_from_env
+
+        return LocalSpeechProvider(
+            WhisperServerTransport(settings_from_env(os.environ))
+        )
     return HostedSpeechProvider()

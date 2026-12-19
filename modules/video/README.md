@@ -616,8 +616,9 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
   `SPEECH_LOCAL_URL=http://video-speech:8080`. The server has no login, so never add `ports:` to it.
 - **Caps** (decision 0031, gate 1): `VIDEO_SPEECH_CPUS` (half the cores), `VIDEO_SPEECH_MEM` (`3g`, or `5g` for `medium.en`), 64 processes,
   read-only root, no capabilities, not root.
-- **Still needed before `SPEECH_PROVIDER=local` works:** the transport in `libs/model_interface` that calls `POST /inference`
-  (a separate PR, reviewed by the module's peer). Until then the speech interface refuses `local`.
+- **Transport:** `SPEECH_PROVIDER=local` now talks to this service through `libs/model_interface` (`speech_transport.py`; set
+  `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
+  clip confirms the real answer. A real call through the interface still needs a call logger, which is not built yet (Q36).
 
 ## BigBlueButton intake (FR-V-09, part)
 

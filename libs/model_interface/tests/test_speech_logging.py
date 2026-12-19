@@ -7,6 +7,8 @@ There is no token count or prompt_version for speech, and nothing in contracts/ 
 
 from __future__ import annotations
 
+import uuid
+
 from pathlib import Path
 from typing import Any
 
@@ -200,3 +202,23 @@ def test_logging_does_not_change_what_the_caller_gets(
 ) -> None:
     first: Any = transcribe(audio, provider=FakeSpeechProvider())
     assert first.as_dict()["meta"].keys() == SPEECH_META_KEYS
+
+
+def test_the_transcript_names_the_row_of_its_successful_attempt(
+    speech_fake: None,
+    audio: Path,
+) -> None:
+    ids: list[tuple[str, uuid.UUID]] = []
+
+    class NumberingLogger:
+        def record(self, record: CallRecord) -> uuid.UUID:
+            ids.append((record.outcome, uuid.uuid4()))
+            return ids[-1][1]
+
+    fake = FakeSpeechProvider(replies=[broken(drop_text), example_reply()])
+    transcript = transcribe(audio, provider=fake, logger=NumberingLogger())
+    assert [outcome for outcome, _ in ids] == ["invalid_output", "ok"]
+    assert transcript.call_id == ids[1][1]
+    assert (
+        "call_id" not in transcript.as_dict()
+    )  # not part of the B5 transcript document
