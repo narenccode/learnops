@@ -222,3 +222,83 @@ table.cards tbody th {
 .preview .total {
   font-weight: 700;
 }
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+button {
+  font: inherit;
+  min-height: 2.75rem; /* a touch target of at least 44 px (UI-02) */
+  padding: 0.25rem 1rem;
+  border: 2px solid #1f2430;
+  background: #ffffff;
+  color: #1f2430;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #e8ebf2;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #1a4fd6;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.edit fieldset {
+  border: 1px solid #c9ced8;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+  min-width: 0;
+}
+
+.edit label {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.edit input,
+.edit textarea {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #5f6673;
+}
+
+.edit input {
+  max-width: 8rem;
+}
+
+.edit [aria-invalid="true"] {
+  border: 2px solid #8a1c1c;
+}
+
+.bulk,
+.approve-all {
+  border: 1px solid #c9ced8;
+  padding: 0 1rem 0.5rem;
+  margin: 1rem 0;
+}
+
+.saved:empty {
+  display: none;
+}
+
+.saved {
+  color: #11643a;
+  font-weight: 600;
+}

@@ -1,24 +1,30 @@
-import { getJson } from "../api";
+import { useRef, useState } from "react";
+
+import { ApiError, getJson, postJson } from "../api";
 import { pageHref, submissionHref } from "../router";
 import { strings } from "../strings";
 import type { SubmissionPage, SubmissionRow } from "../types";
 import { Problem } from "./Problem";
 import { useLoad } from "./useLoad";
 
-/** The course's submissions, 50 a page (design §6.1, PRD C3.4). Read only in this version. */
+/** The course's submissions, 50 a page, and approving the unchanged drafts in bulk (design §6.1,
+ * PRD C3.4, FR-G-07). The list loads again after a bulk approval, to show the new states. */
 export function SubmissionList({ course, page }: { course: string; page: number }) {
+  const [round, setRound] = useState(0);
   const state = useLoad(
     () =>
       getJson<SubmissionPage>(
         `courses/${encodeURIComponent(course)}/submissions?page=${String(page)}`,
       ),
     [course, page],
+    round,
   );
 
   return (
     <section aria-labelledby="submissions-title">
       <h2 id="submissions-title">{strings.submissionsTitle}</h2>
       <p className="hint">{strings.submissionsIntro}</p>
+      <ApproveUnchanged course={course} onDone={() => setRound((n) => n + 1)} />
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <Problem message={state.message} hint={state.hint} />}
       {state.status === "ready" && <Table data={state.data} />}
@@ -96,5 +102,86 @@ function Pagination({ page, pages }: { page: number; pages: number }) {
       <span aria-current="page">{strings.pageOf(page, pages)}</span>
       {page < pages && <a href={pageHref(page + 1)}>{strings.nextPage}</a>}
     </nav>
+  );
+}
+
+interface Unchanged {
+  approved: number;
+  versions: string[];
+  skipped: Record<string, number>;
+}
+
+/** Approve every clean submission of the course as drafted (FR-G-07). A second, explicit step confirms
+ * it; the answer says how many were approved and how many are left to decide one by one. */
+function ApproveUnchanged({ course, onDone }: { course: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
+  const start = useRef<HTMLButtonElement>(null);
+
+  async function approve() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      const answer = await postJson<Unchanged>(
+        `courses/${encodeURIComponent(course)}/approve-unchanged`,
+      );
+      const left = Object.values(answer.skipped).reduce((sum, n) => sum + n, 0);
+      setDone(strings.bulkDone(answer.approved, left));
+      setAsking(false);
+      onDone();
+    } catch (error) {
+      setFailure(
+        error instanceof ApiError
+          ? { message: error.message, hint: error.hint }
+          : { message: strings.somethingWentWrong, hint: "" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="bulk">
+      <h3>{strings.bulkTitle}</h3>
+      <p className="hint">{strings.bulkIntro}</p>
+      <button
+        type="button"
+        ref={start}
+        aria-expanded={asking}
+        aria-controls="bulk-confirm-group"
+        onClick={() => {
+          setDone("");
+          setAsking(true);
+        }}
+      >
+        {strings.bulkStart}
+      </button>
+      {asking && (
+        <div role="group" id="bulk-confirm-group" aria-labelledby="bulk-confirm">
+          <p id="bulk-confirm">{strings.bulkConfirmText}</p>
+          <div className="buttons">
+            <button type="button" disabled={busy} onClick={() => void approve()}>
+              {busy ? strings.saving : strings.bulkConfirm}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAsking(false);
+                start.current?.focus();
+              }}
+            >
+              {strings.bulkCancel}
+            </button>
+          </div>
+        </div>
+      )}
+      <p role="status" className="saved">
+        {done}
+      </p>
+      {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
+    </div>
   );
 }
