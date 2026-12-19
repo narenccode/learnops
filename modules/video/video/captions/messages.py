@@ -32,6 +32,15 @@ ROLLBACK_FAILED = (
     ".trash/ in the media store: move them back by hand (see the README, Undo)."
 )
 
+NO_DATABASE = (
+    "VIDEO_DATABASE_URL is not set, so the speech call could not be logged and nothing was sent. "
+    'Set it in the worker\'s environment (README, "Environment"), then try again.'
+)
+DATABASE_DOWN = (
+    "The database for the speech call log could not be reached ({error}), so nothing was sent. "
+    "Check that the database is running and VIDEO_DATABASE_URL is right, then try again."
+)
+
 DONE = (
     "Wrote transcript.en.json and captions.en.vtt for {lesson} ({cues} captions). "
     "They are AI drafts: a mentor must check them before the lesson is approved."

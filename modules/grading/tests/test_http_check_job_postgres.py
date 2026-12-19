@@ -111,6 +111,7 @@ def _empty(conn: Any) -> None:
         "grading.submission_check",
         "grading.check_run",
         "grading.job",
+        "grading.submission_excerpt",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "grading.assignment_key",
