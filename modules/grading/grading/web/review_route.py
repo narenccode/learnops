@@ -215,9 +215,14 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
     drafts: dict[str, tuple[Any, ...]] = {}
     checks: dict[str, list[dict[str, Any]]] = {}
     heads: dict[str, tuple[Any, ...]] = {}
+    conflicts: set[str] = set()
     if draft_set is not None:
         drafts = {r[0]: r for r in conn.execute(DRAFTS, (draft_set[0],)).fetchall()}
-        heads = {r[0]: r for r in conn.execute(HEADS, (draft_set[0],)).fetchall()}
+        for r in conn.execute(HEADS, (draft_set[0],)).fetchall():
+            # Two heads for one criterion: the write worker refuses that too.
+            if r[0] in heads:
+                conflicts.add(r[0])
+            heads[r[0]] = r
         if draft_set[1] is not None:
             for key, name, arg, result, reason, evidence, learner_text in conn.execute(
                 CHECKS, (draft_set[1],)
@@ -269,7 +274,7 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
         )
     return {
         "version": str(version_id),
-        "preview": _preview(parsed, draft_set, drafts, heads),
+        "preview": _preview(parsed, draft_set, drafts, heads, conflicts),
         "assignment": idnumber,
         "learner": int(learner),
         "state": state,
@@ -292,11 +297,13 @@ def _preview(
     draft_set: tuple[Any, ...] | None,
     drafts: dict[str, tuple[Any, ...]],
     heads: dict[str, tuple[Any, ...]],
+    conflicts: set[str],
 ) -> dict[str, Any] | None:
     """What the write would send: each criterion's decision (approve or edit), or its draft before
     one. None while any criterion has no score or is rejected, and for a draft set the write worker
-    would not use (it writes only from an `ok` set)."""
-    if draft_set is None or draft_set[2] != "ok":
+    would not use (it writes only from an `ok` set), and while any criterion has two current
+    decisions (the write worker refuses those as approval_conflict, so none is shown)."""
+    if draft_set is None or draft_set[2] != "ok" or conflicts:
         return None
     criteria = [
         Criterion(str(i), str(c["name"]), int(c["points"]))
