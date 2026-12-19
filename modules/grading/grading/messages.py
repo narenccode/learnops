@@ -241,7 +241,7 @@ WORKER_HELP: Final = (
     "would claim; --check tests the settings, the database and Moodle for the queued jobs."
 )
 WORKER_BAD_USAGE: Final = (
-    "Those options were not understood. Use: python -m grading.worker fetch|http_check "
+    "Those options were not understood. Use: python -m grading.worker fetch|http_check|draft "
     "[--dry-run | --check] [--config FILE]."
 )
 WORKER_NO_DATABASE: Final = (
@@ -263,6 +263,10 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_OK_DRAFT: Final = (
+    "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
+    "MODEL_PROVIDER is {provider}. No model was called."
+)
 WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
