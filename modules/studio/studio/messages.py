@@ -25,6 +25,34 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "The build worker could not open its health port {port}, so it did not start. "
     "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
+WORKER_NO_WORK = (
+    "The build worker has no database or no package storage set, so it takes no jobs. "
+    "Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT to let it build."
+)
+CONFIG_BAD_TIMEZONE = (
+    "{name} is '{value}', which is not a time zone name. "
+    "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
+)
+CONFIG_BAD_PROTECTED = (
+    "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
+    "final-project,course-feedback, or remove it."
+)
+BUILD_MODE_NOT_AVAILABLE = (
+    "The sections-only mode is not available yet, so this build was not made. "
+    "Request a full build, or wait for the release that adds sections-only."
+)
+BUILD_STORAGE_READ_FAILED = (
+    "The package could not be read from storage just now, so it was not built. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_STORAGE_WRITE_FAILED = (
+    "The backup file could not be stored just now, so the build failed and no file was kept. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_GAVE_UP = (
+    "The worker stopped {attempts} times before this build finished, so it was not tried again. "
+    "Request the build again, and tell the LearnOps administrator if it keeps failing."
+)
 
 CONFIG_BAD_URL = (
     "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "
@@ -234,6 +262,42 @@ UPLOAD_GATEWAY_URL_NOT_SET = (
     "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
     "the LearnOps administrator to set it to the address users open."
 )
+ACTIVITY_BAD_BASE = (
+    "The save did not say which version you opened. Reload the package in Course Studio, open the "
+    "activity again and save from there."
+)
+ACTIVITY_LENGTH_REQUIRED = (
+    "The text did not say how large it is, so it was not read and nothing was saved. Save it again "
+    "from Course Studio."
+)
+ACTIVITY_TEXT_TOO_LARGE = (
+    "The text is larger than {limit}. Split it over more than one activity, or remove what the "
+    "course does not need, and save again."
+)
+ACTIVITY_TEXT_NOT_UTF8 = (
+    "The text is not valid UTF-8 text, so nothing was saved. Save it again from Course Studio, or "
+    "remove any special characters that came from another program."
+)
+ACTIVITY_PROTECTED = (
+    "The activity {idnumber} is a protected item (the final project, the course feedback or an item "
+    "your site protects). Course Studio never changes it; change it in Moodle."
+)
+ACTIVITY_NO_BODY = (
+    "The activity {idnumber} has no text file in course.yaml, so there is nothing to save the text "
+    "into. Add a body file to the activity first."
+)
+ACTIVITY_BODY_SHARED = (
+    "The text file of the activity {idnumber} is also used by another activity, so saving here would "
+    "change both. Give each activity its own file in course.yaml and save a new version."
+)
+ACTIVITY_BODY_UNSAFE = (
+    "The text file named for the activity {idnumber} is not a file inside the package, so it was not "
+    "changed. Fix the path in course.yaml and save a new version."
+)
+ACTIVITY_BODY_MISSING = (
+    "The text file named for the activity {idnumber} is not in the package, so it was not changed. "
+    "Add the file or fix the path in course.yaml and save a new version."
+)
 CONFIG_BAD_LIMIT = (
     "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
     "{default}, or remove it to use {default}."
@@ -304,4 +368,54 @@ BUILD_UNKNOWN_TIMEZONE = (
 BUILD_BAD_DATE = (
     "Section {number} has the start date '{value}', which is not a day in the calendar. "
     "Write it as YYYY-MM-DD, for example 2026-12-19."
+)
+
+# -- the build routes (FR-S-09): asking for a build, reading it and downloading it ------------
+BUILDS_NOT_CONFIGURED = (
+    "Course Studio cannot build packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+BUILD_BAD_MODE = (
+    'Say which build you want, for example {"mode": "full"}. The mode is "full"; '
+    '"sections-only" comes in a later release.'
+)
+BUILD_BAD_LIMIT = (
+    "The page size must be a whole number from 1 to 200. Leave it out to get the usual page, or ask "
+    "for a number in that range."
+)
+BUILD_BAD_CURSOR = (
+    "The place to continue from is not a build of this package. Ask for the list again from the "
+    "start, and use the next_before value of each page to read on."
+)
+BUILD_BODY_TOO_LARGE = "The request is larger than a build request can be, so nothing was queued. Send only the mode."
+BUILD_LENGTH_REQUIRED = "The request did not say how large it is, so nothing was queued. Send it again from Course Studio."
+BUILD_AUDIT_FAILED = (
+    "The build was not queued because the record of who asked for it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so the build was not queued or shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_READBACK_FAILED = (
+    "The build was queued, but Course Studio could not show it just now. Open the build list in a "
+    "minute: it will be there."
+)
+BUILD_NOT_READY = (
+    "This build is not finished yet, so there is no file to download. Wait a minute and open the "
+    "build again."
+)
+BUILD_DOWNLOAD_FAILED = "This build failed, so there is no file to download. {reasons} Fix the package and build again."
+BUILD_DOWNLOAD_RESTORE_FAILED = (
+    "The restore test of this build failed, so the file is not handed out: {message} Fix the package "
+    "and build again."
+)
+BUILD_RESTORE_FAILED_NO_MESSAGE = "The harness gave no reason."
+BUILD_FILE_CHANGED = (
+    "The stored file of this build no longer matches what was written, so it was not sent. Tell the "
+    "LearnOps administrator, who can build it again from the stored package."
+)
+BUILD_FILE_UNREADABLE = (
+    "The file of this build could not be read from storage just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
 )

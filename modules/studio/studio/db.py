@@ -21,6 +21,15 @@ from media_storage.base import MediaStore
 
 from studio import messages
 from studio.auth import AccessRefused
+from studio.build_store import (
+    HISTORY_PAGE,
+    Build,
+    BuildPage,
+    find_build,
+    list_builds,
+    read_build_file,
+    request_build,
+)
 from studio.course_access import CourseLink, CourseLinks
 from studio.package_store import (
     Author,
@@ -31,6 +40,7 @@ from studio.package_store import (
     export_version,
     find_package,
     list_packages,
+    save_version,
 )
 from studio.package_zip import Limits
 
@@ -58,7 +68,8 @@ def writable_connection(
 ) -> "psycopg.Connection[Any]":
     """A connection for the routes that save: the same limits as the read-only one, and it can write.
 
-    Only `PostgresPackages.create` uses it, and only inside a transaction of its own."""
+    Only `PostgresPackages.create` and `PostgresPackages.save` use it, each inside a transaction of its
+    own."""
     milliseconds = max(1, math.ceil(timeout_seconds * 1000))
     return psycopg.connect(
         url,
@@ -140,26 +151,6 @@ class PostgresPackages:
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             )
-
-        def audit(
-            connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
-        ) -> None:
-            entry = AuditEntry(
-                module="studio",
-                actor=author.sub,
-                action="package.create",
-                iss=author.iss,
-                lti_context_id=context_id,
-                object_ids={"package_id": str(package_id), "version": number},
-            )
-            try:
-                record(connection, entry)
-            except AuditError:
-                # The error holds no value or database text; the code says what happened.
-                raise PackageStoreError(
-                    "audit_failed", messages.STORE_AUDIT_FAILED
-                ) from None
-
         with self._open(self._connect_write) as connection:
             return create_package(
                 connection,
@@ -169,8 +160,111 @@ class PostgresPackages:
                 folder,
                 author,
                 limits=limits,
-                before_commit=audit,
+                before_commit=_audit("package.create", author, context_id),
             )
+
+    def save(
+        self,
+        course_link_id: uuid.UUID,
+        package_id: uuid.UUID,
+        folder: Path,
+        author: Author,
+        *,
+        base_number: int,
+        context_id: str,
+        idnumber: str,
+        limits: Limits = Limits(),
+    ) -> Version:
+        """Store `folder` as the next version of the package, if `base_number` is still its current
+        version, and write the audit entry in the same transaction (PRD OPS-06). Content equal to the
+        current version stores nothing and writes no entry. If the entry cannot be written nothing is
+        stored."""
+        if self._connect_write is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+        with self._open(self._connect_write) as connection:
+            return save_version(
+                connection,
+                self._store,
+                course_link_id,
+                package_id,
+                folder,
+                author,
+                base_number=base_number,
+                limits=limits,
+                before_commit=_audit(
+                    "package.save", author, context_id, {"idnumber": idnumber}
+                ),
+            )
+
+    def request_build(
+        self, package: Package, mode: str, author: Author, *, context_id: str
+    ) -> tuple[Build, bool]:
+        """Queue a build of the package's current version and write its audit entry (`build.request`,
+        PRD OPS-06) in the same transaction; or return the one already queued or running (and False)
+        without a second entry. If the entry cannot be written nothing is queued."""
+        if self._connect_write is None or package.current is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.BUILD_DATABASE_FAILED
+            )
+        number = package.current.number
+
+        def audit(connection: "psycopg.Connection[Any]", build_id: uuid.UUID) -> None:
+            entry = AuditEntry(
+                module="studio",
+                actor=author.sub,
+                action="build.request",
+                iss=author.iss,
+                lti_context_id=context_id,
+                object_ids={
+                    "package_id": str(package.id),
+                    "version": number,
+                    "build_id": str(build_id),
+                    "mode": mode,
+                },
+            )
+            try:
+                record(connection, entry)
+            except AuditError:
+                # The error holds no value or database text; the code says what happened.
+                raise PackageStoreError(
+                    "audit_failed", messages.BUILD_AUDIT_FAILED
+                ) from None
+
+        with self._open(self._connect_write) as connection:
+            build_id, created = request_build(
+                connection, package.current.id, mode, author, before_commit=audit
+            )
+        try:
+            with self._open() as connection:
+                built = find_build(connection, build_id)
+        except PackageStoreError:
+            # The build is queued: do not tell the author that nothing was queued.
+            raise PackageStoreError(
+                "read_failed", messages.BUILD_READBACK_FAILED
+            ) from None
+        if built is None:  # it was just committed, so this means the read failed
+            raise PackageStoreError("read_failed", messages.BUILD_READBACK_FAILED)
+        return built, created
+
+    def find_build(self, build_id: uuid.UUID) -> Build | None:
+        with self._open() as connection:
+            return find_build(connection, build_id)
+
+    def builds_of(
+        self,
+        package_id: uuid.UUID,
+        *,
+        before: uuid.UUID | None = None,
+        limit: int = HISTORY_PAGE,
+    ) -> BuildPage:
+        with self._open() as connection:
+            return list_builds(connection, package_id, before=before, limit=limit)
+
+    def export_build(self, build: Build, destination: Path) -> None:
+        """Copy the file of a generated build to `destination`, checked against its hash."""
+        read_build_file(self._store, build, destination)
 
     def _open(
         self, connect: Callable[[], AbstractContextManager[Any]] | None = None
@@ -181,6 +275,42 @@ class PostgresPackages:
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
+
+
+def _audit(
+    action: str,
+    author: Author,
+    context_id: str,
+    more: dict[str, str] | None = None,
+) -> Callable[["psycopg.Connection[Any]", uuid.UUID, int], None]:
+    """The hook of a save: the audit entry, written in the transaction of the version (OPS-06). It holds
+    ids and the version number only, never text of the package. `more` adds ids of the thing saved,
+    such as the idnumber of an activity (an identifier, not its text)."""
+
+    def hook(
+        connection: "psycopg.Connection[Any]", package_id: uuid.UUID, number: int
+    ) -> None:
+        entry = AuditEntry(
+            module="studio",
+            actor=author.sub,
+            action=action,
+            iss=author.iss,
+            lti_context_id=context_id,
+            object_ids={
+                "package_id": str(package_id),
+                "version": number,
+                **(more or {}),
+            },
+        )
+        try:
+            record(connection, entry)
+        except AuditError:
+            # The error holds no value or database text; the code says what happened.
+            raise PackageStoreError(
+                "audit_failed", messages.STORE_AUDIT_FAILED
+            ) from None
+
+    return hook
 
 
 def _down() -> AccessRefused:

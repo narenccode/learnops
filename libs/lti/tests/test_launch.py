@@ -626,3 +626,99 @@ def test_expired_logins_are_removed_and_live_ones_kept(clock: Clock) -> None:
 def test_a_limit_below_one_is_refused(clock: Clock) -> None:
     with pytest.raises(ValueError):
         small_validator(clock, 0)
+
+
+VIDEO_URL = "https://gateway.test/lti/launch/video"
+GRADING_URL = "https://gateway.test/lti/launch/grading"
+
+
+def _two_clients(clock: Clock) -> LaunchValidator:
+    def registration(client_id: str, deployment: str, url: str) -> Registration:
+        return Registration(
+            issuer=ISS,
+            client_id=client_id,
+            deployment_ids=frozenset({deployment}),
+            auth_login_url="https://moodle45.test/mod/lti/auth.php",
+            jwks_url="https://moodle45.test/mod/lti/certs.php",
+            launch_urls=frozenset({url}),
+        )
+
+    return LaunchValidator(
+        [
+            registration("video-client", "1", VIDEO_URL),
+            registration("grading-client", "2", GRADING_URL),
+        ],
+        resolve_key=lambda _r, _t: PLATFORM_KEY.public_key(),
+        clock=clock,
+    )
+
+
+def _start(
+    validator: LaunchValidator, client_id: str | None, url: str, deployment: str
+) -> Any:
+    params = {
+        "iss": ISS,
+        "login_hint": "h",
+        "target_link_uri": url,
+        "lti_deployment_id": deployment,
+    }
+    if client_id is not None:
+        params["client_id"] = client_id
+    return validator.login_redirect(params, url)
+
+
+def test_each_client_id_opens_only_its_own_tool(clock: Clock) -> None:
+    validator = _two_clients(clock)
+    for client_id, url, deployment in (
+        ("video-client", VIDEO_URL, "1"),
+        ("grading-client", GRADING_URL, "2"),
+    ):
+        redirect = _start(validator, client_id, url, deployment)
+        query = parse_qs(urlsplit(redirect.url).query)
+        assert query["client_id"] == [client_id]
+        token = sign(
+            claims(
+                query["nonce"][0],
+                aud=client_id,
+                **{CLAIM + "deployment_id": deployment, CLAIM + "target_link_uri": url},
+            )
+        )
+        assert validator.launch(token, redirect.state, url)["iss"] == ISS
+
+
+@pytest.mark.parametrize(
+    "client_id, url, deployment, reason",
+    [
+        ("video-client", GRADING_URL, "1", "client_id_wrong_tool"),
+        ("grading-client", VIDEO_URL, "2", "client_id_wrong_tool"),
+        ("other-client", VIDEO_URL, "1", "client_id_unknown"),
+        (
+            None,
+            VIDEO_URL,
+            "1",
+            "client_id_unknown",
+        ),  # two registrations: it must be named
+    ],
+)
+def test_a_client_id_for_another_tool_or_none_is_refused(
+    clock: Clock, client_id: str | None, url: str, deployment: str, reason: str
+) -> None:
+    with pytest.raises(LaunchRefused) as info:
+        _start(_two_clients(clock), client_id, url, deployment)
+    assert info.value.reason == reason
+
+
+def test_a_token_for_the_other_clients_audience_is_refused(clock: Clock) -> None:
+    validator = _two_clients(clock)
+    redirect = _start(validator, "video-client", VIDEO_URL, "1")
+    nonce = parse_qs(urlsplit(redirect.url).query)["nonce"][0]
+    token = sign(claims(nonce, aud="grading-client"))
+    with pytest.raises(LaunchRefused):
+        validator.launch(token, redirect.state, VIDEO_URL)
+
+
+def test_the_same_client_id_twice_is_one_registration(clock: Clock) -> None:
+    validator = LaunchValidator(
+        [REGISTRATION, REGISTRATION], resolve_key=lambda _r, _t: None, clock=clock
+    )
+    assert _start(validator, None, LAUNCH_URL, "1").state

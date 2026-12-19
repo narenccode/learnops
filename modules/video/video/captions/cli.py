@@ -9,12 +9,17 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Hashable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
 import yaml
-from model_interface import ModelError, transcribe
+from model_interface import (
+    ModelError,
+    PostgresCallLogger,
+    configure_call_logger,
+    transcribe,
+)
 from model_interface.config import ConfigError as ModelConfigError
 from model_interface.speech_providers import SpeechProvider
 from model_interface.transcript import time_errors
@@ -178,6 +183,27 @@ def _report(lesson: str, outcome: step.Outcome) -> str:
     return "\n".join(lines)
 
 
+def _connect(url: str) -> Any:
+    import psycopg  # only a real run needs the driver
+
+    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+
+
+def _log_speech_calls(env: Mapping[str, str], connect: Callable[[str], Any]) -> None:
+    """Outside a test run `transcribe` refuses to start without a call logger (PRD B5.3). Every call
+    goes to shared.model_calls, on a connection of its own: the fields logged are the provider, model,
+    time, audio length and cost, never the audio or the words."""
+    url = env.get("VIDEO_DATABASE_URL", "").strip()
+    if not url:
+        raise step.CaptionsError(messages.NO_DATABASE)
+    try:
+        configure_call_logger(PostgresCallLogger(connect(url)))
+    except Exception as error:  # noqa: BLE001 - a driver's text can hold the address and password
+        raise step.CaptionsError(
+            messages.DATABASE_DOWN.format(error=type(error).__name__)
+        ) from None
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -186,6 +212,7 @@ def main(
     runner: Runner | None = None,
     provider: SpeechProvider
     | None = None,  # tests only: transcribe() refuses it otherwise
+    connect: Callable[[str], Any] = _connect,
 ) -> int:
     env = os.environ if env is None else env
     try:
@@ -199,6 +226,8 @@ def main(
         if dry_run:
             print(_dry_run(store, lesson, env))
             return 0
+        if provider is None:
+            _log_speech_calls(env, connect)
         outcome = step.run(
             store, lesson,
             runner=runner or SubprocessRunner(settings.timeout_seconds), settings=settings,

@@ -18,12 +18,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_fetch_cli import BASE, ENV, FakeMoodle, submission
+from test_fetch_cli import (
+    BASE,
+    ENV,
+    FILE_PATH,
+    REPORT_TEXT,
+    FakeMoodle,
+    submission,
+    with_report_file,
+)
 
 from grading.cli import main as grading_main
+from grading.excerpts import EMAIL_REMOVED, ExcerptSettings
 from grading.jobs.fetch_job import fetch_course, fetch_handler
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
-from grading.jobs.runner import Runner
+from grading.jobs.runner import JobContext, Runner
 from grading.worker import main as worker_main
 from moodle_ws import MoodleClient, MoodleUnreachable, load_site
 
@@ -78,6 +87,7 @@ def database() -> Iterator[Any]:
 def db(database: Any) -> Any:
     for table in (
         "grading.job",
+        "grading.submission_excerpt",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "grading.assignment_key",
@@ -281,7 +291,9 @@ def run_worker(moodle: FakeMoodle, db: Any) -> str:
     deadline = time.monotonic() + 15
     status = ""
     while time.monotonic() < deadline:
-        status = db.execute("SELECT status FROM grading.job").fetchone()[0]
+        status = db.execute(
+            "SELECT status FROM grading.job WHERE type = 'fetch'"
+        ).fetchone()[0]
         if status != "running" and (status != "queued" or moodle.functions):
             break
         time.sleep(0.05)
@@ -444,3 +456,76 @@ def test_a_fetch_whose_query_hangs_is_tried_again_instead_of_holding_the_worker(
     assert finished, "the query hung: no statement timeout"
     assert len(raised) == 1 and isinstance(raised[0], Retry)
     assert raised[0].code == "database_unavailable"
+
+
+# --- the report excerpt (PRD C3.5 "What is kept"; design §9.4, §9.5; E6, SEC-07) ----------------
+
+
+def excerpts(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT v.learner_ref, e.source, e.text, e.truncated, "
+        "round(extract(epoch FROM e.expires_at - e.created_at) / 86400) "
+        "FROM grading.submission_excerpt e JOIN grading.submission_version v ON v.id = e.version_id "
+        "ORDER BY v.learner_ref"
+    ).fetchall()
+
+
+def test_a_new_version_keeps_its_report_excerpt_for_30_days(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())
+    assert excerpts(db) == [(21, "report", "a private reflection", False, 30)]
+    # The text is in the excerpt only: never in the version's snapshot.
+    assert "private" not in repr(versions(db))
+
+
+def test_a_report_file_is_kept_as_its_excerpt(db: Any) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    fetch(db, moodle)
+    assert excerpts(db) == [(21, "report", REPORT_TEXT, False, 30)]
+
+
+def test_the_excerpt_is_scrubbed_then_cut_and_marked_truncated(db: Any) -> None:
+    confirm(db)
+    row = submission(21)
+    long = "Write to asha@example.org. " + "word " * 40
+    row["plugins"][0]["editorfields"][0]["text"] = (
+        f"<p>Repository: https://example.org/r</p><p>Demo: https://example.org/d</p><p>Report: {long}</p>"
+    )
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle(rows=[row]))
+    fetch_course(client, db, "moodle53", 6, excerpt_settings=ExcerptSettings(7, 60))
+    ((_, _, text, truncated, days),) = excerpts(db)
+    assert text.startswith(f"Write to {EMAIL_REMOVED}.") and "example.org" not in text
+    assert (len(text), truncated, days) == (60, True, 7)
+
+
+def test_no_report_no_excerpt_and_a_known_version_adds_none(db: Any) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])  # Moodle cannot find the file
+    fetch(db, moodle)
+    assert excerpts(db) == []
+    # The fetch queued the version's draft (design §5.3): its job goes first.
+    db.execute("DELETE FROM grading.job WHERE version_id IS NOT NULL")
+    db.execute("DELETE FROM grading.submission_version")
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # the same version again: stored once, one excerpt
+    assert len(excerpts(db)) == 1
+
+
+def test_the_worker_reads_the_retention_setting(db: Any) -> None:
+    confirm(db)
+    handler = fetch_handler(connect, FakeMoodle, {**ENV, "GRADING_RETENTION_DAYS": "3"})
+    queue = JobQueue(db, QueueSettings())
+    queue.enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:all:t1")
+    )
+    job = queue.claim("test-worker", ["fetch"])
+    assert job is not None
+    handler(JobContext(job, threading.Event()))
+    assert [row[4] for row in excerpts(db)] == [3]
+
+
+def test_a_wrong_retention_setting_stops_the_worker_at_the_start(db: Any) -> None:
+    code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_RETENTION_DAYS": "0"})
+    assert code != 0 and "GRADING_RETENTION_DAYS" in err
