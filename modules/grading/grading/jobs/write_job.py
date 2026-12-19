@@ -210,6 +210,11 @@ class Approved:
         return "\n\n".join(blocks)
 
 
+def grade_text(value: Decimal) -> str:
+    """A grade as the mentor reads it: 7.5, 8 (no trailing zeros)."""
+    return _number(value)
+
+
 def _number(value: Decimal) -> str:
     return (
         format(value.normalize(), "f")

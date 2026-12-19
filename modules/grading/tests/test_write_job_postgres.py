@@ -59,6 +59,11 @@ def _migrations() -> list[Any]:
 
 @pytest.fixture(scope="module")
 def database() -> Iterator[Any]:
+    yield from migrated()
+
+
+def migrated() -> Iterator[Any]:
+    """A connection to the migrated throwaway database, reverted after (shared by the write tests)."""
     assert psycopg is not None
     with psycopg.connect(URL, autocommit=True) as conn:
         tables = conn.execute(
@@ -127,6 +132,11 @@ BEFORE = GradeBefore(None, True, "inmarking")
 
 @pytest.fixture
 def fake_reads(monkeypatch: pytest.MonkeyPatch) -> list[Assignment]:
+    return install_fake_reads(monkeypatch)
+
+
+def install_fake_reads(monkeypatch: pytest.MonkeyPatch) -> list[Assignment]:
+    """Moodle's reads for a writable version (shared by the write tests)."""
     assignments = [Assignment()]
     SUBMISSIONS[:] = [Row()]
     monkeypatch.setattr(
