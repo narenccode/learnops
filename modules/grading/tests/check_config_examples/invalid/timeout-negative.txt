@@ -1,0 +1,7 @@
+# field: commands.setup.timeout_s
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: -5

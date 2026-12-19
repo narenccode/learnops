@@ -1,0 +1,8 @@
+# field: file
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup: &s
+    argv: [make]
+    timeout_s: 5
+  tests: *s

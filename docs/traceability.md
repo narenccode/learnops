@@ -2747,6 +2747,22 @@ overwriting the result, no checks started, a failing demo retried) each failed a
 | Design §5.3: the check key is `<criterion>.<check>`; a job that runs twice keeps the first result; a lost lease stores nothing; a payload the fetch did not write fails the job without a request; a database that drops is retried | `test_the_check_key_is_criterion_and_check_counted_from_one`, `test_a_lost_lease_stores_nothing`, `test_a_payload_the_fetch_did_not_write_fails_the_job_without_checking`, `test_a_database_that_cannot_be_reached_asks_for_a_retry`; live: `test_a_job_that_runs_twice_keeps_the_first_result` | — | Analyse |
 | OPS-05, design §6.2: `python -m grading.worker http_check` has `--dry-run` (claims nothing, prints no link) and `--check` (settings and database; never Moodle) | live: `test_the_worker_command_lists_checks_and_reports_without_moodle` | — | Apply |
 
+## Grading: the check-config schema (`modules/grading/grading/check_config.py`), Release 4
+
+**FR-G-02 is not complete:** this is only the format of the course's check config (design §4.3(c), Q33, test T03).
+There is no loader, no `GRADING_CHECKS_DIR` reading, no image list check and no sandbox. The schema is private to
+Grading, so no contract changed (the guide's ruling on #112, 17 December 2026). Demo step: take `valid/full.yaml`,
+change `timeout_s` to `"120"`, and show the message that names `commands.setup.timeout_s`. Bloom level: Apply.
+**NOT VERIFIED:** nothing was run against a real course file, a lab or a sandbox. Settled with Student 3 on 17 December: the `requires`
+pre-check tests both kinds (another only if B8.4 needs one) and `starter_hashes` hash raw bytes. Tests: `modules/grading/tests/test_check_config.py`; examples:
+`modules/grading/tests/check_config_examples/`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every valid example is read into the fields of the proposal; optional parts default to empty; unknown fields are ignored; the largest allowed values pass; a loaded config cannot be changed | C3.5, design §4.3(c) | `test_a_valid_example_is_accepted`, `test_the_full_example_is_read_into_its_fields`, `test_what_is_optional_is_empty_when_left_out`, `test_unknown_fields_are_ignored_and_not_kept`, `test_the_largest_allowed_values_are_accepted`, `test_a_loaded_config_cannot_be_changed` |
+| Every invalid example is refused at the field it names: schema, image address, command name, shell-string or empty `argv`, timeout range and type, `requires`, hashes, limits above the platform, a name written twice, anchors, a second document, a file that is not YAML or not a mapping | C3.5, design §4.3(c), SEC-05 | `test_an_invalid_example_is_refused_at_the_field_it_names` (one case per file) |
+| The message names the field and what to do, lists several problems, stops at 10, and never repeats a value from the file | UI-05 | `test_the_message_names_the_field_and_what_to_do`, `test_several_problems_are_all_listed`, `test_every_problem_is_reported_up_to_a_limit`, `test_a_value_from_the_file_is_never_repeated`, `test_a_command_word_is_not_repeated_either`, `test_a_bad_command_name_is_made_safe_before_it_is_shown` |
+| A file over 64 KiB (counted in bytes) or with too many brackets is refused quickly; nothing but `CheckConfigError` leaves the parser; nothing is converted | SEC-05 | `test_a_file_that_is_too_large_is_refused_without_parsing_it`, `test_the_size_limit_counts_bytes_not_characters`, `test_nesting_far_deeper_than_the_parser_can_follow_is_refused_quickly`, `test_no_other_kind_of_error_leaves_the_parser`, `test_the_file_is_never_repaired` |
 ## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
 
 No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.

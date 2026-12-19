@@ -1,0 +1,7 @@
+# field: commands.run tests
+schema: learnops.checks/v1
+image: python312
+commands:
+  "run tests":
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120

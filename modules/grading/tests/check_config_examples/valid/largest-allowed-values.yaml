@@ -1,0 +1,10 @@
+schema: learnops.checks/v1
+image: a
+commands:
+  z999999999999999999999999999999999999999999999999999999999999999:
+    argv: [x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x]
+    timeout_s: 600
+limits:
+  cpus: 2
+  memory_mb: 2048
+  total_timeout_s: 600
