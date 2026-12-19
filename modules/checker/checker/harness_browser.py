@@ -68,7 +68,7 @@ class HarnessBrowser(RoleSite):
             page.click(selector)
 
     def restore(self, backup: Path, shortname: str) -> int:
-        self._restoring = True
+        self._restoring = False
         try:
             return self._restore(backup, shortname)
         finally:
@@ -86,6 +86,9 @@ class HarnessBrowser(RoleSite):
                 page.get_by_text("Upload a file").first.click()
             upload.set_input_files(str(backup))
             self._step = "upload the backup file"
+            # Only from here has Moodle been sent the file: an error box on an earlier step
+            # (a session or permission problem) says nothing about the backup.
+            self._restoring = True
             page.click(".fp-upload-btn")
             page.wait_for_selector(".filepicker-filename a", timeout=self._long_ms)
             self._press(page, NEXT, "send the backup file")

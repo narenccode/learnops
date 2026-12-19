@@ -241,9 +241,9 @@ def _build_stage(
     """A Studio build is good only when it restores (design 5, module rule 1).
 
     The result goes to a file that Studio's own command reads; the harness never opens Studio's database.
-    `failed` is written only when the restore passed or Moodle itself rejected the backup. A harness
-    fault (a timeout, a missing control, no course id) writes no file, so the build stays pending and
-    a good build is never marked failed because of the harness.
+    A result is written only when the restore passed (`passed`) or Moodle itself rejected the backup
+    (`failed`). A harness fault (a timeout, a missing control, no course id) writes no file, so the
+    build stays pending and a good build is never marked failed because of the harness.
     """
     restore = next(s for s in stages if s.name == "restore")
     passed = restore.status == PASS
