@@ -519,14 +519,21 @@ the exact total and feedback text the write would send, and that LearnOps never 
 field the service adds with this page (`preview: {total, points_total, text}`, null until every criterion has a score
 and none is rejected; built from the write's own composition, design §9.5); until then the page says when it appears.
 
-**Decisions** (FR-G-05, FR-G-07): per criterion Approve, Edit (score and feedback, checked before sending) and Reject,
-each sent with the decision it replaces (`based_on_event_id`, design §6.1), so a decision someone else made meanwhile is
-refused (409 `edit_conflict`) and the typed text stays in the form. "Approve all criteria as drafted" appears when every
+**Decisions** (FR-G-05, FR-G-07): per criterion Approve, Edit (score and feedback, checked before sending, feedback at
+most 10000 characters), Reject and Withdraw approval (revoke), each sent with the decision it replaces
+(`based_on_event_id`) and the draft set shown (`draft_set`, design §6.1), so a decision someone else made meanwhile, or a
+newer draft, is refused (409 `edit_conflict`, `draft_changed`) and the typed text stays in the form. The buttons follow
+the service's rules: an approved criterion offers Withdraw instead of Approve, a rejected one does not offer Reject
+again, and a submission whose draft set is not usable offers no decisions. "Approve all criteria as drafted" appears when every
 draft is ready and nothing is decided, and names the draft set shown. On the list, "Approve unchanged drafts" asks first,
 then says how many were approved and how many are left. Past review (queued, written, out of date) the buttons are gone.
 Every change is a POST with the session's CSRF token in `X-LearnOps-CSRF` (SEC-09): the page reads it from
-`/api/session` as `csrf_token`, which the service adds with these pages; without it the page says it cannot save and
-sends nothing. The per-criterion routes are the design's §6.1 table and are not built in the service yet.
+`/api/session` as `csrf_token`; without it the page says it cannot save and sends nothing.
+
+**Status page** (`#/jobs`; PRD UI-04, design §6.1): "Fetch submissions from Moodle" queues a fetch (or says one is
+already waiting); the course's 50 newest jobs with their status, attempts, start time, the worker's last heartbeat, the
+reason of a failure and a link to the submission; Cancel for a job that is still waiting; Refresh. Everything comes from
+the service, so the page can be left and opened again.
 
 ```
 cd modules/grading/frontend
@@ -537,9 +544,9 @@ npm test; npm run lint; npm run typecheck; npm run build   # what CI runs (with 
 ```
 
 The build goes to `frontend/dist/`, relative links throughout, meant to be served at `<prefix>/app/` with the service's
-routes at `<prefix>/api/`. **Not yet:** serving the build from `grading.web` (a later PR, with the page server moved to a
-shared library), the detail's `preview` field, the session's `csrf_token` and the per-criterion decision routes in the
-service, and the status page. Undo: the pages change nothing; delete `frontend/`.
+routes at `<prefix>/api/`. The routes it calls are in the service branch `grading/review-read-main` (read, preview,
+bulk approve, decisions, `csrf_token`, job list), not yet on `main`. **Not yet:** serving the build from `grading.web`
+(after `libs/page_server`). Undo: the pages change nothing; delete `frontend/`.
 
 ## Tests
 
