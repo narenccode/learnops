@@ -241,6 +241,7 @@ def _zip_refusal(refused: ZipRefused) -> AccessRefused:
 
 _WRITE_STATUS = {
     "slug_taken": 409,
+    "version_conflict": 409,
     "bad_slug": 400,
     "not_found": 404,
     "database_unavailable": 503,
