@@ -222,6 +222,14 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "This job is no longer waiting, so it could not be cancelled.",
         "Only a queued job can be cancelled here. Refresh its status.",
     ),
+    "bad_page": (
+        "That page number is not valid.",
+        "Use a whole number from 1, or go back to the first page of submissions.",
+    ),
+    "submission_not_found": (
+        "This submission was not found for the current course.",
+        "Go back to the submission list of the course you opened the grading assistant from.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
