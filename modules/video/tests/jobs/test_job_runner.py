@@ -301,7 +301,11 @@ def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) 
         == given["manifest"]
         == audited
     )
-    assert given["transcribe"] == common | {"SPEECH_HOSTED_API_KEY"}
+    # The call logger writes shared.model_calls, so the transcribe step needs the database address.
+    assert given["transcribe"] == common | {
+        "SPEECH_HOSTED_API_KEY",
+        "VIDEO_DATABASE_URL",
+    }
     assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
     assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}
 

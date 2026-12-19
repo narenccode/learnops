@@ -124,9 +124,21 @@ deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command
 two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
 The `.trash/` copies are not removed automatically yet.
 
-**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
-speech provider. Outside a test run the command stops with the speech interface's clear error, because
-the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
+**Real run (the worker, or the command by hand).** The `local` speech provider is the lab whisper.cpp server
+(decision 0031). The command needs `SPEECH_PROVIDER=local`, `SPEECH_LOCAL_URL`, `SPEECH_MODEL` and
+`VIDEO_DATABASE_URL`: every speech call is logged to `shared.model_calls` (provider, model, time, audio length,
+cost; never the audio or the words), so without the database address, or with a database that is down, the
+command stops **before** it takes out any sound and says so. The Compose worker passes the `SPEECH_*` settings
+(empty unless set) and the pipeline passes `VIDEO_DATABASE_URL` to this step. The hosted speech provider is not
+integrated.
+
+**Scratch folder.** The video copy and the 16 kHz WAV live only in a temporary folder that is deleted when the
+step ends, also when ffmpeg, the speech call or the write fails (tests with a fake runner and a fake provider).
+It is **not** removed when the process is killed (`SIGKILL`) or the machine stops: such a folder stays in the
+container's temporary space until the container is replaced.
+
+**NOT VERIFIED** with a real ffmpeg and the real speech service end to end: the tests use a fake runner and the
+fake speech provider. The lab run (README, "Speech service") is recorded in decision 0031 when it has been done.
 
 ## Chapters step (part of FR-V-05)
 
