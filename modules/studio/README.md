@@ -331,7 +331,7 @@ build. No route queues a build and no command runs one yet.
   itself and refuses a package whose assignments are worth a different number than `total_points` (100 when it is absent),
   naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026). The checker rules now
   live in [libs/course_rules](../../libs/course_rules/README.md) (design item 10); this B1 rule stays in
-  `libs/contracts`. Studio does not call `run_rules` yet.
+  `libs/contracts`. The build does not call `run_rules`; validation of a stored version does.
 - **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
 - **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
@@ -406,16 +406,18 @@ undone under Database below.
 ## Validation of stored versions (FR-S-03, part)
 
 Every new package version starts with `validation_state = queued`, whichever route stored it, and the build worker checks it
-with the B1 rules of `libs/contracts` (design section 12 item 36: validation is queued, not run in the request).
+with the B1 rules of `libs/contracts` and then the checker's rules of `libs/course_rules` (design section 12 items 10
+and 36: validation is queued, not run in the request).
 
 - **States.** `queued`, `running`, `done`, `failed`. `done` means the rules ran, not that the package is good: the result is
-  `{"ok", "errors", "not_checked"}`, each error with its place, `idnumber`, message and fix hint. `failed` means it could not
+  `{"ok", "errors", "not_checked", "rules_ran", "findings", "rules_not_checked"}`, each error and finding with its place,
+  `idnumber`, message and fix hint. The checker's rules run only on a package that passes B1 (`rules_ran`); `ok` is true
+  when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
   be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
 - **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`.
 - **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
   the new `UPDATE` grant listed above.
-- **Not done.** No route returns the result yet and no page shows it. The checker's rules are not run: they wait for Module
-  2's shared library (item 10). So FR-S-03 is not complete.
+- **Not done.** No route returns the result yet and no page shows it, so FR-S-03 is not complete.
 
 **Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
 it, and go back to the earlier code.

@@ -5,9 +5,9 @@ The rows of `studio.package_version` are the queue: every new version starts `qu
 oldest with `SKIP LOCKED` and holds it for a lease; a version whose lease ran out belongs to a worker that
 stopped, so another may take it, and after `MAX_ATTEMPTS` takes it is failed.
 
-`done` means the B1 rules of `libs/contracts` ran, not that the package is good: the result says `ok` and
-lists the errors per item and the rules that did not run. `failed` means it could not be validated. The
-checker's rules are not run yet: they wait for Module 2's shared library (design section 12 item 10).
+`done` means the rules ran, not that the package is good: the result says `ok` and lists the B1 errors per
+item (`libs/contracts`) and, when B1 passed, the findings of the checker's rules (`libs/course_rules`,
+design section 12 item 10), with the rules that did not run. `failed` means it could not be validated.
 
 Every function takes an open psycopg connection in autocommit mode. The log names the version and the
 outcome, never the package text, a path or an error's own text.
@@ -25,6 +25,7 @@ from uuid import UUID
 import psycopg
 from contracts import ValidationReport, validate_package
 from contracts.source import DirectorySource
+from course_rules import Result, State, build_package_model, run_rules
 from media_storage.base import MediaStore
 from psycopg.types.json import Jsonb
 
@@ -147,15 +148,41 @@ def _run(store: MediaStore, settings: Settings, job: Job) -> tuple[str, dict[str
             return "failed", {"messages": [reason]}
         except ZipRefused as refused:
             return "failed", {"messages": [str(refused)]}
-        report = validate_package(
-            DirectorySource(folder), config=settings.validation_config()
-        )
-    return "done", _result(report)
+        source = DirectorySource(folder)
+        report = validate_package(source, config=settings.validation_config())
+        checked: list[Result] = []
+        if report.ok:  # the checker's model is built only from a package that passes B1
+            built = build_package_model(
+                source, settings.build_timezone, config=settings.validation_config()
+            )
+            checked = run_rules(
+                built.model, protected_idnumbers=settings.protected_idnumbers
+            )
+    return "done", _result(report, checked)
 
 
-def _result(report: ValidationReport) -> dict[str, Any]:
+def _result(report: ValidationReport, checked: list[Result]) -> dict[str, Any]:
+    findings = [_rule(r) for r in checked if r.state is State.FINDING]
     return {
-        "ok": report.ok,
+        "ok": report.ok and not findings,
         "errors": [asdict(issue) for issue in report.errors],
         "not_checked": [asdict(issue) for issue in report.not_checked],
+        "rules_ran": report.ok,
+        "findings": findings,
+        "rules_not_checked": [
+            _rule(r) for r in checked if r.state is State.NOT_CHECKED
+        ],
+    }
+
+
+def _rule(result: Result) -> dict[str, Any]:
+    item = result.item
+    return {
+        "rule": result.rule,
+        "severity": result.severity,
+        "section": None if item is None else item.section,
+        "idnumber": None if item is None else item.idnumber,
+        "message": result.message,
+        "fix_hint": result.fix_hint,
+        "reason_code": result.reason_code,
     }

@@ -26,6 +26,7 @@ from test_studio_migration import ISS, needs_database, one
 
 AUTHOR = Author(iss=ISS, sub="mentor-1")
 SETTINGS = Settings.from_env({})
+PLANTED = Path(__file__).resolve().parents[3] / "testdata" / "b8-3-planted-errors"
 pytestmark = needs_database
 
 
@@ -203,3 +204,35 @@ def test_a_wrong_validation_state_is_refused(world: World, change: str) -> None:
             (made.current.id,),
         )
     assert one(world.db, "SELECT count(*) FROM studio.package_version") == 1
+
+
+# --- the checker's rules, from libs/course_rules (design item 10) --------------------------------
+
+
+def test_a_good_package_has_no_checker_finding_and_lists_what_was_not_checked(
+    world: World,
+) -> None:
+    made = world.stored()
+    world.run()
+    result = world.state(made.current.id)[1]
+    assert result["ok"] is True and result["rules_ran"] is True
+    assert result["findings"] == []
+    assert result["rules_not_checked"], "for example CK-07 without the template course"
+
+
+def test_a_checker_finding_is_recorded_for_its_item(world: World) -> None:
+    made = world.stored(PLANTED / "ck-09-marking-table-sum" / "package")
+    world.run()
+    result = world.state(made.current.id)[1]
+    assert result["ok"] is False
+    assert [(f["rule"], f["idnumber"]) for f in result["findings"]] == [
+        ("CK-09", "wk-02-task")
+    ]
+    assert result["findings"][0]["message"] and result["findings"][0]["fix_hint"]
+
+
+def test_the_checker_rules_do_not_run_on_a_package_that_fails_b1(world: World) -> None:
+    made = world.stored(broken(world.tmp_path))
+    world.run()
+    result = world.state(made.current.id)[1]
+    assert result["rules_ran"] is False and result["findings"] == []
