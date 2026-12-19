@@ -124,9 +124,25 @@ deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command
 two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
 The `.trash/` copies are not removed automatically yet.
 
-**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
-speech provider. Outside a test run the command stops with the speech interface's clear error, because
-the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
+**Real run (the worker, or the command by hand).** The `local` speech provider is the lab whisper.cpp server
+(decision 0031). The command needs `SPEECH_PROVIDER=local`, `SPEECH_LOCAL_URL`, `SPEECH_MODEL` and
+`VIDEO_DATABASE_URL`: every speech call is logged to `shared.model_calls` (provider, model, time, audio length,
+cost; never the audio or the words), so without the database address, or with a database that is down, the
+command stops **before** it takes out any sound and says so. The Compose worker passes the `SPEECH_*` settings
+(empty unless set) and the pipeline passes `VIDEO_DATABASE_URL` to this step. The hosted speech provider is not
+integrated.
+
+**Scratch folder.** The video copy and the 16 kHz WAV live only in a temporary folder that is deleted when the
+step ends, also when ffmpeg, the speech call or the write fails (tests with a fake runner and a fake provider).
+It is **not** removed when the process is killed (`SIGKILL`) or the machine stops: such a folder stays in the
+container's temporary space until the container is replaced.
+
+**Run for real on the lab on 19 Dec 2026**, on a generated 8 s tone video (test data, no speech), with the real ffmpeg
+and the real speech service: after a success and after a failure (speech service unreachable) the scratch folder was
+empty and the lesson folder held only the expected files (decision 0031, "Gate 2 results"). The run needs the
+database account to have INSERT on `shared.model_calls` and SELECT on its `id` column (the logger's `RETURNING id`),
+and the speech task name fix of PR 491. **NOT VERIFIED:** the accuracy of the words, a long lesson, and a process
+killed with SIGKILL (its scratch folder stays). The tests themselves still use a fake runner and the fake provider.
 
 ## Chapters step (part of FR-V-05)
 

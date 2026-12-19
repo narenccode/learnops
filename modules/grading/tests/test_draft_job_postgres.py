@@ -505,6 +505,37 @@ def test_storing_the_http_check_result_queues_the_draft_for_that_check_run(
     assert draft_jobs(db) == [f"draft:{v}:{run}:grade_draft/v1"]
 
 
+@pytest.mark.parametrize(
+    ("expires", "owner"), [("-1 second", "w"), ("1 minute", "another-worker")]
+)
+def test_an_http_check_whose_database_lease_is_gone_stores_and_queues_nothing(
+    db: Any, expires: str, owner: str
+) -> None:
+    """Review on #489: the lease expired or was reassigned while `lease_lost` stayed unset."""
+    v = version(db)
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id", (v,)
+    ).fetchone()[0]
+    payload = {"check_run": str(run), "demo_url": "https://demo.example.org/",
+               "checks": [{"key": "1.1", "arg": "demo_url"}]}  # fmt: skip
+    job_id, run_id = db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, payload, "
+        "status, attempts, max_attempts, lease_owner, lease_expires_at, idempotency_key, "
+        "started_at) VALUES (gen_random_uuid(), 'http_check', 'moodle53', 6, %s, %s::jsonb, "
+        "'running', 1, 5, %s, now() + %s::interval, %s, now()) RETURNING id, run_id",
+        (v, json.dumps(payload), owner, expires, f"http_check:{uuid.uuid4()}"),
+    ).fetchone()
+    job = Job(job_id, run_id, "http_check", "moodle53", 6, v, payload,
+              "running", 1, 5, "w", None)  # fmt: skip
+    handler = http_check_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda url: HttpOkResult("pass", None, 200, 12),
+    )
+    handler(JobContext(job, threading.Event()))
+    stored = db.execute("SELECT count(*) FROM grading.submission_check").fetchone()
+    assert stored == (0,) and draft_jobs(db) == []
+
+
 # --- the worker command -----------------------------------------------------------------------
 
 

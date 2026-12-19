@@ -29,7 +29,7 @@ from contracts import (
     validate_package,
 )
 
-from .. import messages
+from . import messages
 
 COURSE_YAML = "course.yaml"
 DEFAULT_TOTAL_POINTS = 100  # B1: used when the package omits `total_points`

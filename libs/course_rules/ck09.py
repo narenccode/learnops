@@ -10,7 +10,7 @@ on 7 December 2026; once it exists, a Scale assignment is `not checked`."""
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from .. import messages
+from . import messages
 from .items import PROTECTED, Entry, activities
 from .numbers import exact, shown
 from .result import Result, State

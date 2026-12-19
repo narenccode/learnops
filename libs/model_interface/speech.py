@@ -47,7 +47,8 @@ from .validation import b5_validator, elapsed_ms, first_problem
 # PRD B5.2 ("same rules" for speech, B5.4): one retry on invalid output.
 MAX_ATTEMPTS: Final = 2
 
-TASK: Final = "speech.transcribe"  # the task name in the call log
+# The task name in the call log. Letters, digits and "_" only: shared.model_calls refuses any other name.
+TASK: Final = "speech_transcribe"
 
 
 @dataclass(frozen=True)

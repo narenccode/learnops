@@ -369,3 +369,53 @@ BUILD_BAD_DATE = (
     "Section {number} has the start date '{value}', which is not a day in the calendar. "
     "Write it as YYYY-MM-DD, for example 2026-12-19."
 )
+
+# -- the build routes (FR-S-09): asking for a build, reading it and downloading it ------------
+BUILDS_NOT_CONFIGURED = (
+    "Course Studio cannot build packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+BUILD_BAD_MODE = (
+    'Say which build you want, for example {"mode": "full"}. The mode is "full"; '
+    '"sections-only" comes in a later release.'
+)
+BUILD_BAD_LIMIT = (
+    "The page size must be a whole number from 1 to 200. Leave it out to get the usual page, or ask "
+    "for a number in that range."
+)
+BUILD_BAD_CURSOR = (
+    "The place to continue from is not a build of this package. Ask for the list again from the "
+    "start, and use the next_before value of each page to read on."
+)
+BUILD_BODY_TOO_LARGE = "The request is larger than a build request can be, so nothing was queued. Send only the mode."
+BUILD_LENGTH_REQUIRED = "The request did not say how large it is, so nothing was queued. Send it again from Course Studio."
+BUILD_AUDIT_FAILED = (
+    "The build was not queued because the record of who asked for it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so the build was not queued or shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_READBACK_FAILED = (
+    "The build was queued, but Course Studio could not show it just now. Open the build list in a "
+    "minute: it will be there."
+)
+BUILD_NOT_READY = (
+    "This build is not finished yet, so there is no file to download. Wait a minute and open the "
+    "build again."
+)
+BUILD_DOWNLOAD_FAILED = "This build failed, so there is no file to download. {reasons} Fix the package and build again."
+BUILD_DOWNLOAD_RESTORE_FAILED = (
+    "The restore test of this build failed, so the file is not handed out: {message} Fix the package "
+    "and build again."
+)
+BUILD_RESTORE_FAILED_NO_MESSAGE = "The harness gave no reason."
+BUILD_FILE_CHANGED = (
+    "The stored file of this build no longer matches what was written, so it was not sent. Tell the "
+    "LearnOps administrator, who can build it again from the stored package."
+)
+BUILD_FILE_UNREADABLE = (
+    "The file of this build could not be read from storage just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
