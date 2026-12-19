@@ -393,3 +393,107 @@ def test_a_version_with_only_discarded_sets_has_no_current_draft_set(db: Any) ->
     assert body["draft_set"] is None
     assert all(c["draft"] is None for c in body["criteria"])
     assert str(hidden) not in response.text
+
+
+# --- the preview (design §6.1, §9.5; G3) ---------------------------------------------------------
+
+
+def detail(v: uuid.UUID) -> dict[str, Any]:
+    response = client().get(f"/api/courses/6/submissions/{v}")
+    assert response.status_code == 200
+    return dict(response.json())
+
+
+def event(
+    db: Any, v: uuid.UUID, drafts: uuid.UUID, key: str, action: str,
+    after: dict[str, Any], based_on: uuid.UUID | None = None,
+) -> uuid.UUID:  # fmt: skip
+    return db.execute(
+        "INSERT INTO grading.approval (version_id, draft_set_id, criterion_key, action, "
+        "based_on_event_id, approver_sub, before, after) VALUES (%s, %s, %s, %s, %s, "
+        "'mentor-sub-1', '{}'::jsonb, %s::jsonb) RETURNING id",
+        (v, drafts, key, action, based_on, json.dumps(after)),
+    ).fetchone()[0]
+
+
+def test_before_any_decision_the_preview_is_built_from_the_drafts(db: Any) -> None:
+    v = version(db, learner=4801)
+    drafted(db, v)
+    assert detail(v)["preview"] == {
+        "total": 9,
+        "points_total": 10,
+        "text": "Working demo: 6 / 6\nOpens.\n\nReport: 3 / 4\nOne choice.",
+    }
+
+
+def test_a_decision_replaces_the_draft_in_the_preview(db: Any) -> None:
+    v = version(db, learner=4802)
+    drafts = drafted(db, v)
+    event(
+        db,
+        v,
+        drafts,
+        "2",
+        "edit",
+        {"score": 2.5, "feedback": "One choice, <i>briefly</i>."},
+    )
+    preview = detail(v)["preview"]
+    assert preview["total"] == 8.5
+    # Learner and mentor text stays data: the page escapes it.
+    assert preview["text"].endswith("Report: 2.5 / 4\nOne choice, <i>briefly</i>.")
+
+
+def test_a_rejected_criterion_or_one_without_a_score_has_no_preview(db: Any) -> None:
+    rejected = version(db, learner=4803)
+    drafts = drafted(db, rejected)
+    event(db, rejected, drafts, "2", "reject", {})
+    unscored = version(db, learner=4804)
+    drafted(db, unscored, second="unavailable")
+    assert (detail(rejected)["preview"], detail(unscored)["preview"]) == (None, None)
+
+
+def test_a_decided_score_out_of_range_has_no_preview(db: Any) -> None:
+    v = version(db, learner=4805)
+    drafts = drafted(db, v)
+    event(db, v, drafts, "2", "edit", {"score": 5, "feedback": "Too many."})
+    assert detail(v)["preview"] is None
+
+
+def test_an_unavailable_draft_set_has_no_preview(db: Any) -> None:
+    v = version(db, learner=4806)
+    db.execute(
+        "INSERT INTO grading.draft_set (version_id, prompt_version, status, reason_code) "
+        "VALUES (%s, 'grade_draft/v1', 'unavailable', 'model_unavailable')",
+        (v,),
+    )
+    body = detail(v)
+    assert body["draft_set"]["status"] == "unavailable" and body["preview"] is None
+
+
+def test_once_every_criterion_is_approved_the_preview_is_exactly_what_the_write_sends(
+    db: Any,
+) -> None:
+    from grading.jobs.write_job import approved_version, grade_text
+
+    v = version(db, learner=4808)
+    db.execute(
+        "UPDATE grading.submission_version SET moodle_snapshot = %s::jsonb WHERE id = %s",
+        (json.dumps({"attempt_number": 0, "cmid": 812}), v),
+    )
+    drafts = drafted(db, v)
+    approve(db, v, drafts, "1", 6)
+    event(
+        db,
+        v,
+        drafts,
+        "2",
+        "edit",
+        {"score": 3.5, "feedback": "Two choices, one explained."},
+    )
+    preview = detail(v)["preview"]
+    written = approved_version(db, v)
+    assert preview["text"] == written.comment()
+    assert (str(preview["total"]), preview["points_total"]) == (
+        grade_text(written.total),
+        written.points,
+    )

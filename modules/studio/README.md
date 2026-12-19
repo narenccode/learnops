@@ -331,7 +331,7 @@ build. No route queues a build and no command runs one yet.
   itself and refuses a package whose assignments are worth a different number than `total_points` (100 when it is absent),
   naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026). The checker rules now
   live in [libs/course_rules](../../libs/course_rules/README.md) (design item 10); this B1 rule stays in
-  `libs/contracts`. Studio does not call `run_rules` yet.
+  `libs/contracts`. The build does not call `run_rules`; validation of a stored version does.
 - **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
 - **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
@@ -425,6 +425,8 @@ GRANT SELECT ON studio.package_version TO studio_worker;
 GRANT SELECT ON studio.build TO studio_worker;
 GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_path, mbz_sha256, result, finished_at)
     ON studio.build TO studio_worker;
+GRANT UPDATE (validation_state, validation_result, validation_claimed_by, validation_lease_expires_at, validation_attempts)
+    ON studio.package_version TO studio_worker;
 ```
 
 **Not done, and not verified.**
@@ -444,6 +446,27 @@ its `mbz_path`; earlier builds are untouched. A worker that dies between writing
 file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
 delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
 undone under Database below.
+
+## Validation of stored versions (FR-S-03, part)
+
+Every new package version starts with `validation_state = queued`, whichever route stored it, and the build worker checks it
+with the B1 rules of `libs/contracts` and then the checker's rules of `libs/course_rules` (design section 12 items 10
+and 36: validation is queued, not run in the request).
+
+- **States.** `queued`, `running`, `done`, `failed`. `done` means the rules ran, not that the package is good: the result is
+  `{"ok", "errors", "not_checked", "rules_ran", "findings", "rules_not_checked"}`, each error and finding with its place,
+  `idnumber`, message and fix hint. The checker's rules run only on a package that passes B1 (`rules_ran`); `ok` is true
+  when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
+  be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
+- **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
+  renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
+  worker that stopped runs out. A finished row names no worker.
+- **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
+  the new `UPDATE` grant listed above.
+- **Not done.** No route returns the result yet and no page shows it, so FR-S-03 is not complete.
+
+**Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
+it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
 
@@ -631,7 +654,8 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0002_build_lease`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0003_version_validation`: it removes the
+validation columns and keeps every row. The next one undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
 table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
 `NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
@@ -640,12 +664,13 @@ are checked. What to do with those rows: a `running` row has no lease any more, 
 restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
 named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
 runs both.
-The second one undoes `0001`, which **deletes every
+The third one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash
 pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
+PYTHONPATH=libs python -m db_migrate down studio   # 0003: the validation columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0002: the queue's columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
 ```

@@ -420,6 +420,15 @@ BUILD_FILE_UNREADABLE = (
     "the LearnOps administrator if it keeps happening."
 )
 
+# Validation of a stored version (FR-S-03), recorded by the worker.
+VALIDATION_GAVE_UP = (
+    "This version could not be checked after {attempts} tries. Save it again; if it fails again, "
+    "ask an administrator."
+)
+VALIDATION_STORAGE_READ_FAILED = (
+    "The stored version could not be read, so it was not checked. Save it again, or ask an "
+    "administrator."
+)
 
 # --- Reverse import: a Moodle backup back to a package (FR-S-08) -------------------------------------
 REVERSE_NOT_OPENABLE = (
