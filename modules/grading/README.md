@@ -298,6 +298,55 @@ PYTHONPATH=../../libs python -m grading.worker http_check --check     # settings
 - **Not yet:** the sandboxed checks (their questions are with the guide), the draft that uses the results, and
   a page that shows them.
 
+**The write worker** (`grading/jobs/write_job.py`; FR-G-06; design §10.1; §13 row 23):
+
+```text
+PYTHONPATH=../../libs python -m grading.worker write             # until SIGTERM or Ctrl+C
+PYTHONPATH=../../libs python -m grading.worker write --dry-run   # the write jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker write --check     # settings, database, Moodle for queued writes
+```
+
+- A `write` job writes **one submission version**, and only when every criterion of its marking table is
+  resolved: the latest approval event of each (the one no later event is based on) is `approve` or `edit`.
+  A version that is `stale`, has no usable draft set, has a criterion not approved (or rejected or revoked),
+  or whose table total is not the assignment's maximum grade (`grade_scale_mismatch`) is refused, and the job
+  ends failed with that code. Nothing is sent.
+- The grade is the sum of the approved scores. The feedback is one block per criterion (name, score out of
+  points, the approved feedback), the text the mentor saw.
+- Order (design §10.1): a `grading.write_attempt` row with status `intent` first, keyed by the version and the
+  approval events, so **the same approval is never written twice**; then one `write_draft_grade` call
+  (`libs/moodle_ws`: Moodle's own checks, one send with state `readyforrelease`, the read-back); then the
+  attempt ends `written` (read-back verified), `unknown` (the answer was lost: the mentor decides, B4 R11, R14),
+  `mismatch` (the read-back differs) or `refused` (the library's outcome as the reason). The version's state
+  follows (`written`, `write_unknown`, `conflict`, `refused`), and each end is audited as `system:grading-write`.
+  A write job has one attempt (the queue). **Nothing releases a grade.**
+- **A library error before the send** (the library returns every failure at or after the send as a result,
+  so an error that escapes means nothing reached Moodle) ends the attempt `refused`, with the error's class as
+  the code (for example `grade_write_not_allowed`). `unknown` is kept for a send whose answer was lost.
+- **An attempt left at `intent`** by a worker that stopped between recording the intent and ending it: when the
+  write worker starts, every such attempt older than the recovery wait (below) becomes `unknown` (`worker_lost`; the version `write_unknown`; audited), and its running write job, which the
+  queue never reclaims, ends `failed` (`worker_lost`). A later job for the same approval finds the attempt: an
+  open old one is ended the same way, a recent one is left alone (`in_progress`), and an ended one is never
+  written again (`already_ended`). LearnOps never writes again by itself (B4 R11): the mentor decides.
+- **A worker that gave up on a job never sends late.** The runner cannot stop a handler thread past its time
+  limit, so the send is gated: right before `mod_assign_save_grade` the transport checks that the job's lease is
+  still held, both the keeper's `lease_lost` event and the database row (the same job, still `running`, this
+  worker as owner, this claim's attempt count, lease not expired), since the event is set only after a renewal
+  fails; and that the attempt is still `intent` and younger than `SEND_WINDOW_S` (120 s, database time);
+  otherwise nothing is sent and the attempt ends `refused` (`send_stopped`; queue the write again). A lease lost
+  before the intent records nothing (`lease_lost`). The recovery wait is the send window plus the longest one
+  Moodle call can take (`MOODLE_WS_DEADLINE_S` + `MOODLE_WS_TIMEOUT_S`) plus 60 s: 330 s with the defaults. So no
+  send can still be under way when an attempt is marked `unknown`.
+- `--dry-run` and `--check` list only queued write jobs: a write job is never reclaimed, so a crashed one is not
+  shown as one the worker would claim.
+- **Not yet:** the `grading write` command and the web route that queue write jobs, and the review pages that
+  make the approval events. **Design §10.1 precondition 2** (Moodle's current submission state equals the
+  fetch snapshot) and the attempt's `previous_state` (design step 1) are **not built**: the worker does not
+  re-read the submission. They come in the pull request that adds the `grading write` command, before anything
+  queues a write (review on #468). Tested on fakes only: no lab write through the worker yet.
+- **Undo:** a written grade is undone by the mentor in Moodle while it is unreleased (manual undo, the guide on
+  #186); LearnOps does not write it back. The library's write and undo steps were checked on the lab in L4.
+
 ## Web service (design §6.1; PRD SEC-01, SEC-02, SEC-09, OPS-02 to OPS-04)
 
 ```text

@@ -262,7 +262,7 @@ WORKER_CHECK_MOODLE: Final = "Course {course} on {site}: {error}"
 WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
-WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued fetch jobs."
+WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
 WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
     "reaches Moodle; it tests demo links from the lab's tools host."
@@ -290,4 +290,8 @@ RETENTION_DRY_RUN: Final = (
 RETENTION_DONE: Final = (
     "Deleted {excerpts} report excerpt(s) and {checks} check result(s) (kept {days} day(s); cutoff "
     "{cutoff}). Each deletion is in the audit log. Deleted rows come back only from a backup."
+)
+WRITE_SEND_STOPPED: Final = (
+    "The grade was not sent: this worker lost its job, or the write waited too long after it was "
+    "recorded. Nothing reached Moodle; queue the write again."
 )
