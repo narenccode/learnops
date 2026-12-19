@@ -2742,7 +2742,7 @@ link, the audit entry outside the transaction) each failed a test.
 Tests in `modules/grading/tests/test_web_review_route_postgres.py` (PostgreSQL 16, the session and course-link fakes;
 skipped without `TEST_DATABASE_URL`). Design §6.1, §6.4, §9.5. Four deliberate breaks (the detail not scoped to the
 course, stale versions listed, the access audit left out, the first event shown instead of the latest) each failed a
-test. Does not complete FR-G-05: the decision routes, bulk approve and the pages follow.
+test. For the preview, two more (decisions ignored, no range check) each failed a test. Does not complete FR-G-05: the decision routes, bulk approve and the pages follow.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -2750,6 +2750,7 @@ test. Does not complete FR-G-05: the decision routes, bulk approve and the pages
 | FR-G-05 (detail), FR-G-07: criteria, drafts, evidence, checks and the current decision (the latest event) for one version; learner text returned as data | `test_a_submission_shows_criteria_drafts_checks_and_the_current_decision`, `test_the_latest_event_is_the_decision_shown` | — | Apply |
 | SEC-02, design §6.1: only the launched course and its site; stale versions are not listed | `test_stale_versions_and_other_courses_and_sites_are_not_listed`, `test_another_courses_or_sites_submission_is_not_found`, `test_a_course_the_session_did_not_launch_is_refused_before_any_read` | — | Apply |
 | Design §6.2 (review of #503): a discarded draft set leaves the list and the detail; the latest other set is shown, or none. A page past the last one is empty but still reports the course total (`test_the_list_is_paged_and_a_bad_page_is_refused_without_repeating_it`) | `test_a_discarded_latest_set_falls_back_to_the_latest_active_set`, `test_a_version_with_only_discarded_sets_has_no_current_draft_set` | — | Apply |
+| FR-G-05 (detail), FR-G-06, design §6.1, §9.5, §10.1 step 6: the preview shows the total and the exact text the write would send, from each decision or the draft before one; none while a criterion is rejected, unscored or out of range, or for a draft set the write would not use; a discarded draft set is never shown | `test_before_any_decision_the_preview_is_built_from_the_drafts`, `test_a_decision_replaces_the_draft_in_the_preview`, `test_a_rejected_criterion_or_one_without_a_score_has_no_preview`, `test_a_decided_score_out_of_range_has_no_preview`, `test_an_unavailable_draft_set_has_no_preview`, `test_a_discarded_latest_set_falls_back_to_the_latest_active_set`, `test_once_every_criterion_is_approved_the_preview_is_exactly_what_the_write_sends` | Open a drafted submission; the preview shows the text and total; approve every criterion; the write sends that text | Apply |
 | OPS-06, design §6.4: opening a submission is audited as an access event with ids only; a database that does not answer is 503 and logs the error type only | `test_opening_a_submission_is_audited_as_an_access_event_with_ids_only`, `test_a_database_that_does_not_answer_is_503_and_logs_the_error_type_only` | — | Apply |
 
 ## Grading: job progress and cancellation (`modules/grading/grading/web/jobs_route.py`), Release 4
@@ -3138,6 +3139,18 @@ decision on how to record the date (for example a dated folder name) before code
 | It only ever watches a plain `--apply`: no lessons, check, dry run or restore | FR-V-15 | `::test_it_only_ever_watches_a_plain_apply` |
 | A wrong setting ends it once with 2; a later failed pass is reported (type only) and the watch goes on | OPS-05, C-06 | `::test_a_first_pass_that_cannot_run_ends_the_watch_with_2`, `::test_a_later_pass_that_fails_is_reported_and_the_watch_goes_on` |
 | The service is off by default, runs the watch command, never `--lessons`, no port, same media folder, not root | OPS-01 | `test_video_compose_retention.py` (7 tests) |
+
+## Course Studio: validation of stored versions, queued for the worker (FR-S-03, part)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_validation_sql.py`) |
+|---|---|---|
+| Every new version waits for validation; a save queues it again | FR-S-03, OPS-10 | `test_a_new_version_waits_for_validation`, `test_every_save_is_validated_again` |
+| The worker runs the B1 rules and records errors per item, and the rules not run | FR-S-03, UI-05 | `test_the_worker_records_that_a_good_package_has_no_errors`, `test_errors_are_recorded_per_item` |
+| A version that cannot be read fails with a sentence; a stopped worker is retried, then given up | OPS-10 | `test_a_stored_file_that_changed_fails_with_a_sentence`, `test_a_lease_that_ran_out_is_taken_again_then_given_up`, `test_a_worker_that_lost_the_version_records_nothing`, `test_a_validation_that_outlives_its_first_lease_is_not_taken_by_another_worker`, `test_a_finished_version_names_no_worker` |
+| The log holds no package text | OPS-04 | `test_the_log_holds_no_text_of_the_package` |
+| The checker's rules run on a package that passes B1; findings per item, and the rules not run | FR-S-03, FR-C-03 | `test_a_good_package_has_no_checker_finding_and_lists_what_was_not_checked`, `test_a_checker_finding_is_recorded_for_its_item`, `test_the_checker_rules_do_not_run_on_a_package_that_fails_b1` |
+
+Demo step: save a package without its guide page's file, let the worker run, read `validation_result` of the version. Bloom level: Apply. **FR-S-03 is not complete:** no route or page shows the result.
 
 ## Shared page server (`libs/page_server`), SEC-05
 
