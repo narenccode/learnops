@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
+import psycopg
 import pytest
 from psycopg import sql
 from fastapi.testclient import TestClient
@@ -269,6 +270,54 @@ def test_a_hook_that_fails_with_a_database_error_is_a_database_unavailable(
         )
     assert caught.value.code == "database_unavailable"
     assert count(db, "studio.package") == 0
+    # Review of #462: the same gap as in save_version. The file is written before the transaction.
+    assert list((tmp_path / "store").rglob("*.zip")) == []
+
+
+class CommitLost:
+    """A connection whose COMMIT is carried out, and then reports a lost connection (outcome unknown)."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def transaction(self) -> Any:
+        real = self._real.transaction()
+
+        class Lost:
+            def __enter__(self) -> Any:
+                return real.__enter__()
+
+            def __exit__(self, *details: Any) -> None:
+                real.__exit__(*details)
+                if details[0] is None:
+                    raise psycopg.OperationalError("connection lost while committing")
+
+        return Lost()
+
+
+@needs_database
+def test_an_error_while_committing_keeps_the_file_the_new_package_may_need(
+    db: Any, course: Any, tmp_path: Path
+) -> None:
+    link = UUID(str(course(db, 7)))
+    store = LocalStore(tmp_path / "store")
+    with pytest.raises(PackageStoreError) as caught:
+        create_package(
+            CommitLost(db),  # type: ignore[arg-type]
+            store,
+            link,
+            "lost",
+            folder(tmp_path),
+            Author(iss=ISS, sub="u"),
+        )
+    assert caught.value.code == "database_unavailable"
+    assert count(db, "studio.package") == 1  # it did commit
+    assert (
+        len(list((tmp_path / "store").rglob("*.zip"))) == 1
+    )  # and its file is still there
 
 
 # --- a slug the table's index cannot hold (review of #432: B1 gives the slug no length) --------------------
@@ -339,8 +388,12 @@ class Account:
         return urlunsplit(parts._replace(netloc=f"{self.name}:{self.password}@{host}"))
 
 
+FLOW_OK = [201, 200, 200, 201, 200, 200]
+
+
 def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
-    """Create, list and export as the account; the status of each step."""
+    """Create, list, export, ask for a build, read it and list the builds as the account; the status of
+    each step (the build steps are 0 when the package could not be created)."""
     settings = Settings.from_env(
         {
             "STUDIO_DATABASE_URL": account.url,
@@ -356,12 +409,27 @@ def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
         "/api/packages?slug=build-ai", content=zip_bytes, headers=HEADERS
     )
     listed = client.get("/api/packages")
-    exported = (
-        client.get(f"/api/packages/{created.json()['id']}/export")
-        if created.status_code == 201
-        else listed
+    if created.status_code != 201:
+        return [created.status_code, listed.status_code, 0, 0, 0, 0]
+    package_id = created.json()["id"]
+    exported = client.get(f"/api/packages/{package_id}/export")
+    asked = client.post(
+        f"/api/packages/{package_id}/builds",
+        content=b'{"mode": "full"}',
+        headers={**HEADERS, "Content-Type": "application/json"},
     )
-    return [created.status_code, listed.status_code, exported.status_code]
+    if asked.status_code != 201:
+        return [201, listed.status_code, exported.status_code, asked.status_code, 0, 0]
+    read = client.get(f"/api/builds/{asked.json()['id']}")
+    builds = client.get(f"/api/packages/{package_id}/builds")
+    return [
+        created.status_code,
+        listed.status_code,
+        exported.status_code,
+        asked.status_code,
+        read.status_code,
+        builds.status_code,
+    ]
 
 
 def test_the_readme_has_a_block_of_grants() -> None:
@@ -381,9 +449,10 @@ def test_the_create_flow_works_with_only_the_documented_grants(
     archive = tmp_path / "src.zip"
     export_zip(folder(tmp_path, "src"), archive)
     with Account(db, documented_grants()) as account:
-        assert flow_with(account, tmp_path, archive.read_bytes()) == [201, 200, 200]
+        assert flow_with(account, tmp_path, archive.read_bytes()) == FLOW_OK
     assert count(db, "studio.package") == 1
-    assert count(db, "shared.audit_log") == 1
+    assert count(db, "studio.build") == 1
+    assert count(db, "shared.audit_log") == 2  # package.create and build.request
 
 
 @needs_database
@@ -399,8 +468,6 @@ def test_every_documented_grant_is_needed(
     archive = tmp_path / "src.zip"
     export_zip(folder(tmp_path, "src"), archive)
     with Account(db, grants[:left_out] + grants[left_out + 1 :]) as account:
-        assert flow_with(account, tmp_path, archive.read_bytes()) != [
-            201,
-            200,
-            200,
-        ], grants[left_out]
+        assert flow_with(account, tmp_path, archive.read_bytes()) != FLOW_OK, grants[
+            left_out
+        ]

@@ -459,8 +459,9 @@ Variables are listed here; adding them to `.env.example` is a separate step by t
 | `GRADING_SANDBOX_IMAGE_DIGESTS` (path to the list of allowed check-image digests, §9.2.1; digests are not secrets) | placeholder path | to add (proposed; provisional, Q63) |
 | `GRADING_HTTP_OK_TIMEOUT_S` | 10 (PRD §C3.5) | to add (proposed) |
 | `GRADING_HTTP_OK_MAX_REDIRECTS`, `GRADING_HTTP_OK_MAX_BYTES` | 3, to be set | to add (proposed) |
-| `GRADING_EXCERPT_MAX_CHARS_REPORT`, `GRADING_EXCERPT_MAX_CHARS_README` | 8000, 4000 | to add (proposed) |
-| `GRADING_RETENTION_DAYS` | placeholder until the guide sets it | to add (proposed) |
+| `GRADING_EXCERPT_MAX_CHARS_REPORT` | 8000 (default; report excerpts) | added by #469; in `.env.example` and the fetch worker |
+| `GRADING_EXCERPT_MAX_CHARS_README` | 4000 | to add (proposed; README excerpts depend on the sandbox) |
+| `GRADING_RETENTION_DAYS` | 30 (guide, #112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts, check results and evidence, similarity fingerprints | added for report-excerpt expiry by #469; retention deletion job is separate (#470) |
 | `GRADING_SIMILARITY_K`, `GRADING_SIMILARITY_WINDOW`, `GRADING_SIMILARITY_THRESHOLD_CODE`, `GRADING_SIMILARITY_THRESHOLD_REPORT` | to be fixed from the calibration set | to add (proposed) |
 
 Under the sandbox-on-host proposal `GRADING_SANDBOX_DOCKER_HOST` is not needed; with a remote Docker API it would be added with certificate paths. Keys and tokens never appear in code, tests, logs or this document (PRD C-06).
@@ -823,9 +824,9 @@ With the hosted provider, these items leave the lab. They are listed in the data
 
 | Data item | Stored where | Sent to | Kept for | Why |
 |---|---|---|---|---|
-| README and report excerpts (capped) | `grading.submission_excerpt` | model provider (scrubbed) | `GRADING_RETENTION_DAYS` | Evidence and judgement criteria |
-| Check results and evidence | `grading.submission_check` | model provider (short evidence) | `GRADING_RETENTION_DAYS` | Draft and review |
-| Similarity fingerprints and flags | `grading.similarity_*` | not sent | `GRADING_RETENTION_DAYS` | Similarity flags |
+| README and report excerpts (capped) | `grading.submission_excerpt` | model provider (scrubbed) | `GRADING_RETENTION_DAYS` (30 days by default) | Evidence and judgement criteria |
+| Check results and evidence | `grading.submission_check` | model provider (short evidence) | `GRADING_RETENTION_DAYS` (30 days by default) | Draft and review |
+| Similarity fingerprints and flags | `grading.similarity_*` | not sent | `GRADING_RETENTION_DAYS` (30 days by default) | Similarity flags |
 | Cloned learner repository | Per-job sandbox work volume on the sandbox host only (§9.2.2) | not sent | Deleted at the end of the run | Machine checks and fingerprints |
 | Drafts, approvals, write attempts | `grading.draft`, `grading.approval`, `write_attempt` | Moodle (approved grade and feedback only) | per project retention | Review and audit |
 | Model and speech call metadata | `shared.model_calls` | not sent | per project retention | Cost and audit; no content, no audio path |
@@ -1056,7 +1057,7 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q30, Q31 | [D9, D10] Independent review of the sandbox before any learner code runs, and who reviews; is the service account recorded as grader acceptable to the adopting site | yes | Guide |
 | Q32 | [E1] Submission content rule (§4.3a). **Decided:** PRD B1.5 (#87) | yes | Closed |
 | Q33 | [E2] Check config as a YAML file on the tools host (§4.3c); Studio generation later | no | Guide and Student 1 |
-| Q34 | [E3] Store capped excerpts (amends "no full report text"); retention days | no | Guide |
+| Q34 | [E3] Store capped excerpts (amends "no full report text"); retention days. **Decided by the guide** (#112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts yes (report 8,000, README 4,000 characters, scrubbed); `GRADING_RETENTION_DAYS` 30 by default; drafts and approvals keep the project retention; PRD C3.5 "What is kept" | no | Guide |
 | Q35 | [E4, E4b] Tool opens in a new window; Administrator means any course through its own launch | yes | Guide and Student 2 |
 | Q36 | [E5, E9] One migration tool chosen by Student 2; per-schema ownership; the `shared.course_link` columns are recorded by the B4 owner (guide, issue #146, [comment](https://github.com/narenccode/learnops/issues/146#issuecomment-7053266049)); identity scheme in §5.1 | no | Student 2 and guide |
 | Q38 | [E7] B5 additions in §4.2 | no | **Closed** (guide, [#112, 30 Nov 2026, item 3](https://github.com/narenccode/learnops/issues/112#issuecomment-7284447125)): B5 freezes as it is; a later addition is an optional field (EXT-02). Reviewers were Students 1 and 4. (Q37, B4 models as contract text, was decided by the guide in PR #27: not contract text; see §4.1) |
@@ -1090,6 +1091,7 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q69 | **Release 4** (guide, #112, 26 Nov, [comment 7196771294](https://github.com/narenccode/learnops/issues/112#issuecomment-7196771294)). Infrastructure dependency: the PRD names no git source. A11 lists none, yet `repo_clone`, the clone step and B8.4 repositories depend on one. What git source can the sandbox host reach, and where do B8.4 repositories live? This document assumes no host, address or availability | yes | Guide, lab administrator |
 | Q70 | `grading purge` and the run id. **Owner's proposal:** `run_id` on `grading.job`; purge keeps rows used by approvals and write attempts, writes its own audit entry, and does not depend on audit references (§5.3, §6.2) | no | Owner proposes; guide confirms when he approves the design |
 | Q71 | Assignment key: where the `cmid` to B1 `idnumber` mapping comes from and who fills it. **Owner's proposal (§4.1):** the mentor confirms each suggested match once, stored in `grading.assignment_key`; an assignment without a confirmed match is not graded. The guide decided the key itself (`cmid` with a stored mapping; issue #186, 25 Nov 2026) and **accepted this mapping as a pilot proposal on 26 Nov** ([comment 7176861189](https://github.com/narenccode/learnops/issues/186#issuecomment-7176861189), item 1), with two additions, now in §4.1: the mapping is kept per course, and where the list of the course's B1 assignments comes from. **Studio's owner confirmed it on 26 Nov** ([comment 7190706128](https://github.com/narenccode/learnops/issues/186#issuecomment-7190706128)), with four points now in §4.1: a read route, not Studio's tables; several packages per course; the current version; no personal data | no | Accepted for the pilot (guide) |
+| Q72 | Retention of `grading.job` rows. A job's payload holds learner-originated data: the demo link (`http_check`) and the repository URL, which often carries the learner's user name (`check`). The guide's Q34 answer ([comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)) lists what `GRADING_RETENTION_DAYS` covers (excerpts, check results, fingerprints) and does not mention jobs, so their retention is **open**; the data map says "Not set" | no | Guide |
 
 ### 12.1 Literature survey
 
@@ -1119,7 +1121,7 @@ The PRD is not edited by this document. These are the changes the proposals abov
 | A5, B3 | "Administrator: all courses" means any course through its own launch; record the launch container | §6.1 |
 | C3.7, C3.8, C3.9 | Band definition, dataset split, A3 to A9; failure table; metric definitions and timing protocol | §10.2, §11 |
 | SEC-06 | State whether data read through B4 is allowed, because SEC-06 names only what LTI provides (guide) | §9.1 |
-| E6, SEC-07 | Excerpt retention, scrubbing, best-effort statement | §9.4, §9.5 |
+| E6, SEC-07 | Excerpt retention, scrubbing, best-effort statement. **Decided** (Q34, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)); PRD C3.5 "What is kept" | §9.4, §9.5 |
 | OPS-03 | Worker health through a heartbeat | §6.4 |
 
 ### 12.3 Provisional working assumptions for the sandbox (Q57 to Q66)
