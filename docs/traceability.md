@@ -2763,6 +2763,20 @@ Design §6.1, §6.4; UI-04, OPS-06.
 | SEC-02, SEC-09: another course is refused and cancellation requires CSRF | `test_job_from_another_course_is_not_found`, `test_a_job_cannot_be_cancelled_from_another_course`; live: `test_cancel_does_not_find_a_job_from_another_course_or_site`; `test_cancel_requires_csrf`, `test_every_job_route_has_the_required_course_and_csrf_checks` | — | Apply |
 | Design §6.1: a queued job can be cancelled; a running job is left alone; a missing or non-queued job gets a stable refusal | `test_a_queued_job_can_be_cancelled_and_is_audited_by_the_store`, `test_only_queued_jobs_can_be_cancelled`; live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_running_job_is_not_cancelled` | — | Apply |
 | OPS-06: cancellation and its audit record commit or roll back together | live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_audit_failure_rolls_back_job_cancellation` | — | Analyse |
+
+## Grading: the status page's job list and the page's CSRF token (`web/jobs_route.py`, `web/app.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_jobs_route.py` (fake job store), `test_web_jobs_route_postgres.py`
+(PostgreSQL 16; skipped without `TEST_DATABASE_URL`) and `test_grading_web.py`. Design §6.1, UI details (the status
+page lists jobs with attempts and worker heartbeat). Five deliberate breaks (no course filter, oldest first, `more`
+never set, no status check, a session token that is not the session's) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| UI-04: the status page lists the course's jobs newest first, with attempts, the worker's heartbeat and the version, never the payload, requester or lease owner; it says when older jobs were left out and can show one status | `test_the_job_list_shows_the_courses_jobs_like_progress_and_whether_there_are_more`, `test_the_job_list_can_be_filtered_by_status_and_sized`, live: `test_the_job_list_holds_only_this_courses_jobs_newest_first`, `test_the_job_list_filters_by_status_and_says_when_there_are_more`, `test_the_job_list_shows_the_version_and_the_workers_heartbeat` | Queue a fetch; the status page lists it | Apply |
+| SEC-02, UI-05: another course is refused; a bad filter is refused without repeating it | `test_the_job_list_is_course_scoped_and_needs_a_database`, `test_a_bad_job_filter_is_refused_without_repeating_it` | — | Apply |
+| SEC-09: `/api/session` returns the session's CSRF token, which a change accepts and which differs per session; it is not the cookie and is never logged | `test_a_mentor_sees_their_role_and_course_and_nothing_else`, `test_the_csrf_token_differs_per_session`, `test_a_request_is_logged_with_its_route_user_and_course_only`, `test_the_session_answers_the_token_a_change_needs` | — | Apply |
+
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 
 Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`

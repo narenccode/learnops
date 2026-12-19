@@ -214,6 +214,10 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant does not know its public address, so it cannot accept changes.",
         "The tool administrator sets GATEWAY_BASE_URL.",
     ),
+    "bad_job_filter": (
+        "The job list could not be filtered that way.",
+        "Reload the status page; it asks for a known status and at most 200 jobs.",
+    ),
     "job_not_found": (
         "This job was not found for the current course.",
         "Open the grading assistant from the course that started the job.",

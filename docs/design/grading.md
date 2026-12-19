@@ -407,6 +407,7 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 | `/courses/{c}/write` | POST | Queues write jobs for versions that are fully approved and not stale |
 | `/courses/{c}/write-attempts/{id}/retry` | POST | Retry after a failed or unknown write (PRD §C3.8), using §10.1 |
 | `/courses/{c}/flags/{id}/acknowledge` | POST | Mentor acknowledges a similarity flag |
+| `/courses/{c}/jobs` | GET | The status page's job list, newest first, optionally one status (PRD UI-04) |
 | `/courses/{c}/jobs/{id}` | GET | Progress for the status page (PRD UI-04) |
 | `/courses/{c}/jobs/{id}/cancel` | POST | Cancels a queued or running job |
 
