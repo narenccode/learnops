@@ -648,7 +648,9 @@ def test_recovery_waits_past_the_send_window_and_the_longest_moodle_call() -> No
     assert write_job.LOST_AFTER_S == write_job.lost_after_s(TransportLimits())
 
 
-def worker_write(db: Any, *args: str) -> tuple[int, str]:
+def worker_write(
+    db: Any, *args: str, extra_env: dict[str, str] | None = None
+) -> tuple[int, str]:
     """`python -m grading.worker write ...` against the test database; the loop stops at once."""
     import io
     import threading
@@ -661,7 +663,7 @@ def worker_write(db: Any, *args: str) -> tuple[int, str]:
     stop.set()
     code = worker_main(
         ["write", *args],
-        environ={**ENV, "GRADING_DATABASE_URL": URL},
+        environ={**ENV, "GRADING_DATABASE_URL": URL, **(extra_env or {})},
         transport=FakeMoodle,
         out=out,
         err=err,
@@ -896,6 +898,65 @@ def test_the_handler_fails_a_changed_submission_with_its_code(
         raised.value.code == "submission_changed"
         and state(database, version) == "stale"
     )
+
+
+# --- the site's own Moodle limits set the recovery wait (Akshita's approval note on #468) ---------
+
+# With a 300 s socket timeout the wait is 120 + 120 + 300 + 60 = 600 s; with the defaults, 330 s.
+SLOW_SITE = {"MOODLE_WS_TIMEOUT_S": "300"}
+MIDDLE_AGED_S = 400  # past the default wait, inside the slow site's
+
+
+def test_the_recovery_wait_follows_the_sites_moodle_limits() -> None:
+    from moodle_ws import load_limits
+
+    assert write_job.lost_after_s(load_limits(SLOW_SITE)) == 600
+    assert write_job.LOST_AFTER_S < MIDDLE_AGED_S < 600
+
+
+def test_the_worker_start_uses_the_sites_limits(database: Any, fake_reads: Any) -> None:
+    version, job = lost_write(database)
+    database.execute(
+        "UPDATE grading.write_attempt SET created_at = now() - make_interval(secs => %s) "
+        "WHERE version_id = %s",
+        (MIDDLE_AGED_S, version),
+    )
+    assert worker_write(database, extra_env=SLOW_SITE) == (0, "")
+    assert (
+        attempt(database, version)[0] == "intent"
+    )  # its send may still be running there
+    assert worker_write(database) == (0, "")  # the default limits: past the wait
+    assert attempt(database, version)[:2] == ("unknown", "worker_lost")
+
+
+def test_the_handler_uses_the_sites_limits(database: Any, fake_reads: Any) -> None:
+    import threading
+
+    version = approved(database)
+    left_open(database, version, MIDDLE_AGED_S)
+    job = Job(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        "write",
+        "moodle53",
+        6,
+        version,
+        {},
+        "running",
+        1,
+        1,
+        "w",
+        None,
+    )
+    handler = write_job.write_handler(
+        lambda: psycopg.connect(URL, autocommit=True),  # type: ignore[union-attr]
+        lambda: Moodle(),  # type: ignore[arg-type, return-value]
+        {**ENV, **SLOW_SITE},
+    )
+    handler(
+        JobContext(job, threading.Event())
+    )  # in_progress: the job ends, nothing is ended
+    assert attempt(database, version)[0] == "intent"
 
 
 # --- small points of the review on #468 -----------------------------------------------------------
