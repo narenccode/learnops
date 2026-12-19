@@ -37,6 +37,10 @@ CONFIG_BAD_PROTECTED = (
     "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
     "final-project,course-feedback, or remove it."
 )
+CONFIG_BAD_PROTECTED_SECTION = (
+    "{name} is '{value}', which is not a section number. Set it to the whole number (1 or more) of the "
+    "section your template keeps for its protected items, or remove it."
+)
 BUILD_MODE_NOT_AVAILABLE = (
     "The sections-only mode is not available yet, so this build was not made. "
     "Request a full build, or wait for the release that adds sections-only."
@@ -343,9 +347,40 @@ CLI_RESULT_MANY = "Result: {count} B1 errors found."
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"
 BUILD_REASON = "{message} {hint}"
-BUILD_SECTIONS_ONLY = (
-    "The package is set to sections-only mode, which Studio cannot build yet. "
-    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+BUILD_MODE_MISMATCH = (
+    "The build was asked for in {asked} mode, but course.yaml says `mode: {package}`. "
+    "Set `mode` in course.yaml to {asked}, or ask for a {package} build."
+)
+BUILD_PROTECTED_SECTION_NOT_SET = (
+    "The sections-only mode needs the number of the section your template keeps for its protected "
+    "items, and none is set. Ask the LearnOps administrator to set STUDIO_PROTECTED_SECTION."
+)
+BUILD_PROTECTED_SECTION_TAKEN = (
+    "Section {number} is the section your template keeps for its protected items "
+    "(STUDIO_PROTECTED_SECTION), so a sections-only build must not write it. "
+    "Give the section another number in course.yaml."
+)
+BUILD_NOTE_UNLOCK_OUTSIDE_PACKAGE = (
+    "Section {number} waits for `{after}`, which is an activity of the template course and not in "
+    "this file. A backup cannot carry that rule, so the section is written without it. Set the "
+    "rule in Moodle after the merge."
+)
+# The second check of a sections-only build, made on the finished files (design section 4).
+BUILD_FOUND_IDNUMBER = (
+    "The finished file holds the protected idnumber `{idnumber}` in {place}, so it was not "
+    "written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_SECTION = (
+    "The finished file holds section {number}, which a sections-only build must not write "
+    "({place}), so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_COMPLETION = (
+    "The finished file holds course completion criteria, which a sections-only build must not "
+    "write, so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_BADGE = (
+    "The finished file holds a badge ({place}), which a sections-only build must not write, so "
+    "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
     "h5p activity `{idnumber}` is not supported until Release 5. "
