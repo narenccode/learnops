@@ -73,15 +73,27 @@ class Course:
     fullname: str
     total_points: int
     sections: tuple[Section, ...]
+    # A `sections-only` course is written without section 0, to be merged into a template course;
+    # `protected_section` is then the number of the section that template keeps for its own items.
+    sections_only: bool = False
+    protected_section: int | None = None
 
 
 _KINDS = {"page": "page", "assignment": "assign", "label": "label"}
 
 
 def read_course(
-    root: Path, *, timezone: str, config: ValidationConfig | None = None
+    root: Path,
+    *,
+    timezone: str,
+    config: ValidationConfig | None = None,
+    mode: str | None = None,
+    protected_section: int | None = None,
 ) -> Course:
-    """The course in the package folder `root`, or `BuildRefused` naming every problem found."""
+    """The course in the package folder `root`, or `BuildRefused` naming every problem found.
+
+    `mode` is the mode the build was asked for; when it is given it must be the mode course.yaml
+    names. `protected_section` matters only to `sections-only` (PRD B1.4)."""
     zone = _zone(timezone)
     source = DirectorySource(root)
     report = validate_package(source, config=config)
@@ -94,8 +106,11 @@ def read_course(
         )
     document = yaml.safe_load(source.read_text("course.yaml"))
     course = document["course"]
-    if course["mode"] != "full":
-        raise BuildRefused([messages.BUILD_SECTIONS_ONLY])
+    if mode is not None and mode != course["mode"]:
+        raise BuildRefused(
+            [messages.BUILD_MODE_MISMATCH.format(asked=mode, package=course["mode"])]
+        )
+    sections_only = course["mode"] == "sections-only"
 
     # B1.2 rule 3. The shared validator does not run it (it lists it as not checked), but the
     # gradebook below writes the course maximum and each assignment's maximum, so they must agree.
@@ -106,6 +121,17 @@ def read_course(
     ]
     _check_text(course["shortname"], "The course short name", refused)
     _check_text(course["fullname"], "The course full name", refused)
+    if sections_only:
+        # A merge must not write over the section the template keeps for its protected items
+        # (B1.4). Nothing is guessed: a site that has not said which section it is gets no build.
+        if protected_section is None:
+            refused.append(messages.BUILD_PROTECTED_SECTION_NOT_SET)
+        else:
+            refused += [
+                messages.BUILD_PROTECTED_SECTION_TAKEN.format(number=raw["number"])
+                for raw in document["sections"]
+                if raw["number"] == protected_section
+            ]
     cmids: dict[str, int] = {}
     sections: list[Section] = []
     count = 0
@@ -121,13 +147,18 @@ def read_course(
             cmids[activity.idnumber] = activity.cmid
             count += 1
         unlock = raw.get("unlock") or {}
+        # In sections-only mode `after` may name a task of the template course (B1.2 rule 2). A
+        # backup cannot carry that: Moodle matches an availability rule to an activity of the file,
+        # so the section is written without the rule (`unlocks_outside_package` lists them, for the
+        # build to tell the administrator to set them after the merge).
+        after = _after(unlock.get("after"), cmids)
         sections.append(
             Section(
                 id=SECTION_ID_BASE + 1 + index,
                 number=number,
                 title=raw["title"],
                 activities=tuple(activities),
-                after_cmid=_after(unlock.get("after"), cmids),
+                after_cmid=after,
                 start_time=_start(unlock.get("start_date"), number, zone, refused),
             )
         )
@@ -138,7 +169,30 @@ def read_course(
         fullname=course["fullname"],
         total_points=course.get("total_points", 100),
         sections=tuple(sections),
+        sections_only=sections_only,
+        protected_section=protected_section if sections_only else None,
     )
+
+
+def unlocks_outside_package(root: Path) -> list[str]:
+    """One sentence for each section of a `sections-only` package that waits for an activity that is
+    not in the package (B1.2 rule 2 allows a template activity). The build cannot write that rule, so
+    the administrator sets it in Moodle after the merge; the checker's CK-04 then confirms it.
+
+    Empty for a `full` package. It reads `course.yaml` only, so call it on a package that has been
+    validated."""
+    document = yaml.safe_load((root / "course.yaml").read_text(encoding="utf-8"))
+    if document["course"]["mode"] != "sections-only":
+        return []
+    own = {a["idnumber"] for s in document["sections"] for a in s["activities"]}
+    return [
+        messages.BUILD_NOTE_UNLOCK_OUTSIDE_PACKAGE.format(
+            number=section["number"], after=after
+        )
+        for section in document["sections"]
+        if (after := (section.get("unlock") or {}).get("after")) is not None
+        and after not in own
+    ]
 
 
 def _zone(name: str) -> ZoneInfo:
