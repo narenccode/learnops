@@ -3252,3 +3252,15 @@ into `checker integration` is the harness owner's change.
 | FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
+
+## Resubmission after a review, end to end (`test_resubmission_postgres.py`), FR-G-08
+
+Design §5.4, §13 row 24. The pieces of FR-G-08 were already tested one by one: the fetch marking older versions
+stale, a stale version never drafted, approved or written, and approvals append-only. This test runs them as
+one story on PostgreSQL 16 with the real fetch and the real decision function. The `fetch` job's module docstring
+no longer lists stale marking and the follow-on jobs as "not yet". T26 (a resubmission while a job runs, on the
+lab) is not run yet.
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-08, design §5.4: a version is drafted and approved; after the learner resubmits, the next fetch keeps the earlier draft set, drafts and approval exactly as they were, marks that version stale, queues the new version's own draft, and a decision on the stale version is refused | `test_a_resubmission_keeps_the_earlier_review_and_drafts_the_new_version` | Making the fetch leave older versions as they are, or letting a decision through on a stale version, each makes it fail | Apply |

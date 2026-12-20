@@ -12,8 +12,10 @@ stores their result:
   `<attempt number>:<time modified>`; the same version fetched again is left as it is (a job may
   run more than once), and a resubmission is a new row. `moodle_snapshot` holds the Moodle fields
   that identify the attempt, its marking state and which parts were found: never submission text.
-* Not yet: README excerpts from the sandbox, marking older versions stale (FR-G-08), and queuing
-  the check and draft jobs that follow.
+* A resubmission marks the learner's older versions `stale` (FR-G-08): they keep their drafts and
+  approvals, and nothing drafts, decides or writes on them again. A new version starts its own
+  checks (an http_check job, or a stored result when there is no demo link) and its draft follows.
+* Not yet: README excerpts from the sandbox.
 
 Moodle being unreachable, or the database dropping, asks for a retry; anything else Moodle refuses
 fails the job with a stable code. One transaction per assignment.
