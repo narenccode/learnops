@@ -214,6 +214,10 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant does not know its public address, so it cannot accept changes.",
         "The tool administrator sets GATEWAY_BASE_URL.",
     ),
+    "bad_job_filter": (
+        "The job list could not be filtered that way.",
+        "Reload the status page; it asks for a known status and at most 200 jobs.",
+    ),
     "job_not_found": (
         "This job was not found for the current course.",
         "Open the grading assistant from the course that started the job.",
@@ -229,6 +233,34 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
     "submission_not_found": (
         "This submission was not found for the current course.",
         "Go back to the submission list of the course you opened the grading assistant from.",
+    ),
+    "bad_draft_set": (
+        "The page did not say which draft it showed, so nothing was approved.",
+        "Reload the submission and approve again.",
+    ),
+    "version_stale": (
+        "The learner submitted again, so this version is out of date. Nothing was approved.",
+        "Open the newest version from the submission list.",
+    ),
+    "not_reviewable": (
+        "This grade is already queued for Moodle or written, so it can no longer be approved here.",
+        "Check its write status in the submission list.",
+    ),
+    "no_usable_draft": (
+        "This submission has no usable draft yet, so nothing was approved.",
+        "Wait for the draft, or grade each criterion yourself.",
+    ),
+    "draft_changed": (
+        "A newer draft was made after you opened this page. Nothing was approved.",
+        "Reload the submission, check the new draft, and approve again.",
+    ),
+    "needs_review": (
+        "Some criteria are flagged or have no draft, so they cannot be approved all at once.",
+        "Review those criteria one by one.",
+    ),
+    "already_decided": (
+        "Someone has already decided on this submission. Nothing was approved twice.",
+        "Reload the submission to see the decisions.",
     ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."

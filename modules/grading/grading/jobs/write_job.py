@@ -35,7 +35,7 @@ import json
 import re
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, ClassVar, Final
@@ -200,14 +200,23 @@ class Approved:
         return f"write:{self.version_id}:{digest[:32]}"
 
     def comment(self) -> str:
-        """The text the mentor saw in the review preview: one block per criterion (design §9.5)."""
-        blocks = []
-        for c in self.criteria:
-            score = self.scores[c.key]
-            blocks.append(
-                f"{c.name}: {_number(score)} / {c.points}\n{self.feedback[c.key]}".rstrip()
-            )
-        return "\n\n".join(blocks)
+        """The text the mentor saw in the review preview (design §9.5)."""
+        return comment_text(self.criteria, self.scores, self.feedback)
+
+
+def comment_text(
+    criteria: Sequence[Criterion],
+    scores: Mapping[str, Decimal],
+    feedback: Mapping[str, str],
+) -> str:
+    """The feedback comment, one block per criterion. The review preview calls this too, so the
+    mentor sees exactly the text that is written (design §6.1, §9.5)."""
+    blocks = []
+    for c in criteria:
+        blocks.append(
+            f"{c.name}: {_number(scores[c.key])} / {c.points}\n{feedback[c.key]}".rstrip()
+        )
+    return "\n\n".join(blocks)
 
 
 def grade_text(value: Decimal) -> str:
