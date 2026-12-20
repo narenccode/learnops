@@ -9,8 +9,9 @@ The package is stored even when the report lists problems, so that a mentor can 
 whole report is in the answer: nothing is left out silently. A backup that cannot be read is a 400 and
 stores nothing.
 
-The backup is read in the request, in a thread, under the upload and unpack limits. OPS-10 asks for a
-job queue for heavy work; whether reading a size-limited backup is heavy work is not decided.
+The backup is read in the request, in a thread, under the upload, unpacked-size and entry-count limits. The
+guide permits this for Release 2 as an exception to OPS-10 (issue 112, 20 December 2026); the module README
+holds the measurements and says when it must move to a worker.
 """
 
 from __future__ import annotations

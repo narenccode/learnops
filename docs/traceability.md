@@ -3262,7 +3262,7 @@ idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the
 | A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
 | The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
 
-Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet.
+Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet. OPS-10: the import runs in the request by the guide's exception (issue 112, 20 December); not verified for a real large course.
 
 ## Grading serves its review pages (`/app/`), SEC-05, UI-04
 

@@ -480,8 +480,19 @@ slug made from the course's short name is used.
   it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
 - **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
 - **Undo.** No route removes a package yet.
-- **Open:** the backup is read inside the request (in a thread, under the limits above). Whether that is "heavy work" for a
-  job queue (OPS-10) is not decided. No page uploads a backup yet.
+- **OPS-10 exception (guide, issue 112, 20 December 2026, Release 2).** The backup is read inside the request (in a
+  thread) instead of by a worker. The upload, unpacked-size and entry-count limits above stay. If it proves too slow or
+  takes too much memory it moves to a worker.
+- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`; storing
+  the package and the network are not included):
+
+  | Backup | Activities | Text | Time | Peak Python memory |
+  |---|---|---|---|---|
+  | 0.1 MB | 32 | 0.3 MB | 0.1 s | 2 MB |
+  | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
+  | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
+
+  Not verified: a real large course, the route as a whole, or several imports at once. No page uploads a backup yet.
 
 ## Validation of stored versions (FR-S-03, part)
 
