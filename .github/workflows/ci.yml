@@ -64,7 +64,7 @@ jobs:
           fi
 
       - uses: actions/setup-node@v4
-        if: hashFiles('modules/video/frontend/package-lock.json') != ''
+        if: hashFiles('modules/video/frontend/package-lock.json') != '' || hashFiles('modules/studio/frontend/package-lock.json') != ''
         with:
           node-version: "22"
           cache: npm
