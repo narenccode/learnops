@@ -2942,6 +2942,21 @@ queuing, `--check` exit 0 with refusals, the version not moved to `write_queued`
 | UI-05 (Akshita's approval note on #468): a version already queued shows its attempt's outcome, and a send the gate stopped (`send_stopped`) says what happened and what to do | `test_a_send_the_gate_stopped_is_explained_by_the_dry_run`, `test_a_queued_version_without_an_attempt_shows_no_attempt` | — | Apply |
 | OPS-05: no database or an unknown course is exit 2; two modes at once is a usage error; the output never holds feedback text | `test_write_without_a_database_is_exit_2_and_reads_nothing`, `test_a_course_that_is_not_found_is_exit_2`, `test_write_takes_both_modes_at_once_as_a_usage_error`, `test_the_dry_run_lists_each_version_and_changes_nothing` | — | Remember |
 
+## Grading: `POST /api/courses/{course}/write` (`modules/grading/grading/web/write_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_write_route.py` (no database) and
+`test_web_write_route_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). Design §6.1, §10.1.
+The route and `grading write` share `jobs/write_queue.py`. Two deliberate breaks (the jobs and the audit entry
+not in one transaction; the command's `requested_by` instead of the mentor) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-06, design §6.1: the route queues one write job per fully approved, non-stale version of the launched course, for the mentor, and moves it to `write_queued`; a version waiting for review is counted as waiting, a refused one by its reason; another course is not touched | `test_only_fully_approved_versions_are_queued_for_the_mentor`, `test_a_stale_version_is_never_queued`, `test_another_course_is_not_touched`, `test_the_answer_says_what_was_queued_and_why_the_rest_was_not` | — | Apply |
+| B4 R8, R11: the same approval is never queued twice; each request is its own run | `test_the_same_approval_is_never_queued_twice`, `test_each_request_is_its_own_run` | — | Apply |
+| OPS-06: the jobs and one `write.queue` audit entry (who, where, counts) are saved together or not at all | `test_when_the_audit_fails_no_job_is_left`, `test_the_audit_entry_holds_who_where_and_counts_only` | — | Apply |
+| SEC-02, SEC-09: course access and the CSRF check; reading is not a write | `test_another_course_is_not_found_and_nothing_is_queued`, `test_a_write_not_from_the_tools_page_is_refused`, `test_reading_is_not_a_write`, `test_the_route_has_both_checks` | — | Apply |
+| UI-05, OPS-05: no database or one that does not answer is a 503 that says what to do | `test_without_a_database_a_write_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_database_that_does_not_answer_is_writes_down` | — | Apply |
+
 ## Grading: the draft job, part 2: queuing and the worker command (`modules/grading/grading/jobs/draft_job.py`, `modules/grading/grading/worker.py`), Release 4
 
 Tests in `modules/grading/tests/test_draft_job_postgres.py` (PostgreSQL 16; skipped without
