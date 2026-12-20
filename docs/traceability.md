@@ -3237,7 +3237,7 @@ mounted at exactly `/app`; any other mount, or another app at `/app`, is still r
 
 The guide decided on 20 Dec 2026 (#112) that the harness calls one grading smoke-test command. This part adds the
 command's settings, its result (the same shape as Video's smoke test) and `--check`/`--dry-run`; the steps come in
-the next pull request, and until then a run is `not run`. Tests in `modules/grading/tests/test_smoke.py`. Wiring it
+the next pull request, and until then a run is `not run`. Tests in `modules/grading/tests/test_grading_smoke.py`. Wiring it
 into `checker integration` is the harness owner's change.
 
 | Requirement | Test(s) | Demo step | Bloom level |
