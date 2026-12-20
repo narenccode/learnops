@@ -477,9 +477,6 @@ GRANT INSERT ON shared.audit_log TO studio_recorder;
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
   separate pull request.
 - `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
-- `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
-  to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
-  with the shared storage mount.
 - No build was restored in Moodle, and no worker ran on a second host.
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
@@ -686,6 +683,16 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 docker compose up --build
 ```
 
+Compose has no database and no gateway: run the migrations (Database below), then set in `.env`:
+
+- `STUDIO_DATABASE_URL`: an address the containers can reach (`localhost` there is the container itself);
+- `STUDIO_LTI_GATEWAY_URL` and `GATEWAY_BASE_URL`: without them every request that needs a session, and every
+  save, is refused.
+
+The web service and the worker share the volume `studio-packages` at `/srv/learnops-studio`; Compose sets the two
+`STUDIO_STORAGE_` variables itself. `docker compose down` keeps the volume, `down -v` deletes every package file.
+Back it up together with the database. To copy it out: `docker compose cp studio-web:/srv/learnops-studio ./backup`.
+
 From source (run from `modules/studio`, two terminals):
 
 ```bash
@@ -749,7 +756,8 @@ PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
 
 ## Undo
 
-Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT`. To stop it:
+Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT` (with
+Compose, the volume `studio-packages`). To stop it:
 
 ```bash
 docker compose down
