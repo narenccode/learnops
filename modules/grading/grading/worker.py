@@ -41,7 +41,9 @@ from .errors import UsageError
 from .jobs.draft_job import DRAFT_MAX_RUN_S, draft_handler
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
+from .jobs.similarity_job import SIMILARITY_MAX_RUN_S, similarity_handler
 from .excerpts import load_excerpt_settings
+from .similarity.settings import SimilaritySettings, load_similarity_settings
 from .jobs.write_job import (
     WRITE_MAX_RUN_S,
     end_lost_writes,
@@ -53,7 +55,7 @@ from .jobs.runner import Runner, stop_on_signals
 from .web.logs import configure_logging
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
-KINDS = ("fetch", "http_check", "write", "draft")
+KINDS = ("fetch", "http_check", "write", "draft", "similarity")
 OPTIONS: Mapping[str, type] = {"dry-run": bool, "check": bool}
 _QUEUED_AND_DUE = "status = 'queued' AND run_after <= now()"
 _LEASE_RAN_OUT = "status = 'running' AND lease_expires_at < now()"
@@ -136,9 +138,9 @@ def main(
         if not url.startswith(("postgresql://", "postgres://")):
             raise UsageError(messages.WORKER_NO_DATABASE)
         queue_settings = load_queue_settings(env)
-        load_excerpt_settings(
-            env
-        )  # a wrong value stops the worker at the start, not per job
+        # A wrong value stops the worker at the start, not per job.
+        load_excerpt_settings(env)
+        similarity = load_similarity_settings(env)
     except (UsageError, SettingsError) as error:
         print(error, file=stderr)
         return EXIT_ERROR
@@ -148,6 +150,8 @@ def main(
             return _check_http(url, connect, stdout, stderr)
         if kind == "draft":
             return _check_draft(url, connect, env, stdout, stderr)
+        if kind == "similarity":
+            return _check_similarity(url, connect, similarity, stdout, stderr)
         return _check(kind, url, connect, transport, env, stdout, stderr)
     if settings.get("dry-run"):
         return _dry_run(kind, url, connect, stdout, stderr)
@@ -190,6 +194,9 @@ def main(
             return EXIT_ERROR
         handlers = {"draft": draft_handler(lambda: connect(url))}
         limit = DRAFT_MAX_RUN_S
+    elif kind == "similarity":
+        handlers = {"similarity": similarity_handler(lambda: connect(url), similarity)}
+        limit = SIMILARITY_MAX_RUN_S
     else:
         handlers = {"fetch": fetch_handler(lambda: connect(url), transport, env)}
         limit = FETCH_MAX_RUN_S
@@ -313,10 +320,44 @@ def _check_draft(
         waiting = database.execute(
             f"SELECT count(*) FROM grading.job WHERE {claimable('draft')}", ("draft",)
         ).fetchone()[0]
-        database.execute("SELECT count(*) FROM shared.model_calls").fetchone()
+        # The account may only add to the call log (grading_app_role.sql), so ask whether it can,
+        # without reading the log.
+        (can_log,) = database.execute(
+            "SELECT has_table_privilege('shared.model_calls', 'INSERT')"
+        ).fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
+    if not can_log:
+        print(messages.WORKER_CHECK_NO_MODEL_LOG, file=err)
+        return EXIT_PROBLEMS
     print(
         messages.WORKER_CHECK_OK_DRAFT.format(count=waiting, provider=provider),
+        file=out,
+    )
+    return EXIT_OK
+
+
+def _check_similarity(
+    url: str, connect: Connect, settings: SimilaritySettings, out: TextIO, err: TextIO
+) -> int:
+    """The similarity worker never reaches Moodle or a model: settings and its tables."""
+    database = _open(url, connect, err)
+    if database is None:
+        return EXIT_PROBLEMS
+    with database:
+        waiting = database.execute(
+            f"SELECT count(*) FROM grading.job WHERE {claimable('similarity')}",
+            ("similarity",),
+        ).fetchone()[0]
+        database.execute(
+            "SELECT count(*) FROM grading.similarity_fingerprint"
+        ).fetchone()
+        database.execute("SELECT count(*) FROM grading.similarity_flag").fetchone()
+    print(
+        messages.WORKER_CHECK_OK_SIMILARITY.format(
+            count=waiting,
+            method=settings.method.version,
+            most=settings.max_cohort,
+        ),
         file=out,
     )
     return EXIT_OK

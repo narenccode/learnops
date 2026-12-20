@@ -48,7 +48,39 @@ export interface Preview {
   activities: ActivityPreview[];
 }
 
+/** One build, as the build routes show it (`state`: queued, running, generated or failed; `restore_state`:
+ * pending until the harness reports passed or failed). */
+export interface Build {
+  id: string;
+  package_id: string;
+  version: number;
+  mode: string;
+  state: string;
+  restore_state: string;
+  messages: string[];
+  restore_message: string | null;
+  downloadable: boolean;
+  created_at: string;
+}
+
+/** A page of a package's builds, newest first; `next_before` is null on the last page. */
+export interface BuildList {
+  builds: Build[];
+  next_before: string | null;
+}
+
 /** A package as `GET /api/packages` and `GET /api/packages/{id}` show it (`current` is null before a first version). */
+export type ImportKind = "not_imported" | "protected" | "warning" | "problem";
+
+/** The answer of `POST /api/imports`. */
+export interface Imported {
+  package: Package;
+  ok: boolean;
+  sections: number;
+  activities: number;
+  report: { kind: ImportKind; place: string; message: string }[];
+}
+
 export interface Package {
   id: string;
   slug: string;
