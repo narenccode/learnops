@@ -1,5 +1,8 @@
 """OPS-03 and OPS-04 for the web service: GET /health, request ids, and what the access log may hold."""
 
+import re
+import hashlib
+import base64
 import io
 import json
 import logging
@@ -143,3 +146,38 @@ def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> Non
         app = FastAPI()
         _serve_pages(app, env)
         assert TestClient(app).get("/app/").status_code == 404
+
+
+def test_the_pages_carry_security_headers_that_allow_the_preview_style(
+    tmp_path: Path,
+) -> None:
+    """SEC-05: only the service's own scripts and styles. The cleaned HTML may align a table cell with a style
+    attribute and hold an image written as data, so those two, and nothing wider, are let through."""
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    (tmp_path / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"STUDIO_STATIC_DIR": str(tmp_path)})
+    client = TestClient(app)
+    source = (
+        Path(__file__).resolve().parents[1] / "frontend" / "src" / "previewFrame.ts"
+    )
+    found = re.search(r'FRAME_CSS =\s*"([^"]*)"', source.read_text(encoding="utf-8"))
+    assert found is not None
+    digest = base64.b64encode(hashlib.sha256(found.group(1).encode()).digest()).decode()
+    for path in ("/app/",):
+        headers = client.get(path).headers
+        assert headers["x-content-type-options"] == "nosniff"
+        assert headers["referrer-policy"] == "no-referrer"
+        assert headers["cache-control"] == "no-cache"
+        policy = [
+            part.strip() for part in headers["content-security-policy"].split(";")
+        ]
+        assert "default-src 'self'" in policy
+        assert "script-src 'self'" in policy
+        assert f"style-src 'self' 'sha256-{digest}'" in policy
+        assert "style-src-attr 'unsafe-inline'" in policy
+        assert "img-src 'self' data:" in policy
+        assert "frame-ancestors 'self'" in policy
