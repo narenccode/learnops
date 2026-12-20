@@ -91,6 +91,8 @@ GRANT SELECT, INSERT ON grading.submission_version TO grading_app;
 GRANT UPDATE (state) ON grading.submission_version TO grading_app;
 GRANT SELECT, INSERT ON grading.check_run TO grading_app;
 GRANT SELECT, INSERT ON grading.draft_set TO grading_app;
+-- A mentor's redraft marks the shown draft set discarded (web/redraft_route.py); never its drafts.
+GRANT UPDATE (status, reason_code) ON grading.draft_set TO grading_app;
 GRANT SELECT, INSERT ON grading.draft TO grading_app;
 
 -- The retention command deletes expired excerpts and old check results (PRD C3.5, Q34).

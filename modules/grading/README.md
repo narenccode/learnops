@@ -649,6 +649,18 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
   `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
+- **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
+  `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
+  `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
+  the review view shows is marked `discarded` (reason `redraft`; its drafts and approval events stay, in
+  history); a new check run copies that draft's check results with their original times; the version goes back
+  to `checked`; one `draft` job is queued for the new run; and one `redraft` audit entry (ids only) is written.
+  The demo link is not tested again (only the finished job's payload held it, and retention empties it): a
+  new fetch re-tests it. Answers 202 with the version, job and check run. Refused, with nothing changed:
+  `submission_not_found` (404) and `redraft_not_allowed` (409: another state, including a second click
+  before the new draft is done, or a write queued or done). **Undo:** nothing is deleted, so the history
+  needs none; to stop the new draft before it runs, cancel its job (`POST .../jobs/{id}/cancel`); the version
+  then waits without a shown draft set until the next redraft or fetch.
 - **`GET /api/courses/{course}/assignments`** and **`POST /api/courses/{course}/assignments/{cmid}/confirm`**
   (FR-G-01; design §4.1, §6.1, Q71; `web/assignment_route.py`): the list is the course's assignments as the
   last fetch saw them (`cmid`, name, status, maximum grade, number of criteria, when seen), each with its
