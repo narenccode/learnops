@@ -154,6 +154,10 @@ QUEUE_SETTING_RANGE: Final = (
     "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
     "to use the default ({default})."
 )
+SIMILARITY_THRESHOLD_RANGE: Final = (
+    "{name} must be a number above 0 and at most 1, with at most three decimals (for example 0.45). "
+    "Fix it in the environment, or remove it to use the default ({default})."
+)
 
 # --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
 # Every refusal is {code, message, hint}: what happened, then what to do next.
