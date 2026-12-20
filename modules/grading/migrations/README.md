@@ -45,7 +45,7 @@ PYTHONPATH=libs python -m db_migrate down grading
 ## Not here yet
 
 The code that fills `assignment_key` (the mentor's confirmation page) and the check tables (the http_check worker
-and the sandbox); the code that fills the draft, approval and write-attempt tables; similarity tables; database
+and the sandbox); the code that fills the draft, approval and write-attempt tables; the code that fills the similarity tables (`0010`); database
 roles and `GRANT` (open in decision 0024).
 
 **Owner's proposals in these tables** (the design leaves them open): `version_key` is `<attempt number>:<time
@@ -56,7 +56,11 @@ evidence is at most 500 characters; a check run's `job_id` may be empty for a ru
 criterion's key is its number in the marking table; `draft_set.model_call_id` has no foreign key yet:
 `shared.model_calls` now exists (shared migration `0003_model_calls`), and a later grading migration adds the key; whether scores are whole numbers is the guide's Q25, so the
 code checks it, not the table. The database refuses non-finite or negative scores and requires at least one
-evidence item for any scored draft.
+evidence item for any scored draft. In `0010`: a fingerprint is one per version, kind and method version, and a version that could
+not be fingerprinted keeps an empty fingerprint with status `not_checked`; a flag stores each pair once, the
+smaller version id first, only at or above its threshold; `created_at` (both tables) is for
+`GRADING_RETENTION_DAYS`, `acknowledged_at` records when a mentor acknowledged a flag. That both versions of a
+pair are of the same assignment is checked by the similarity worker, not the table.
 
 ## Tests
 

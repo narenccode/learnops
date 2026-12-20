@@ -330,10 +330,12 @@ approval(id pk, version_id fk, draft_set_id fk, criterion_key,
 write_attempt(id pk, version_id fk, draft_set_id fk to the same version, idempotency_key unique,
   status in (intent, written, unknown, conflict, refused, mismatch),
   intended jsonb, moodle_snapshot jsonb, previous_state jsonb, error_code, created_at, finished_at)
-similarity_fingerprint(id pk, version_id fk, kind in (code, report), method_version, fingerprint jsonb, status)
+similarity_fingerprint(id pk, version_id fk, kind in (code, report), method_version, fingerprint jsonb,
+  status in (ok, not_checked), created_at, unique (version_id, kind, method_version))
 assignment_key(id pk, site_id, moodle_course_id, cmid, b1_idnumber, confirmed_by, confirmed_at,
   unique (site_id, moodle_course_id, cmid))   -- proposed (§4.1, Q71): the mentor's one-time confirmation of cmid to B1 idnumber
-similarity_flag(id pk, version_a fk, version_b fk, score, threshold, kind, method_version, acknowledged_by)
+similarity_flag(id pk, version_a fk, version_b fk, score, threshold, kind, method_version, acknowledged_by,
+  acknowledged_at, created_at, unique (version_a, version_b, kind, method_version), version_a < version_b)
 job(id pk, run_id uuid not null, type, site_id, moodle_course_id, version_id null, payload jsonb,
   status in (queued, running, done, failed, cancelled), attempts, max_attempts, run_after,
   lease_owner, lease_expires_at, idempotency_key unique, error_code, requested_by,
