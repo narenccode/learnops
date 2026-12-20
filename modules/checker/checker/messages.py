@@ -37,7 +37,7 @@ PLAN_ROLES = (
     "texts in {expectations}. Nothing is opened now."
 )
 PLAN_INTEGRATION = (
-    "`checker integration` would check the B8.2 sample package, restore the backup given with --backup into a new course, "
+    "`checker integration` would check the B8.2 sample package (or, with --build-id, the backup), restore the backup given with --backup into a new course, "
     "enrol the learner and mentor test accounts, run the role tests (--expectations: "
     "{expectations}; none means the B8.2 sample file) and write one report. Nothing is opened now."
 )
@@ -289,10 +289,13 @@ INTEGRATION_WRONG_DELETE_PAGE = (
     "the delete page did not name this course, so nothing was deleted"
 )
 STAGE_BUILD = (
-    "Course Studio cannot generate a .mbz before Release 2; the given backup is used."
+    "No Course Studio build was named, so the given backup is used as it is. "
+    "Give --build-id <id> to report a Studio build."
 )
+STAGE_CHECK_SAMPLE = "B8.2 sample package"
+STAGE_CHECK_BUILD = "Studio backup"
 STAGE_CHECK = (
-    "B8.2 sample package: {errors} errors, {warnings} warnings, {not_checked} not checked. "
+    "{subject}: {errors} errors, {warnings} warnings, {not_checked} not checked. "
     "See check.json."
 )
 STAGE_COURSE = "Course {name}."
