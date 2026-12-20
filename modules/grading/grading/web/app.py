@@ -39,6 +39,7 @@ from .config import WebSettings
 from .fetch_route import Fetches, PostgresFetches, add_fetch_route
 from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
 from .approve_route import Approvals, PostgresApprovals, add_approve_routes
+from .assignment_route import Assignments, PostgresAssignments, add_assignment_routes
 from .decision_route import Decisions, PostgresDecisions, add_decision_routes
 from .review_route import PostgresReviews, Reviews, add_review_read_routes
 from .redraft_route import PostgresRedrafts, Redrafts, add_redraft_route
@@ -98,6 +99,7 @@ def create_app(
     decisions: Decisions | None = None,
     writes: Writes | None = None,
     redrafts: Redrafts | None = None,
+    assignments: Assignments | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -140,6 +142,10 @@ def create_app(
     if writes is None and settings.database_url:
         writes = PostgresWrites(
             settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
+    if assignments is None and settings.database_url:
+        assignments = PostgresAssignments(
+            settings.database_url, settings.database_timeout_seconds
         )
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
@@ -237,6 +243,7 @@ def create_app(
     add_decision_routes(app, decisions)
     add_write_route(app, writes)
     add_redraft_route(app, redrafts)
+    add_assignment_routes(app, assignments)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

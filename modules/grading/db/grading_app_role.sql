@@ -79,8 +79,11 @@ GRANT UPDATE (status, attempts, lease_owner, lease_expires_at, started_at, finis
 GRANT SELECT, INSERT ON grading.worker_heartbeat TO grading_app;
 GRANT UPDATE (last_seen) ON grading.worker_heartbeat TO grading_app;
 
--- Read only: the confirmation page that writes it is not built yet (it adds its own grant).
-GRANT SELECT ON grading.assignment_key TO grading_app;
+-- The mentor's one-time confirmation: added, never changed or deleted (an administrator undoes it).
+GRANT SELECT, INSERT ON grading.assignment_key TO grading_app;
+-- The fetch replaces a course's saved assignment list; the confirmation page reads it.
+GRANT SELECT, INSERT, DELETE ON grading.course_assignment TO grading_app;
+GRANT UPDATE (name, status, max_grade, criteria, seen_at) ON grading.course_assignment TO grading_app;
 
 -- Written once by the fetch, the checks and the draft worker; only a version's state changes.
 GRANT SELECT, INSERT ON grading.marking_table_snapshot TO grading_app;

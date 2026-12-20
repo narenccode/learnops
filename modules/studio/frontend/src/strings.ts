@@ -58,6 +58,18 @@ export const strings = {
   outlineSoon:
     "Open the outline and choose Edit on an activity to change its text. Or download the zip to work on it outside Studio.",
 
+  checkTitle: "Check of this version",
+  checkWaiting: "This version is waiting to be checked. The result appears here.",
+  checkFailed: "This version could not be checked.",
+  checkPassed: "No errors were found by the checks that ran.",
+  checkFound: "Problems found: {count}.",
+  checkWholePackage: "The whole package",
+  checkError: "Error",
+  checkWarning: "Warning",
+  checkItem: "{severity}: {message} {hint}",
+  checkRulesNotRun: "The course rules did not run. Fix the errors above, then save again.",
+  checkNotChecked: "Not checked ({count})",
+
   openBuilds: "Open the builds",
   buildsTitle: "Builds",
   buildsHelp:
@@ -79,7 +91,7 @@ export const strings = {
   backToPackage: "Back to the package",
   outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
   weekHeading: "Section {number}: {title}",
-  weekEmpty: "This week has no activities.",
+  weekEmpty: "This section has no activities.",
   activityKind: "{type}, {id}",
   activityPoints: "{points} points",
   moveUp: "Move {title} up",
@@ -92,7 +104,7 @@ export const strings = {
   previewTitle: "Section {number}: {title}, as a learner sees it",
   previewApprox:
     "This is an approximate view: Moodle may draw a page a little differently. It shows the stored version, not changes you have not saved.",
-  previewEmpty: "This week has no activities to show.",
+  previewEmpty: "This section has no activities to show.",
   previewNoBody: "This activity has no text yet.",
   previewFrameTitle: "Preview of {title}",
   problemsHeading: "Things to fix in {title}",

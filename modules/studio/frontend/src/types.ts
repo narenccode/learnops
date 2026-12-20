@@ -70,6 +70,29 @@ export interface BuildList {
 }
 
 /** A package as `GET /api/packages` and `GET /api/packages/{id}` show it (`current` is null before a first version). */
+export interface Finding {
+  message: string;
+  fix_hint: string;
+  idnumber?: string | null;
+  severity?: string; // only the course rules give one
+}
+
+export interface ValidationOutcome {
+  ok: boolean;
+  errors: Finding[];
+  not_checked: Finding[];
+  rules_ran: boolean;
+  findings: Finding[];
+  rules_not_checked: Finding[];
+}
+
+/** The answer of `GET /api/packages/{id}/validation`. */
+export interface Validation {
+  version: number;
+  state: "queued" | "running" | "done" | "failed";
+  result: (Partial<ValidationOutcome> & { messages?: string[] }) | null;
+}
+
 export type ImportKind = "not_imported" | "protected" | "warning" | "problem";
 
 /** The answer of `POST /api/imports`. */
