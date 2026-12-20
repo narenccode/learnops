@@ -21,7 +21,7 @@ import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol, TypeVar, runtime_checkable
+from typing import Any, Protocol, TypeVar, runtime_checkable
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Request
@@ -68,6 +68,14 @@ class PackageSource(Protocol):
 
     def export(self, package: Package, destination: Path) -> Version:
         """Copy the current version to `destination`, checked against its hash."""
+
+
+@runtime_checkable
+class ValidationReader(Protocol):
+    """What the validation route needs; `studio.db.PostgresPackages` is the real one."""
+
+    def validation_of(self, version_id: UUID) -> tuple[str, dict[str, Any] | None]:
+        """The state (queued, running, done or failed) and the result, None until there is one."""
 
 
 @runtime_checkable
@@ -343,6 +351,27 @@ def add_package_routes(
             raise AccessRefused(403, "course_not_linked", messages.COURSE_NOT_LINKED)
         found = _read(lambda: source.of_course(UUID(link.id)))
         return _json(PackageList(packages=[_view(package) for package in found]))
+
+    @app.get("/api/packages/{package_id}/validation")
+    def validation_route(
+        package_id: str,
+        request: Request,
+        principal: Principal = Depends(require_principal),
+    ) -> JSONResponse:
+        found = _package_for(principal, package_id, request)
+        source = _source(request)
+        current = found.current
+        if current is None:
+            raise _not_found()
+        if not isinstance(source, ValidationReader):
+            raise AccessRefused(
+                503, "packages_not_configured", messages.PACKAGES_NOT_CONFIGURED
+            )
+        state, result = _read(lambda: source.validation_of(current.id))
+        return JSONResponse(
+            {"version": current.number, "state": state, "result": result},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/api/packages/{package_id}")
     def one_route(
