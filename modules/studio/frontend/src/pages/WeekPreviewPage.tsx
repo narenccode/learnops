@@ -1,12 +1,8 @@
 import { getJson } from "../api";
+import { FRAME_STYLE } from "../previewFrame";
 import { fill, strings } from "../strings";
 import type { ActivityPreview, Preview } from "../types";
 import { useLoad } from "./useLoad";
-
-// The neutral look of the preview (design 4.2): plain text on white, nothing from the pages around it.
-const FRAME_STYLE =
-  "<style>body{font:16px/1.5 system-ui,sans-serif;color:#1f2430;margin:0.75rem}table{border-collapse:collapse}" +
-  "td,th{border:1px solid #c9ced8;padding:0.3rem}img{max-width:100%}</style>";
 
 /** The cleaned HTML in a frame that runs no script and has no access to the pages around it: the service
  * already cleans it, and the frame is a second wall in case a packaged page is not what it seems. */
