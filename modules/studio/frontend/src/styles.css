@@ -165,3 +165,11 @@ ol.activities li {
   border: 1px solid #c9ced8;
   margin-bottom: 1rem;
 }
+
+/* Links that stand alone (back, preview, download) are touch targets too (UI-02). */
+.page-header nav a,
+.page-main a:not(.actions a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}

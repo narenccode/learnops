@@ -294,9 +294,10 @@ Checks a course package against B1 and prints each error with what to do next. R
   that need the course rules library, so "no B1 errors" is never read as "the course is good".
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
-- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
-  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
-  reader is shared.
+- **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `record-restore`
+  reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
+  a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
 - Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
 
 **Undo:** nothing to undo; the command only reads.
@@ -477,9 +478,6 @@ GRANT INSERT ON shared.audit_log TO studio_recorder;
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
   separate pull request.
 - `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
-- `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
-  to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
-  with the shared storage mount.
 - No build was restored in Moodle, and no worker ran on a second host.
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
@@ -657,6 +655,10 @@ the download only when the service says `downloadable`. It has no `sections-only
 mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
+**Uploading a package** (FR-S-02): under the package list, a form takes a name and a zip file, sends the zip as the
+body of `POST /api/packages?slug=<name>` with the CSRF token, and opens the new package. A refusal shows the
+service's message and keeps the form. Moodle backups (`.mbz`) cannot be uploaded from the page yet.
+
 ```powershell
 cd modules/studio/frontend
 npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts
@@ -664,6 +666,10 @@ npm run dev                  # local page with reload
 npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 ```
 
+- **Headers (SEC-05):** everything under `/app/` is sent through `libs/page_server`, with `nosniff`, `no-referrer`
+  and a content security policy for the service's own scripts and styles only. A preview frame takes the policy
+  over, so it also allows the frame's one style block (by its hash), `style` attributes (a table cell's alignment)
+  and images written as data. An image from another site is not loaded in a preview.
 - **Serving:** `studio-web` serves the built files at `/app/` when `STUDIO_STATIC_DIR` names the folder (the
   Docker image sets it). All links are relative, so a path prefix in front of the service works. **The launch
   address must end in `/app/`:** `/app` without the slash is redirected to an absolute address built from the
@@ -677,14 +683,23 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
 - **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
   browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
-  reader (UI-03), the load time. No security headers are sent for the pages yet (Video's are in a separate pull
-  request).
+  reader (UI-03), the load time.
 
 ## Run
 
 ```bash
 docker compose up --build
 ```
+
+Compose has no database and no gateway: run the migrations (Database below), then set in `.env`:
+
+- `STUDIO_DATABASE_URL`: an address the containers can reach (`localhost` there is the container itself);
+- `STUDIO_LTI_GATEWAY_URL` and `GATEWAY_BASE_URL`: without them every request that needs a session, and every
+  save, is refused.
+
+The web service and the worker share the volume `studio-packages` at `/srv/learnops-studio`; Compose sets the two
+`STUDIO_STORAGE_` variables itself. `docker compose down` keeps the volume, `down -v` deletes every package file.
+Back it up together with the database. To copy it out: `docker compose cp studio-web:/srv/learnops-studio ./backup`.
 
 From source (run from `modules/studio`, two terminals):
 
@@ -749,7 +764,8 @@ PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
 
 ## Undo
 
-Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT`. To stop it:
+Stopping Studio keeps its data: the packages are rows in the database and zips in `STUDIO_STORAGE_ROOT` (with
+Compose, the volume `studio-packages`). To stop it:
 
 ```bash
 docker compose down
