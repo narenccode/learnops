@@ -179,7 +179,7 @@ def fetch_course(
     first = plan_fetch(course, assignments, {})
     wanted = [a for a in first.assignments if a.status == "to_grade"]
     if not remember_assignments(
-        database, site_id, course.id, first.assignments, held=lease_held
+        database, site_id, course.id, first.assignments, held=lease_held or keep_going
     ):
         return FetchSummary(0, 0, sum(1 for a in wanted if a.cmid not in keys))
     ids = [a.assignment_id for a in wanted if a.cmid in keys]
