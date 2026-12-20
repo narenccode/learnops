@@ -737,6 +737,28 @@ docker compose logs grading-worker-fetch
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
 
+## Review pages (`frontend/`; FR-G-05 in part, design §6.1; PRD C3.4, UI-01 to UI-07)
+
+React and TypeScript, built with Vite to static files, the same setup and pinned versions as Video's pages. This first
+part is **the submissions list**, read only: learner (Moodle user id; LearnOps stores no names), assignment, draft total,
+what needs attention (flagged or unavailable criteria), and state, 50 a page. The course comes from the launch's session
+(`/api/session`), never from the address. A learner sees only the service's refusal (EXT-07). Every text is in
+`src/strings.ts` (UI-07); a refusal shows the service's message and hint (UI-05). Learner or model text is printed as
+text, never as HTML (§9.5). Below 40rem each row is a card, so nothing scrolls sideways at 375 px, 683 px or 1366 px
+(UI-02, checked in a browser at the three sizes).
+
+```
+cd modules/grading/frontend
+npm ci --ignore-scripts      # from the lock file
+npm run dev                  # http://localhost:5173, against a fake service with made-up data (dev/fakeApi.ts)
+GRADING_FAKE_ROLE=learner npm run dev   # the refusal a learner sees
+npm test; npm run lint; npm run typecheck; npm run build   # what CI runs (with format:check and audit)
+```
+
+The build goes to `frontend/dist/`, relative links throughout, meant to be served at `<prefix>/app/` with the service's
+routes at `<prefix>/api/`. **Not yet:** serving the build from `grading.web` (a later PR, with the page server moved to a
+shared library), the detail page, decisions, and the status page. Undo: the pages change nothing; delete `frontend/`.
+
 ## Tests
 
 ```text
