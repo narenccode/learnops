@@ -41,6 +41,18 @@ export const strings = {
   outlineSoon:
     "Open the outline and choose Edit on an activity to change its text. Or download the zip to work on it outside Studio.",
 
+  checkTitle: "Check of this version",
+  checkWaiting: "This version is waiting to be checked. The result appears here.",
+  checkFailed: "This version could not be checked.",
+  checkPassed: "No errors were found by the checks that ran.",
+  checkFound: "Problems found: {count}.",
+  checkWholePackage: "The whole package",
+  checkError: "Error",
+  checkWarning: "Warning",
+  checkItem: "{severity}: {message} {hint}",
+  checkRulesNotRun: "The course rules did not run. Fix the errors above, then save again.",
+  checkNotChecked: "Not checked ({count})",
+
   openBuilds: "Open the builds",
   buildsTitle: "Builds",
   buildsHelp:

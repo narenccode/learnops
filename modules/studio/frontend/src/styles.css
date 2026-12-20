@@ -173,3 +173,9 @@ ol.activities li {
   align-items: center;
   min-height: 2.75rem;
 }
+
+summary {
+  min-height: 2.75rem; /* a touch target of 44 px (UI-02) */
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
