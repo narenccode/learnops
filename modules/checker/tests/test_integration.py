@@ -146,7 +146,8 @@ def test_a_clean_run_restores_enrols_tests_and_writes_one_report(
     assert report(lab)["result"] == "pass"
     assert (run_folder(lab) / "report.txt").exists()
     out = capsys.readouterr().out
-    assert "build: not run" in out and "Release 2" in out
+    assert "build: not run" in out and "--build-id" in out
+    assert "Release 2" not in out
     assert "checker integration --undo" in out
 
 
@@ -428,3 +429,19 @@ def test_a_build_id_that_is_not_a_plain_id_stops_the_run_before_any_sign_in(
     assert run(lab, "--build-id", bad) == 2
     assert lab["site"].events == []
     assert not (lab["artefacts"] / "integration").exists()
+
+
+def test_a_studio_build_run_names_the_backup_not_the_sample_package(
+    lab: dict[str, Any], readable: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 0
+    out = capsys.readouterr().out
+    assert "Studio backup:" in out
+    assert "sample package" not in out
+
+
+def test_a_run_without_a_build_id_still_names_the_sample_package(
+    lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(lab) == 0
+    assert "B8.2 sample package:" in capsys.readouterr().out
