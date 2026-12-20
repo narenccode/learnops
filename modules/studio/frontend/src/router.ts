@@ -4,6 +4,7 @@ export type Route =
   | { page: "packages" }
   | { page: "package"; id: string }
   | { page: "outline"; id: string }
+  | { page: "builds"; id: string }
   | { page: "week"; id: string; week: number }
   | { page: "activity"; id: string; idnumber: string }
   | { page: "missing" };
@@ -37,11 +38,11 @@ export function parse(hash: string): Route {
     const idnumber = decodeIdnumber(item[2]);
     return idnumber === null ? { page: "missing" } : { page: "activity", id: item[1], idnumber };
   }
-  const match = /^\/packages\/([^/]+)(\/outline)?$/.exec(path);
+  const match = /^\/packages\/([^/]+)(\/outline|\/builds)?$/.exec(path);
   if (match?.[1] !== undefined && UUID.test(match[1])) {
-    return match[2] === undefined
-      ? { page: "package", id: match[1] }
-      : { page: "outline", id: match[1] };
+    const page =
+      match[2] === "/outline" ? "outline" : match[2] === "/builds" ? "builds" : "package";
+    return { page, id: match[1] };
   }
   return { page: "missing" };
 }

@@ -12,8 +12,15 @@ export const strings = {
   notFound: "That page does not exist. Go back to the list of packages.",
 
   packagesTitle: "Packages",
-  packagesEmpty:
-    "This course has no packages yet. Ask your administrator to import one, then reload the page.",
+  packagesEmpty: "This course has no packages yet. Upload a package zip to make the first one.",
+  uploadTitle: "Upload a package",
+  uploadHelp:
+    "Give the package a short name with lowercase letters, digits and single hyphens, for example intro-course.",
+  uploadName: "Package name",
+  uploadFile: "Package zip file",
+  uploadButton: "Upload",
+  uploading: "Uploading…",
+  uploadMissing: "Type a package name and choose a zip file, then choose Upload.",
   columnPackage: "Package",
   columnVersion: "Version",
   columnSaved: "Saved",
@@ -21,6 +28,10 @@ export const strings = {
   open: "Open",
   noVersion: "No version yet",
   versionNumber: "Version {number}",
+
+  pageWeek: "Preview",
+  pageActivity: "Edit activity",
+  pageMissing: "Page not found",
 
   backToPackages: "Back to the packages",
   packageDetailsTitle: "Package {slug}",
@@ -30,10 +41,27 @@ export const strings = {
   outlineSoon:
     "Open the outline and choose Edit on an activity to change its text. Or download the zip to work on it outside Studio.",
 
+  openBuilds: "Open the builds",
+  buildsTitle: "Builds",
+  buildsHelp:
+    "A build is a Moodle backup (.mbz) of the newest saved version. Restore it into a test course before you use it.",
+  buildNow: "Build",
+  buildsEmpty: "Nothing has been built yet. Choose Build to make the first backup.",
+  buildHeading: "Version {number}, asked {when}",
+  buildQueued: "Waiting to be built. This page updates by itself.",
+  buildRunning: "Being built. This page updates by itself.",
+  buildUntested: "Built, not yet restore-tested. Restore it into a test course first.",
+  buildPassed: "Built, and it passed the restore test.",
+  buildRestoreFailed:
+    "It failed the restore test, so it cannot be downloaded. Fix the package and build again. {message}",
+  buildFailed: "The build failed. Fix what is listed here, save, and build again.",
+  buildDownload: "Download version {number}",
+  buildsOlder: "Show older builds",
+
   outlineTitle: "Outline",
   backToPackage: "Back to the package",
   outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
-  weekHeading: "Week {number}: {title}",
+  weekHeading: "Section {number}: {title}",
   weekEmpty: "This week has no activities.",
   activityKind: "{type}, {id}",
   activityPoints: "{points} points",
@@ -42,9 +70,9 @@ export const strings = {
   moveButtonUp: "Up",
   moveButtonDown: "Down",
   moved: "Moved {title} to place {place} of {total}.",
-  previewWeek: "Preview week {number}",
+  previewWeek: "Preview section {number}",
   backToOutline: "Back to the outline",
-  previewTitle: "Week {number}: {title}, as a learner sees it",
+  previewTitle: "Section {number}: {title}, as a learner sees it",
   previewApprox:
     "This is an approximate view: Moodle may draw a page a little differently. It shows the stored version, not changes you have not saved.",
   previewEmpty: "This week has no activities to show.",
@@ -60,7 +88,7 @@ export const strings = {
   editActivity: "Edit {title}",
   editButton: "Edit",
   itemTitle: "Edit {title}",
-  itemWhere: "Week {number}: {title}, {type}, {id}",
+  itemWhere: "Section {number}: {title}, {type}, {id}",
   itemTextLabel: "Text of the activity (Markdown)",
   itemTextHelp:
     "Write in Markdown. Choose Preview to see how a learner will see it. Nothing is saved until you choose Save.",

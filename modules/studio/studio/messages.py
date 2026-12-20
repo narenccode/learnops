@@ -37,6 +37,10 @@ CONFIG_BAD_PROTECTED = (
     "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
     "final-project,course-feedback, or remove it."
 )
+CONFIG_BAD_PROTECTED_SECTION = (
+    "{name} is '{value}', which is not a section number. Set it to the whole number (1 or more) of the "
+    "section your template keeps for its protected items, or remove it."
+)
 BUILD_MODE_NOT_AVAILABLE = (
     "The sections-only mode is not available yet, so this build was not made. "
     "Request a full build, or wait for the release that adds sections-only."
@@ -309,10 +313,9 @@ CLI_USAGE = (
     "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
     "Check the command and try again."
 )
-CLI_CONFIG_NOT_YET = (
-    "The --config option is not available in this version of studio validate. "
-    "Run the command without it."
-)
+CLI_CONFIG_UNREADABLE = "The config file {path} cannot be read. Give a small YAML file of option names and values. Keys: {keys}."
+CLI_CONFIG_UNKNOWN = "{path}: unknown key '{key}'. Use only these keys: {keys}."
+CLI_CONFIG_TYPE = "{path}: '{key}' needs {wanted}. Keys: {keys}."
 CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
 CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
 CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
@@ -343,9 +346,40 @@ CLI_RESULT_MANY = "Result: {count} B1 errors found."
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"
 BUILD_REASON = "{message} {hint}"
-BUILD_SECTIONS_ONLY = (
-    "The package is set to sections-only mode, which Studio cannot build yet. "
-    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+BUILD_MODE_MISMATCH = (
+    "The build was asked for in {asked} mode, but course.yaml says `mode: {package}`. "
+    "Set `mode` in course.yaml to {asked}, or ask for a {package} build."
+)
+BUILD_PROTECTED_SECTION_NOT_SET = (
+    "The sections-only mode needs the number of the section your template keeps for its protected "
+    "items, and none is set. Ask the LearnOps administrator to set STUDIO_PROTECTED_SECTION."
+)
+BUILD_PROTECTED_SECTION_TAKEN = (
+    "Section {number} is the section your template keeps for its protected items "
+    "(STUDIO_PROTECTED_SECTION), so a sections-only build must not write it. "
+    "Give the section another number in course.yaml."
+)
+BUILD_NOTE_UNLOCK_OUTSIDE_PACKAGE = (
+    "Section {number} waits for `{after}`, which is an activity of the template course and not in "
+    "this file. A backup cannot carry that rule, so the section is written without it. Set the "
+    "rule in Moodle after the merge."
+)
+# The second check of a sections-only build, made on the finished files (design section 4).
+BUILD_FOUND_IDNUMBER = (
+    "The finished file holds the protected idnumber `{idnumber}` in {place}, so it was not "
+    "written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_SECTION = (
+    "The finished file holds section {number}, which a sections-only build must not write "
+    "({place}), so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_COMPLETION = (
+    "The finished file holds course completion criteria, which a sections-only build must not "
+    "write, so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_BADGE = (
+    "The finished file holds a badge ({place}), which a sections-only build must not write, so "
+    "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
     "h5p activity `{idnumber}` is not supported until Release 5. "
@@ -567,3 +601,38 @@ REPORT_POINTS = (
     "whole number of points in Moodle and import again."
 )
 REPORT_PACKAGE_PROBLEM = "{message} {hint}"
+
+# -- studio record-restore (FR-S-09, design item 40) ---------------------------------------------
+RESTORE_NO_BUILD = (
+    "There is no build with this id. Check that the report is from a file Studio built."
+)
+RESTORE_NOT_GENERATED = (
+    "The build is {state}, so it has no file that could have been restored."
+)
+RESTORE_OTHER_FILE = (
+    "The file is not the one this build made (its SHA-256 differs). Download the build's file, restore "
+    "that one, and record its report."
+)
+RESTORE_OTHER_OUTCOME = "The build is already recorded as {outcome}. If that was wrong, run record-restore --undo first."
+CLI_RESTORE_BAD_REPORT = "{path} is not a restore report of the harness (build_id, moodle_version, outcome, message)."
+CLI_RESTORE_NEEDS_REPORT = (
+    "Give the harness's report file, or for --undo the build with --build-id <id>."
+)
+CLI_RESTORE_BUILD_ID_FOR_UNDO = "--build-id is only for --undo, without a report file. Run it again with one or the other."
+CLI_RESTORE_BAD_BUILD_ID = (
+    "--build-id is not a build id of Studio. Copy the id from the build's history."
+)
+CLI_RESTORE_NEEDS_FILE = (
+    "Name the restored file with --mbz, so that it can be checked against the build."
+)
+CLI_RESTORE_BAD_SETTING = "A setting is wrong: {reason}"
+CLI_RESTORE_NO_DATABASE = (
+    "Set STUDIO_DATABASE_URL to the database of Studio, then run it again."
+)
+CLI_RESTORE_DATABASE_FAILED = "The database could not be used, so nothing was recorded. Check the address and the account's grants."
+CLI_RESTORE_REFUSED = "Not recorded: {reason}"
+CLI_RESTORE_RECORDED = "Recorded: build {build} is now {outcome}."
+CLI_RESTORE_WOULD = (
+    "Would record: build {build} becomes {outcome}. Nothing was written."
+)
+CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."

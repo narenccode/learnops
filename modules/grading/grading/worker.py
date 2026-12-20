@@ -42,6 +42,7 @@ from .jobs.draft_job import DRAFT_MAX_RUN_S, draft_handler
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
 from .excerpts import load_excerpt_settings
+from .similarity.settings import load_similarity_settings
 from .jobs.write_job import (
     WRITE_MAX_RUN_S,
     end_lost_writes,
@@ -136,9 +137,9 @@ def main(
         if not url.startswith(("postgresql://", "postgres://")):
             raise UsageError(messages.WORKER_NO_DATABASE)
         queue_settings = load_queue_settings(env)
-        load_excerpt_settings(
-            env
-        )  # a wrong value stops the worker at the start, not per job
+        # A wrong value stops the worker at the start, not per job.
+        load_excerpt_settings(env)
+        load_similarity_settings(env)
     except (UsageError, SettingsError) as error:
         print(error, file=stderr)
         return EXIT_ERROR
@@ -313,8 +314,15 @@ def _check_draft(
         waiting = database.execute(
             f"SELECT count(*) FROM grading.job WHERE {claimable('draft')}", ("draft",)
         ).fetchone()[0]
-        database.execute("SELECT count(*) FROM shared.model_calls").fetchone()
+        # The account may only add to the call log (grading_app_role.sql), so ask whether it can,
+        # without reading the log.
+        (can_log,) = database.execute(
+            "SELECT has_table_privilege('shared.model_calls', 'INSERT')"
+        ).fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
+    if not can_log:
+        print(messages.WORKER_CHECK_NO_MODEL_LOG, file=err)
+        return EXIT_PROBLEMS
     print(
         messages.WORKER_CHECK_OK_DRAFT.format(count=waiting, provider=provider),
         file=out,
