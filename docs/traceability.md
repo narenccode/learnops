@@ -3229,6 +3229,7 @@ Demo step: save a package without its guide page's file, let the worker run, rea
 | Behaviour | Requirement | Test (`modules/studio/tests/test_studio_validation_web.py`) |
 |---|---|---|
 | A mentor reads the state and result of the current version; another course, a learner or no session reads nothing | FR-S-03, FR-S-10, EXT-07 | `test_a_mentor_reads_the_result_of_the_current_version`, `test_a_version_still_waiting_has_no_result`, `test_nothing_is_read_for_someone_or_something_without_a_result`, `test_without_a_session_it_is_a_401`, `test_a_database_that_is_down_is_a_503` |
+| A query that fails after the connection opened is `database_unavailable` (503); the error's text is not kept | FR-S-03, UI-05, OPS-04 | `test_a_failed_validation_query_is_database_unavailable` |
 
 ## Shared page server (`libs/page_server`), SEC-05
 

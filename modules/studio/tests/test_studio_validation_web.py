@@ -6,6 +6,7 @@ import io
 from typing import Any
 from uuid import UUID
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from test_studio_packages_web import (  # noqa: F401  (fixtures, used by name)
@@ -22,6 +23,7 @@ from test_studio_packages_web import (  # noqa: F401  (fixtures, used by name)
 
 from studio.config import Settings
 from studio.package_store import PackageStoreError
+from studio.validations import read_validation
 from studio.web import create_app
 
 RESULT = {"ok": False, "errors": [{"message": "A file is missing."}], "findings": []}
@@ -111,3 +113,20 @@ def test_a_database_that_is_down_is_a_503(
 ) -> None:
     packages.error = PackageStoreError("database_unavailable", "down")
     assert get(client, PACKAGE_A).status_code == 503
+
+
+class _QueryFails:
+    """A connection that opened and then failed on the query: the error holds the database address."""
+
+    def execute(self, *_: object) -> None:
+        raise psycopg.OperationalError(
+            "lost connection to postgresql://someone:secret@db/x"
+        )
+
+
+def test_a_failed_validation_query_is_database_unavailable() -> None:
+    with pytest.raises(PackageStoreError) as caught:
+        read_validation(_QueryFails(), UUID(int=1))  # type: ignore[arg-type]
+    assert caught.value.code == "database_unavailable"
+    assert "secret" not in str(caught.value.message)
+    assert caught.value.__suppress_context__
