@@ -203,8 +203,9 @@ and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shar
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
 TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
 model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
-the log (`has_table_privilege`) instead of reading it. A new table needs its line in the file
-(`test_grading_app_role_static.py` checks every migration's tables are named).
+the log (`has_table_privilege`) instead of reading it. A new table needs its line in the file, or a
+"No grant yet" line while no code uses it, as for the two similarity tables (`test_grading_app_role_static.py`
+checks every migration's tables are named).
 
 To provision it, as the owner, after `python -m db_migrate up` (nothing is printed or stored by the file):
 

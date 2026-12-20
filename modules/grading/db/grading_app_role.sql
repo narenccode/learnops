@@ -55,6 +55,10 @@ GRANT SELECT, INSERT ON grading.approval TO grading_app;
 GRANT SELECT, INSERT ON grading.write_attempt TO grading_app;
 GRANT UPDATE (status, error_code, finished_at) ON grading.write_attempt TO grading_app;
 
+-- No grant yet: no code uses these tables. The pull request that first reads or writes one adds its line here.
+-- No grant yet: grading.similarity_fingerprint
+-- No grant yet: grading.similarity_flag
+
 -- Shared tables: read the course links; add to the audit log and the model call log, never read them.
 GRANT SELECT ON shared.course_link TO grading_app;
 GRANT INSERT ON shared.audit_log TO grading_app;

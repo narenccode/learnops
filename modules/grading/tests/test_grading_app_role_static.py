@@ -28,6 +28,11 @@ def grants() -> dict[str, list[str]]:
     return found
 
 
+def not_granted_yet() -> set[str]:
+    """Tables no code uses yet, named on purpose so a forgotten table still fails the test."""
+    return set(re.findall(r"^-- No grant yet: (grading\.[a-z_]+)$", ROLE_SQL, re.M))
+
+
 def migration_tables() -> set[str]:
     tables: set[str] = set()
     for up in (ROOT / "migrations").glob("*.up.sql"):
@@ -39,9 +44,10 @@ def migration_tables() -> set[str]:
     return tables
 
 
-def test_every_grading_table_has_a_grant_line_and_no_other_table_does() -> None:
+def test_every_grading_table_has_a_grant_line_or_is_named_as_not_granted_yet() -> None:
     granted = {t for t in grants() if t.startswith("grading.")}
-    assert granted == migration_tables()
+    assert granted | not_granted_yet() == migration_tables()
+    assert not granted & not_granted_yet()
 
 
 def test_only_three_shared_tables_and_the_two_schemas_are_reached() -> None:
