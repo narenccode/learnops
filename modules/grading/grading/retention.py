@@ -5,7 +5,8 @@
     python -m grading.retention --check      # the settings and the database answer
 
 PRD C3.5 "What is kept" (Q34, decided by the guide): report excerpts, and check results with their
-evidence, are deleted after `GRADING_RETENTION_DAYS` (30 by default). After the same period the
+evidence, are deleted after `GRADING_RETENTION_DAYS` (30 by default); so are similarity
+fingerprints (`docs/data-map.md`). After the same period the
 payload of a job that has ended (the learner's demo link or repository URL) is emptied (Q72,
 decided by the guide); the job row stays, so what refers to it stays valid, and a queued or running
 job is never touched. Drafts, approvals and write attempts keep the project retention and are never
@@ -59,6 +60,7 @@ class Kept:
 KINDS: Final = (
     Kept("submission_excerpt", "expires_at <= %(now)s"),
     Kept("submission_check", "created_at < %(cutoff)s"),
+    Kept("similarity_fingerprint", "created_at < %(cutoff)s"),
 )
 
 # Q72: a job that ended before the cutoff loses its payload and the mentor's pseudonymous id
@@ -239,6 +241,7 @@ def main(
         template.format(
             excerpts=counts["submission_excerpt"],
             checks=counts["submission_check"],
+            fingerprints=counts["similarity_fingerprint"],
             jobs=counts["job"],
             days=days,
             cutoff=_when(at.cutoff),

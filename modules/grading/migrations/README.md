@@ -45,7 +45,7 @@ PYTHONPATH=libs python -m db_migrate down grading
 ## Not here yet
 
 The code that fills `assignment_key` (the mentor's confirmation page) and the check tables (the http_check worker
-and the sandbox); the code that fills the draft, approval and write-attempt tables; the code that fills the similarity tables (`0010`); database
+and the sandbox); the code that fills the draft, approval and write-attempt tables; the code that fills `similarity_flag` (`0010`; the fetch worker fills report fingerprints); database
 roles and `GRANT` (open in decision 0024).
 
 **Owner's proposals in these tables** (the design leaves them open): `version_key` is `<attempt number>:<time

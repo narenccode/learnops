@@ -69,6 +69,7 @@ def test_nothing_forbidden_is_granted() -> None:
     assert deletes == {
         "grading.submission_excerpt",
         "grading.submission_check",
+        "grading.similarity_fingerprint",
     }  # retention only
 
 
