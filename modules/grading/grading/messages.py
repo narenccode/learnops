@@ -470,3 +470,13 @@ SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
 SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
 SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
 SMOKE_NOT_RUN_NO_STEPS: Final = "the steps are not built yet"
+
+# The worker containers' health check (`python -m grading.worker_health <kind>`; PRD OPS-03).
+WORKER_HEALTH_USAGE: Final = "unhealthy: give one worker kind ({kinds}). Fix the health check command in compose.yaml."
+WORKER_HEALTH_NO_DATABASE: Final = "unhealthy: GRADING_DATABASE_URL is not set. Set it in .env, then restart the container."
+WORKER_HEALTH_DATABASE_DOWN: Final = "unhealthy: the database did not answer ({error_type}). Check that it is running and reachable."
+WORKER_HEALTH_STALE: Final = (
+    "unhealthy: no {kind} heartbeat from this container in {seconds} s. "
+    "See `docker compose logs` for this worker."
+)
+WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"
