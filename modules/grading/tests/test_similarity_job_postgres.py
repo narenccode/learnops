@@ -250,7 +250,9 @@ def test_a_job_that_lost_its_lease_stores_nothing(db: Any) -> None:
     assert outcome.status == "lease_lost" and flags(db) == []
 
 
-def test_a_resubmission_is_fenced_against_similarity_cohort_and_flag_writes(db: Any) -> None:
+def test_a_resubmission_is_fenced_against_similarity_cohort_and_flag_writes(
+    db: Any,
+) -> None:
     old, peer = version(db, 21), version(db, 22)
     prints(db, old, SAME)
     prints(db, peer, SAME)
