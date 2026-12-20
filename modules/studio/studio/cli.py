@@ -7,8 +7,8 @@ read or the command was wrong. Only the B1 checks run here; the course rules (FR
 
 `build` checks the package the same way and then builds its `.mbz` with the library the worker uses.
 It writes one new file, the one named with `--output`, and never replaces a file. It keeps no build
-record: the web routes and the worker do that. `--dry-run` and `--check` build in memory and write
-nothing.
+record, which the guide decided it must (20 December 2026): an open limitation, stated in the README.
+`--dry-run` and `--check` build in memory and write nothing.
 
 `record-restore` records the harness's restore report for a build (FR-S-09): see `restore_results.py`.
 Exit code 1 means the report cannot be recorded for that build; `--undo` sets the build back to pending.

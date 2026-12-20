@@ -323,8 +323,11 @@ Checks the package against B1, builds its Moodle backup in `full` mode with the 
   - **`--mode sections-only`** is refused with a message (the library builds it only after FR-S-07 merges, and this command
     opens it only after the harness has shown that a file in that mode merges into the template).
   - **`--config`** (see above; **OPS-05 is not met** for this command either).
-  - There is **no build record**: that belongs to the web routes and the worker, so the design's "is a build current for the
-    package hash" check is not part of this command. Ask Shraddha or the guide if the design table should say so.
+- **Open limitation: there is no build record.** The guide decided on 20 December 2026
+  ([#473](https://github.com/narenccode/learnops/pull/473#issuecomment-7889361673)) that every generated `.mbz` must be tied to a stored package version with a version number,
+  package hash and build record. This command reads a folder and writes a file with none of these, so **FR-S-09 and
+  FR-S-11 are not met for it**, and its file is not a Studio build: it cannot be downloaded from Studio again, and
+  `record-restore` cannot record a restore of it. Use the web routes (Build routes above) for a build that counts.
 - **A built file is not a restored file.** The output always says "Not checked" for the restore; only the harness shows that
   Moodle accepts it (design row 16).
 
