@@ -572,3 +572,13 @@ BENCH_COMPARE_PROMPTS: Final = (
     "every provider (module rule 7): run them again with one version."
 )
 BENCH_COMPARE_OK: Final = "{count} reports can be compared."
+
+# The worker containers' health check (`python -m grading.worker_health <kind>`; PRD OPS-03).
+WORKER_HEALTH_USAGE: Final = "unhealthy: give one worker kind ({kinds}). Fix the health check command in compose.yaml."
+WORKER_HEALTH_NO_DATABASE: Final = "unhealthy: GRADING_DATABASE_URL is not set. Set it in .env, then restart the container."
+WORKER_HEALTH_DATABASE_DOWN: Final = "unhealthy: the database did not answer ({error_type}). Check that it is running and reachable."
+WORKER_HEALTH_STALE: Final = (
+    "unhealthy: no {kind} heartbeat from this container in {seconds} s. "
+    "See `docker compose logs` for this worker."
+)
+WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"
