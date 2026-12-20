@@ -294,7 +294,9 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
 an unknown course or site) fails it with a stable code. Each new version also keeps its report excerpt
-(below). **Not yet:** queuing the draft jobs that follow. **Undo** of what a fetch stored, for one course (a
+(below). Each new version's next job is queued in the same transaction: an `http_check` job when its marking
+table has an `http_ok` check and the submission a demo link (the draft follows it); otherwise the `draft` job
+itself (a missing demo link is stored as the check's result first). **Undo** of what a fetch stored, for one course (a
 test or lab database only):
 `DELETE FROM grading.submission_excerpt WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
 site_id = 'moodle53' AND moodle_course_id = <id>);` then
