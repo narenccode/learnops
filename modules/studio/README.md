@@ -345,21 +345,21 @@ there is no preview tab yet.
 ## Building a `.mbz` (FR-S-06)
 
 `studio.backup.build_mbz(folder, now=<unix time>, timezone="UTC")` turns a valid course package folder into the bytes of a
-Moodle backup (`.mbz`) in `full` mode. It is a library call; the build worker (next section) calls it for each queued
-build. No route queues a build and no command runs one yet.
+Moodle backup (`.mbz`) in the mode its `course.yaml` names, `full` or `sections-only` (below). It is a library call; the
+build worker calls it for each queued build.
 
 - **Format.** Moodle 5.3 only (decision 0017). The element names and their order come from decision 0028.
 - **Activities.** Page, assignment (points, marking workflow, completion on submit, the submission types) and label. A section
   that waits for the previous task, or for a start date, gets Moodle's availability JSON.
 - **Refused, by name, before anything is written:** a package with validation errors or a protected `idnumber`, an `h5p`
-  activity (Release 5), a `url` activity (B1 does not say where its address comes from), `sections-only` mode (FR-S-07), a
-  marking table that does not add up, assignments whose points do not add up to `total_points` (B1.2 rule 3, below), an
+  activity (Release 5), a `url` activity (B1 does not say where its address comes from), a marking table that does not add up, assignments whose points do not add up to `total_points` (B1.2 rule 3, below), an
   unknown time zone and a character that XML cannot hold. A refusal names every problem found, not only the first.
 - **The points total.** `validate_package` still lists B1.2 rule 3 as not checked, because B8.3's CK-03 variant
   (`total_points: 120`) has to stay a valid B1 package. So the build calls `contracts.course_rules.check_points_total`
   itself and refuses a package whose assignments are worth a different number than `total_points` (100 when it is absent),
-  naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026); if the rule moves into
-  `libs/course_rules` (design item 10), the call moves with it.
+  naming both numbers. Only assignments count. Agreed with the peer on #393 (16 December 2026). The checker rules now
+  live in [libs/course_rules](../../libs/course_rules/README.md) (design item 10); this B1 rule stays in
+  `libs/contracts`. The build does not call `run_rules`; validation of a stored version does.
 - **Same input, same bytes.** The member order, owners, modes and gzip header carry nothing that changes between runs.
 - **Time zone.** A `start_date` is midnight in the zone you give (default `UTC`); the lab's zone is not assumed.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
@@ -369,6 +369,72 @@ build. No route queues a build and no command runs one yet.
 `.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
+
+### `sections-only` mode (FR-S-07, PRD B1.4)
+
+A package whose `course.yaml` says `mode: sections-only` is built for an administrator to restore by **merging** into a
+course made from the template. The file holds only the sections the package lists.
+
+- **No section 0, no course completion criteria, no badge, no protected item.** The finished files are read again and the
+  build is refused if any of those four is there (`studio/backup/protected.py`). This is the second check; the first is the
+  validator, which already rejects a protected `idnumber` in either mode.
+- **The template's protected section.** Set `STUDIO_PROTECTED_SECTION` to the number of the section your template keeps for
+  its protected items. It has no default (design section 12 item 13): a wrong guess could write over the template's own
+  section, so without it a `sections-only` build is refused and says so. A package section with that number is refused by
+  name, not dropped. `full` mode does not use the setting.
+- **A week that waits for a template task.** B1.2 requires `unlock.after` on every listed section, and the first one names an
+  activity of the template, which the file does not hold. A backup cannot carry that rule (Moodle matches a rule to an
+  activity of the file), so that section is written **without** it. `studio.backup.unlocks_outside_package(folder)` lists
+  those sections, one sentence each, so the build can tell the administrator to set the rule in Moodle after the merge.
+  The checker's CK-04 then checks it. Later weeks keep their rule, which names the previous week's task in the file.
+- **`mode` argument.** `build_mbz(..., mode="sections-only")` refuses a package whose `course.yaml` names another mode.
+- **Not built yet:** the build worker and `POST /api/packages/{id}/builds` still refuse `sections-only`. They are opened in
+  a small follow-up, after the harness has shown that a file of this mode merges into the B8.1 template with its protected
+  items, badge and completion criteria unchanged (design test row 500). Until then this mode is **built, not proved**.
+
+## Reading a `.mbz` back into a package (FR-S-08, library only)
+
+`studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
+`ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
+`report`. It is a library call that **writes nothing**. The command `studio import-mbz` and the upload route are later
+slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
+unpacked and 5,000 entries).
+
+- **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the
+  assignment's grade, `completion` is `submit`, the submission types are the ones switched on. A section keeps its number
+  and title; its `idnumber` is left out (B1.2).
+- **What is never dropped silently.** The report lists, each with the place and what to do: an item of another kind
+  (`quiz`, `forum`, ...) or a web link (B1 has no place for its address); an item without a usable `idnumber`, or one used
+  twice; items in the general section; a section with nothing to bring in; hidden items; files kept in Moodle (pictures
+  are not imported, so their links break); what the build's cleaning would take out of a page; a start time that is not
+  midnight; an unlock rule a package cannot say (the section is imported open and the rule is quoted); the slug, which
+  Moodle does not store and is made from the short name.
+- **An activity's own access rule is not imported.** B1 has `unlock` on a section only, so a package cannot hold it. The
+  report names the activity and shows the rule, so that it can be set on the section or again in Moodle.
+- **Protected items** (`final-project`, `course-feedback` and the idnumbers a site adds) are left out and named (B1.4). The points of a left-out
+  protected assignment are taken off the course total, when they are what makes it differ from the package's points.
+- **Page text stays HTML.** Bodies already accept HTML, so a page is not converted to Markdown. It is read back the way a
+  build reads it and listed when it does not come out the same. The marking table is the exception: it becomes the
+  Markdown table of B1.3 and is read back to be sure it says the same.
+- **The result is validated** with the shared package validator and the points-total rule (the same ones the build uses).
+  Each finding is in the report as a `problem` with the item's idnumber, and `ok` is false. The package is still returned
+  so it can be looked at and fixed.
+- **A backup that cannot be read is refused, naming the file and the element:** not gzip or tar, a damaged archive, an
+  entry that could leave the folder (`..`, an absolute path, a backslash), a link or special file, the same entry twice,
+  more entries or more unpacked bytes than the limits (counted while it unpacks, not from the file's size), an `.xml` over
+  20 MB, a missing or broken `moodle_backup.xml`, `course/course.xml`, section or activity file, an unknown time zone, or
+  a backup with nothing in it Studio can bring in.
+- **Learner data is never opened.** Only the files that describe the course are read; `users.xml`, enrolments and grades
+  of people are not looked at, and only `.xml` entries are kept in memory.
+
+**Duplication, on purpose.** The checker has its own reader of backups. Studio does not import another module (module rule
+5), so this one is separate and smaller. Both belong in `libs/` after Release 2; that needs the checker's owner.
+
+**Not verified:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8 (package, build,
+restore, back up, import, compare). The tests build their backups with the Studio writer and change them by hand. Only the
+harness in the lab can show the rest.
+
+**Undo:** the function writes nothing, so there is nothing to undo.
 
 ## The build worker (FR-S-06, FR-S-09, OPS-10)
 
@@ -391,8 +457,8 @@ it can run on another host than the web service: the two share only the database
   `restore_state`. The download (Build routes above) says "not restore-tested" in the file name until it has.
 - **A build that cannot be made** is `failed`, with the sentences of the refusal in `result` (every problem found, as
   `build_mbz` names them), and no file is stored. This covers a package with errors, a protected idnumber, an `h5p` or
-  `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which is not
-  available until FR-S-07 (the build says so).
+  `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which the worker still
+  refuses until the merge test has passed (the build says so; the library builds it, see "`sections-only` mode" above).
 - **Logs** name the build id and the outcome (`generated`, `failed`, `lost`). They never hold a path, the package text
   or the text of an error: a database that cannot be reached is logged by the error's class only.
 - **Without `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`** the worker answers `/health` and takes no jobs, and
@@ -409,6 +475,8 @@ GRANT SELECT ON studio.package_version TO studio_worker;
 GRANT SELECT ON studio.build TO studio_worker;
 GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_path, mbz_sha256, result, finished_at)
     ON studio.build TO studio_worker;
+GRANT UPDATE (validation_state, validation_result, validation_claimed_by, validation_lease_expires_at, validation_attempts)
+    ON studio.package_version TO studio_worker;
 ```
 
 **Not done, and not verified.**
@@ -416,7 +484,8 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` writes a file
   from a package folder without a build record.
-- `sections-only` (FR-S-07) and the harness's restore result (`studio record-restore`) are later.
+- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) and the harness's restore
+  result (`studio record-restore`) are later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
   to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
   with the shared storage mount.
@@ -428,6 +497,27 @@ its `mbz_path`; earlier builds are untouched. A worker that dies between writing
 file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
 delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
 undone under Database below.
+
+## Validation of stored versions (FR-S-03, part)
+
+Every new package version starts with `validation_state = queued`, whichever route stored it, and the build worker checks it
+with the B1 rules of `libs/contracts` and then the checker's rules of `libs/course_rules` (design section 12 items 10
+and 36: validation is queued, not run in the request).
+
+- **States.** `queued`, `running`, `done`, `failed`. `done` means the rules ran, not that the package is good: the result is
+  `{"ok", "errors", "not_checked", "rules_ran", "findings", "rules_not_checked"}`, each error and finding with its place,
+  `idnumber`, message and fix hint. The checker's rules run only on a package that passes B1 (`rules_ran`); `ok` is true
+  when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
+  be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
+- **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
+  renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
+  worker that stopped runs out. A finished row names no worker.
+- **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
+  the new `UPDATE` grant listed above.
+- **Not done.** No route returns the result yet and no page shows it, so FR-S-03 is not complete.
+
+**Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
+it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
 
@@ -482,6 +572,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_LEASE_SECONDS` | How long a worker holds a build before another may take it. Longer than one build takes | `60` |
 | `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
+| `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -615,7 +706,8 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0002_build_lease`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0003_version_validation`: it removes the
+validation columns and keeps every row. The next one undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
 table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
 `NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
@@ -624,12 +716,13 @@ are checked. What to do with those rows: a `running` row has no lease any more, 
 restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
 named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
 runs both.
-The second one undoes `0001`, which **deletes every
+The third one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash
 pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
+PYTHONPATH=libs python -m db_migrate down studio   # 0003: the validation columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0002: the queue's columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
 ```

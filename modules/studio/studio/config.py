@@ -125,6 +125,22 @@ def _protected_idnumbers(env: Mapping[str, str], name: str) -> tuple[str, ...]:
     return identifiers
 
 
+def _protected_section(env: Mapping[str, str], name: str) -> int | None:
+    """The number of the section the template keeps for its protected items, or None when unset.
+
+    There is no default: a guess could make a merge write over the template's own section (design
+    section 12 item 13). 0 is the general section, so the number is 1 or more."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else 0
+    if not 1 <= value <= _MAX_LIMIT:
+        raise ConfigError(
+            messages.CONFIG_BAD_PROTECTED_SECTION.format(name=name, value=raw)
+        )
+    return value
+
+
 def _gateway_url(env: Mapping[str, str], name: str) -> str | None:
     raw = env.get(name, "").strip()
     if not raw:
@@ -200,6 +216,8 @@ class Settings:
     build_timezone: str = DEFAULT_BUILD_TIMEZONE
     # The idnumbers a site adds to final-project and course-feedback (PRD B1.4).
     protected_idnumbers: tuple[str, ...] = ()
+    # The section number the template keeps for its protected items (PRD B1.4); no default.
+    protected_section: int | None = None
 
     def validation_config(self) -> ValidationConfig:
         """The B1 checks as this site sets them."""
@@ -263,6 +281,7 @@ class Settings:
                 env, "STUDIO_BUILD_TIMEZONE", DEFAULT_BUILD_TIMEZONE
             ),
             protected_idnumbers=_protected_idnumbers(env, "STUDIO_PROTECTED_IDNUMBERS"),
+            protected_section=_protected_section(env, "STUDIO_PROTECTED_SECTION"),
         )
 
 
