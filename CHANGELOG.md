@@ -30,6 +30,7 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
 - Validation of every stored version by the worker (B1 and the checker's rules).
 - Reading a Moodle backup back into a course package (library).
+- `sections-only` mode in the `.mbz` writer (library).
 
 ### Known limitations
 
