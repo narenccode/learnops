@@ -2,12 +2,14 @@
 
     GET /api/courses/{course}/submissions?page=N   the course's current versions, 50 a page
     GET /api/courses/{course}/submissions/{v}      one version: criteria, drafts, checks, decisions
+                                                   and the preview of what would be written
 
 Both have course access, so a mentor or administrator sees only the course they launched from; the
 site and course come from `shared.course_link`, never from the request, and another course's
 version is 404. Learners are shown by their Moodle user id: LearnOps stores no names. Evidence
 quotes and feedback are learner-originated or model-written text: they are returned as JSON data,
-and the page escapes them (§9.5). Opening a submission is audited as `submission.view`, an access
+and the page escapes them (§9.5). The preview is built by the write worker's own text function, so the
+mentor sees exactly what is written (§9.5, §10.1 step 6). Opening a submission is audited as `submission.view`, an access
 event the timing metric needs (§6.4). A failure is logged by its class name only.
 """
 
@@ -18,6 +20,7 @@ import math
 import re
 import uuid
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any, Final, NoReturn, Protocol
 
 from fastapi import Depends, FastAPI
@@ -26,6 +29,7 @@ from fastapi.responses import JSONResponse
 
 from audit_log import AuditEntry, record
 
+from ..jobs.write_job import Criterion, comment_text
 from .course_access import CourseAccess, refused
 
 log = logging.getLogger("grading.web")
@@ -211,9 +215,14 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
     drafts: dict[str, tuple[Any, ...]] = {}
     checks: dict[str, list[dict[str, Any]]] = {}
     heads: dict[str, tuple[Any, ...]] = {}
+    conflicts: set[str] = set()
     if draft_set is not None:
         drafts = {r[0]: r for r in conn.execute(DRAFTS, (draft_set[0],)).fetchall()}
-        heads = {r[0]: r for r in conn.execute(HEADS, (draft_set[0],)).fetchall()}
+        for r in conn.execute(HEADS, (draft_set[0],)).fetchall():
+            # Two heads for one criterion: the write worker refuses that too.
+            if r[0] in heads:
+                conflicts.add(r[0])
+            heads[r[0]] = r
         if draft_set[1] is not None:
             for key, name, arg, result, reason, evidence, learner_text in conn.execute(
                 CHECKS, (draft_set[1],)
@@ -265,6 +274,7 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
         )
     return {
         "version": str(version_id),
+        "preview": _preview(parsed, draft_set, drafts, heads, conflicts),
         "assignment": idnumber,
         "learner": int(learner),
         "state": state,
@@ -279,6 +289,49 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
             "created_at": draft_set[5],
         },
         "criteria": criteria,
+    }
+
+
+def _preview(
+    parsed: dict[str, Any],
+    draft_set: tuple[Any, ...] | None,
+    drafts: dict[str, tuple[Any, ...]],
+    heads: dict[str, tuple[Any, ...]],
+    conflicts: set[str],
+) -> dict[str, Any] | None:
+    """What the write would send: each criterion's decision (approve or edit), or its draft before
+    one. None while any criterion has no score or is rejected, and for a draft set the write worker
+    would not use (it writes only from an `ok` set), and while any criterion has two current
+    decisions (the write worker refuses those as approval_conflict, so none is shown)."""
+    if draft_set is None or draft_set[2] != "ok" or conflicts:
+        return None
+    criteria = [
+        Criterion(str(i), str(c["name"]), int(c["points"]))
+        for i, c in enumerate(parsed["criteria"], 1)
+    ]
+    scores: dict[str, Decimal] = {}
+    feedback: dict[str, str] = {}
+    for c in criteria:
+        head, draft = heads.get(c.key), drafts.get(c.key)
+        if head is not None:
+            if head[2] not in ("approve", "edit"):
+                return None
+            value, text = head[3].get("score"), head[3].get("feedback")
+        elif draft is not None:
+            value, text = draft[1], draft[5]
+        else:
+            return None
+        try:
+            score = Decimal(str(value))
+        except InvalidOperation:
+            return None
+        if value is None or not score.is_finite() or not 0 <= score <= c.points:
+            return None
+        scores[c.key], feedback[c.key] = score, str(text or "")
+    return {
+        "total": _number(sum(scores.values(), Decimal(0))),
+        "points_total": sum(c.points for c in criteria),
+        "text": comment_text(criteria, scores, feedback),
     }
 
 
