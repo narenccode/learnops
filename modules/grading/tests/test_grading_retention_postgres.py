@@ -67,6 +67,7 @@ def db(database: Any) -> Any:
         "grading.job",
         "grading.submission_excerpt",
         "grading.draft_set",
+        "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "shared.audit_log",
@@ -112,6 +113,15 @@ def check(db: Any, days_ago: int) -> None:
         "'http_ok', 'demo_url', 'pass', 'HTTP 200 private-page', false, 5, "
         "now() - make_interval(days => %s))",
         (run, days_ago),
+    )
+
+
+def fingerprint(db: Any, days_ago: int) -> None:
+    db.execute(
+        "INSERT INTO grading.similarity_fingerprint (version_id, kind, method_version, "
+        "fingerprint, status, created_at) VALUES (%s, 'report', 'winnow1-k7-w4', "
+        "'{\"hashes\": [[1, \"report\", 1]]}'::jsonb, 'ok', now() - make_interval(days => %s))",
+        (version(db), days_ago),
     )
 
 
@@ -201,10 +211,28 @@ def test_expired_excerpts_and_old_check_results_are_deleted_and_the_rest_kept(
     check(db, days_ago=29)
     code, out, err = run(db)
     assert (code, err) == (0, "")
-    assert "Deleted 1 report excerpt(s) and 1 check result(s), and emptied" in out
+    assert (
+        "Deleted 1 report excerpt(s), 1 check result(s) and 0 similarity fingerprint(s), and emptied"
+        in out
+    )
     assert (count(db, "submission_excerpt"), count(db, "submission_check")) == (1, 1)
     # The versions and their check runs (ids only) stay: they are under the project retention.
     assert (count(db, "submission_version"), count(db, "check_run")) == (4, 2)
+
+
+def test_old_similarity_fingerprints_are_deleted_and_fresh_ones_kept(db: Any) -> None:
+    fingerprint(db, days_ago=31)
+    fingerprint(db, days_ago=29)
+    code, out, _ = run(db, "--dry-run")
+    assert code == 0 and "1 similarity fingerprint(s) are due" in out
+    code, out, _ = run(db)
+    assert code == 0 and "1 similarity fingerprint(s), and emptied" in out
+    assert count(db, "similarity_fingerprint") == 1
+    assert [row[1:4] for row in audit(db)] == [
+        ("retention.deleted", "grading.similarity_fingerprint", 1)
+    ]
+    # The versions stay: they are under the project retention.
+    assert count(db, "submission_version") == 2
 
 
 def test_each_deletion_is_audited_with_the_table_count_and_cutoff_only(db: Any) -> None:
@@ -257,6 +285,7 @@ def test_a_large_backlog_is_deleted_in_batches_each_audited(db: Any) -> None:
     assert retention.delete_due(db, at, batch=2) == {
         "submission_excerpt": 0,
         "submission_check": 5,
+        "similarity_fingerprint": 0,
         "job": 0,
     }
     assert [row[3] for row in audit(db)] == [2, 2, 1]
@@ -266,7 +295,7 @@ def test_a_large_backlog_is_deleted_in_batches_each_audited(db: Any) -> None:
 def test_nothing_due_deletes_nothing_and_audits_nothing(db: Any) -> None:
     excerpt(db, days_ago=1, expires_in=29)
     code, out, _ = run(db)
-    assert code == 0 and "Deleted 0 report excerpt(s) and 0 check result(s)" in out
+    assert code == 0 and "Deleted 0 report excerpt(s), 0 check result(s)" in out
     assert audit(db) == [] and count(db, "submission_excerpt") == 1
 
 
@@ -279,7 +308,10 @@ def test_dry_run_counts_what_is_due_and_deletes_nothing(db: Any) -> None:
     check(db, days_ago=45)
     code, out, err = run(db, "--dry-run")
     assert (code, err) == (0, "")
-    assert "Dry run: 1 report excerpt(s) and 2 check result(s) are due" in out
+    assert (
+        "Dry run: 1 report excerpt(s), 2 check result(s) and 0 similarity fingerprint(s) are due"
+        in out
+    )
     assert "Nothing was changed" in out
     assert (
         count(db, "submission_excerpt"),

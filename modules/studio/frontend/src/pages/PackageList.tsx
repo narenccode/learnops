@@ -1,6 +1,7 @@
 import { getJson } from "../api";
 import { fill, strings, when } from "../strings";
 import type { Package } from "../types";
+import { UploadForm } from "./UploadForm";
 import { useLoad } from "./useLoad";
 
 export function PackageList() {
@@ -48,6 +49,7 @@ export function PackageList() {
             </table>
           </div>
         ))}
+      {state.status === "ready" && <UploadForm />}
     </section>
   );
 }

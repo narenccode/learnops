@@ -91,6 +91,19 @@ export async function putText<T>(path: string, text: string): Promise<T> {
   return (await answer.json()) as T;
 }
 
+/** Sends a file as the whole body of a POST. The browser adds Content-Length for a file (the service refuses a
+ * chunked body), and Origin by itself; the CSRF token is added here. */
+export async function postFile<T>(path: string, file: Blob, type: string): Promise<T> {
+  const answer = await fetch(API + path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { [CSRF_HEADER]: await csrfToken(), "Content-Type": type },
+    body: file,
+  });
+  if (!answer.ok) throw await refusal(answer);
+  return (await answer.json()) as T;
+}
+
 export async function patchJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>("PATCH", path, body);
 }
