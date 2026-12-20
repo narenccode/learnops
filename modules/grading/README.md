@@ -2,15 +2,17 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: FR-G-01 fetch path implemented; full live-lab flow still needs verification.** The Moodle client,
-typed assignment and submission reads, report-file download, submission-content reader, `grading fetch`
-command, fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the
-read functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019). The complete
-`grading fetch` flow has not yet been run against the lab. Current unit tests use fictional response
-shapes rather than captured lab responses; do not treat them as recorded fixtures. The draft schemas and
-one-call model task are implemented as FR-G-03 groundwork. The grading draft worker, draft persistence,
-review UI and grade write worker are not built yet; sandbox checks still depend on the sandbox host and
-review.
+**Status: fetch, draft and approved grade-write code is implemented; live integration still needs verification.**
+The Moodle client, typed assignment and submission reads, report-file download, `grading fetch` command,
+fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the read
+functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019), but the complete
+`grading fetch` flow has not yet been run against the lab. Draft schemas, the one-call model task, draft
+persistence and the draft worker are implemented; the model transport to the lab is not. The grade-write
+worker is implemented and sends only approved grades after checking its preconditions. The review UI and
+sandbox checks are not built. This PR adds Docker and Compose services for the existing web and worker
+code; it does not verify deployment behind the gateway or fetch/write workers against Moodle. Current unit
+tests use fictional response shapes rather than captured lab responses; do not treat them as recorded
+fixtures.
 
 ## Draft task schemas (FR-G-03 groundwork)
 
@@ -683,7 +685,11 @@ pytest -q modules/grading/tests
 
 ## Configuration and undo
 
-The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
-`DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
-the jobs; take a backup first). The application role's undo is `db/grading_app_role_undo.sql` (see
-**Application role** above); run it before `down grading`, or the role keeps grants on nothing.
+The reader has no settings. The fetch path stores submission versions and related check data;
+the draft worker stores draft results; the web service stores review decisions; and the write worker can
+send an approved grade to Moodle after rechecking its preconditions. The Docker setup in this PR packages
+and starts these services, but deployment behind the gateway and fetch/write operation against Moodle
+remain unverified. The migrations take `DATABASE_URL` through `libs/db_migrate`; their undo is
+`python -m db_migrate down grading` (it deletes the jobs; take a backup first). The application role's
+undo is `db/grading_app_role_undo.sql` (see **Application role** above); run it before `down grading`,
+or the role keeps grants on nothing.
