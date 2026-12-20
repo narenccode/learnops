@@ -3320,11 +3320,14 @@ into `checker integration` is the harness owner's change.
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
 
-## Grading image and Compose services (OPS-01, OPS-03, OPS-10)
+## Resubmission after a review, end to end (`test_resubmission_postgres.py`), FR-G-08
 
-| What | Requirement | Test |
-|---|---|---|
-| One image runs the web service and every worker; it holds the package with its prompts, every shared library the module imports and the libraries those import, and the schemas where the libraries look; it runs as a user, not root | OPS-01 | `modules/grading/tests/test_grading_dockerfile.py`; by hand, 20 Dec 2026 (laptop): image built, `id -un` = `learnops`, all modules import |
-| `compose.yaml` has `grading-web` and one worker per job kind, each with a health check; only the web port is published, on `127.0.0.1` only; the draft worker is behind the `model` profile; Moodle settings go only to fetch and write, model settings only to draft; no value is written in the file, and none turns on the fake model or plain HTTP; every variable is in `.env.example`; a setting left out of `.env` starts with its default | OPS-01, OPS-10 | `modules/grading/tests/test_grading_compose.py`; `docker compose config -q` passed (20 Dec 2026) |
-| A worker container is healthy only while its own heartbeat (kind and host) is less than 120 s old; read-only, short, never Moodle or the model; the database error's class only | OPS-03 | `modules/grading/tests/test_worker_health.py`; `test_worker_health_postgres.py` (only this host and kind, recent; changes nothing); by hand, 20 Dec 2026: http_check healthy, fetch unhealthy in the same container, `/health` counted the worker (**NOT VERIFIED** on the tools host) |
-| The lab CA add-on gives only the fetch and write workers the lab Moodle's CA file, read-only | OPS-01 | `test_the_lab_ca_add_on_touches_only_the_workers_that_call_moodle` |
+Design §5.4, §13 row 24. The pieces of FR-G-08 were already tested one by one: the fetch marking older versions
+stale, a stale version never drafted, approved or written, and approvals append-only. This test runs them as
+one story on PostgreSQL 16 with the real fetch and the real decision function. The `fetch` job's module docstring
+no longer lists stale marking and the follow-on jobs as "not yet". T26 (a resubmission while a job runs, on the
+lab) is not run yet.
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-08, design §5.4: a version is drafted and approved; after the learner resubmits, the next fetch keeps the earlier draft set, drafts and approval exactly as they were, marks that version stale, queues the new version's own draft, and a decision on the stale version is refused | `test_a_resubmission_keeps_the_earlier_review_and_drafts_the_new_version` | Making the fetch leave older versions as they are, or letting a decision through on a stale version, each makes it fail | Apply |
