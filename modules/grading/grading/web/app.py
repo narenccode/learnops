@@ -41,6 +41,7 @@ from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
 from .approve_route import Approvals, PostgresApprovals, add_approve_routes
 from .decision_route import Decisions, PostgresDecisions, add_decision_routes
 from .review_route import PostgresReviews, Reviews, add_review_read_routes
+from .redraft_route import PostgresRedrafts, Redrafts, add_redraft_route
 from .write_route import PostgresWrites, Writes, add_write_route
 from .course_access import (
     CourseAccess,
@@ -96,6 +97,7 @@ def create_app(
     approvals: Approvals | None = None,
     decisions: Decisions | None = None,
     writes: Writes | None = None,
+    redrafts: Redrafts | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -130,6 +132,10 @@ def create_app(
     if decisions is None and settings.database_url:
         decisions = PostgresDecisions(
             settings.database_url, settings.database_timeout_seconds
+        )
+    if redrafts is None and settings.database_url:
+        redrafts = PostgresRedrafts(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
         )
     if writes is None and settings.database_url:
         writes = PostgresWrites(
@@ -230,6 +236,7 @@ def create_app(
     add_approve_routes(app, approvals)
     add_decision_routes(app, decisions)
     add_write_route(app, writes)
+    add_redraft_route(app, redrafts)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

@@ -221,7 +221,7 @@ nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python
 `grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
 Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` can be
 deleted from (retention); `approval` is insert-only; updates are allowed column by column (a job's status
-and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`); `assignment_key`
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a draft set's `status` and `reason_code` for a redraft); `assignment_key`
 and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
 TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
@@ -615,6 +615,18 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
   `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
+- **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
+  `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
+  `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
+  the review view shows is marked `discarded` (reason `redraft`; its drafts and approval events stay, in
+  history); a new check run copies that draft's check results with their original times; the version goes back
+  to `checked`; one `draft` job is queued for the new run; and one `redraft` audit entry (ids only) is written.
+  The demo link is not tested again (only the finished job's payload held it, and retention empties it): a
+  new fetch re-tests it. Answers 202 with the version, job and check run. Refused, with nothing changed:
+  `submission_not_found` (404) and `redraft_not_allowed` (409: another state, including a second click
+  before the new draft is done, or a write queued or done). **Undo:** nothing is deleted, so the history
+  needs none; to stop the new draft before it runs, cancel its job (`POST .../jobs/{id}/cancel`); the version
+  then waits without a shown draft set until the next redraft or fetch.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.

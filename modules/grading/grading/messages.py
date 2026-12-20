@@ -234,6 +234,11 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "That page number is not valid.",
         "Use a whole number from 1, or go back to the first page of submissions.",
     ),
+    "redraft_not_allowed": (
+        "This submission cannot be drafted again now.",
+        "A new draft is possible only while it is drafted, in review or approved, before its marks "
+        "are sent to Moodle. Reload the page to see its state.",
+    ),
     "submission_not_found": (
         "This submission was not found for the current course.",
         "Go back to the submission list of the course you opened the grading assistant from.",

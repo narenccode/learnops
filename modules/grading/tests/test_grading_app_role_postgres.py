@@ -163,6 +163,7 @@ COLUMNS = {
     },  # fmt: skip
     ("grading.worker_heartbeat", "UPDATE"): {"last_seen"},
     ("grading.submission_version", "UPDATE"): {"state"},
+    ("grading.draft_set", "UPDATE"): {"status", "reason_code"},
     ("grading.write_attempt", "UPDATE"): {"status", "error_code", "finished_at"},
     ("shared.model_calls", "SELECT"): {"id"},
 }
@@ -432,6 +433,9 @@ REFUSED = [
     "UPDATE grading.submission_version SET learner_ref = learner_ref WHERE false",
     "DELETE FROM grading.submission_version WHERE false",
     "UPDATE grading.draft SET status = status WHERE false",
+    "UPDATE grading.draft_set SET prompt_version = prompt_version WHERE false",
+    "UPDATE grading.draft_set SET version_id = version_id WHERE false",
+    "DELETE FROM grading.draft_set WHERE false",
     "UPDATE grading.similarity_fingerprint SET kind = kind WHERE false",
     "UPDATE grading.write_attempt SET intended = intended WHERE false",
     "DELETE FROM grading.write_attempt WHERE false",
@@ -461,6 +465,7 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "UPDATE grading.submission_version SET state = state WHERE false",
         "UPDATE grading.write_attempt SET status = status, error_code = error_code WHERE false",
         "SELECT id FROM grading.submission_version FOR UPDATE",
+        "UPDATE grading.draft_set SET status = status, reason_code = reason_code WHERE false",
         "DELETE FROM grading.submission_check WHERE false",
         "DELETE FROM grading.similarity_fingerprint WHERE false",
     ):
