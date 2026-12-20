@@ -1,3 +1,4 @@
+import { BuildsPage } from "./pages/BuildsPage";
 import { ItemFormPage } from "./pages/ItemFormPage";
 import { OutlinePage } from "./pages/OutlinePage";
 import { PackageList } from "./pages/PackageList";
@@ -25,6 +26,7 @@ export function App() {
         {route.page === "packages" && <PackageList />}
         {route.page === "package" && <PackagePage id={route.id} />}
         {route.page === "outline" && <OutlinePage id={route.id} />}
+        {route.page === "builds" && <BuildsPage id={route.id} />}
         {route.page === "week" && <WeekPreviewPage id={route.id} week={route.week} />}
         {route.page === "activity" && <ItemFormPage id={route.id} idnumber={route.idnumber} />}
         {route.page === "missing" && <p>{strings.notFound}</p>}

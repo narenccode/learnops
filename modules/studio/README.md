@@ -316,15 +316,14 @@ there is no preview tab yet.
 ## Building a `.mbz` (FR-S-06)
 
 `studio.backup.build_mbz(folder, now=<unix time>, timezone="UTC")` turns a valid course package folder into the bytes of a
-Moodle backup (`.mbz`) in `full` mode. It is a library call; the build worker (next section) calls it for each queued
-build. No route queues a build and no command runs one yet.
+Moodle backup (`.mbz`) in the mode its `course.yaml` names, `full` or `sections-only` (below). It is a library call; the
+build worker calls it for each queued build.
 
 - **Format.** Moodle 5.3 only (decision 0017). The element names and their order come from decision 0028.
 - **Activities.** Page, assignment (points, marking workflow, completion on submit, the submission types) and label. A section
   that waits for the previous task, or for a start date, gets Moodle's availability JSON.
 - **Refused, by name, before anything is written:** a package with validation errors or a protected `idnumber`, an `h5p`
-  activity (Release 5), a `url` activity (B1 does not say where its address comes from), `sections-only` mode (FR-S-07), a
-  marking table that does not add up, assignments whose points do not add up to `total_points` (B1.2 rule 3, below), an
+  activity (Release 5), a `url` activity (B1 does not say where its address comes from), a marking table that does not add up, assignments whose points do not add up to `total_points` (B1.2 rule 3, below), an
   unknown time zone and a character that XML cannot hold. A refusal names every problem found, not only the first.
 - **The points total.** `validate_package` still lists B1.2 rule 3 as not checked, because B8.3's CK-03 variant
   (`total_points: 120`) has to stay a valid B1 package. So the build calls `contracts.course_rules.check_points_total`
@@ -342,11 +341,33 @@ build. No route queues a build and no command runs one yet.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
 
+### `sections-only` mode (FR-S-07, PRD B1.4)
+
+A package whose `course.yaml` says `mode: sections-only` is built for an administrator to restore by **merging** into a
+course made from the template. The file holds only the sections the package lists.
+
+- **No section 0, no course completion criteria, no badge, no protected item.** The finished files are read again and the
+  build is refused if any of those four is there (`studio/backup/protected.py`). This is the second check; the first is the
+  validator, which already rejects a protected `idnumber` in either mode.
+- **The template's protected section.** Set `STUDIO_PROTECTED_SECTION` to the number of the section your template keeps for
+  its protected items. It has no default (design section 12 item 13): a wrong guess could write over the template's own
+  section, so without it a `sections-only` build is refused and says so. A package section with that number is refused by
+  name, not dropped. `full` mode does not use the setting.
+- **A week that waits for a template task.** B1.2 requires `unlock.after` on every listed section, and the first one names an
+  activity of the template, which the file does not hold. A backup cannot carry that rule (Moodle matches a rule to an
+  activity of the file), so that section is written **without** it. `studio.backup.unlocks_outside_package(folder)` lists
+  those sections, one sentence each, so the build can tell the administrator to set the rule in Moodle after the merge.
+  The checker's CK-04 then checks it. Later weeks keep their rule, which names the previous week's task in the file.
+- **`mode` argument.** `build_mbz(..., mode="sections-only")` refuses a package whose `course.yaml` names another mode.
+- **Not built yet:** the build worker and `POST /api/packages/{id}/builds` still refuse `sections-only`. They are opened in
+  a small follow-up, after the harness has shown that a file of this mode merges into the B8.1 template with its protected
+  items, badge and completion criteria unchanged (design test row 500). Until then this mode is **built, not proved**.
+
 ## Reading a `.mbz` back into a package (FR-S-08, library only)
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. The command `studio import-mbz` and the upload route are later
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
 slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
@@ -407,8 +428,8 @@ it can run on another host than the web service: the two share only the database
   `restore_state`. The download (Build routes above) says "not restore-tested" in the file name until it has.
 - **A build that cannot be made** is `failed`, with the sentences of the refusal in `result` (every problem found, as
   `build_mbz` names them), and no file is stored. This covers a package with errors, a protected idnumber, an `h5p` or
-  `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which is not
-  available until FR-S-07 (the build says so).
+  `url` activity, a stored zip that is missing, damaged or changed, and a `sections-only` build, which the worker still
+  refuses until the merge test has passed (the build says so; the library builds it, see "`sections-only` mode" above).
 - **Logs** name the build id and the outcome (`generated`, `failed`, `lost`). They never hold a path, the package text
   or the text of an error: a database that cannot be reached is logged by the error's class only.
 - **Without `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`** the worker answers `/health` and takes no jobs, and
@@ -429,12 +450,33 @@ GRANT UPDATE (validation_state, validation_result, validation_claimed_by, valida
     ON studio.package_version TO studio_worker;
 ```
 
+### Recording a restore result (FR-S-09, design item 40)
+
+```powershell
+python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that was restored>
+```
+
+The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
+build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
+build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
+`python -m studio record-restore --undo --build-id <build id>` sets the build back to not yet restore-tested; the report
+is not needed. Run it with `STUDIO_DATABASE_URL` set
+to an account with these grants:
+
+```sql
+GRANT USAGE ON SCHEMA studio TO studio_recorder;
+GRANT USAGE ON SCHEMA shared TO studio_recorder;
+GRANT SELECT ON studio.build TO studio_recorder;
+GRANT UPDATE (restore_state, restore_result) ON studio.build TO studio_recorder;
+GRANT INSERT ON shared.audit_log TO studio_recorder;
+```
+
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
   separate pull request.
-- `sections-only` (FR-S-07) and the harness's restore result (`studio record-restore`) are later.
+- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
   to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
   with the shared storage mount.
@@ -446,6 +488,31 @@ its `mbz_path`; earlier builds are untouched. A worker that dies between writing
 file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
 delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
 undone under Database below.
+
+## Importing a Moodle backup over the web (FR-S-08)
+
+`POST /api/imports` takes a `.mbz` as the raw body and stores the package the import makes, for a mentor of the launch
+course or an administrator. The checks and limits are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
+`STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`; CSRF token and Origin). `?slug=` names the package; without it the
+slug made from the course's short name is used.
+
+- **201:** `{"package", "ok", "sections", "activities", "report"}`. The package is stored even when `ok` is false, so that
+  it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
+- **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
+- **Undo.** No route removes a package yet.
+- **OPS-10 exception (guide, issue 112, 20 December 2026, Release 2).** The backup is read inside the request (in a
+  thread) instead of by a worker. The upload, unpacked-size and entry-count limits above stay. If it proves too slow or
+  takes too much memory it moves to a worker.
+- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`; storing
+  the package and the network are not included):
+
+  | Backup | Activities | Text | Time | Peak Python memory |
+  |---|---|---|---|---|
+  | 0.1 MB | 32 | 0.3 MB | 0.1 s | 2 MB |
+  | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
+  | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
+
+  Not verified: a real large course, the route as a whole, or several imports at once. No page uploads a backup yet.
 
 ## Validation of stored versions (FR-S-03, part)
 
@@ -521,6 +588,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_WORKER_LEASE_SECONDS` | How long a worker holds a build before another may take it. Longer than one build takes | `60` |
 | `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
+| `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -582,7 +650,11 @@ author's text in the box, stops further saves and offers to reload; every other 
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
 **Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
+result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
+the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell
