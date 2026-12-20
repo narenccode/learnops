@@ -54,6 +54,7 @@ from ..similarity.fingerprint import Method, report_fingerprint
 from ..similarity.settings import SimilaritySettings, load_similarity_settings
 from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
 from .draft_job import queue_draft
+from .similarity_job import queue_similarity
 from .queue import (
     Database,
     Job,
@@ -371,6 +372,17 @@ def _store(
                         table,
                         plan,
                     )
+        if new:
+            # The cohort changed: compare it again, once per run, with the versions it is about.
+            queue_similarity(
+                database,
+                settings,
+                job.run_id if job else uuid.uuid4(),
+                site_id,
+                course_id,
+                idnumber,
+                method.version,
+            )
     return new, old
 
 

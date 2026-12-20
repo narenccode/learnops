@@ -72,6 +72,7 @@ CLEAN = (
     "grading.job",
     "grading.worker_heartbeat",
     "grading.submission_check",
+    "grading.similarity_flag",
     "grading.similarity_fingerprint",
     "grading.check_run",
     "grading.submission_excerpt",
@@ -147,6 +148,7 @@ TABLES = {
     "grading.submission_excerpt": {"SELECT", "INSERT", "DELETE"},
     "grading.submission_check": {"SELECT", "INSERT", "DELETE"},
     "grading.similarity_fingerprint": {"SELECT", "INSERT", "DELETE"},
+    "grading.similarity_flag": {"SELECT", "INSERT", "DELETE"},
     "grading.approval": {"SELECT", "INSERT"},
     "grading.write_attempt": {"SELECT", "INSERT"},
     "shared.course_link": {"SELECT"},
@@ -462,6 +464,7 @@ REFUSED = [
     "DELETE FROM grading.submission_version WHERE false",
     "UPDATE grading.draft SET status = status WHERE false",
     "UPDATE grading.similarity_fingerprint SET kind = kind WHERE false",
+    "UPDATE grading.similarity_flag SET acknowledged_at = now() WHERE false",
     "UPDATE grading.write_attempt SET intended = intended WHERE false",
     "DELETE FROM grading.write_attempt WHERE false",
     "SELECT task FROM shared.model_calls",
@@ -495,5 +498,6 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "INSERT INTO grading.assignment_key SELECT * FROM grading.assignment_key WHERE false",
         "DELETE FROM grading.course_assignment WHERE false",
         "UPDATE grading.course_assignment SET name = name, seen_at = seen_at WHERE false",
+        "DELETE FROM grading.similarity_flag WHERE false",
     ):
         app.execute(statement)
