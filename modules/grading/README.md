@@ -549,6 +549,43 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 `content-security-policy` header. **Undo:** stop the process; it stores and changes nothing. To stop serving
 the pages, empty `GRADING_STATIC_DIR` and restart.
 
+## Smoke test for the harness (FR-C-08; design row 27, T42)
+
+`python -m grading.smoke` acts as a mentor against a running Grading service, on the course the integration
+harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **Not yet:** the
+steps come in the next pull request; until then the settings, the result and `--check`/`--dry-run` work, and a
+run reports every step `not run` (exit 2).
+
+```
+PYTHONPATH=../../libs python -m grading.smoke             # run the steps
+PYTHONPATH=../../libs python -m grading.smoke --check     # settings complete? runs no step
+PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; runs no step
+```
+
+- **Steps, in order:** `health` (`/health` answers with its database ok), `session` (the mentor's gateway
+  session is accepted), `course_access` (the course's job list opens), `fetch` (one fetch is queued and followed
+  until it ends), `submissions` (the review list answers), `draft` (a usable draft appears), `write`.
+- **Never writes to Moodle:** `write` is always `not run`, because a mentor approves every grade. The only change
+  it asks for is the one fetch.
+- **`not run`, not a failure:** `submissions` when the fetch stored nothing (no assignment of the course is
+  confirmed for Grading yet, or none was submitted); `draft` unless `GRADING_SMOKE_DRAFTS=true` (it needs the
+  model), or with nothing to draft. A refused session (not a mentor, or 401) or course (403, 404: not linked,
+  not this mentor's) makes the whole test `not run`.
+- **Result:** the same shape as Video's smoke test, so the harness reads both alike. The last line of stdout is
+  one JSON object, `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`, with fixed
+  phrases and the service's own error codes only: no address, token or path. Exit **0** pass, **1** fail (a step
+  failed or the time limit ran out; the steps after it are `not run`), **2** not run (a setting is missing or
+  wrong, or the session or course was refused).
+- **Settings,** from the environment only, never the command line (in `.env.example`):
+  `GRADING_SMOKE_BASE_URL` (https, optionally with the proxy's prefix such as `/grading`; plain http only for
+  localhost, 127.0.0.1 and [::1], because the session goes with every request), `GRADING_SMOKE_SESSION` (the
+  gateway session of the harness's mentor launch; a secret), `GRADING_SMOKE_COURSE` (the Moodle course id the
+  harness restored), `GRADING_SMOKE_TIMEOUT_SECONDS` (300), `GRADING_SMOKE_POLL_SECONDS` (5),
+  `GRADING_SMOKE_DRAFTS` (false). Redirects are never followed.
+- **Undo:** nothing to undo in Moodle. What the fetch stored for the harness's temporary course is test data;
+  the retention command deletes it after `GRADING_RETENTION_DAYS`, or at once with the fetch undo SQL in
+  "`grading fetch`" above, using the course id.
+
 ## Tests
 
 ```text
