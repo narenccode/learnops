@@ -133,18 +133,23 @@ def undo(
     write: bool,
 ) -> bool:
     """Delete a build this command made, and its file. False when there is no such build to delete: an
-    unknown one, one asked for in Studio (FR-S-09 keeps those), or one that is queued or running."""
+    unknown one, one asked for in Studio (FR-S-09 keeps those), or one that is queued or running. The
+    database enforces the same: the account has no DELETE right, only the function of migration 0004."""
     with connection.transaction():
+        if not write:
+            return (
+                connection.execute(
+                    "SELECT 1 FROM studio.build WHERE id = %s AND requested_by_iss = %s "
+                    "AND state IN ('generated', 'failed')",
+                    (build_id, CLI_ISS),
+                ).fetchone()
+                is not None
+            )
         row = connection.execute(
-            "SELECT mbz_path FROM studio.build WHERE id = %s AND requested_by_iss = %s "
-            "AND state IN ('generated', 'failed') FOR UPDATE",
-            (build_id, CLI_ISS),
+            "SELECT deleted_path FROM studio.delete_cli_build(%s)", (build_id,)
         ).fetchone()
         if row is None:
             return False
-        if not write:
-            return True
-        connection.execute("DELETE FROM studio.build WHERE id = %s", (build_id,))
         record(
             connection,
             AuditEntry(

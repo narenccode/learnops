@@ -150,3 +150,31 @@ def test_it_builds_and_undoes_with_only_the_documented_grants(
         )
         made = build_id_in(capsys.readouterr().out)
         assert cli.main(["build", "--undo", str(made)]) == 0
+
+
+def test_the_command_s_account_cannot_delete_a_mentor_s_build(
+    setup: Path, db: Any
+) -> None:
+    """SEC-09 (review of #543): the database refuses it, not only the command."""
+    import psycopg
+
+    db.execute(
+        "INSERT INTO studio.build (package_version_id, mode, state, mbz_path, mbz_sha256, "
+        "requested_by_iss, requested_by_sub) SELECT id, 'full', 'generated', 'b.mbz', "
+        "repeat('a', 64), 'https://moodle.invalid', 'test-mentor' FROM studio.package_version"
+    )
+    mentors = one(db, "SELECT id FROM studio.build")
+    blocks = re.findall(r"```sql\n(.*?)```", README.read_text(encoding="utf-8"), re.S)
+    block = next(b for b in blocks if "studio_builder" in b)
+    grants = [
+        g.strip().replace("studio_builder", ROLE) for g in block.split(";") if g.strip()
+    ]
+    with Account(db, grants) as account:
+        with psycopg.connect(account.url, autocommit=True) as connection:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                connection.execute("DELETE FROM studio.build WHERE id = %s", (mentors,))
+            gone = connection.execute(
+                "SELECT * FROM studio.delete_cli_build(%s)", (mentors,)
+            ).fetchall()
+            assert gone == []
+    assert one(db, "SELECT count(*) FROM studio.build") == 1
