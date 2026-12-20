@@ -191,9 +191,10 @@ local server with a certificate authority made for the test.
 
 ## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
 
-`grading/similarity/fingerprint.py` computes report fingerprints and the pair score; nothing calls it yet (the
-fetch worker will add report fingerprints and a similarity worker the flags, in later pull requests). It imports
-only the standard library, so the sandbox can copy it unchanged when code fingerprints are added.
+`grading/similarity/fingerprint.py` computes report fingerprints and the pair score. The fetch worker stores each
+new version's report fingerprint (below); a similarity worker that compares them and writes flags comes in a later
+pull request. It imports only the standard library, so the sandbox can copy it unchanged when code fingerprints
+are added.
 
 - **Reports:** words, case-folded; spacing and punctuation do not count.
 - **Code:** not yet; code fingerprints come in the next pull request.
@@ -305,10 +306,15 @@ with the rules of `grading fetch` and stores, per assignment, in one transaction
 
 Moodle unreachable, or the database dropping, queues the job again; a refusal by Moodle (token, permission,
 an unknown course or site) fails it with a stable code. Each new version also keeps its report excerpt
-(below). Each new version's next job is queued in the same transaction: an `http_check` job when its marking
-table has an `http_ok` check and the submission a demo link (the draft follows it); otherwise the `draft` job
-itself (a missing demo link is stored as the check's result first). **Undo** of what a fetch stored, for one course (a
-test or lab database only):
+(below) and its report's similarity fingerprint: word shingles of the full report text, computed in memory, stored
+in `grading.similarity_fingerprint` as hashes with line numbers only (`kind` `report`, `method_version` from
+`GRADING_SIMILARITY_K` and `_WINDOW`); a report too short for one shingle is stored as `not_checked`, and no
+report stores nothing. A wrong similarity setting stops the worker at the start. Each new version's next job is
+queued in the same transaction: an `http_check` job when its marking table has an `http_ok` check and the
+submission a demo link (the draft follows it); otherwise the `draft` job itself (a missing demo link is stored as
+the check's result first). **Undo** of what a fetch stored, for one course (a test or lab database only):
+`DELETE FROM grading.similarity_fingerprint WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
+site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.submission_excerpt WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
 site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>;` then
@@ -358,13 +364,15 @@ PYTHONPATH=../../libs python -m grading.retention --check     # settings and dat
 - **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
   so changing the setting later does not shorten or lengthen it), and check results with their evidence
   (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
+  Similarity fingerprints (`grading.similarity_fingerprint`) older than the same period, as the data map says.
 - **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
   `cancelled`) before the cutoff: the learner's demo link or repository URL. `requested_by` (a mentor's
   pseudonymous id, or a command name) is cleared with it. The job row stays with its ids, type, site and
   course, status, attempts, error code and times, so `check_run.job_id` and the audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
   next run. Audited as `retention.payload_cleared`.
 - **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
-  retention in the data map (the guide, Q34). Similarity fingerprints will join this list when their tables exist.
+  retention in the data map (the guide, Q34). Similarity flags are not written yet; their retention comes with
+  the similarity worker.
 - **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
   its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
   cutoff in UTC; never text). A run with nothing due writes no audit entry.

@@ -96,6 +96,8 @@ GRANT SELECT, INSERT ON grading.draft TO grading_app;
 -- The retention command deletes expired excerpts and old check results (PRD C3.5, Q34).
 GRANT SELECT, INSERT, DELETE ON grading.submission_excerpt TO grading_app;
 GRANT SELECT, INSERT, DELETE ON grading.submission_check TO grading_app;
+-- The fetch stores a report's fingerprint (hashes and line numbers only); retention deletes old ones.
+GRANT SELECT, INSERT, DELETE ON grading.similarity_fingerprint TO grading_app;
 
 -- Append-only: approvals are events, never changed or deleted (design §5.2; triggers refuse it too).
 GRANT SELECT, INSERT ON grading.approval TO grading_app;
@@ -103,7 +105,6 @@ GRANT SELECT, INSERT ON grading.write_attempt TO grading_app;
 GRANT UPDATE (status, error_code, finished_at) ON grading.write_attempt TO grading_app;
 
 -- No grant yet: no code uses these tables. The pull request that first reads or writes one adds its line here.
--- No grant yet: grading.similarity_fingerprint
 -- No grant yet: grading.similarity_flag
 
 -- Shared tables: read the course links; add to the audit log and the model call log, never read them.

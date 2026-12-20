@@ -69,6 +69,7 @@ def test_nothing_forbidden_is_granted() -> None:
     assert deletes == {
         "grading.submission_excerpt",
         "grading.submission_check",
+        "grading.similarity_fingerprint",
         "grading.course_assignment",
     }  # retention, and the fetch replacing a course's saved assignment list
     # A confirmation is added once and never changed or deleted by the role.
