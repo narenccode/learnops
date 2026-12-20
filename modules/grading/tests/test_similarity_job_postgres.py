@@ -250,6 +250,68 @@ def test_a_job_that_lost_its_lease_stores_nothing(db: Any) -> None:
     assert outcome.status == "lease_lost" and flags(db) == []
 
 
+def test_a_resubmission_is_fenced_against_similarity_cohort_and_flag_writes(db: Any) -> None:
+    old, peer = version(db, 21), version(db, 22)
+    prints(db, old, SAME)
+    prints(db, peer, SAME)
+    snapshot = db.execute(
+        "SELECT marking_table_snapshot_id FROM grading.submission_version WHERE id = %s",
+        (old,),
+    ).fetchone()[0]
+    replacement: uuid.UUID
+    result: list[similarity_job.Outcome] = []
+    started, finished = threading.Event(), threading.Event()
+
+    with psycopg.connect(URL) as fetch_db, psycopg.connect(URL) as similarity_db:
+        with fetch_db.transaction():
+            fetch_db.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"grading.versions:{SITE}:{COURSE}:{ASSIGNMENT}",),
+            )
+            fetch_db.execute(
+                "UPDATE grading.submission_version SET state = 'stale' WHERE id = %s",
+                (old,),
+            )
+            replacement = fetch_db.execute(
+                "INSERT INTO grading.submission_version "
+                "(site_id, moodle_course_id, assignment_idnumber, learner_ref, version_key, "
+                "moodle_snapshot, marking_table_snapshot_id, state) VALUES "
+                "(%s, %s, %s, 21, %s, '{}'::jsonb, %s, 'fetched') RETURNING id",
+                (SITE, COURSE, ASSIGNMENT, f"1:{uuid.uuid4().int % 10**9}", snapshot),
+            ).fetchone()[0]
+            prints(fetch_db, replacement, SAME)
+
+            def run_similarity() -> None:
+                started.set()
+                try:
+                    result.append(
+                        similarity_job.compare_cohort(
+                            similarity_db,
+                            SITE,
+                            COURSE,
+                            ASSIGNMENT,
+                            SimilaritySettings(),
+                        )
+                    )
+                finally:
+                    finished.set()
+
+            worker = threading.Thread(target=run_similarity)
+            worker.start()
+            assert started.wait(2)
+            # It cannot finish by reading the old cohort while the fetch owns the fence.
+            assert not finished.wait(0.1)
+
+        assert finished.wait(5)
+        worker.join()
+        assert len(result) == 1 and result[0].cohort == 2
+
+    rows = flags(db)
+    assert len(rows) == 1
+    assert {rows[0][0], rows[0][1]} == {replacement, peer}
+    assert old not in {rows[0][0], rows[0][1]}
+
+
 # --- the queue, the handler and the worker command -----------------------------------------------
 
 
