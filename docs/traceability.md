@@ -3435,6 +3435,21 @@ only (§12.5, option A, proposed and waiting for the guide).
 | FR-M-03, root rule 9: `--provider` must match `MODEL_PROVIDER`; `--dry-run` and `--check` call nothing and write nothing; an existing folder and, while the rubric is not frozen, the set's results folder are refused | `test_the_provider_flag_must_match_model_provider`, `test_dry_run_lists_the_calls_and_calls_and_writes_nothing`, `test_check_reports_a_missing_provider_and_database_and_calls_nothing`, `test_an_existing_folder_and_the_results_folder_are_refused` | Undo: delete the report folder | Apply |
 | FR-M-03, PRD B5.3: a run goes through `run_grade_draft` and `model.run`, every call logged; the report is provisional, numbers only; `compare` needs the same prompt version | `test_a_run_through_model_run_logs_every_call`, `test_a_run_writes_a_provisional_report_of_numbers_only`, `test_compare_puts_runs_side_by_side_and_needs_the_same_prompts` | Fake provider, in-memory call log | Apply |
 
+## A mentor's redraft (`web/redraft_route.py`), FR-G-03 (part), FR-G-05 (part)
+
+Design §6.1 (route table), §6.4 (audit); PRD C3.5 (check retention), OPS-06. The allowed states, copying the
+check results and not re-testing the demo link are owner's proposals, written in the module README. Tests in
+`modules/grading/tests/test_web_redraft_route.py` (fakes), `test_web_redraft_route_postgres.py` and
+`test_grading_app_role_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty
+database). **Not here yet:** the button on the review page.
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-03, FR-G-05, design §6.1: a redraft discards the shown draft set (history kept), copies its check results with their times, moves the version to `checked` and queues one draft for a new run | `test_a_redraft_discards_the_shown_set_copies_the_checks_and_queues_a_draft`, `test_a_version_without_a_draft_set_gets_a_new_run_and_a_draft` | Demo re-test only through a new fetch | Apply |
+| FR-G-06, FR-G-08: no redraft once a write is queued or done, for a stale version, or twice before the new draft | `test_a_version_in_another_state_is_refused_and_nothing_changes`, `test_a_second_redraft_after_the_first_is_refused`, `test_a_refused_redraft_says_why` | | Apply |
+| OPS-06, design §6.4: the redraft and its audit entry are saved together or not at all; ids only | `test_without_its_audit_entry_nothing_is_redrafted`, `test_the_audit_entry_holds_ids_only`, `test_a_redraft_is_accepted_and_names_its_job` | Undo (cancel the job) in the module README | Apply |
+| SEC-02, SEC-09, UI-05: a bad id, a missing CSRF token, another site or another course is refused with a message; no database is a 503 | `test_a_version_id_that_cannot_exist_is_not_found`, `test_a_redraft_not_from_the_tools_page_is_refused`, `test_another_course_is_not_found_and_nothing_is_queued`, `test_another_courses_version_is_not_found`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks` | | Apply |
+| Design §5.3: the application role may set only a draft set's status and reason, never its version, prompt or rows | `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_role_is_refused`, `test_the_updates_it_needs_are_allowed_column_by_column` | | Apply |
 ## Assignment confirmation, server side (`web/assignment_route.py`, migration `0011`), FR-G-01
 
 Design §4.1, §5.2, §6.1, Q71 (the owner's proposal: the mentor confirms each match once). Tests in
@@ -3514,3 +3529,10 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 | An existing folder is never written into; a broken file writes nothing | UI-05 | test_an_existing_folder_is_never_written_into, test_a_missing_or_broken_file_exits_2_and_writes_nothing |
 
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
+
+## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
+
+| Requirement | Test (`modules/studio/tests/test_studio_build_record_sql.py`) | Demo step | Bloom |
+|---|---|---|---|
+| FR-S-09, FR-S-11: each file the command writes has a record with the version, hashes and an audit entry | `test_a_build_keeps_a_record_with_the_version_and_hashes`, `test_a_package_that_is_not_stored_is_not_built` | Upload the B8.2 sample, then `studio build` it and open the build history | Apply |
+| OPS-05, SEC-09: check, dry run, documented undo and least database grants | `test_a_check_and_a_dry_run_say_the_version_and_write_nothing`, `test_undo_removes_the_record_and_its_file`, `test_undo_never_removes_a_mentor_s_build_or_an_unknown_one`, `test_it_builds_and_undoes_with_only_the_documented_grants`, `test_the_command_s_account_cannot_touch_a_mentor_s_build` | `studio build --undo <build id>` | Understand |

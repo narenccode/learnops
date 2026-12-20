@@ -69,10 +69,11 @@ def queue_draft(
     course_id: int,
     version_id: uuid.UUID,
     check_run: uuid.UUID | None,
-) -> None:
-    """Queue the version's draft once (design §5.3 key); call it inside the caller's transaction."""
+) -> Job:
+    """Queue the version's draft once (design §5.3 key); call it inside the caller's transaction.
+    Returns the job, or the one already queued with the same key."""
     version = current_prompt_version()
-    JobQueue(database, settings).enqueue(
+    return JobQueue(database, settings).enqueue(
         JobRequest(
             run_id=run_id,
             type="draft",
