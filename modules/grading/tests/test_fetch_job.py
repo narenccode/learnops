@@ -50,12 +50,17 @@ class NoKeys:
     def execute(self, query: str, params: Any = None) -> Any:
         if "course_assignment" in query:  # the saved list, written for every fetch
             self.listed.append(params)
+        elif "grading.job" in query:
+            assert "lease_expires_at > now()" in query and "FOR UPDATE" in query
         else:
             assert "assignment_key" in query
 
         class Rows:
             def fetchall(self) -> list[Any]:
                 return []
+
+            def fetchone(self) -> tuple[int] | None:
+                return (1,) if "grading.job" in query else None
 
         return Rows()
 
