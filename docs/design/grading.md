@@ -401,6 +401,7 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 | `/courses/{c}/submissions/{v}/criteria/{key}/approve` | POST | Body: `based_on_event_id` |
 | `/courses/{c}/submissions/{v}/criteria/{key}/edit` | POST | Body: `based_on_event_id`, new score and feedback |
 | `/courses/{c}/submissions/{v}/criteria/{key}/reject` | POST | Body: `based_on_event_id` |
+| `/courses/{c}/submissions/{v}/criteria/{key}/revoke` | POST | Body: `based_on_event_id`; withdraws an approval (the `revoke` action of §5.2 and §6.4) |
 | `/courses/{c}/submissions/{v}/approve-all` | POST | One event per criterion; refused if any criterion is flagged or unavailable |
 | `/courses/{c}/approve-unchanged` | POST | Bulk approve for unchanged drafts (PRD FR-G-05); same refusal rule |
 | `/courses/{c}/fetch` | POST | Queues a fetch job |
