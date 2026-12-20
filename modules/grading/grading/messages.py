@@ -340,6 +340,11 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_NO_MODEL_LOG: Final = (
+    "The database account cannot add to the model call log (INSERT on shared.model_calls), so "
+    "no draft could be recorded. Ask the database owner to apply "
+    "modules/grading/db/grading_app_role.sql, then run the check again."
+)
 WORKER_CHECK_OK_DRAFT: Final = (
     "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
     "MODEL_PROVIDER is {provider}. No model was called."
