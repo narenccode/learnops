@@ -262,6 +262,26 @@ def test_an_existing_role_that_is_a_member_of_another_stops_the_file(db: Any) ->
         db.execute(f'DROP ROLE "{group}"')  # noqa: S608
 
 
+def test_an_existing_role_with_a_member_stops_the_file(db: Any) -> None:
+    other, member = f"{ROLE}_has_member", f"{ROLE}_member_user"
+    db.execute(f'CREATE ROLE "{other}" NOLOGIN CREATEDB')  # noqa: S608 - our own name
+    db.execute(f'CREATE ROLE "{member}"')  # noqa: S608 - our own name
+    db.execute(f'GRANT "{other}" TO "{member}"')  # noqa: S608 - our own names
+    try:
+        message = _run_and_expect_refusal(other)
+        assert (
+            "another role is a member" in message and "Nothing was changed" in message
+        )
+        # Membership means the member could inherit or set this role's application grants.
+        attributes = db.execute(ATTRIBUTES, (other,)).fetchone()
+        assert attributes[:3] == (False, False, True)
+        assert _grant_count(db, other) == 0
+    finally:
+        db.execute(f'REVOKE "{other}" FROM "{member}"')  # noqa: S608 - our own names
+        db.execute(f'DROP ROLE "{member}"')  # noqa: S608 - our own name
+        db.execute(f'DROP ROLE "{other}"')  # noqa: S608 - our own name
+
+
 def test_an_existing_role_that_owns_a_table_stops_the_file(db: Any) -> None:
     other = f"{ROLE}_owner"
     db.execute(f'CREATE ROLE "{other}"')  # noqa: S608 - our own name

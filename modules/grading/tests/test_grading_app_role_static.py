@@ -88,9 +88,10 @@ def test_the_role_can_log_in_and_nothing_more() -> None:
         "CONNECTION LIMIT -1",
     ]
     assert "EXECUTE 'ALTER ROLE grading_app' || fix;" in ROLE_SQL
-    # An existing role that a membership or an owned object would widen stops the file.
+    # Membership in either direction or an owned object stops the file.
     assert "pg_auth_members WHERE member = 'grading_app'::regrole" in ROLE_SQL
-    assert ROLE_SQL.count("RAISE EXCEPTION") == 2
+    assert "pg_auth_members WHERE roleid = 'grading_app'::regrole" in ROLE_SQL
+    assert ROLE_SQL.count("RAISE EXCEPTION") == 3
 
 
 def test_no_password_or_connection_address_is_in_either_file() -> None:

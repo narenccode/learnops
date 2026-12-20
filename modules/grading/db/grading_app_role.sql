@@ -12,9 +12,9 @@
 
 BEGIN;
 
--- An existing role is checked, never trusted: a membership or an object it owns would give it rights this
--- file does not list, so the file stops (and changes nothing) instead of carrying on. Its attributes are
--- set again below on every run (vnaags' review of #517).
+-- An existing role is checked, never trusted: membership in another role, members inheriting this role,
+-- or an object it owns could give it rights this file does not list, so it stops (and changes nothing).
+-- Its attributes are set again below on every run (vnaags' review of #517).
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grading_app') THEN
@@ -22,6 +22,9 @@ BEGIN
     END IF;
     IF EXISTS (SELECT FROM pg_auth_members WHERE member = 'grading_app'::regrole) THEN
         RAISE EXCEPTION 'grading_app is a member of another role, which can give it more rights than this file grants. Nothing was changed. Remove the membership (REVOKE <role> FROM grading_app), then run the file again.';
+    END IF;
+    IF EXISTS (SELECT FROM pg_auth_members WHERE roleid = 'grading_app'::regrole) THEN
+        RAISE EXCEPTION 'another role is a member of grading_app and can inherit its grants. Nothing was changed. Remove the membership (REVOKE grading_app FROM <role>), then run the file again.';
     END IF;
     IF EXISTS (SELECT FROM pg_class WHERE relowner = 'grading_app'::regrole)
         OR EXISTS (SELECT FROM pg_namespace WHERE nspowner = 'grading_app'::regrole)
