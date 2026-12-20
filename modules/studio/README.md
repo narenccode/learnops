@@ -294,9 +294,10 @@ Checks a course package against B1 and prints each error with what to do next. R
   that need the course rules library, so "no B1 errors" is never read as "the course is good".
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
-- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
-  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
-  reader is shared.
+- **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `record-restore`
+  reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
+  a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
 - Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
 
 **Undo:** nothing to undo; the command only reads.
