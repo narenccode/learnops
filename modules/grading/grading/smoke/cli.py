@@ -11,11 +11,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from typing import NoReturn, TextIO
 
 from grading import messages
+from grading.smoke.client import Client, UrllibClient
 from grading.smoke.report import EXIT, Report
+from grading.smoke.run import SmokeRun
 from grading.smoke.settings import SettingError, SmokeSettings
 
 
@@ -46,6 +49,9 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     env: Mapping[str, str] | None = None,
+    client: Client | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    now: Callable[[], float] = time.monotonic,
     out: TextIO | None = None,
     err: TextIO | None = None,
 ) -> int:
@@ -76,5 +82,7 @@ def main(
             else messages.SMOKE_CHECKED
         )
         return finish(_not_run(messages.SMOKE_NOT_RUN_CHECK), text, exit_code=0)
-    # The steps come in the next pull request; until then a run is `not run`, never a pass.
-    return finish(_not_run(messages.SMOKE_NOT_RUN_NO_STEPS), "")
+    report = SmokeRun(
+        settings, client or UrllibClient(settings.base_url), sleep, now
+    ).run()
+    return finish(report, "")

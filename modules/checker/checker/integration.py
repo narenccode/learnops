@@ -189,7 +189,7 @@ def _run(
 
     stages = [
         Stage("build", NOT_RUN, messages.STAGE_BUILD),
-        _check_stage(folder, *checked),
+        _check_stage(folder, *checked, subject=_subject(build_id)),
     ]
     todo = ["restore", "enrol", "role tests"]
     rejected = False
@@ -262,7 +262,16 @@ def _build_stage(
     return Stage("build", FAIL, messages.STAGE_BUILD_FAILED.format(file=name))
 
 
-def _check_stage(folder: Path, report: "Report | None", unreadable: str = "") -> Stage:
+def _subject(build_id: str) -> str:
+    return messages.STAGE_CHECK_BUILD if build_id else messages.STAGE_CHECK_SAMPLE
+
+
+def _check_stage(
+    folder: Path,
+    report: "Report | None",
+    unreadable: str = "",
+    subject: str = messages.STAGE_CHECK_SAMPLE,
+) -> Stage:
     """An error finding fails the stage; what was not checked is counted, never hidden."""
     from .report import to_json
 
@@ -272,6 +281,7 @@ def _check_stage(folder: Path, report: "Report | None", unreadable: str = "") ->
     saved = json.dumps(to_json(report), indent=2, ensure_ascii=False)
     (folder / "check.json").write_text(saved, encoding="utf-8")
     detail = messages.STAGE_CHECK.format(
+        subject=subject,
         errors=len(report.of("error")),
         warnings=len(report.of("warning")),
         not_checked=len(report.not_checked),
