@@ -188,7 +188,7 @@ def process_one(
     log.info("build_started", extra={"action": "build", "build_id": str(job.id)})
     # A database error here is not caught: the row keeps its lease, so another poll takes the job
     # again, and the caller logs the failure.
-    outcome = _run(connection, store, settings, job, worker_id, now)
+    outcome = run_job(connection, store, settings, job, worker_id, now)
     log.info(
         "build_finished",
         extra={"action": "build", "build_id": str(job.id), "outcome": outcome},
@@ -196,7 +196,7 @@ def process_one(
     return True
 
 
-def _run(
+def run_job(
     connection: psycopg.Connection[Any],
     store: MediaStore,
     settings: Settings,
