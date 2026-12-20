@@ -212,6 +212,38 @@ the mentor's approval events and write attempts (`draft_set`, `draft`, `approval
 nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
 
+**Application role** ([db/grading_app_role.sql](db/grading_app_role.sql), design §5.3): one login role,
+`grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
+Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` can be
+deleted from (retention); `approval` is insert-only; updates are allowed column by column (a job's status
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`); `assignment_key`
+and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
+insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
+TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
+model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
+the log (`has_table_privilege`) instead of reading it. A new table needs its line in the file, or a
+"No grant yet" line while no code uses it, as for the two similarity tables (`test_grading_app_role_static.py`
+checks every migration's tables are named).
+
+To provision it, as the owner, after `python -m db_migrate up` (nothing is printed or stored by the file):
+
+```sh
+psql "<the owner's connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_app_role.sql
+psql "<the owner's connection>" -c '\password grading_app'   # type the password at the prompt; never on the command line
+```
+
+Then put the role in `GRADING_DATABASE_URL` in your own `.env`, and check: `python -m grading.worker draft --check`
+and `python -m grading.worker fetch --check` (exit 0), and `/health` says `"database": "ok"`. The file can be
+run again: in one transaction it sets the role's attributes (login only: no superuser, database or role creation,
+replication or row-security bypass), takes every grant away and grants exactly its list. If the role already
+is a member of another role, has members of its own, or owns a table, schema, function, type, database or tablespace, the file stops with a message saying
+what to remove and changes nothing, because any of these could give it rights the file does not list. **Undo:**
+stop the web service and the workers, then run
+[db/grading_app_role_undo.sql](db/grading_app_role_undo.sql) the same way (it takes the grants away and drops
+the role). Tests: `test_grading_app_role_static.py` (the file as text) and
+`test_grading_app_role_postgres.py` (applies it to a throwaway database, runs the queue, a fetch, retention,
+the call logger and the draft check as the role, and checks what it is refused).
+
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
 job), `claim` (the oldest due job of the types asked for, with `FOR UPDATE SKIP LOCKED` and a lease; an expired
 lease returns the job to the pool and counts an attempt; no attempts left is `attempts_exhausted`),
@@ -614,4 +646,5 @@ pytest -q modules/grading/tests
 
 The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
 `DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
-the jobs; take a backup first).
+the jobs; take a backup first). The application role's undo is `db/grading_app_role_undo.sql` (see
+**Application role** above); run it before `down grading`, or the role keeps grants on nothing.
