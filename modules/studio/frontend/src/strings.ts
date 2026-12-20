@@ -22,6 +22,10 @@ export const strings = {
   noVersion: "No version yet",
   versionNumber: "Version {number}",
 
+  pageWeek: "Preview",
+  pageActivity: "Edit activity",
+  pageMissing: "Page not found",
+
   backToPackages: "Back to the packages",
   packageDetailsTitle: "Package {slug}",
   savedAt: "Saved {when}",
@@ -50,7 +54,7 @@ export const strings = {
   outlineTitle: "Outline",
   backToPackage: "Back to the package",
   outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
-  weekHeading: "Week {number}: {title}",
+  weekHeading: "Section {number}: {title}",
   weekEmpty: "This week has no activities.",
   activityKind: "{type}, {id}",
   activityPoints: "{points} points",
@@ -59,9 +63,9 @@ export const strings = {
   moveButtonUp: "Up",
   moveButtonDown: "Down",
   moved: "Moved {title} to place {place} of {total}.",
-  previewWeek: "Preview week {number}",
+  previewWeek: "Preview section {number}",
   backToOutline: "Back to the outline",
-  previewTitle: "Week {number}: {title}, as a learner sees it",
+  previewTitle: "Section {number}: {title}, as a learner sees it",
   previewApprox:
     "This is an approximate view: Moodle may draw a page a little differently. It shows the stored version, not changes you have not saved.",
   previewEmpty: "This week has no activities to show.",
@@ -77,7 +81,7 @@ export const strings = {
   editActivity: "Edit {title}",
   editButton: "Edit",
   itemTitle: "Edit {title}",
-  itemWhere: "Week {number}: {title}, {type}, {id}",
+  itemWhere: "Section {number}: {title}, {type}, {id}",
   itemTextLabel: "Text of the activity (Markdown)",
   itemTextHelp:
     "Write in Markdown. Choose Preview to see how a learner will see it. Nothing is saved until you choose Save.",
