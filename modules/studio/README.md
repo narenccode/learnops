@@ -665,6 +665,10 @@ npm run dev                  # local page with reload
 npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 ```
 
+- **Headers (SEC-05):** everything under `/app/` is sent through `libs/page_server`, with `nosniff`, `no-referrer`
+  and a content security policy for the service's own scripts and styles only. A preview frame takes the policy
+  over, so it also allows the frame's one style block (by its hash), `style` attributes (a table cell's alignment)
+  and images written as data. An image from another site is not loaded in a preview.
 - **Serving:** `studio-web` serves the built files at `/app/` when `STUDIO_STATIC_DIR` names the folder (the
   Docker image sets it). All links are relative, so a path prefix in front of the service works. **The launch
   address must end in `/app/`:** `/app` without the slash is redirected to an absolute address built from the
@@ -678,8 +682,7 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
 - **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
   browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
-  reader (UI-03), the load time. No security headers are sent for the pages yet (Video's are in a separate pull
-  request).
+  reader (UI-03), the load time.
 
 ## Run
 
