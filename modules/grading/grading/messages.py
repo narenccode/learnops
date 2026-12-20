@@ -154,6 +154,10 @@ QUEUE_SETTING_RANGE: Final = (
     "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
     "to use the default ({default})."
 )
+SIMILARITY_THRESHOLD_RANGE: Final = (
+    "{name} must be a number above 0 and at most 1, with at most three decimals (for example 0.45). "
+    "Fix it in the environment, or remove it to use the default ({default})."
+)
 
 # --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
 # Every refusal is {code, message, hint}: what happened, then what to do next.
@@ -340,6 +344,11 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_NO_MODEL_LOG: Final = (
+    "The database account cannot add to the model call log (INSERT on shared.model_calls), so "
+    "no draft could be recorded. Ask the database owner to apply "
+    "modules/grading/db/grading_app_role.sql, then run the check again."
+)
 WORKER_CHECK_OK_DRAFT: Final = (
     "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
     "MODEL_PROVIDER is {provider}. No model was called."
@@ -467,9 +476,32 @@ SMOKE_PLAN: Final = (
     "the review list{drafts}. Nothing is ever written to Moodle. Nothing was queued."
 )
 SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
+SMOKE_OK: Final = "ok"
 SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
 SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
-SMOKE_NOT_RUN_NO_STEPS: Final = "the steps are not built yet"
+SMOKE_NOT_RUN_REFUSED: Final = (
+    "the service refused the session or the course is not set up"
+)
+SMOKE_NOT_RUN_BEFORE: Final = "an earlier step failed"
+SMOKE_NOT_RUN_NOTHING_STORED: Final = "nothing was stored: no assignment of the course is confirmed for Grading, or none was submitted"
+SMOKE_NOT_RUN_DRAFTS_OFF: Final = "needs the model: set GRADING_SMOKE_DRAFTS=true"
+SMOKE_NOT_RUN_NO_SUBMISSION: Final = "no stored submission to draft"
+SMOKE_NOT_RUN_WRITE: Final = (
+    "the smoke test never writes to Moodle (a mentor approves every grade)"
+)
+SMOKE_HEALTH_FAILED: Final = "the service did not answer /health with its database ok"
+SMOKE_SESSION_FAILED: Final = "the session could not be checked"
+SMOKE_COURSE_FAILED: Final = "the course could not be opened"
+SMOKE_FETCH_QUEUE_FAILED: Final = "the fetch could not be queued"
+SMOKE_FETCH_POLL_FAILED: Final = "the fetch job status could not be checked"
+SMOKE_FETCH_ENDED: Final = "the fetch job ended as {status}"
+SMOKE_FETCH_ENDED_CODE: Final = "the fetch job ended as {status} ({code})"
+SMOKE_STORED: Final = "{total} submission version(s) stored"
+SMOKE_LIST_FAILED: Final = "the review list could not be read"
+SMOKE_DRAFT_UNAVAILABLE: Final = "the model gave no usable draft"
+SMOKE_DRAFT_CHECK_FAILED: Final = "the draft status could not be checked"
+SMOKE_TIMEOUT: Final = "did not finish within the time limit"
+SMOKE_STEP_FAILED: Final = "the step failed"
 
 # The worker containers' health check (`python -m grading.worker_health <kind>`; PRD OPS-03).
 WORKER_HEALTH_USAGE: Final = "unhealthy: give one worker kind ({kinds}). Fix the health check command in compose.yaml."
