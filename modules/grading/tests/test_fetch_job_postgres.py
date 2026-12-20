@@ -30,6 +30,8 @@ from test_fetch_cli import (
 
 from grading.cli import main as grading_main
 from grading.excerpts import EMAIL_REMOVED, ExcerptSettings
+from grading.similarity.fingerprint import Fingerprint, Method, report_fingerprint
+from grading.similarity.settings import SimilaritySettings
 from grading.jobs.fetch_job import fetch_course, fetch_handler
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
 from grading.jobs.runner import JobContext, Runner
@@ -72,6 +74,7 @@ def database() -> Iterator[Any]:
         yield conn
         for table in (
             "job",
+            "similarity_fingerprint",
             "submission_version",
             "marking_table_snapshot",
             "assignment_key",
@@ -88,6 +91,7 @@ def db(database: Any) -> Any:
     for table in (
         "grading.job",
         "grading.submission_excerpt",
+        "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "grading.assignment_key",
@@ -529,3 +533,89 @@ def test_the_worker_reads_the_retention_setting(db: Any) -> None:
 def test_a_wrong_retention_setting_stops_the_worker_at_the_start(db: Any) -> None:
     code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_RETENTION_DAYS": "0"})
     assert code != 0 and "GRADING_RETENTION_DAYS" in err
+
+
+# --- report fingerprints (FR-G-04; design §3.1) -------------------------------------------------
+
+
+def fingerprints(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT v.learner_ref, f.kind, f.method_version, f.status, f.fingerprint "
+        "FROM grading.similarity_fingerprint f "
+        "JOIN grading.submission_version v ON v.id = f.version_id ORDER BY v.learner_ref"
+    ).fetchall()
+
+
+def test_a_report_is_fingerprinted_from_its_full_text_and_only_hashes_are_stored(
+    db: Any,
+) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    fetch(db, moodle)
+    ((learner, kind, method, status, stored),) = fingerprints(db)
+    assert (learner, kind, method, status) == (21, "report", "winnow1-k7-w4", "ok")
+    assert Fingerprint.from_json(stored) == report_fingerprint(
+        REPORT_TEXT, Method(7, 4)
+    )
+    assert "queue" not in repr(stored) and "private" not in repr(
+        stored
+    )  # never the text
+
+
+def test_the_fingerprint_uses_the_whole_report_not_the_capped_excerpt(db: Any) -> None:
+    confirm(db)
+    long = " ".join(f"word{i}" for i in range(60))
+    moodle = FakeMoodle(rows=[with_report_file(21, size=len(long.encode()))])
+    moodle.files[FILE_PATH] = long.encode()
+    client = MoodleClient(load_site("moodle53", ENV), moodle)
+    fetch_course(client, db, "moodle53", 6, excerpt_settings=ExcerptSettings(30, 60))
+    ((_, _, _, _, stored),) = fingerprints(db)
+    assert Fingerprint.from_json(stored) == report_fingerprint(long, Method(7, 4))
+    assert excerpts(db)[0][3] is True  # the excerpt was cut; the fingerprint was not
+
+
+def test_a_report_too_short_for_one_shingle_is_not_checked(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())  # "a private reflection": three words, k is 7
+    assert [row[1:] for row in fingerprints(db)] == [
+        ("report", "winnow1-k7-w4", "not_checked", {})
+    ]
+
+
+def test_no_report_no_fingerprint_and_a_known_version_adds_none(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle(rows=[with_report_file(21)]))  # Moodle cannot find the file
+    assert fingerprints(db) == []
+    db.execute("DELETE FROM grading.job WHERE version_id IS NOT NULL")
+    db.execute("DELETE FROM grading.submission_version")
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # the same version again: stored once, one fingerprint
+    assert len(fingerprints(db)) == 1
+
+
+def test_the_method_settings_name_the_stored_method_version(db: Any) -> None:
+    confirm(db)
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    fetch_course(
+        client, db, "moodle53", 6, similarity_settings=SimilaritySettings(Method(3, 2))
+    )
+    assert [row[2:4] for row in fingerprints(db)] == [("winnow1-k3-w2", "ok")]
+
+
+def test_the_worker_reads_the_similarity_settings(db: Any) -> None:
+    confirm(db)
+    handler = fetch_handler(connect, FakeMoodle, {**ENV, "GRADING_SIMILARITY_K": "3"})
+    queue = JobQueue(db, QueueSettings())
+    queue.enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:all:t1")
+    )
+    job = queue.claim("test-worker", ["fetch"])
+    assert job is not None
+    handler(JobContext(job, threading.Event()))
+    assert [row[2] for row in fingerprints(db)] == ["winnow1-k3-w4"]
+
+
+def test_a_wrong_similarity_setting_stops_the_worker_at_the_start(db: Any) -> None:
+    code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_SIMILARITY_K": "2"})
+    assert code != 0 and "GRADING_SIMILARITY_K" in err
