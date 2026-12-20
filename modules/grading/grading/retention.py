@@ -132,11 +132,13 @@ def delete_due(database: Any, at: Cutoff, batch: int = BATCH) -> dict[str, int]:
         total = 0
         while True:
             with database.transaction():
+                # No FOR UPDATE in the subquery: a row lock needs an UPDATE grant, which the
+                # application role does not have on these tables (grading_app_role.sql). Nothing
+                # else locks them, and the DELETE takes its own row locks.
                 count = len(
                     database.execute(
                         f"DELETE FROM grading.{kind.table} WHERE id IN (SELECT id FROM "  # noqa: S608 - fixed names
-                        f"grading.{kind.table} WHERE {kind.due} LIMIT %(batch)s "
-                        "FOR UPDATE SKIP LOCKED) RETURNING id",
+                        f"grading.{kind.table} WHERE {kind.due} LIMIT %(batch)s) RETURNING id",
                         params,
                     ).fetchall()
                 )
