@@ -1,10 +1,6 @@
+import { FRAME_STYLE } from "../previewFrame";
 import { fill, strings } from "../strings";
 import type { Rendered } from "../types";
-
-// The neutral look of the preview (design 4.2): plain text on white, nothing from the pages around it.
-const FRAME_STYLE =
-  "<style>body{font:16px/1.5 system-ui,sans-serif;color:#1f2430;margin:0.75rem}table{border-collapse:collapse}" +
-  "td,th{border:1px solid #c9ced8;padding:0.3rem}img{max-width:100%}</style>";
 
 /** The cleaned HTML of the text in the box, in a frame that runs no script and reaches nothing around it. */
 export function Preview({ rendered, failure }: { rendered: Rendered | null; failure: string }) {

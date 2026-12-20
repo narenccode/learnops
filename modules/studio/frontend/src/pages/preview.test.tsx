@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../App";
 import { parse } from "../router";
+import { FRAME_STYLE } from "../previewFrame";
 import { fill, strings } from "../strings";
 
 afterEach(() => {
@@ -59,6 +60,8 @@ test("each activity is shown in a frame that runs no script, with a title naming
   )) as HTMLIFrameElement;
   expect(frame.getAttribute("sandbox")).toBe("");
   expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
+  // The one style block the pages' content security policy allows (SEC-05; studio/web.py holds its hash).
+  expect(frame.getAttribute("srcdoc")).toContain(FRAME_STYLE);
   expect(frame.getAttribute("allow-scripts")).toBeNull();
 });
 
