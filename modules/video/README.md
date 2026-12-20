@@ -4,9 +4,16 @@ Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not c
 
 - **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
   routes, and the commands for re-processing, retention and removal.
-- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
-  snippet are code with no route or page that calls them.
-- **Missing:** the upload server and form, every web page, and approving a new version.
+- **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
+  the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
+  list, lesson page, review page, snippet button) and the Video smoke test.
+- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
+  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
+  recordings cannot be matched to courses until it exists.
+- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
+  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
+  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
+  **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
@@ -158,7 +165,7 @@ does not list it, and `video process` will call this step once the pipeline exis
   transcript, stops the step before any model call.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
-  mentor's approval through the `.pending/` flow of design section 9, which is not built yet (C-09).
+  mentor's approval through the `.pending/` flow of design section 9 (`POST /lessons/{id}/approve`, C-09).
   `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
@@ -167,7 +174,7 @@ does not list it, and `video process` will call this step once the pipeline exis
   fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
   needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
 - **AI draft:** the file is a draft, not reviewed by a mentor (C-09). Mentor title editing and approval
-  are **not built yet**.
+  are on the review routes (`PATCH /lessons/{id}/chapters`, `POST /lessons/{id}/approve`).
 - `--dry-run` reads the transcript and says what would be sent and written; it calls no model.
   `--check` is read only: exit 0 when `chapters.json` is valid, 1 when it is missing or breaks a rule.
   `--config` is a YAML file with the keys `lesson`, `duration-s`, `dry-run` and `check`; the command
@@ -202,7 +209,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
-- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- **AI draft:** a mentor must check it (C-09). Approval is `POST /lessons/{id}/approve` on the review routes.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
 - **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
   stays.
@@ -223,7 +230,7 @@ files and writes `cues.json` (an empty list, if there is none) and then, **last*
   length. A lesson that already has `lesson.json` is refused.
 - The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
 - `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
-- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Publishing is not approval:** AI files are still drafts until a mentor approves them (C-09, `POST /lessons/{id}/approve`).
 - **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
 
 **NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
@@ -317,8 +324,8 @@ second lesson with the same folder is refused. **`POST /lessons`** (JSON: `modul
 checked session, never from the form, and names the course folder from the course's short name in
 `shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
 It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
-answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
-calls it yet.** **Undo:** delete the lesson row; no file is written.
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **The upload form
+calls it.** **Undo:** delete the lesson row; no file is written.
 
 ## Uploads (FR-V-01, part of FR-V-02)
 
@@ -568,7 +575,7 @@ service answers:
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
-Mentors and administrators only. These routes return data; the page that shows them is not built. The session
+Mentors and administrators only. These routes return data; the lesson list and lesson pages show them. The session
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
 
@@ -577,14 +584,14 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
-site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **NOT VERIFIED** in a real Moodle 5.3 Page.
 
 ## Chapter title edits (part of FR-V-05)
 
 `video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
 The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
-same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
-the sign-in check and the front end. Edits of one lesson run one at a time
+same transaction, and a failed commit puts the old file back. `PATCH /lessons/{id}/chapters` calls it (sign-in check
+and the review page). Edits of one lesson run one at a time
 (a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
 The chapters step does not take this lock. **Undo:** copy the
 backup from `.trash/<lesson>/` over `chapters.json`.
@@ -642,7 +649,7 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
 the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
 `discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
-the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+the swap before is kept until the new swap is committed. `POST /lessons/{id}/approve` and `/discard-pending` call them. The files move one at a
 time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
 failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
 
@@ -703,9 +710,7 @@ folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the modu
 ## Speech service (lab candidate, decision 0031)
 
 `compose.yaml` has `video-speech`: the whisper.cpp HTTP server built from the pinned tag by `modules/video/docker/speech/Dockerfile`
-(no ffmpeg and no model inside). It is **off by default** and **NOT VERIFIED**: it has not been built or started yet. The three
-gates of the decision (resources, audio handling, network) must be `VERIFIED` before any B8.5 audio is sent; until then only a
-generated test file is used.
+(no ffmpeg and no model inside). It is **off by default**. It was built and run on the lab, and the three gates of the decision (resources, audio handling, network) are recorded `VERIFIED` in decision 0031, **peer confirmation pending**; no B8.5 (real recording) audio is sent until the peer has confirmed all three. Until then only a generated test file is used.
 
 ```
 docker compose --profile speech build video-speech     # downloads the source at the pinned commit; checks it
@@ -721,7 +726,7 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
   read-only root, no capabilities, not root.
 - **Transport:** `SPEECH_PROVIDER=local` now talks to this service through `libs/model_interface` (`speech_transport.py`; set
   `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
-  clip confirms the real answer. A real call through the interface still needs a call logger, which is not built yet (Q36).
+  clip confirms the real answer. The call logger (`PostgresCallLogger`, table `shared.model_calls`) is built and the captions step uses it; the chapters and summary steps do not log their calls yet.
 
 ## BigBlueButton intake (FR-V-09, part)
 

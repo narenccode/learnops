@@ -225,7 +225,8 @@ services:
   # `docker compose --profile speech up -d video-speech`. It needs the weights file in VIDEO_SPEECH_MODELS_DIR
   # (checked against the checksums in the decision record before first use). It has no published port and is on
   # an internal network that only the Video worker shares: the server has no login and a `/load` request, so
-  # that boundary is its only protection. NOT VERIFIED: not built or started yet (README, "Speech service").
+  # that boundary is its only protection. Built and run on the lab on 2026-12-19 (decision 0031, gate results; peer
+  # confirmation pending). NOT VERIFIED: accuracy on real lectures and a long recording (README, "Speech service").
   video-speech:
     profiles: ["speech"]
     build:
