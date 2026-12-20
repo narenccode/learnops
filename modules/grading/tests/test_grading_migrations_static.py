@@ -141,6 +141,28 @@ COLUMNS: dict[str, set[str]] = {
         "created_at",
         "finished_at",
     },
+    # Design §5.2 and §3.1: similarity fingerprints and flags (FR-G-04).
+    "similarity_fingerprint": {
+        "id",
+        "version_id",
+        "kind",
+        "method_version",
+        "fingerprint",
+        "status",
+        "created_at",
+    },
+    "similarity_flag": {
+        "id",
+        "version_a",
+        "version_b",
+        "score",
+        "threshold",
+        "kind",
+        "method_version",
+        "acknowledged_by",
+        "acknowledged_at",
+        "created_at",
+    },
 }
 STATE_LISTS: dict[tuple[str, str], set[str]] = {
     ("job", "status"): {"queued", "running", "done", "failed", "cancelled"},
@@ -175,6 +197,9 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
         "refused",
         "mismatch",
     },
+    ("similarity_fingerprint", "kind"): {"code", "report"},
+    ("similarity_fingerprint", "status"): {"ok", "not_checked"},
+    ("similarity_flag", "kind"): {"code", "report"},
 }
 TIME_COLUMNS = {
     (table, column)
@@ -559,3 +584,26 @@ def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written
         in body
     )
     assert "FOREIGN KEY (draft_set_id, version_id)" in body
+
+
+def test_a_fingerprint_is_one_per_method_and_empty_unless_ok() -> None:
+    body = _body("similarity_fingerprint")
+    assert "UNIQUE (version_id, kind, method_version)" in body
+    assert "CHECK ((status = 'ok') OR fingerprint = '{}'::jsonb)" in body
+    assert "CHECK (jsonb_typeof(fingerprint) = 'object')" in body
+    assert "REFERENCES grading.submission_version (id)" in body
+
+
+def test_a_flag_is_one_ordered_pair_that_reaches_its_threshold() -> None:
+    body = _body("similarity_flag")
+    assert "CHECK (version_a < version_b)" in body
+    assert "CHECK (score >= threshold)" in body
+    assert "CHECK (score >= 0 AND score <= 1)" in body
+    assert "CHECK (threshold > 0 AND threshold <= 1)" in body
+    assert "CHECK ((acknowledged_by IS NULL) = (acknowledged_at IS NULL))" in body
+    assert "UNIQUE (version_a, version_b, kind, method_version)" in body
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "CREATE INDEX similarity_flag_version_b_idx ON grading.similarity_flag (version_b)"
+        in sql
+    )
