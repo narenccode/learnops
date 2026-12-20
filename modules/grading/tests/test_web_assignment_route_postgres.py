@@ -7,6 +7,8 @@ database. Skipped without TEST_DATABASE_URL. Test data only.
 
 from __future__ import annotations
 
+import threading
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -188,3 +190,78 @@ def test_a_database_that_does_not_answer_is_assignments_down() -> None:
         unreachable.list(ACCESS)
     with pytest.raises(AssignmentsDown):
         unreachable.confirm(ACCESS, 85, "week-3-project")
+
+
+# --- the saved list is fenced by the fetch job's lease in the database (review on #533) ----------
+
+
+def fetch_job(db: Any) -> Any:
+    """A fetch job for course 6, claimed by a worker that then runs the real fetch handler."""
+    from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+
+    queue = JobQueue(db, QueueSettings(lease_s=30))
+    queue.enqueue(
+        JobRequest(
+            run_id=uuid.uuid4(),
+            type="fetch",
+            site_id="moodle53",
+            moodle_course_id=6,
+            idempotency_key=f"fetch:{uuid.uuid4()}",
+        )
+    )
+    claimed = queue.claim("fetch@w1#00000001", ["fetch"])
+    assert claimed is not None
+    return claimed
+
+
+def run_fetch(claimed: Any) -> None:
+    import psycopg
+    from test_fetch_cli import ENV, FakeMoodle
+
+    from grading.jobs.fetch_job import fetch_handler
+    from grading.jobs.runner import JobContext
+
+    with psycopg.connect(URL, autocommit=True) as conn:
+        handler = fetch_handler(lambda: conn, FakeMoodle, ENV)
+        # The worker's own lease_lost event is NOT set: only the database knows the lease is gone.
+        handler(JobContext(claimed, threading.Event()))
+
+
+def saved(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT cmid, name FROM grading.course_assignment WHERE site_id = 'moodle53' "
+        "AND moodle_course_id = 6 ORDER BY cmid"
+    ).fetchall()
+
+
+@pytest.fixture
+def no_jobs(database: Any) -> Iterator[None]:
+    database.execute("DELETE FROM grading.job WHERE type = 'fetch'")
+    yield
+    database.execute("DELETE FROM grading.job WHERE type = 'fetch'")
+
+
+@pytest.mark.parametrize("how", ["expired", "reassigned"])
+def test_a_fetch_whose_lease_ran_out_in_the_database_keeps_the_saved_list(
+    database: Any, no_jobs: None, how: str
+) -> None:
+    remember_assignments(database, "moodle53", 6, [plan(70, "Earlier list")])
+    claimed = fetch_job(database)
+    database.execute(
+        "UPDATE grading.job SET lease_expires_at = now() - interval '1 second' WHERE id = %s",
+        (claimed.id,),
+    )
+    if how == "reassigned":
+        from grading.jobs.queue import JobQueue, QueueSettings
+
+        assert JobQueue(database, QueueSettings()).claim("thief", ["fetch"]) is not None
+    run_fetch(claimed)
+    assert saved(database) == [(70, "Earlier list")]
+
+
+def test_a_fetch_that_holds_its_lease_replaces_the_saved_list(
+    database: Any, no_jobs: None
+) -> None:
+    remember_assignments(database, "moodle53", 6, [plan(70, "Earlier list")])
+    run_fetch(fetch_job(database))
+    assert [cmid for cmid, _ in saved(database)] == [84, 85]
