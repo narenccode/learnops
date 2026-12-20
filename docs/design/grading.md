@@ -30,14 +30,16 @@ history is in the pull request description. The guide approved this document on 
 sandbox), the rows about it (Q57, Q58, Q62, Q66) and the Release 4 comparison note in §12.5; statements labelled (proposed),
 (guide), (lab) or (provisional) stay what their label says, and the approval does not decide them. Tests exist for the merged contracts and libraries (§4, §11, §13). The FR-G-01 fetch path is implemented on `main`: the Moodle HTTP client and normalized reads, report-file download, fetch command, worker, queueing route and submission-version storage are merged (#297, #315, #318, #322, #397, #401, #403, #408, #413, #416, #420, #426). The Moodle 5.3 lab was used for direct reads (7 Dec 2026) and a report-file download (8 Dec 2026; decision 0019); the full grading fetch flow has not been run end to end against the lab. No sandbox container, image or host has been built or run.
 
-- **Sandbox:** one container per submission, as PRD §C3.5 says: clone, remove the network, verify, then run
-  learner code (Student 3's proposed decision, not guide-approved; Q57, Q58, Q66 and Q68 stay open). Two
-  containers are an alternative for the guide (§9.2, §12.4). The earlier two-stage lifecycle is **not** the
-  current design.
-- **Working assumptions:** each of Q57 to Q66 has a (provisional) assumption in §12.3. They follow the more
-  conservative option, except Q66. None of them is a guide decision.
-- **SEC-04 and §C3.5:** the conflict between them is recorded (Q57), not resolved, and no SEC-04 compliance is
-  claimed.
+- **Sandbox:** two containers per submission, one after the other (Q66, decided by the guide on 20 Dec 2026):
+  a preparation container clones, then learner code runs in an execution container created with no network.
+  PRD §C3.5 is amended to match. The guide also decided Q27, Q33, Q57, Q58, Q62 (with a claim cap), Q65 and
+  Q69 (§12). Section 9.2 is still not approved: its independent review (Q64) has not passed, and no learner
+  code runs before both sign-offs.
+- **Working assumptions:** Q59, Q60, Q61, Q63 and Q64 keep their (provisional) assumption in §12.3; the other
+  rows there are now decisions.
+- **SEC-04 and §C3.5:** the guide accepted the reading in Q57: learner code never has a network; only the
+  clone step, which runs no learner code, reaches the approved git source. No SEC-04 compliance is claimed
+  until the sandbox tests have run.
 - **Missing dependencies:** a sandbox host (Q23) and a reachable git host (Q69).
 - **Open questions:** Q22 to Q70 are in §12 (Q40 is not used); proposed PRD amendments are in §12.2. Nothing
   here changes the PRD, a contract or any code.
@@ -79,7 +81,7 @@ column is (proposed) unless the requirement itself states it.
 | FR-M-01 | R3, first used by Video (PRD §D1; §C3.3 corrected in PR #259), see §12.2 | Shared library with one `model.run(task, inputs, output_schema)` call; a task registry that owns each task's input and output schemas; local, hosted and fake providers; versioned prompts; validated output with one retry; typed errors, timeouts and a budget guard (§4.2) | `libs/model_interface` |
 | FR-M-02 | R3, first used by Video (PRD §D1; §C3.3 corrected in PR #259), see §12.2 | `speech.transcribe(audio_path, language)` behind the same provider rules; callers always get one transcript with absolute timestamps (§4.2) | `libs/model_interface` (speech part) |
 | FR-G-01 | R4 | Fetch job reads assignments, submissions and the report file through B4 (`libs/moodle_ws`, normalized models, §4.1); parses the marking table (B1.3) with the shared parser; reads repository URL, demo link and report by the submission-content rule (§4.3) | `libs/moodle_ws`, fetch worker, shared marking-table parser |
-| FR-G-02 | R4 | One container per submission on a host that runs no other LearnOps service clones the repository, loses its network, then runs the allowed checks (§9.2); `http_ok` runs outside the sandbox (§9.3) (PRD §C3.5) | sandbox worker, http_check worker |
+| FR-G-02 | R4 | On a host that runs no other LearnOps service, a preparation container clones the repository, then an execution container created with no network runs the allowed checks (§9.2, Q66); `http_ok` runs outside the sandbox (§9.3) (PRD §C3.5) | sandbox worker, http_check worker |
 | FR-G-03 | R4 | Draft job calls `model.run(task="grade_draft")` once per submission version; every criterion is validated in code against the marking table, check results and evidence (§4.3, §9.5); the overall draft grade is the sum of criterion scores (PRD), computed in code, not by the model (proposed) | draft worker, `grade_draft` prompt |
 | FR-G-04 | R4 | Similarity compares fingerprints computed inside the sandbox (code) and from report text; flags pairs above configurable thresholds (PRD); v1 compares only submissions of the same cohort (Student 3's proposed decision, Q68); a mentor reviews every flag, and it is never proof (§3.1) | similarity worker |
 | FR-G-05 | R4 | Review view: submission list, per-submission detail, approve, edit or reject per criterion; bulk approve for unchanged drafts (PRD); limited to drafts with no flags: **accepted by the guide as a pilot proposal on 26 Nov 2026** ([comment 7176861189](https://github.com/narenccode/learnops/issues/186#issuecomment-7176861189), item 2). A flag is `unavailable`, a check `error`, `truncated`, or an unacknowledged similarity flag; a plain failed check is not a flag (§6.1) | web service, React UI |
@@ -111,9 +113,10 @@ flowchart LR
  WRITE -- "preconditions, save draft grade readyforrelease, read-back (B4)" --> MOODLE
  DRAFT -- "model.run (B5)<br/>libs/model_interface" --> AI["AI provider<br/>local or hosted"]
  subgraph SBH["Sandbox host: no other LearnOps service (SEC-04); not provided yet (Q23)"]
-  SBW["sandbox worker + reaper"] -- "local Docker socket" --> CB["one container per submission<br/>network removed after the clone"]
+  SBW["sandbox worker + reaper"] -- "local Docker socket" --> PC["preparation container<br/>clone only"]
+  SBW -- "then" --> CB["execution container<br/>no network, learner code"]
  end
- CB -- "clone step only: approved destinations" --> GIT["git hosts<br/>(none provided yet, Q69)"]
+ PC -- "clone step only: approved git source" --> GIT["lab Gitea (Q69)"]
 ```
 
 Parts (PRD OPS-10: heavy work never runs inside a web request):
@@ -483,10 +486,10 @@ Every decision here is (proposed). Each will be recorded in `docs/decisions/` wh
 | Decision | Alternatives considered | Why this one | Record |
 |---|---|---|---|
 | Job queue in PostgreSQL (SKIP LOCKED, lease, heartbeat) | Redis + a task library; a separate broker | The stack is fixed (PRD §A10); one less service to run and secure | `NNNN-grading-jobqueue.md` |
-| One container per submission: clone, remove the network, verify, then run learner code (Student 3's proposed decision, not guide-approved, Q57, Q66, §9.2.2) | Two containers, the second created with no network (earlier proposal); no clone, code as a file through Moodle (needs PRD changes); a separate ingestion service | Proposed to follow §C3.5 literally and designed to support `repo_clone`, FR-G-02, FR-G-04 and B8.4 as written, if a git source is provided (Q69); not built or tested. Cost: learner code runs in a container that had a network, so the removal step must work; residual risks are in §9.2.9 | `NNNN-sandbox-lifecycle.md` |
+| Two containers per submission, one after the other: a preparation container clones, an execution container created with no network runs learner code (**decided**, Q57, Q66, guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782); §9.2.2) | One container that clones and then loses its network (the earlier baseline); no clone, code as a file through Moodle (needs PRD changes); a separate ingestion service | Learner code never runs in a container that had a network, so a silent failure of a network removal, and connections or settings outlasting it, cannot happen by construction. Cost: a second container per submission and a volume hand-over; a clone-helper bug still runs with the network, and the shared volume stays untrusted (§9.2.9). Not built or tested | `NNNN-sandbox-lifecycle.md` |
 | Sandbox worker runs on the sandbox host with the local Docker socket | Remote Docker API with mutual TLS | No network-exposed Docker API at all; fewer moving parts (Q22) | `NNNN-sandbox-host.md` |
 | Docker with hardening options (§9.2.3) inside a dedicated VM (proposed, Q23), independent review before use; evaluate gVisor for the container behind a feature flag (§9.2.9) | gVisor, Kata Containers or Firecracker as the only option now | No new tool without the guide's approval (root `CLAUDE.md` §8); Docker alone is not treated as a complete isolation boundary, so the VM is proposed whatever the runtime; the evaluation itself needs approval (Q16, Q61) | `NNNN-sandbox-runtime.md` |
-| Sandbox host reaches the database only through `SECURITY DEFINER` functions with a lease token | Table grants to a restricted role (the earlier proposal) | A compromised sandbox host cannot read or change other tables if the grants and functions are correct, but it can still claim queued check jobs and forge results for the jobs it holds (§9.2.9; Q62) | `NNNN-sandbox-host.md` |
+| Sandbox host reaches the database only through `SECURITY DEFINER` functions with a lease token and a claim cap (**decided**, Q62, guide, 20 Dec 2026, after T54 and the independent review verify the controls) | Table grants to a restricted role (the earlier proposal); results through a separate push channel | A compromised sandbox host cannot read or change other tables if the grants and functions are correct; it can still read and delay at most `GRADING_SANDBOX_MAX_CONCURRENT` check jobs at a time and forge results for the jobs it holds (§9.2.6, §9.2.9) | `NNNN-sandbox-host.md` |
 | Per-job work volume with a fixed size and inode cap (§9.2.5) | tmpfs (counts against the 2 GB memory limit); a container storage quota (needs a specific filesystem) | Hard size and inode limits that do not reduce the memory the learner's code gets (Q59) | `NNNN-sandbox-lifecycle.md` |
 | Clone step limited to approved destinations by destination IP at the host firewall | Checking the URL in the worker only | A URL check can be bypassed by redirects and DNS; a firewall rule by destination IP is proposed to stop that (lab) | `NNNN-sandbox-egress.md` |
 | Overall grade = sum computed in code | Ask the model for a total | FR-G-03 defines the total as the sum; code cannot get arithmetic wrong | in this document |
@@ -535,14 +538,14 @@ Versions: latest release on PyPI on 2026-10-25. Licences: read from PyPI metadat
 
 ### 9.2 Sandbox for untrusted learner code
 
-**Scope of the approval.** The guide decided on 25 Nov 2026 ([comment 7157135474](https://github.com/narenccode/learnops/issues/186#issuecomment-7157135474), item 3) that this design can be approved **without section 9.2**. Section 9.2 stays open until Q57, Q64 and Q66 are settled and its independent review is done; no learner code runs before then (§13, row 18). The gaps his review listed are fixed in the text below; that does not make 9.2 approved.
+**Scope of the approval.** The guide decided on 25 Nov 2026 ([comment 7157135474](https://github.com/narenccode/learnops/issues/186#issuecomment-7157135474), item 3) that this design can be approved **without section 9.2**. Q57 and Q66 are now settled (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)). Section 9.2 stays open until its independent review (Q64) has passed both sign-offs; no learner code runs before then (§13, row 18). Part one of that review covers this two-container text. If the review is not complete at the Release 4 gate, Release 4 ships with repository checks disabled, and they follow in a later patch release (same comment).
 
 **Required by the PRD** (these are requirements, not design choices; PRD §C3.5, SEC-04, §C3.7, App-D, module rule 2):
 
 | Requirement | Source |
 |---|---|
 | Untrusted learner code runs only in an isolated sandbox, never anywhere else (including a developer's own machine) | (PRD) SEC-04; module rule 2 |
-| One container per submission | (PRD) §C3.5 |
+| Two containers per submission, one after the other: preparation (clone) and execution (no network) | (PRD) §C3.5, as amended for Q66 |
 | No network after the clone step | (PRD) §C3.5 |
 | No network (SEC-04 states no clone exception) | (PRD) SEC-04; see the SEC-04 note below |
 | Non-root | (PRD) SEC-04, §C3.5 |
@@ -553,41 +556,40 @@ Versions: latest release on PyPI on 2026-10-25. Licences: read from PyPI metadat
 | Runs in a worker fed by the job queue, never in a web request | (PRD) OPS-10 |
 | A malicious test repository (network attempt, fork bomb, write outside the work directory) is contained **and reported** | (PRD) §C3.7, App-D |
 
-**SEC-04 interpretation, pending review (Q57).** SEC-04 says "no network"; §C3.5 says "no network after
-the clone step". SEC-04 governs "untrusted learner code" and points to §C3.5. This document reads them
-together: learner code never has a network, and the clone step, which runs no learner code, is the
-exception §C3.5 names. That is the owner's reading, not a guide ruling. **No SEC-04 compliance is
-claimed.**
+**SEC-04 reading (Q57, decided by the guide on 20 Dec 2026).** SEC-04 says "no network"; §C3.5 says "no
+network after the clone step". SEC-04 governs "untrusted learner code" and points to §C3.5. They are read
+together: learner code never has a network, and the clone step, which runs no learner code, reaches only
+the approved git source. **No SEC-04 compliance is claimed** until the sandbox tests have run.
 
-**Student 3's proposed v1 decisions (not guide-approved; Q57, Q58, Q66 and Q68 stay OPEN).**
+**v1 decisions** (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782); nothing here has been built or run).
 
-- **One container (Q66).** One container per submission, as §C3.5 says.
-- **Sequence (§9.2.2).** Take the repository URL from the Moodle workflow; clone without running learner code; remove the network; verify isolation from the host; run checks and fingerprints; submit the check results; destroy the container and its temporary data.
-- **Time (Q58).** 10 minutes is a proposed limit, pending testing. It is not verified.
-- **Similarity (Q68).** The container computes fingerprints. The cohort comparison stays with the similarity worker (§3.1), and a mentor reviews every flag.
-- **Grading.** The container's output is check results and fingerprints. AI drafting stays in the draft worker (§3), because the container has no route to the model interface.
+- **Two containers (Q66).** A preparation container clones; an execution container, created with no network, runs learner code. PRD §C3.5 is amended to match.
+- **Sequence (§9.2.2).** Take the repository URL from the Moodle workflow; clone in the preparation container without running learner code; destroy it; create the execution container with no network and verify that from the host; run checks and fingerprints; submit the check results; destroy the container and its temporary data.
+- **Time (Q58).** 10 minutes for the whole submission, clone included. The value is still to be validated in the lab.
+- **Similarity (Q68).** The execution container computes code fingerprints. The cohort comparison stays with the similarity worker (§3.1), and a mentor reviews every flag.
+- **Grading.** The container's output is check results and fingerprints. AI drafting stays in the draft worker (§3), because no container has a route to the model interface.
 
 **Check against the PRD** (the design compared with the wording; nothing here has been built or run):
 
 | Requirement | Result | Open item |
 |---|---|---|
-| §C3.5 "one container per submission" | Fits literally | Q66 |
-| §C3.5 "no network after the clone step" | Fits, if the removal step works | Lab |
-| §C3.5 `repo_clone` and the other checks | Designed | Q69 |
-| §C3.5 "10-minute limit" | Proposed; the PRD gives no scope | Q58 |
+| §C3.5 two containers per submission (amended, Q66) | Fits | — |
+| §C3.5 "no network after the clone step" | Fits by construction: the execution container never has a network | Lab (T55) |
+| §C3.5 `repo_clone` and the other checks | Designed; git source is the lab Gitea (Q69) | Lab |
+| §C3.5 "10-minute limit" | Scope decided: the whole submission, clone included (Q58) | Lab (value) |
 | FR-G-02 checks in the sandbox | Fits | Q23 |
-| FR-G-04, B8.4, §C3.7 repositories | Fits | Q69 |
-| SEC-04 "no network" | **Pending review** (above) | Q57 |
+| FR-G-04, B8.4, §C3.7 repositories | Fits; synthetic B8.4 repositories on the lab Gitea (Q69) | Lab |
+| SEC-04 "no network" | Reading decided (Q57, above); not yet tested | Lab |
 | SEC-04, §C3.5 separate host | **Missing dependency:** required, not provided | Q23 |
 | OPS-01, A11 | **Conflict inside the PRD:** all services on `tools`, while SEC-04 forbids that for the sandbox. OPS-10 allows another host, but none is listed | Q23 |
-| Git source | **Missing dependency:** the PRD names none, and whether the sandbox host can reach one is unknown | Q69 |
+| Git source | **Decided:** the lab Gitea (Q69); whether the sandbox host reaches it is checked in the lab | Lab |
 
-**Isolation depends on the removal step.** Unlike a container created with no network, this design is
-only as good as step 4 of §9.2.2. Residual risks are in §9.2.9.
+**Isolation does not depend on removing a network.** Learner code runs only in a container created with
+no network (§9.2.2 step 4). What remains of the clone step's risk is in §9.2.9.
 
-**Repository cloning, recommendation** (proposed for the guide; Q57 stays open). Cloning is a preparation step, separate from running learner code. No learner code runs during it, it reaches only allow-listed git sources (§9.2.4; Q28, Q69), and the network is gone before any learner code runs. Each clone is also recorded for auditing: the job, the source host, the time and the result, never the full URL (written by the submit function, §9.2.6). How that record is written is not decided (§12.4). Whether this satisfies SEC-04 is for the guide.
+**Repository cloning** (Q57, decided). Cloning is a preparation step, in its own container, separate from running learner code. No learner code runs during it, it reaches only the approved git source (§9.2.4; Q28, Q69), and learner code runs only in a container that never had a network. Each clone is also recorded for auditing: the job, the source host, the time and the result, never the full URL (written by the submit function, §9.2.6). The submit function writes that record (§12.4).
 
-**Container isolation, alternative** (proposed for the guide; Q66 stays open; needs security review). The baseline stays one container per submission, as PRD §C3.5 requires and §9.2.2 describes. The owner also puts forward two containers per submission, one after the other, as an alternative security recommendation. This conflicts with §C3.5 "one container per submission", so it can apply only if the guide accepts that departure:
+**Container isolation** (Q66, decided: guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782); PRD §C3.5 amended; the independent review covers it). Two containers per submission, one after the other:
 
 | | Preparation container | Execution container |
 |---|---|---|
@@ -595,7 +597,7 @@ only as good as step 4 of §9.2.2. Residual risks are in §9.2.9.
 | Network | Allow-listed sources only (§9.2.4) | None, from creation |
 | Both | Non-root, resource limits, read-only base filesystem, all capabilities dropped, no Docker socket mount, destroyed after use (§9.2.3) | Same |
 
-This adds operational work: two containers to start, and more cleanup and failure cases between them. The per-job work volume already exists in the baseline (§9.2.2 step 2), so a volume is not a new cost; only its hand-over between the two containers is. It is put forward because learner code would then never run in a container that had a network, which removes the risks that network removal fails silently or that a connection outlasts it (§9.2.9). It does not remove every same-container risk: a parser bug in the clone step still runs with the network attached, and a changed file could cross in the shared work volume, so the volume's contents stay untrusted. This alternative replaces nothing in this document: §9.2.2 and the other sections keep the one-container baseline unless the guide decides otherwise (§12.4).
+Learner code never runs in a container that had a network, which removes the risks that a network removal fails silently or that a connection or network setting outlasts it. The cost is operational: two containers to start, a volume hand-over, and more cleanup and failure cases (§9.2.2, §9.2.7). It does not remove every clone-step risk: a parser bug in the clone helper still runs with the network attached, and a changed file can cross in the shared work volume, so the volume's contents stay untrusted (§9.2.9).
 
 **Isolation boundary.** Docker is not treated as a complete isolation boundary: containers share the
 host kernel (§9.2.9). The design layers controls: a dedicated VM (proposed, Q23; the main boundary), a hardened
@@ -610,27 +612,29 @@ evaluated only with the guide's approval (Q16, Q61).
 - The worker reaches only the database, through restricted functions (§9.2.6). Check jobs carry everything the worker needs (repository URL, resolved commands, image key, limits), so the sandbox host reads no files from the tools host.
 - Outbound network from the host is only what the clone step needs (§9.2.4) and the database port on the tools host.
 - **Docker daemon settings** (proposed, lab): cgroup v2 (needed for reliable memory and process accounting); user-namespace remapping, so UID 0 in a container is not UID 0 on the host (provisional while Q60 is open, §12.3; rootless Docker is the alternative); inter-container communication off (`icc: false`); `no-new-privileges` as the daemon default; IPv6 off on the sandbox networks; API on the Unix socket only, readable only by the worker's user; kernel, Docker, containerd and runc kept patched on a stated schedule (Q63).
-- **Images** are built outside the sandbox host and loaded by digest (Q63). The worker refuses an image whose digest is not in the configured list. Nothing is pulled from a registry while a job runs. **Who builds and who approves (proposed):** the owner builds each image from a Dockerfile kept in the repository, on a machine other than the sandbox VM; the digest list is a reviewed file in the repository that changes only through a pull request the guide approves (CODEOWNERS); the lab administrator loads the approved list onto the sandbox VM.
+- **Images** are built outside the sandbox host and loaded by digest (Q63): one clone-helper image for the preparation container, and the pre-built course check images for the execution container (Q27, §9.2.12). The worker refuses an image whose digest is not in the configured list. Nothing is pulled from a registry while a job runs. **Who builds and who approves (proposed):** the owner builds each image from a Dockerfile kept in the repository, on a machine other than the sandbox VM; the digest list is a reviewed file in the repository that changes only through a pull request the guide approves (CODEOWNERS); the lab administrator loads the approved list onto the sandbox VM.
 
 #### 9.2.2 Lifecycle of one submission (proposed)
 
-One container serves one submission and is never reused (Q4, Q66).
+Two containers serve one submission, one after the other, and neither is ever reused (Q4, Q66): the preparation container (step 3) and the execution container (steps 4 to 8). They never run at the same time.
 
 1. **Claim.** The worker claims a `check` job and receives a lease token (§9.2.6). It checks the repository URL: `https://` only; no user name or password in the URL (rejected as `url_not_allowed`); host on the allow-list (otherwise `host_not_allowed`). The total deadline (§9.2.5) starts here.
 2. **Create the work volume.** One per job, with a fixed size and inode cap (§9.2.5), labelled with job id and creation time, mounted `nosuid,nodev`. Under the Q59 working assumption (§12.3), a small fixed host helper creates, mounts, unmounts and deletes the volume. It is part of the reviewed image set, takes only a job id and a size from the worker, never reads volume contents, and is the only part of the worker path that needs elevated rights on the VM (provisional).
-3. **Clone.** A container from the pinned image with the settings in §9.2.3, attached only to the dedicated clone network (§9.2.4), with the work volume at `/work`. **No learner code runs in this step.** Only the image's fixed helper runs. It clones with Dulwich (§8), not the git executable: `https://` only (no ssh, `git://`, `file://` or local paths), `depth=1`, `recurse_submodules=False`, a clean environment and no user Git config. Dulwich's `clone` runs no hooks (read in its source; recheck at the pinned version). No LFS or filter drivers. A byte cap (`GRADING_SANDBOX_CLONE_MAX_MB`) and a time cap (`GRADING_SANDBOX_CLONE_TIMEOUT_S`). (lab) Confirm redirect and filter behaviour against the pinned version. The worker records the helper's exit code.
-4. **Remove the network and verify.** Before any learner code, the worker removes the container from the clone network, from the host. The container has no capability to rejoin it. The worker kills every process left in the container **from the host** (writing to the container's cgroup `cgroup.kill`): nothing is run inside the container, so it works with all capabilities dropped and after a fork bomb has used up the process limit; (lab) confirm cgroup v2 and `cgroup.kill` on the pinned Docker version. It confirms from the host that no network is attached, then has a fixed helper run a probe to a configured address that must fail. If any check fails, the run stops with `sandbox_isolation_failed`, the container is destroyed, and no learner code has run. The in-container helper is not trusted to report this; the host-side inspection decides. (lab) Confirm each of these on the pinned Docker version.
+3. **Clone, in the preparation container.** A container from the pinned clone-helper image with the settings in §9.2.3, attached only to the dedicated clone network (§9.2.4), with the work volume at `/work`. **No learner code runs in this step.** Only the image's fixed helper runs. It clones with Dulwich (§8), not the git executable: `https://` only (no ssh, `git://`, `file://` or local paths), `depth=1`, `recurse_submodules=False`, a clean environment and no user Git config. Dulwich's `clone` runs no hooks (read in its source; recheck at the pinned version). No LFS or filter drivers. A byte cap (`GRADING_SANDBOX_CLONE_MAX_MB`) and a time cap (`GRADING_SANDBOX_CLONE_TIMEOUT_S`). (lab) Confirm redirect and filter behaviour against the pinned version. The worker records the helper's exit code, then kills every process in the preparation container **from the host** (writing to its cgroup `cgroup.kill`; (lab) confirm cgroup v2 and `cgroup.kill` on the pinned Docker version), removes it, and confirms from the host that it is gone. Only the work volume is kept; its contents are untrusted from here on (§9.2.9). If the container cannot be confirmed gone, the run stops with `sandbox_isolation_failed` and no learner code runs.
+4. **Create the execution container and verify.** A new container from the course check image named by the `image` key (§9.2.12), with the settings in §9.2.3, created with `--network none`, so it is never attached to any network, and the same work volume at `/work`. Before any learner code, the worker confirms from the host that the container's network mode is `none` and that no network is attached, then has a fixed helper run a probe to a configured address that must fail. If any check fails, the run stops with `sandbox_isolation_failed`, the container is destroyed, and no learner code has run. The in-container helper is not trusted to report this; the host-side inspection decides. (lab) Confirm each of these on the pinned Docker version.
 5. **Fixed helpers first.** Still before any learner code: compute similarity fingerprints (§3.1), run `repo_file`, `readme_sections` and `word_count` with a fixed read-only helper (the report comes from Moodle and is not in the repository, so the fetch worker, which holds its full text in memory, §3.1, puts the word count in the job payload (proposed); no report text enters the sandbox), and read the README text for excerpts (§9.5). Paths are resolved and confined to the work volume, including through symlinks. Because no learner code has run yet, learner code cannot affect these results. A clone-helper or Dulwich bug could still have changed files first (§9.2.9).
-6. **`command:<name>` checks last,** each as a separate exec with its own time budget (§9.2.5). Only a command defined in the course's check config runs, as an `argv` list, never a command taken from the repository. Pass or fail comes from the exit code the worker observes on the host, never from text the command prints. After each command check, the worker kills every remaining process in the container from the host (`cgroup.kill`, as in step 4) and checks from the host that only the init process is left, so a background process cannot survive into the next check. A helper inside the container is not used for this: with `--cap-drop ALL` a non-root helper cannot signal another user's processes, and after a fork bomb it could not even start. Files changed by one command check stay visible to the next one for the same submission (residual risk, §9.2.9).
+6. **`command:<name>` checks last,** each as a separate exec with its own time budget (§9.2.5). Only a command defined in the course's check config runs, as an `argv` list, never a command taken from the repository. Pass or fail comes from the exit code the worker observes on the host, never from text the command prints. After each command check, the worker kills every remaining process in the container from the host (`cgroup.kill`, as in step 3) and checks from the host that only the init process is left, so a background process cannot survive into the next check. A helper inside the container is not used for this: with `--cap-drop ALL` a non-root helper cannot signal another user's processes, and after a fork bomb it could not even start. Files changed by one command check stay visible to the next one for the same submission (residual risk, §9.2.9).
 7. **Collect.** Results come back through the worker's exec stream on the host, never through a file in the learner-writable volume. Output is capped per check (§9.2.5) and stored as short evidence marked `learner_originated`.
-8. **Destroy.** The container is removed (SIGKILL first if anything is still running), the work volume is unmounted and deleted, and the worker confirms both are gone. This happens on success, failure, timeout and cancellation.
+8. **Destroy.** The execution container is removed (SIGKILL first if anything is still running), the work volume is unmounted and deleted, and the worker confirms both are gone. This happens on success, failure, timeout and cancellation, and in any of them the preparation container is also removed if it still exists.
 9. **Submit.** The worker submits all result rows in one call with the lease token (§9.2.6) and releases the job.
 
 #### 9.2.3 Container settings (proposed)
 
+Both containers use these settings, except where a row names one of them.
+
 | Setting | Value | Why |
 |---|---|---|
-| Image | Pinned by digest from the configured list; non-root `USER`; no setuid or setgid binaries; no compilers or package managers beyond what the course's checks need; no secrets | (PRD) read-only base image; smaller attack surface |
+| Image | Preparation: the clone-helper image. Execution: the course check image (§9.2.12). Both pinned by digest from the configured list; non-root `USER`; no setuid or setgid binaries; no compilers or package managers beyond what the course's checks need; no secrets | (PRD) read-only base image; smaller attack surface |
 | Root filesystem | `--read-only` | (PRD) read-only base image |
 | User | A fixed non-root UID and GID with no match on the host (with user-namespace remapping, Q60) | (PRD) non-root |
 | Capabilities | `--cap-drop ALL`; nothing added | No raw sockets, no mounts, no ptrace of other users |
@@ -641,20 +645,20 @@ One container serves one submission and is never reused (Q4, Q66).
 | File limits | `--ulimit nofile`, `--ulimit fsize` (no larger than the volume), `--ulimit core=0` | Descriptor exhaustion; no core dumps with learner data |
 | Writable paths | Work volume at `/work` (`nosuid,nodev`); `/tmp` as tmpfs `rw,nosuid,nodev,noexec`, size `GRADING_SANDBOX_TMPFS_MB` (counts against memory) | Writes only where intended |
 | IPC and namespaces | `--ipc private`; default PID, mount, UTS and network namespaces; never host namespaces | No sharing with the host or other containers |
-| Network | Dedicated clone network during step 3 only; removed in step 4 | §9.2.4 |
+| Network | Preparation: the dedicated clone network only. Execution: `--network none` from creation, never attached to a network | §9.2.4; Q66 |
 | Logging | `--log-driver none` | Otherwise the daemon keeps learner stdout in log files on the host disk |
 | Restart | `--restart no` | A killed container must stay dead |
 | Environment | Cleared; only fixed values (for example `PATH`, `HOME=/work/home`, `LANG`). No database URL, token or key | No secrets reach a container |
-| Mounts | Only the job's work volume. Never the Docker socket, host paths, `/proc` or `/sys` overrides | No path out of the container |
+| Mounts | Only the job's work volume (the same volume, handed from the preparation to the execution container). Never the Docker socket, host paths, `/proc` or `/sys` overrides | No path out of the container |
 | Labels | `learnops.sandbox=1`, job id, creation time | Reaper and reconciliation |
 | Runtime | `GRADING_SANDBOX_RUNTIME` (`runc` now; `runsc` only if Q61 approves it) | Feature flag for a stronger runtime |
 
 #### 9.2.4 Network (proposed; lab)
 
-- **After step 4 the container has no network** (loopback only inside the container). This is a design requirement, not a tested result (T55).
-- **During the clone step** the container is on one dedicated Docker bridge network, with inter-container traffic off and IPv6 off.
-- **Host firewall** (rules in the Docker-reserved filter chain so Docker does not overwrite them; lab): from the clone network, allow only TCP 443 to the IP addresses of approved destinations (`GRADING_CLONE_ALLOWED_HOSTS`, Q28, Q69) and DNS only to the one resolver below; deny loopback, private ranges, link-local ranges, the cloud-metadata address and everything else, including every other DNS server and DNS over HTTPS. Enforcement is by destination IP, so a redirect or a DNS answer pointing to an internal address should not reach it. A destination with changing addresses would need a different design (Q28).
-- **DNS from the clone network** (proposed; lab): the clone container's only resolver is a small resolver on the sandbox VM that answers only for the approved git hosts and drops every other query, so a name cannot carry data out. It refuses an answer that is a loopback, private, link-local or metadata address (a DNS-rebinding guard). The firewall allows port 53 from the clone network to that resolver only.
+- **The execution container never has a network** (`--network none`; loopback only inside the container). This is a design requirement, not a tested result (T55).
+- **During the clone step** the preparation container is on one dedicated Docker bridge network, with inter-container traffic off and IPv6 off.
+- **Host firewall** (rules in the Docker-reserved filter chain so Docker does not overwrite them; lab): from the clone network, allow only TCP 443 to the IP addresses of approved destinations (`GRADING_CLONE_ALLOWED_HOSTS`: the lab Gitea, Q28, Q69) and DNS only to the one resolver below; deny loopback, private ranges, link-local ranges, the cloud-metadata address and everything else, including every other DNS server and DNS over HTTPS. Enforcement is by destination IP, so a redirect or a DNS answer pointing to an internal address should not reach it. A destination with changing addresses would need a different design (Q28).
+- **DNS from the clone network** (proposed; lab): the preparation container's only resolver is a small resolver on the sandbox VM that answers only for the approved git hosts and drops every other query, so a name cannot carry data out. It refuses an answer that is a loopback, private, link-local or metadata address (a DNS-rebinding guard). The firewall allows port 53 from the clone network to that resolver only.
 - **Sandbox VM firewall** (lab): inbound SSH only from an administrator address; outbound only to the database port on the tools host, the approved destinations, the DNS resolver above, and the patch source during maintenance.
 - `grading sandbox --check` re-runs the probes (internal address, metadata address, IPv6, a non-allowed host, a DNS query for a non-approved name) and fails if any of them connects.
 
@@ -674,9 +678,9 @@ One container serves one submission and is never reused (Q4, Q66).
 | Total | `GRADING_SANDBOX_TIMEOUT_S` (600, the PRD's 10 minutes; proposed, pending testing, Q58) | Host deadline | SIGKILL; remaining checks `error` / `sandbox_timeout` |
 | Concurrent containers | `GRADING_SANDBOX_MAX_CONCURRENT` (2) | Worker | Further jobs wait in the queue |
 
-**Timeout semantics** (proposed; provisional while Q58 is open, §12.3; the 10 minutes is subject to lab validation). The PRD does not say what the 10 minutes covers. Proposal: wall
-time for the whole submission, from claim (step 1) to the end of the run, clone included. It is not
-verified: whether 10 minutes is enough is to be found by testing (Q58). The worker
+**Timeout semantics** (Q58, decided by the guide on 20 Dec 2026; the value is subject to lab validation). The 10 minutes is wall
+time for the whole submission, from claim (step 1) to the end of the run, both containers and the clone
+included. Whether 10 minutes is enough is still to be found by testing. The worker
 enforces it with a monotonic clock on the host. A `timeout` inside the container is used only as a
 convenience and is not trusted. When the total runs out: `docker kill` with SIGKILL (a process cannot
 catch it), then forced removal. Results of checks that finished are kept; the rest are `error` with
@@ -685,42 +689,43 @@ plus `GRADING_SANDBOX_REAPER_GRACE_S`. If the Docker daemon stops responding, th
 jobs, its heartbeat shows the problem on `/health`, the lease expires and the job returns to the queue
 (§5.3).
 
-**Stage budgets, recommendation** (proposed for the guide and lab; Q58 stays open). A configurable budget per stage, as initial design values that have not been tested on any lab host:
+**Stage budgets** (proposed for the lab, inside the decided Q58 scope). A configurable budget per stage, as initial design values that have not been tested on any lab host:
 
 | Stage | Variable | Budget |
 |---|---|---|
-| Setup | `GRADING_SANDBOX_SETUP_TIMEOUT_S` | 60 s |
+| Setup (volume, both containers, isolation check) | `GRADING_SANDBOX_SETUP_TIMEOUT_S` | 60 s |
 | Repository clone | `GRADING_SANDBOX_CLONE_TIMEOUT_S` | 120 s |
 | Code execution, all checks together | `GRADING_SANDBOX_EXEC_TIMEOUT_S` | 300 s |
 | Cleanup | `GRADING_SANDBOX_CLEANUP_TIMEOUT_S` | 30 s |
 | Overall deadline | `GRADING_SANDBOX_TIMEOUT_S` | 600 s (10 minutes) |
 
-The 10-minute overall deadline stays a proposed limit, pending testing. The stage budgets add up to 510 s, inside the 600 s deadline, with 90 s spare for variation, so each budget is a real allocation and no stage is cut to make room for another. `GRADING_CHECK_TIMEOUT_S` stays the limit for one check, inside the code-execution budget. Removing the container is part of cleanup and counts towards the 600 s (the stricter reading; if the guide decides otherwise, only the 30 s reserve changes). A stage that overruns its budget ends with a reason code and no check counts as a pass, the same rule as for the overall timeout above.
+The 10-minute overall deadline stays a proposed limit, pending testing. The stage budgets add up to 510 s, inside the 600 s deadline, with 90 s spare for variation, so each budget is a real allocation and no stage is cut to make room for another. `GRADING_CHECK_TIMEOUT_S` stays the limit for one check, inside the code-execution budget. Removing the containers is part of cleanup and counts towards the 600 s (the stricter reading; if the guide decides otherwise, only the 30 s reserve changes). A stage that overruns its budget ends with a reason code and no check counts as a pass, the same rule as for the overall timeout above.
 
 **Dependencies.** No package is installed during a run (§9.2.12), so there is no dependency stage and no stage is cut first.
 
 **Host sizing** (lab): the sandbox VM needs at least `GRADING_SANDBOX_MAX_CONCURRENT` × (2 CPU, 2 GB, work
 volume size) plus room for the worker and the operating system.
 
-#### 9.2.6 Result collection and database access (proposed; provisional while Q62 is open, §12.3)
+#### 9.2.6 Result collection and database access (Q62 decided by the guide on 20 Dec 2026, with the claim cap; holds only after T54 and the independent review verify these controls)
 
 - The sandbox-host database role has no table grants. It can only call `SECURITY DEFINER` functions in the grading schema: claim a `check` job (returns the payload and a random lease token), extend the lease, and submit results.
 - The submit function checks the lease token and that the job is still `running`; accepts only the check keys listed in that job's payload; limits row count and evidence size; and writes `submission_check`, `similarity_fingerprint` and README `submission_excerpt` rows in one transaction. Any mismatch is refused and recorded in `shared.audit_log` under `system:sandbox`. The same function inserts one audit row for each clone (job id, host name only, outcome, time; never the full URL), so the sandbox role still holds no table grant.
+- **Claim cap** (decided with Q62). The claim function refuses a new `check` job while jobs held by the sandbox-host role that are still `running` with an unexpired lease number `GRADING_SANDBOX_MAX_CONCURRENT` or more. The cap is held in the database, set from the tools host, never taken from an argument of the call, so a compromised VM cannot raise it; how it is stored is decided in the migration pull request. This limits payload reads and queue delay to that many jobs at a time, instead of the whole queue.
 - The functions are created and dropped by the grading migrations (§5.3); their tests are T54.
 - **Function hardening (proposed).** Every `SECURITY DEFINER` function is owned by a dedicated non-login role that holds only the grants it needs, is created with `SET search_path = pg_catalog, grading` (never `public`) and uses schema-qualified names in its body, and has `REVOKE ALL ON FUNCTION ... FROM PUBLIC` followed by `GRANT EXECUTE` to the sandbox-host role only. T54 adds two tests: `PUBLIC` cannot execute them, and a function with the same name in another schema is never picked up.
 - **The database route from the sandbox VM (proposed; lab).** The connection uses TLS with `sslmode=verify-full` against the lab certificate authority. `pg_hba.conf` has one `hostssl` line for the sandbox-host role from the sandbox VM's address only, with `scram-sha-256`, no `trust` and no wildcard address, and PostgreSQL listens only on the tools host's own interfaces. The tools host's firewall allows the database port from the sandbox VM only, and the sandbox VM's firewall allows outbound to that port only (§9.2.4). The password is an environment variable on the sandbox VM and is rotated with the Moodle token (§6.4). The residual risk stays in §9.2.9.
-- **Limit of this control (proposed).** As written, the claim function hands out any queued `check` job, so the lease token limits what a host can *submit*, not which jobs it can claim. How many jobs one host may claim, and whether payloads can be reduced, are not decided here (§9.2.9, Q62).
+- **Limit of this control.** The lease token limits what a host can *submit*; the claim cap limits how many jobs it holds at once, not which queued jobs it gets. An ended job's payload is emptied after `GRADING_RETENTION_DAYS` (Q72), so old jobs cannot be read through this route either.
 - Evidence is learner-controlled text. It is size-capped, marked `learner_originated`, HTML-escaped wherever shown (§9.5) and never treated as instructions.
 
 #### 9.2.7 Cleanup, reaper and recovery (proposed)
 
-- **Normal end:** the container removed, the volume unmounted and deleted, and removal confirmed (step 8). The worker does not rely on Docker's auto-remove.
+- **Normal end:** the preparation container removed after the clone (step 3), the execution container removed, the volume unmounted and deleted, and each removal confirmed (step 8). The worker does not rely on Docker's auto-remove.
 - **Processes:** killing the container kills every process in its cgroup. Between command checks, learner processes are killed (step 6).
 - **Reaper:** runs periodically and once on `grading sandbox`. It removes any container labelled `learnops.sandbox=1` older than the total limit plus the grace period, and any work volume with no live container.
 - **Startup reconciliation:** when the worker starts, it removes every labelled container and volume left from before, because none of them can belong to a live job of this worker.
 - **Worker killed mid-run:** the reaper and reconciliation remove what was left; the lease expires and the job is retried up to `max_attempts` (§5.3). `container_orphaned` is recorded.
 - **Daemon restart mid-run:** containers are not restarted (`--restart no`); the job is retried as above.
-- **Cancellation** (§6.1): the worker stops the job at the next step and destroys the container.
+- **Cancellation** (§6.1): the worker stops the job at the next step and destroys whichever container exists.
 
 #### 9.2.8 Threat model (proposed)
 
@@ -730,7 +735,7 @@ correctness of check results.
 
 | Threat | Main mitigations | What remains |
 |---|---|---|
-| Network access from learner code (exfiltration, scanning the lab, reaching metadata) | Network removed and verified before learner code runs (§9.2.2 step 4, §9.2.4); the VM firewall | A failed or incomplete removal (§9.2.9); T28, T55 and T57 are planned, not run |
+| Network access from learner code (exfiltration, scanning the lab, reaching metadata) | Learner code runs only in the execution container, created with `--network none` and checked from the host before it runs (§9.2.2 step 4, §9.2.4); the VM firewall | A container created with the wrong setting is stopped by the host check; T28, T55 and T57 are planned, not run |
 | Clone step reaching internal hosts (redirects, DNS answers, internal URL) | No learner code during the clone; https-only URL rules; firewall allow-list by IP; IPv6 off | Bugs in the clone helper or Dulwich, while a network is attached (§9.2.9) |
 | Malicious repository content during clone (hooks, submodules, LFS, filters, very large or compressed-object bombs) | Dulwich with no hooks or submodules; no filters; byte and time caps; capped volume | Parser bugs (§9.2.9) |
 | Escape to the sandbox VM (kernel or runtime bug) | Non-root, user-namespace remapping, all capabilities dropped, no-new-privileges, seccomp, AppArmor, no socket or devices, patched kernel and runtime; the VM boundary (proposed, Q23) | Shared-kernel risk (§9.2.9) |
@@ -739,7 +744,7 @@ correctness of check results.
 | Writing outside the work directory, or path and symlink tricks in file checks | Read-only root; only the volume writable; path resolution and confinement in the helper | — |
 | Tampering with check results | Fixed helpers run before learner code; pass or fail from exit codes on the host; results never read from the volume | A command check can affect later command checks of the same submission (own grade only); a clone-step bug could change files first (§9.2.9) |
 | Forged results after an escape | Restricted database functions with lease tokens (§9.2.6); mentor review of every draft (C-09) | Forged results for jobs the compromised host holds |
-| Database route from the VM (proposed) | One restricted credential; no table grants; `SECURITY DEFINER` functions with lease tokens (§9.2.6); the database port is reachable only from the VM (§9.2.11) | The route reaches a database server outside the VM boundary: its login handling, bugs in the function code, and every `check` job the host can claim (payload and delay). See §9.2.9 |
+| Database route from the VM (decided, Q62) | One restricted credential; no table grants; `SECURITY DEFINER` functions with lease tokens and a claim cap (§9.2.6); the database port is reachable only from the VM (§9.2.11) | The route reaches a database server outside the VM boundary: its login handling, bugs in the function code, and up to `GRADING_SANDBOX_MAX_CONCURRENT` held jobs (payload and delay). See §9.2.9 |
 | Learner data left behind | Volume deleted; logging driver off; core dumps off; swap off | Data in host memory until overwritten |
 | Learner text attacking the review UI or the model | Escaping, CSP, code-side validation (§9.5) | See §9.5 |
 | Secrets exposed | No secrets in containers; only the restricted database credential on the VM | That credential if the VM is compromised (§9.2.9) |
@@ -750,27 +755,26 @@ These risks remain after every control above. They are listed so the independent
 and the guide can accept them or ask for more.
 - **Shared kernel.** All containers on the VM share one kernel. A kernel bug reachable through the syscalls the seccomp profile allows can lead to a container escape. The proposed VM (Q23) is the boundary that would then protect the rest of the lab, except for the database route described below.
 - **Runtime bugs.** Container runtimes (runc, containerd, Docker) have had container-escape vulnerabilities in the past. Specific advisories are to be found and verified by the reviewer before being cited here. Patching (Q63) reduces this risk but does not remove it.
-- **The database route and credential (proposed; residual risk; whether it is accepted, or reduced by another design, is for the guide).** The sandbox VM has a network route to the database port on the tools host and holds one restricted credential. An attacker who escapes onto the VM therefore reaches a database server, which is outside the VM boundary. What that route exposes:
+- **The database route and credential (residual risk accepted by the guide with the claim cap, guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782), after T54 and the independent review verify its controls).** The sandbox VM has a network route to the database port on the tools host and holds one restricted credential. An attacker who escapes onto the VM therefore reaches a database server, which is outside the VM boundary. What that route exposes:
   - the database server's own login handling, which this design does not cover;
   - the code of the `SECURITY DEFINER` functions (§9.2.6), where a bug such as unsafe SQL or a wrong privilege could give more access than the role's grants;
-  - the check jobs: the claim function hands out any queued `check` job, so a compromised VM could read the payload of every job it claims (repository URLs, commands, image key) and, by claiming without submitting, delay grading until each lease expires;
+  - the check jobs: a compromised VM could read the payload of the jobs it claims (repository URLs, commands, image key) and, by claiming without submitting, delay grading until each lease expires; the claim cap (§9.2.6) limits both to `GRADING_SANDBOX_MAX_CONCURRENT` jobs at a time;
   - forged results for the jobs it holds.
 
-  Mentor review of every draft (C-09) limits the effect on grades, not on the queue or the payloads. The role cannot read or change other tables only if the grants and the functions are correct, which is what T54 and the independent review (Q30, Q64) are for. Mitigations (a cap on claims per host, smaller payloads, results through a narrow push channel, §12.4) are not decided.
+  Mentor review of every draft (C-09) limits the effect on grades, not on the queue or the payloads. The role cannot read or change other tables only if the grants and the functions are correct, which is what T54 and the independent review (Q30, Q64) are for. The claim cap is adopted; a push channel is not (§12.4).
 - **Firewall drift.** A later rule change can open egress. `grading sandbox --check` probes (§9.2.4) detect this only when they are run.
-- **Same container before and after network removal** (the main cost of the §C3.5 design):
+- **The preparation container and the shared volume** (what remains with two containers, Q66):
   - A parser bug in the clone helper or Dulwich would run while the network is attached, and could reach approved destinations.
-  - Such a bug could leave a process or a changed file in the writable volume or `/tmp` for later steps. Killing processes (step 4) does not undo changed files.
-  - If the removal or the verification fails silently, learner code could run with a network. The design stops the run on any failed check, but those checks are untested.
-  - Connections opened during the clone, and network settings left in the container, must not outlast the removal. This has not been tested (T57).
-  - A container that never had a network removes these risks by construction. That alternative was set aside to follow §C3.5 literally (§7, Q66).
+  - Such a bug could leave a changed file in the work volume, which the execution container then reads. The volume's contents stay untrusted; `/tmp` and processes do not cross, because the preparation container is destroyed.
+  - The hand-over adds failure cases: a preparation container that is not fully removed. The worker confirms removal before it creates the execution container (§9.2.2 step 3).
+  - Removed by construction: a silent failure of a network removal, and connections or network settings outlasting it. T57 now checks that no process or connection from the clone step reaches the execution container.
 - **Side channels** between containers running at the same time (timing, shared caches). Low impact for this use; `GRADING_SANDBOX_MAX_CONCURRENT=1` removes it at a throughput cost.
 - **Same-submission interference** between command checks (step 6).
-- **Detection limits.** With no network, a network attempt fails inside the learner's program and is visible only as that check's result and evidence; the host does not see it separately. Whether this counts as "reported" (§C3.7) is Q65.
+- **Detection limits.** With no network, a network attempt fails inside the learner's program and is visible only as that check's result and evidence; the host does not see it separately. The guide accepted this as "reported" (§C3.7) under the Q65 definition in §12.3.
 - **Throughput denial.** A submission that uses its full limits delays the queue.
 
 **Stronger isolation to evaluate** (proposed; needs the guide's approval as a new tool, Q16, Q61):
-- **gVisor** (`runsc`), an OCI runtime that handles most system calls in user space, so learner code reaches far less of the host kernel. It plugs into Docker as a runtime, so the stack stays Docker. Licence reported as Apache-2.0 (verify at the pinned version, C-11). Costs to measure: compatibility with the course check images, and speed. Proposal: an evaluation that runs T27 to T55 and T57 under `runsc` for the container behind `GRADING_SANDBOX_RUNTIME` (T56), recorded in `NNNN-sandbox-runtime.md`.
+- **gVisor** (`runsc`), an OCI runtime that handles most system calls in user space, so learner code reaches far less of the host kernel. It plugs into Docker as a runtime, so the stack stays Docker. Licence reported as Apache-2.0 (verify at the pinned version, C-11). Costs to measure: compatibility with the course check images, and speed. Proposal: an evaluation that runs T27 to T55 and T57 under `runsc` for the execution container behind `GRADING_SANDBOX_RUNTIME` (T56), recorded in `NNNN-sandbox-runtime.md`.
 - **Kata Containers or Firecracker** (a small virtual machine per container): stronger, but they need nested virtualisation on the lab VM (lab). Noted, not proposed for v1.
 - Whatever the runtime, the dedicated VM stays part of this proposal (Q23).
 
@@ -787,7 +791,7 @@ and the guide can accept them or ask for more.
 |---|---|---|
 | A host that runs no other LearnOps service (required by SEC-04; **not provided by A11**; proposed as a dedicated VM; no host is assumed here) | SEC-04 host rule | Guide, lab administrator (Q23, Q63) |
 | Firewall rules on the sandbox VM and for the clone network | §9.2.4 | Lab administrator; reviewed in Q64 |
-| A git source reachable from the sandbox host, with a fixed address (none in the PRD; no address or availability is assumed here) | Clone allow-list | Guide, lab administrator (Q28, Q69) |
+| The lab Gitea as the git source (Q69, decided), reachable from the sandbox host at a fixed address (checked in the lab; no address is written here) | Clone allow-list | Owner, as delegated by the guide for routine sandbox work (Q28, Q69) |
 | Database port on the tools host reachable only from the sandbox VM, over TLS with one `hostssl` line (§9.2.6; the route is a residual risk, §9.2.9) | §9.2.6 | Lab administrator |
 | Image build and digest list: the owner builds each image from a Dockerfile in the repository outside the sandbox VM; the digest list changes only by a pull request the guide approves; the administrator loads it onto the sandbox VM | §9.2.1 | Owner builds; the guide approves each digest change (Q27, Q63) |
 | Kernel with cgroup v2; Docker with user-namespace remapping or rootless mode | §9.2.1 | Lab (Q60) |
@@ -796,11 +800,11 @@ and the guide can accept them or ask for more.
 
 #### 9.2.12 Dependency policy for `command:` checks (proposed)
 
-No package can be installed in the container, which has no network, so check images are pre-baked per course
+No package can be installed in the execution container, which has no network, so check images are pre-baked per course
 with dependencies already present, chosen by the `image` key in the check config; no package mirror
-in v1 (Q27). The PRD's example `command:setup` ("Repo builds") must be read with this policy (§12.2). A repository that needs a package that is not in its course's image gets the result `error` with reason `dependency_missing`, and the mentor sees "grade manually". Because pass or fail comes from the exit code alone (§9.2.2 step 6), a missing package cannot be told from a failing check by the exit code. **(Proposed):** `dependency_missing` is reported only when the check config lists the command's `requires` packages (§4.3c) and a fixed pre-check helper finds one absent in the image; otherwise a failed command is a plain `fail` and the mentor sees its evidence.
+in v1 (Q27, decided by the guide on 20 Dec 2026). The PRD's example `command:setup` ("Repo builds") must be read with this policy (§12.2). A repository that needs a package that is not in its course's image gets the result `error` with reason `dependency_missing`, and the mentor sees "grade manually". Because pass or fail comes from the exit code alone (§9.2.2 step 6), a missing package cannot be told from a failing check by the exit code. **(Proposed):** `dependency_missing` is reported only when the check config lists the command's `requires` packages (§4.3c) and a fixed pre-check helper finds one absent in the image; otherwise a failed command is a plain `fail` and the mentor sees its evidence.
 
-**Dependency alternatives** (proposed for the guide; Q27 and the network policy stay open). Dependency installation must comply with the approved sandbox network restrictions (§9.2.4). No unrestricted network access is assumed, and learner code never has a network. Two alternatives are for the guide's review:
+**Dependency alternatives** (Q27 decided: pre-baked images; the mirror stays a later option). Dependency installation must comply with the approved sandbox network restrictions (§9.2.4). No unrestricted network access is assumed, and learner code never has a network. Two alternatives are for the guide's review:
 - **Pre-baked dependencies** (the policy above): nothing is fetched while a submission is processed, so the sandbox needs no network for packages.
 - **Approved package mirror**: a mirror added to the approved destinations, reached only before learner code runs. It needs the guide's approval, a lab host, and a change to the policy above and to §9.2.4.
 
@@ -1005,7 +1009,7 @@ Planned tests, not yet written. Groups name the test ids; each id maps to one te
 - **Integration:** T11 migration up/down/up; T12 append-only approvals; T13 queue behaviour; T14 kill and retry at each step; T15 route authorization walk; T16 cross-course access (404); T20 fetch with faults; T21 write refusals; T22 lost write response; T23 double write click; T36 logging privacy; T37 audit coverage; T58 draft discard: a draft set with no approval is marked `discarded`, keeps its content, leaves the review view, and an audit entry is written; a draft set with an approval or write attempt, or a running `draft` job, is refused and nothing changes; `--dry-run` and `--check` change nothing and write no audit entry.
 - **End-to-end and lab (Moodle 5.3):** T17 learner refusal; T18 CSRF and cookies; T19 XSS and CSP; T24 write and the manual undo steps on a lab site; T25 no early visibility; T26 resubmission during a job; T38 review flow on three profiles; T42 smoke tests.
 - **Security (sandbox host, after independent review):** T27 clone egress; T28 network cut (§9.2.2 step 4); T29 resource attacks; T30 check tampering; T31 reaper and concurrency; T32 sandbox database role.
-- **Security additions (proposed; sandbox host, after independent review; none written or run):** T43 IPv6 egress blocked during and after the clone step; T44 private, loopback, link-local and metadata addresses unreachable during the clone step, including through redirects and DNS answers; T45 image scan: no setuid or setgid binaries, no Docker socket, no devices, digest matches the list; T46 privileged actions refused in the container (mount, write to `/proc/sys`, raw socket, ptrace of another user, `setuid`); T47 disk and inode exhaustion gives `disk_limit` and leaves the host unaffected; T48 clone attacks: very large or compressed-object bomb, submodules, LFS pointers, `.gitattributes` filters, ssh, `git://` and `file://` URLs, a URL with a user name or password, a redirect to an internal host; T49 a background process started by one command check does not survive into the next; T50 output flood gives `output_truncated` with bounded worker memory; T51 after a run no learner output exists on the host disk (Docker logs, volumes, core files); T52 worker killed and daemon restarted mid-run: reaper and reconciliation clean up, the job is retried, no orphan volume; T53 per-check and total timeouts: SIGKILL, finished results kept, `sandbox_timeout` on the rest; T54 sandbox database functions: wrong or expired lease token refused, check keys outside the job refused, no direct table access; T55 network removal confirmed from the host and the probe fails, and a failed removal stops the run before learner code; T57 a process or connection started during the clone step does not outlast the removal; T56 (only if Q61 approves the evaluation) T27 to T55 and T57 repeated under `runsc`.
+- **Security additions (proposed; sandbox host, after independent review; none written or run):** T43 IPv6 egress blocked during and after the clone step; T44 private, loopback, link-local and metadata addresses unreachable during the clone step, including through redirects and DNS answers; T45 image scan: no setuid or setgid binaries, no Docker socket, no devices, digest matches the list; T46 privileged actions refused in the container (mount, write to `/proc/sys`, raw socket, ptrace of another user, `setuid`); T47 disk and inode exhaustion gives `disk_limit` and leaves the host unaffected; T48 clone attacks: very large or compressed-object bomb, submodules, LFS pointers, `.gitattributes` filters, ssh, `git://` and `file://` URLs, a URL with a user name or password, a redirect to an internal host; T49 a background process started by one command check does not survive into the next; T50 output flood gives `output_truncated` with bounded worker memory; T51 after a run no learner output exists on the host disk (Docker logs, volumes, core files); T52 worker killed and daemon restarted mid-run: reaper and reconciliation clean up, the job is retried, no orphan volume; T53 per-check and total timeouts: SIGKILL, finished results kept, `sandbox_timeout` on the rest; T54 sandbox database functions: wrong or expired lease token refused, check keys outside the job refused, no direct table access, a claim beyond `GRADING_SANDBOX_MAX_CONCURRENT` held jobs refused, and the cap cannot be changed by the sandbox-host role; T55 the execution container has network mode `none` and no network, confirmed from the host, the probe fails, and a container created with a network attached stops the run before learner code; T57 a process or connection started in the preparation container does not reach the execution container, and a preparation container that is not removed stops the run; T56 (only if Q61 approves the evaluation) T27 to T55 and T57 repeated under `runsc`.
 - **Measurement:** T39 agreement (A1); T40 timing study (A2); T41 model comparison (A7).
 
 Test data to produce: fake-Moodle recordings, malicious and tampering repositories, the similarity set, B8.4 splits with reference grades, the B8.6 rubric.
@@ -1026,7 +1030,7 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q1 | B4 is a Markdown file (`contracts/CLAUDE.md`), but PRD §B.0 rule 1 asks for a JSON Schema and an example for every contract | no | **Decided** by the guide (PR #27): Markdown rules plus a small schema and one allow-list example, no verified flags (§4.1) |
 | Q2 | Where the sandbox host runs | yes | Guide; see Q22, Q23 |
 | Q3 | One service account per site (B4) but one token variable in `.env.example` | yes | **Decided** with Q24 |
-| Q4 | Confirm the reading of "one container per submission; no network after the clone step" (§7) | no | Guide; the owner's proposal is one container that clones and then loses its network (Q66); the SEC-04 wording conflict is Q57 |
+| Q4 | Confirm the reading of "one container per submission; no network after the clone step" (§7) | no | **Decided** with Q66 (two containers) and Q57 |
 | Q5 | "One band" (G-5, §C3.7) is not defined | no | Guide; proposal in §11.2 (Q44) |
 | Q6 | Where a submission carries its repository URL, demo link and report (B1.1 allows `onlinetext` and `file`; `http_ok:demo_url` has no defined source) | yes | Decided: PRD B1.5 (#87); see §4.3a |
 | Q7 | B4 and `libs/moodle_ws` have no requirement ID for traceability | no | Guide; interim in §2 (Q43) |
@@ -1054,11 +1058,11 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q24 | [D7] One Moodle token per site (`MOODLE45_WS_TOKEN`, `MOODLE53_WS_TOKEN`); change `.env.example` | no | **Decided** by the guide (PR #27); `.env.example` changed in the B4 pull request |
 | Q25 | [D4] Whole-number scores; cap fraction when a required check fails, taken from the B8.4 pilot | no | Guide |
 | Q26 | [D3] If no B4 function exposes the marking-workflow setting: block all writes, or add a function to B4 | yes | Guide; lab result decides |
-| Q27 | [D6] Dependency policy for `command:`: pre-baked images, no package mirror in v1 | no | Guide |
-| Q28, Q29 | [D5, D8] Q28: which git hosts are approved destinations (depends on Q69). Q29 (revert before release) is closed by the decision on Q17: no revert, a manual undo in Moodle | no | Guide (Q28) |
+| Q27 | [D6] Dependency policy for `command:`: pre-baked images, no package mirror in v1 | no | **Decided** as proposed (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)) |
+| Q28, Q29 | [D5, D8] Q28: which git hosts are approved destinations: the lab Gitea, following Q69. Q29 (revert before release) is closed by the decision on Q17: no revert, a manual undo in Moodle | no | Guide (Q28) |
 | Q30, Q31 | [D9, D10] Independent review of the sandbox before any learner code runs, and who reviews; is the service account recorded as grader acceptable to the adopting site | yes | Guide |
 | Q32 | [E1] Submission content rule (§4.3a). **Decided:** PRD B1.5 (#87) | yes | Closed |
-| Q33 | [E2] Check config as a YAML file on the tools host (§4.3c); Studio generation later | no | Guide and Student 1 |
+| Q33 | [E2] Check config as a YAML file on the tools host (§4.3c); Studio generation later | no | **Decided** as proposed (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)) |
 | Q34 | [E3] Store capped excerpts (amends "no full report text"); retention days. **Decided by the guide** (#112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts yes (report 8,000, README 4,000 characters, scrubbed); `GRADING_RETENTION_DAYS` 30 by default; drafts and approvals keep the project retention; PRD C3.5 "What is kept" | no | Guide |
 | Q35 | [E4, E4b] Tool opens in a new window; Administrator means any course through its own launch | yes | Guide and Student 2 |
 | Q36 | [E5, E9] One migration tool chosen by Student 2; per-schema ownership; the `shared.course_link` columns are recorded by the B4 owner (guide, issue #146, [comment](https://github.com/narenccode/learnops/issues/146#issuecomment-7053266049)); identity scheme in §5.1 | no | Student 2 and guide |
@@ -1074,23 +1078,23 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q51 to Q55 | [F8 to F12] Worker health through a heartbeat table (adjusts OPS-03); best-effort excerpt scrubbing; fake Moodle built only from lab recordings; work breakdown in §13 with the review gate before PR 18; literature cited in §12.1 only, with all six sources verified by the owner | no | Guide and owner |
 | Q56 | Resolved by design (proposed): clone with Dulwich under its Apache-2.0 option instead of the GPL-2.0 git executable (§8, §9.2); guide confirms the licence choice | yes (redirect and filter behaviour) | Guide |
 
-**Decisions proposed by the sandbox revision and later** (all OPEN; Q57 to Q66 have a (provisional) working assumption in §12.3; Q67 to Q70 do not):
+**Decisions proposed by the sandbox revision and later** (OPEN unless the row says decided; §12.3 holds the working assumption or decision for Q57 to Q66):
 
 | # | Decision | Needs the lab? | Plan or owner |
 |---|---|---|---|
-| Q57 | SEC-04 says "no network", §C3.5 says "no network after the clone step". **OPEN; interpretation pending review.** Owner's reading, not a guide ruling: SEC-04 governs learner code and points to §C3.5, so a clone step that runs no learner code is allowed. No compliance is claimed. If the guide refuses: code as a file through Moodle, which needs PRD changes to `repo_clone`, §C3.2, §C3.8 and B8.4. Owner's recommendation: §9.2 | no | Guide; PRD wording in §12.2 |
-| Q58 | What the 10-minute limit covers (§C3.5 gives no scope). **OPEN.** Student 3's proposal: 10 minutes for the whole submission, clone included (§9.2.5), pending testing; not verified. Proposed stage budgets: §9.2.5 | no | Guide and lab |
+| Q57 | SEC-04 says "no network", §C3.5 says "no network after the clone step". **Decided** (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)): the clone step reaches only the approved git source, and learner code always runs after, in a container with no network (§9.2) | no | Decided |
+| Q58 | What the 10-minute limit covers (§C3.5 gives no scope). **Decided** (guide, 20 Dec 2026): the whole submission, clone included (§9.2.5). The value and the stage budgets are still validated in the lab | yes (value) | Decided; lab validates |
 | Q59 | Work volume: per-job volume with fixed size and inode cap (proposed), tmpfs (counts against memory), or a container storage quota (needs a specific filesystem) | yes | Owner, lab; guide confirms |
 | Q60 | User-namespace remapping in the Docker daemon, or rootless Docker, on the sandbox host | yes | Owner, lab; independent reviewer |
 | Q61 | Approve an evaluation of gVisor (`runsc`) for the container behind `GRADING_SANDBOX_RUNTIME`, and optionally a tighter seccomp profile (extends Q16; new tool) | yes | Guide |
-| Q62 | Sandbox database access only through `SECURITY DEFINER` functions with a lease token (amends §5.3 roles) | no | Guide; Student 2 for the migration tool (Q36) |
+| Q62 | Sandbox database access only through `SECURITY DEFINER` functions with a lease token (amends §5.3 roles). **Decided** (guide, 20 Dec 2026): the route is accepted with the claim cap (§9.2.6), after T54 and the independent review verify its controls | no | Decided; T54 and Q64 verify |
 | Q63 | Who provisions, patches and monitors the sandbox host; patch schedule; where check images are built and how digests are listed | yes | Guide, lab administrator |
 | Q64 | Independent review: Akshita (Student 1, outside Module 3), named by the guide. Two sign-offs: (1) design and configuration review, including every §9.2 subsection, firewall rules and daemon settings on the dedicated sandbox VM; this authorizes T27–T32, T43–T55 and T57 with malicious test repositories on that VM only; (2) review of those results, including proof on the pinned Docker version that a container cannot rejoin the network. Any change to §9.2 controls needs a repeat review. **Gate:** no learner code runs until sign-off 2 | no | Reviewer and stages named; evidence/sign-offs pending |
-| Q65 | Does "contained and reported" (§C3.7) accept a check failure with evidence when the attempt cannot be seen from the host (a network attempt in a container with no network)? | no | Guide |
-| Q66 | One container per submission. **OPEN.** Student 3's proposed decision, not guide-approved: follow §C3.5 literally, with one container that clones and then loses its network. Residual risks in §9.2.9 are for the guide to accept. The alternative is two containers, which departs from the literal words; the owner puts it forward as a security alternative for the guide's review (§9.2), and one container stays the baseline | no | Guide; security review |
+| Q65 | Does "contained and reported" (§C3.7) accept a check failure with evidence when the attempt cannot be seen from the host (a network attempt in a container with no network)? **Decided** (guide, 20 Dec 2026): yes, with the definition in §12.3 | no | Decided |
+| Q66 | Container isolation. **Decided** (guide, #112, 20 Dec 2026, [comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)): two containers per submission, one after the other; the execution container never has a network (§9.2.2). PRD §C3.5 amended to match. Residual risks in §9.2.9 | no | Decided; the independent review (Q64) covers it |
 | Q67 | Task schemas are Pydantic models, with the JSON Schema generated from them (root `CLAUDE.md` §6). The pin is added with the first import | no | Owner proposes; guide confirms when he approves the design |
 | Q68 | Similarity scope. **OPEN.** Student 3's proposed v1 decision, not guide-approved: compare submissions with other submissions of the same cohort; fictional synthetic reference solutions for testing only; instructor-provided reference solutions outside mandatory v1 scope; results are indicators for mentor review, not automatic plagiarism decisions (§3.1) | no | Guide confirms |
-| Q69 | **Release 4** (guide, #112, 26 Nov, [comment 7196771294](https://github.com/narenccode/learnops/issues/112#issuecomment-7196771294)). Infrastructure dependency: the PRD names no git source. A11 lists none, yet `repo_clone`, the clone step and B8.4 repositories depend on one. What git source can the sandbox host reach, and where do B8.4 repositories live? This document assumes no host, address or availability | yes | Guide, lab administrator |
+| Q69 | **Release 4** (guide, #112, 26 Nov, [comment 7196771294](https://github.com/narenccode/learnops/issues/112#issuecomment-7196771294)). Infrastructure dependency: the PRD names no git source. A11 lists none, yet `repo_clone`, the clone step and B8.4 repositories depend on one. **Decided** (guide, 20 Dec 2026): the lab Gitea is the git source, and the owner may push the synthetic B8.4 repositories there. No address is written in this document | yes | Decided; reachability checked in the lab |
 | Q70 | `grading purge` and the run id. **Owner's proposal:** `run_id` on `grading.job`; purge keeps rows used by approvals and write attempts, writes its own audit entry, and does not depend on audit references (§5.3, §6.2) | no | Owner proposes; guide confirms when he approves the design |
 | Q71 | Assignment key: where the `cmid` to B1 `idnumber` mapping comes from and who fills it. **Owner's proposal (§4.1):** the mentor confirms each suggested match once, stored in `grading.assignment_key`; an assignment without a confirmed match is not graded. The guide decided the key itself (`cmid` with a stored mapping; issue #186, 25 Nov 2026) and **accepted this mapping as a pilot proposal on 26 Nov** ([comment 7176861189](https://github.com/narenccode/learnops/issues/186#issuecomment-7176861189), item 1), with two additions, now in §4.1: the mapping is kept per course, and where the list of the course's B1 assignments comes from. **Studio's owner confirmed it on 26 Nov** ([comment 7190706128](https://github.com/narenccode/learnops/issues/186#issuecomment-7190706128)), with four points now in §4.1: a read route, not Studio's tables; several packages per course; the current version; no personal data | no | Accepted for the pilot (guide) |
 | Q72 | Retention of `grading.job` rows. A job's payload holds learner-originated data: the demo link (`http_check`) and the repository URL, which often carries the learner's user name (`check`). **Decided by the guide** (#112, 19 Dec 2026, [comment 7865715899](https://github.com/narenccode/learnops/issues/112#issuecomment-7865715899), confirmed in [comment 7865762656](https://github.com/narenccode/learnops/issues/112#issuecomment-7865762656)): `GRADING_RETENTION_DAYS` also applies to learner-identifying job payloads; only non-identifying audit information is kept; active jobs and referenced records are handled safely. Applied (§5.2 "What is stored"): the payload of an ended job is emptied after the period and its `requested_by` cleared, the row stays, queued and running jobs are not touched | no | Guide |
@@ -1107,9 +1111,9 @@ The PRD is not edited by this document. These are the changes the proposals abov
 
 | Section | Change | Source |
 |---|---|---|
-| A11 | Name the git source the sandbox host can reach, if the guide provides one (Q69) | §9.2 |
+| A11 | Name the git source the sandbox host can reach: the lab Gitea (Q69, decided) | §9.2 |
 | A11, OPS-01, SEC-04 | Name the host that SEC-04 requires, which runs no other LearnOps service (proposed as a dedicated VM, Q23); sandbox worker starts there; Docker control interface not network-exposed; clone egress limited to allow-listed git hosts | §3, §9.2, §6.4 |
-| SEC-04, §C3.5 | Make the network rule the same in both places. Option for the guide (not chosen here): "no network for learner code; a clone step that runs no learner code may reach approved destinations only" (Q57). Also state what the 10-minute limit covers (Q58) | §9.2 |
+| §C3.5 | **Made in the pull request that applied the 20 Dec 2026 decisions:** two containers per submission (Q66); the clone step reaches only the approved git source (Q57); the 10-minute limit covers the whole submission, clone included (Q58). SEC-04 already reads "no network" for learner code and is unchanged | §9.2 |
 | §C3.7 | State what "reported" means for an attack the host cannot observe directly (Q65) | §9.2.9 |
 | §C3.3, §C3.10 | §C3.3 (the FR-M-01 and FR-M-02 rows) and §C3.10 said Release 0; PRD §D1 says "the first release that uses them". **Decided: D1 wins** (guide, #112, 27 Nov, item 8, [comment 7221502371](https://github.com/narenccode/learnops/issues/112#issuecomment-7221502371)); the first user is Video, so Release 3. PR #259 corrects §C3.3 and §C3.10, and the header, §2 and §13 here say the same | header, §2, §13 |
 | §C3.7, FR-M-03 | Only if the guide accepts the owner's recommendation in §12.5: the comparison report covers "the tasks whose release is frozen; others are reported as not run" | §12.5 |
@@ -1128,35 +1132,34 @@ The PRD is not edited by this document. These are the changes the proposals abov
 
 ### 12.3 Provisional working assumptions for the sandbox (Q57 to Q66)
 
-Each row is (provisional): the design proceeds on it until the guide answers the question, and the
-question stays OPEN in §12. Where options exist, the more conservative one is taken: less network,
-less privilege, shorter time, stronger cleanup. The exception is Q66, which is proposed to follow §C3.5's
-literal wording; the risks in §9.2.9 are listed for the guide to accept or not, and nothing here accepts them for him. "If the guide decides otherwise" shows how much of the
+Rows marked **Decided** were answered by the guide on 20 Dec 2026 ([comment 7877257782](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)). The others are (provisional): the
+design proceeds on them until the guide answers, and the question stays OPEN in §12. Where options exist,
+the more conservative one is taken: less network, less privilege, shorter time, stronger cleanup. "If the guide decides otherwise" shows how much of the
 design would change. None of these assumptions permits any learner code, including the malicious test
 repositories, to run before the gate in the last row of this table is met.
 
 | Q | Working assumption | Basis | If the guide decides otherwise |
 |---|---|---|---|
-| Q57 | Owner's reading, pending review: a clone step that runs no learner code may reach approved destinations only; learner code runs only after the network is removed and verified. The SEC-04 vs §C3.5 wording is recorded, not resolved | (PRD) §C3.5 names a clone step; SEC-04 speaks of learner code and points to §C3.5; module rule 2 | Strict reading: code as a file through Moodle, which needs PRD changes (§4.3a, `repo_clone`, §C3.2, §C3.8, B8.4) |
-| Q58 | The 10 minutes is the total wall time for one submission, clone included, enforced on the host, pending testing. Budgets: setup 60 s, clone 120 s, fixed-helper and `command:` checks 300 s, cleanup 30 s (510 s of the 600 s) | (PRD) §C3.5 gives one limit with no scope | Another scope changes only §9.2.5 |
+| Q57 | **Decided:** a clone step that runs no learner code may reach the approved git source only; learner code runs only in a container that never had a network | (PRD) §C3.5 names a clone step; SEC-04 speaks of learner code and points to §C3.5; module rule 2 | Strict reading: code as a file through Moodle, which needs PRD changes (§4.3a, `repo_clone`, §C3.2, §C3.8, B8.4) |
+| Q58 | **Decided:** the 10 minutes is the total wall time for one submission, clone included, enforced on the host; the value is validated in the lab. Budgets: setup 60 s, clone 120 s, fixed-helper and `command:` checks 300 s, cleanup 30 s (510 s of the 600 s) | (PRD) §C3.5 gives one limit with no scope | Another scope changes only §9.2.5 |
 | Q59 | Per-job storage is a fixed-size filesystem image with an inode cap, created and mounted (`nosuid,nodev`) by a small fixed host helper the worker calls, and deleted after the run. If the sandbox VM cannot provide this, a tmpfs volume (counted against memory) is the fallback | Hard size and inode limits without reducing the learner's 2 GB; deterministic deletion | Another mechanism changes only §9.2.5 and the reaper's volume step |
 | Q60 | User-namespace remapping on a rootful Docker daemon | Keeps the standard cgroup v2 limits, AppArmor and the Docker SDK path while removing host root from container UID 0. Rootless behaviour for cgroup delegation and networking is (lab) | Rootless: change §9.2.1 daemon settings and the worker install steps; container settings unchanged |
 | Q61 | gVisor is optional. v1 is designed for `runc` and is to be reviewed with it; no gVisor evaluation starts without approval. `GRADING_SANDBOX_RUNTIME` keeps the choice to configuration | Root `CLAUDE.md` §8 (no new tool without approval); the VM is the proposed main boundary in either case (Q23) | If the evaluation is approved and adopted: add `runsc` to §8 with version and licence check, run T56; nothing else changes |
-| Q62 | The sandbox host reaches the database only through `SECURITY DEFINER` functions with a lease token; no table grants | Least privilege on tables; the claim and forgery exposure remains (§9.2.9; §9.2.6) | Table grants: revert §5.3 roles to the earlier text and drop T54; accept the larger residual risk in §9.2.9 |
+| Q62 | **Decided:** the sandbox host reaches the database only through `SECURITY DEFINER` functions with a lease token and a claim cap; no table grants; holds after T54 and the independent review | Least privilege on tables; the claim and forgery exposure remains (§9.2.9; §9.2.6) | Table grants: revert §5.3 roles to the earlier text and drop T54; accept the larger residual risk in §9.2.9 |
 | Q63 | The lab administrator named by the guide provisions and patches the sandbox host. Check images are built off the sandbox VM (CI or the tools host), and their digests are listed in the file named by `GRADING_SANDBOX_IMAGE_DIGESTS` (§6.3; digests are not secrets). Kernel and runtime patches are applied at least monthly and promptly for critical advisories. Monitoring is the worker heartbeat on `/health` | OPS-03, §9.2.1; no owner is named in the PRD | Change owner or schedule only; no design change |
 | Q64 | The guide named Akshita (Student 1, outside Module 3) as independent reviewer; she accepted. Two sign-offs: (1) review §9.2 design and configuration on the dedicated sandbox VM; when passed, this authorizes only T27–T32, T43–T55 and T57 with malicious test repositories on that VM; (2) review those results, including proof on the pinned Docker version that a container cannot rejoin the network. Repeat review after any §9.2 control change. **Gate:** no learner code runs until part two passes | Q30; App-D; module rule 2; guide, #112 comments 7770085378 and 7759479898; Akshita acceptance, #112 comment 7777923909 | Reviewer and stages decided; evidence/sign-offs pending |
-| Q65 | "Reported" means: the affected check is `fail` or `error`; its evidence shows the blocked action (for example a refused or unreachable connection in the captured output); and the run records that the container's network removal was confirmed on the host. A4 passes only if the mentor can see all three | (PRD) §C3.7; the host cannot observe a network attempt in a container with no network | A stricter definition would need host-side detection (for example syscall auditing): a new (proposed) item and possibly a new tool |
-| Q66 | One container per submission, as §C3.5 says, cloning and then losing its network | (PRD) §C3.5 | Two containers: the earlier design, in which learner code runs in a container that never had a network; needs the guide to accept the departure from the literal words |
+| Q65 | **Decided:** "reported" means: the affected check is `fail` or `error`; its evidence shows the blocked action (for example a refused or unreachable connection in the captured output); and the run records that the container's network removal was confirmed on the host. A4 passes only if the mentor can see all three | (PRD) §C3.7; the host cannot observe a network attempt in a container with no network | A stricter definition would need host-side detection (for example syscall auditing): a new (proposed) item and possibly a new tool |
+| Q66 | **Decided:** two containers per submission, one after the other; PRD §C3.5 amended | Guide, 20 Dec 2026 | — |
 
 ### 12.4 Conflicts in the owner's recommendations (flagged for the guide; rows marked "Resolved in this draft" are the owner's proposals, which the guide confirms when he approves)
 
 | Recommendation | Conflicts with | Question |
 |---|---|---|
-| Two containers (Q66, §9.2) | §C3.5 "one container per submission"; the one-container design in §7, §9.2.2 and §12.3 | Does the guide accept the departure from §C3.5? Until then one container stays the baseline. If accepted, §9.2.2, §9.2.3, §9.2.9 and §12.3 change |
+| Two containers (Q66, §9.2) | §C3.5 "one container per submission"; the one-container design in §7, §9.2.2 and §12.3 | **Resolved by the guide** (20 Dec 2026): two containers; §C3.5, §7, §9.2 and §12.3 changed to match |
 | Stage budgets (Q58, §9.2.5) | They totalled 690 s against the proposed 600 s overall deadline (§C3.5's 10-minute limit) | **Resolved in this draft (owner's proposal):** the dependency stage is removed; the stages total 510 s, inside 600 s. Removing the container counts towards the 600 s. The guide confirms or changes this when he approves the design |
 | Dependency installation (Q58, Q66) | §9.2.12 and Q27: pre-baked images, no package installation, no package mirror. Fetching packages also needs network beyond allow-listed git sources (§9.2.4) | **Resolved in this draft (owner's proposal):** pre-baked images, no mirror in v1. A package missing from the image gives the check result `error` with reason `dependency_missing` (§9.2.12). A mirror can be proposed again in a later release with the guide's approval |
 | Clone audit record (Q57, §9.2) | The sandbox-host role has no table grants (§5.3), so it cannot write `shared.audit_log` | **Resolved in this draft (owner's proposal):** the `SECURITY DEFINER` submit function writes the audit row (§9.2.6). A clone reads from a git host and changes no learner data; the row is for traceability (OPS-06) |
-| Results through a narrow push channel instead of a database login (alternative, Q62, §9.2.9) | The sandbox-host role and `SECURITY DEFINER` functions in §5.3 and §9.2.6; Student 2's migration tool (Q36) | **Not adopted in v1 (owner's proposal):** a push channel adds a component to build and secure. The functions stay, with the residual risk stated in §9.2.9. Revisit if the independent reviewer (Q64) asks for it |
+| Results through a narrow push channel instead of a database login (alternative, Q62, §9.2.9) | The sandbox-host role and `SECURITY DEFINER` functions in §5.3 and §9.2.6; Student 2's migration tool (Q36) | **Resolved by the guide** (20 Dec 2026): not adopted; the database route is accepted with the claim cap (§9.2.6). Revisit if the independent reviewer (Q64) asks for it |
 | Run id (Q70, §5.3) | `job` has no run column, and `shared.audit_log` belongs to Module 2 (§5.3) | **Resolved in this draft (owner's proposal):** a `run_id` column on `grading.job`; no change to the audit log. To confirm with Student 2: audit entries hold object ids with no foreign key |
 
 ### 12.5 Release 4 comparison prompt dependency (review note: unresolved, awaiting the guide's judgement)
@@ -1261,7 +1264,7 @@ One requirement (or one tightly related group) per pull request. "Gate" is somet
 | 15 | Fetch worker and CLI | FR-G-01 | 2, 5g, 13 | Implemented across #397, #401, #403, #408, #413, #416, #420 and #426. Full end-to-end grading fetch against the Moodle 5.3 lab remains to be verified. |
 | 16 | http_check worker | FR-G-02 | 15 | T33 |
 | 17 | Sandbox image and in-container helpers (clone helper, file-check helper) | FR-G-02 | Q27, Q33, Q63 | Image digests pinned; T45 |
-| 18 | Sandbox worker on the sandbox host (§9.2.2), daemon settings, firewall rules, database functions, reaper, malicious and tampering repositories | FR-G-02 | 17, Q22, Q23, Q57 to Q60, Q62, Q69 | **Independent review (Q30, Q64) before any learner code runs**; T27 to T32, T43 to T55, T57. A gVisor evaluation (T56) is a separate pull request, only if Q61 approves it |
+| 18 | Sandbox worker on the sandbox host (§9.2.2: preparation and execution containers), daemon settings, firewall rules, database functions with the claim cap, reaper, malicious and tampering repositories | FR-G-02 | 17, Q22, Q23, Q59, Q60 | **Independent review (Q30, Q64) before any learner code runs**; T27 to T32, T43 to T55, T57. If the review is not complete at the Release 4 gate, repository checks stay disabled until a later patch release (guide, 20 Dec 2026). A gVisor evaluation (T56) is a separate pull request, only if Q61 approves it |
 | 19 | Machine checks (six) | FR-G-02 | 18 | T29, T30 |
 | 20 | Draft worker, validation, `grade_draft` prompt v1 | FR-G-03 | 7, 19 | T10 |
 | 21 | Review API and UI | FR-G-05 | 14, 20 | T19, T38 |
