@@ -131,19 +131,25 @@ def compare_cohort(
     settings: SimilaritySettings,
     held: Callable[[], bool] = lambda: True,
 ) -> Outcome:
-    """Score the cohort and store its flags (steps 1 to 4 above)."""
-    versions = cohort(database, site_id, course_id, idnumber)
-    if len(versions) > settings.max_cohort:
-        raise Failed("cohort_too_large")
-    method = settings.method.version
-    compared: dict[str, int] = {}
-    pairs: list[Pair] = []
-    for kind in KINDS:
-        prints = _fingerprints(database, versions, kind, method)
-        compared[kind] = len(prints)
-        pairs += flag_pairs(prints, kind, settings.threshold(kind))
+    """Score and store flags under the same assignment fence used by fetch version updates."""
     stored = 0
     with database.transaction():
+        # Fetch uses this lock while inserting a resubmission and marking prior versions stale.
+        # Holding it through flag persistence makes the cohort and fingerprints current together.
+        database.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"grading.versions:{site_id}:{course_id}:{idnumber}",),
+        )
+        versions = cohort(database, site_id, course_id, idnumber)
+        if len(versions) > settings.max_cohort:
+            raise Failed("cohort_too_large")
+        method = settings.method.version
+        compared: dict[str, int] = {}
+        pairs: list[Pair] = []
+        for kind in KINDS:
+            prints = _fingerprints(database, versions, kind, method)
+            compared[kind] = len(prints)
+            pairs += flag_pairs(prints, kind, settings.threshold(kind))
         if not held():
             return Outcome(len(versions), compared, len(pairs), 0, "lease_lost")
         for pair in pairs:
