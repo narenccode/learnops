@@ -541,7 +541,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
   `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
   deleted. **Not yet:** the pages.
-- **Not yet:** no pages, no Compose service. Settings: the queue's
+- **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
