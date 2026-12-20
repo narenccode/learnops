@@ -630,7 +630,11 @@ author's text in the box, stops further saves and offers to reload; every other 
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
 **Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
+result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
+the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell
