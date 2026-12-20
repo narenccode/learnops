@@ -3354,6 +3354,17 @@ into `checker integration` is the harness owner's change.
 
 **Not verified:** against a running service, a real launch from Moodle, keyboard and screen reader use.
 
+## Course Studio in Docker Compose (OPS-01)
+
+| Requirement | Test(s) (`modules/studio/tests/test_studio_compose.py`) | Demo step | Bloom level |
+|---|---|---|---|
+| OPS-01 (part): web service and worker get the database and share one package folder | `test_web_and_worker_share_the_database_the_storage_folder_and_the_settings`, `test_each_service_gets_its_own_settings`, `test_the_image_makes_the_storage_folder_for_the_user_that_runs_it` | `docker compose up`, then build a package | Apply |
+| SEC-02, C-06: no address is written into the file | `test_no_value_is_written_into_the_file_for_an_address` | Read `compose.yaml` | Apply |
+
+Checked by hand, 20 December 2026: both images built and ran healthy against a temporary PostgreSQL 16; a package
+stored by the web container was validated and built by the worker container (B8.2 sample, 9,809 bytes). **Not
+verified:** an upload through HTTP with a gateway session, a second host, any server deployment.
+
 ## Similarity: report fingerprints at fetch (`modules/grading/grading/jobs/fetch_job.py`), FR-G-04 (part), Release 4
 
 Tests in `modules/grading/tests/test_fetch_job_postgres.py` and `test_grading_retention_postgres.py` (PostgreSQL 16; skipped

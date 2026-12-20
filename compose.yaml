@@ -2,13 +2,32 @@
 # Each module adds its own services here.
 # Configuration comes from the environment (copy .env.example to .env, never commit .env).
 
+# Studio's web service and worker read the same database and package folder.
+x-studio-environment: &studio-environment
+  STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+  STUDIO_DATABASE_URL: ${STUDIO_DATABASE_URL:-}
+  STUDIO_DATABASE_TIMEOUT_SECONDS: ${STUDIO_DATABASE_TIMEOUT_SECONDS:-5}
+  STUDIO_STORAGE_STORAGE: local
+  STUDIO_STORAGE_ROOT: /srv/learnops-studio
+  STUDIO_PROTECTED_IDNUMBERS: ${STUDIO_PROTECTED_IDNUMBERS:-}
+  STUDIO_PROTECTED_SECTION: ${STUDIO_PROTECTED_SECTION:-}
+  STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
+  STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
+
 services:
   studio-web:
     build:
       context: .
       dockerfile: modules/studio/Dockerfile
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      # Without these two every request that needs a session, and every save, is refused.
+      STUDIO_LTI_GATEWAY_URL: ${STUDIO_LTI_GATEWAY_URL:-}
+      STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS: ${STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS:-5}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      STUDIO_MAX_UPLOAD_MB: ${STUDIO_MAX_UPLOAD_MB:-50}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     ports:
       # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
       - "127.0.0.1:${STUDIO_WEB_PORT:-8000}:8000"
@@ -25,9 +44,13 @@ services:
       dockerfile: modules/studio/Dockerfile
     command: ["python", "-m", "studio.worker"]
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      STUDIO_WORKER_LEASE_SECONDS: ${STUDIO_WORKER_LEASE_SECONDS:-60}
+      STUDIO_BUILD_TIMEZONE: ${STUDIO_BUILD_TIMEZONE:-UTC}
       STUDIO_WORKER_POLL_SECONDS: ${STUDIO_WORKER_POLL_SECONDS:-5}
       STUDIO_WORKER_HEALTH_PORT: ${STUDIO_WORKER_HEALTH_PORT:-8001}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     # No ports: the worker's /health is for this container's own health check only.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['STUDIO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
@@ -353,3 +376,7 @@ networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
     internal: true
+
+volumes:
+  # Package zips and built .mbz files; `docker compose down` keeps it, `down -v` deletes it.
+  studio-packages:
