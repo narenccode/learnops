@@ -638,6 +638,44 @@ PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; ru
   the retention command deletes it after `GRADING_RETENTION_DAYS`, or at once with the fetch undo SQL in
   "`grading fetch`" above, using the course id.
 
+## Model comparison study (FR-M-03; design §11.2, §11.4, §12.5)
+
+`python -m grading.bench` is the design's `model-bench`. It drafts every B8.6 grading item with one provider,
+scores the drafts against the B8.4 mentor reference grades and writes a report. Run it once per provider, then
+put the runs side by side. **PROVISIONAL and NOT RUN on a real model:** only the fake provider has been used.
+The local transport is not built yet, and the hosted provider waits for the guide (Q19). The rubric is not
+frozen, so every report says PROVISIONAL.
+
+```
+MODEL_PROVIDER=local PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out ../../out/local
+PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out DIR --check     # calls nothing
+PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out DIR --dry-run   # calls nothing
+PYTHONPATH=../../libs python -m grading.bench compare ../../out/local/report.json ../../out/hosted/report.json --out comparison.md
+```
+
+- **Same inputs and prompt for every provider** (module rule 7). Each item is one B8.4 submission, built by the
+  draft job's own `plan_draft` and sent through the draft worker's `run_grade_draft` call (`grade_draft/v1`).
+  The check results are the B8.4 author's expected outcomes (`expected.yaml`): no check and no learner code is
+  run. The report and README excerpts are scrubbed and capped like the fetch worker's. `compare` refuses runs
+  with different prompt versions.
+- **Grading drafts only.** Chapters and summaries are reported as not run (design §12.5, option A, proposed and
+  waiting for the guide). Practice is reported as not run because it is Release 5 stretch work.
+- **Measures (design §11.2, provisional):** within one band, with its 95 % Wilson interval; exact band; mean
+  absolute error; the share more than two bands above the reference; criterion scores exact and wrong by score
+  (the score part of Q48). Reliability: drafts with an unavailable criterion have no total. Transport failures
+  are counted on their own, never as wrong answers. Cost is the sum of `cost_estimate` of the call that gave
+  each draft, so retries are not counted twice; calls without a cost are counted separately.
+- **Not measured:** mentor review time needs the timed session (Q46). The judged part of the wrong-answer rate
+  needs a blinded mentor. `model_interface` has no spend cap yet (PRD A15.5), so agree a budget before a
+  hosted run.
+- **Provider:** `--provider` must match `MODEL_PROVIDER`. There is no silent switch. Every call is logged to
+  `shared.model_calls` through `GRADING_DATABASE_URL`, like a draft worker's call.
+- **Report:** `report.json` and `report.md` in a new folder; an existing folder is refused. Numbers and
+  submission ids only: no submission text, excerpt or model feedback. Nothing goes into
+  `testdata/b8-6-model-comparison/results/` until `rubric.yaml` says `frozen: true`. Exit **0** done, **1**
+  `--check` found a problem (or `compare` found different prompts), **2** a setting or the set is wrong.
+- **Undo:** delete the report folder. The `shared.model_calls` rows stay: they record what was called.
+
 ## Tests
 
 ```text

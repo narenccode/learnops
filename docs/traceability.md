@@ -3331,3 +3331,18 @@ lab) is not run yet.
 | Requirement | Test | Notes | Level |
 |---|---|---|---|
 | FR-G-08, design §5.4: a version is drafted and approved; after the learner resubmits, the next fetch keeps the earlier draft set, drafts and approval exactly as they were, marks that version stale, queues the new version's own draft, and a decision on the stale version is refused | `test_a_resubmission_keeps_the_earlier_review_and_drafts_the_new_version` | Making the fetch leave older versions as they are, or letting a decision through on a stale version, each makes it fail | Apply |
+
+## Model comparison study (`grading/bench`, `python -m grading.bench`), FR-M-03
+
+Design §11.2, §11.4, §12.5, row FR-M-03. Tests in `modules/grading/tests/test_model_bench.py`, against fakes
+only. **FR-M-03 is not complete:** no real model has been run, the local transport and the hosted provider (Q19)
+are not available, review time is not measured, and the rubric is not frozen. The report covers grading drafts
+only (§12.5, option A, proposed and waiting for the guide).
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-M-03, module rule 7: every B8.4 submission becomes a valid `GradeDraftInputV1` with its mentor reference; the check results are the expected outcomes, marked not run; chapters, summaries and practice are listed as not run | `test_every_b8_4_submission_becomes_a_valid_input_with_its_reference`, `test_check_results_are_the_expected_outcomes_and_say_the_check_was_not_run`, `test_expected_outcomes_that_do_not_match_the_table_are_refused` | Built by the draft job's `plan_draft` | Apply |
+| FR-M-03, design §11.2 (Q44, Q45, Q48): bands, Wilson interval, wrong by score; partial drafts have no total; transport failures are reliability; cost not double counted, null cost apart | `test_bands_are_tenths_of_the_total_and_full_marks_are_in_the_top_band`, `test_wrong_by_score_is_one_point_on_small_criteria_and_a_quarter_on_larger`, `test_the_wilson_interval_matches_the_design_figures`, `test_failures_are_reliability_and_partial_drafts_have_no_total` | Provisional definitions | Apply |
+| FR-M-03: invalid output is unavailable, a transport failure is counted, any other error stops the run | `test_an_item_is_drafted_with_its_cost_and_latency`, `test_invalid_output_and_transport_failures_are_counted_not_raised`, `test_any_other_error_stops_the_run` | — | Apply |
+| FR-M-03, root rule 9: `--provider` must match `MODEL_PROVIDER`; `--dry-run` and `--check` call nothing and write nothing; an existing folder and, while the rubric is not frozen, the set's results folder are refused | `test_the_provider_flag_must_match_model_provider`, `test_dry_run_lists_the_calls_and_calls_and_writes_nothing`, `test_check_reports_a_missing_provider_and_database_and_calls_nothing`, `test_an_existing_folder_and_the_results_folder_are_refused` | Undo: delete the report folder | Apply |
+| FR-M-03, PRD B5.3: a run goes through `run_grade_draft` and `model.run`, every call logged; the report is provisional, numbers only; `compare` needs the same prompt version | `test_a_run_through_model_run_logs_every_call`, `test_a_run_writes_a_provisional_report_of_numbers_only`, `test_compare_puts_runs_side_by_side_and_needs_the_same_prompts` | Fake provider, in-memory call log | Apply |

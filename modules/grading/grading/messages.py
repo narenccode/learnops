@@ -502,3 +502,73 @@ SMOKE_DRAFT_UNAVAILABLE: Final = "the model gave no usable draft"
 SMOKE_DRAFT_CHECK_FAILED: Final = "the draft status could not be checked"
 SMOKE_TIMEOUT: Final = "did not finish within the time limit"
 SMOKE_STEP_FAILED: Final = "the step failed"
+
+# The model comparison study, `python -m grading.bench` (FR-M-03; design §11.2, §11.4, §12.5).
+BENCH_NOT_RUN_SCOPE: Final = (
+    "not run: the Release 4 report covers grading drafts only (design §12.5, option A, "
+    "proposed; waiting for the guide)"
+)
+BENCH_NOT_RUN_STRETCH: Final = (
+    "not run: practice drafts are stretch work (FR-S-12, Release 5)"
+)
+BENCH_SET_FILE: Final = "Could not read {path} ({error}). Check that the B8.6 and B8.4 test sets are complete."
+BENCH_SET_SHAPE: Final = "{path} does not match its marking table or the set's form. Fix the test data, then run again."
+BENCH_CHECK_EVIDENCE: Final = (
+    "{result} (the B8.4 author's expected outcome; the check itself was not run)"
+)
+BENCH_NOTE_REFERENCE: Final = (
+    "Reference grades: {mentor}, a student acting as mentor (a recorded deviation from PRD B8.4 "
+    "and G-5)."
+)
+BENCH_NOTE_CHECKS: Final = (
+    "Check results are the B8.4 author's expected outcomes, the same for every provider: no check "
+    "and no learner code was run (the sandbox, FR-G-02, is not built)."
+)
+BENCH_NOTE_REVIEW_TIME: Final = "Mentor review time: not measured. It needs the timed review session of design §11.2 (Q46)."
+BENCH_NOTE_WRONG: Final = (
+    "Wrong-answer rate: only its score part is computed (Q48). Whether evidence and feedback are "
+    "supported needs a blinded mentor's review."
+)
+BENCH_NOTE_SPEND_CAP: Final = "Spend cap: model_interface has none yet (PRD A15.5). Agree a budget before a hosted run."
+BENCH_PROVISIONAL_BANNER: Final = (
+    "PROVISIONAL: the B8.6 set or its rubric is not fixed (rubric.yaml frozen: false). These "
+    "numbers are not the comparison report."
+)
+BENCH_PLAN: Final = (
+    "Would draft {calls} of {items} B8.6 grading items with provider {provider} (about {tokens} "
+    "input tokens, before the prompt) and write report.json and report.md to {out}. Nothing was called."
+)
+BENCH_PLAN_NOT_RUN: Final = "{task}: {why}"
+BENCH_CHECK_SET: Final = "set: ok, {items} grading items built from the test data"
+BENCH_CHECK_PROVIDER_OK: Final = "provider: ok, {name}"
+BENCH_CHECK_PROVIDER_FAIL: Final = "provider: not available. {error}"
+BENCH_CHECK_DATABASE_OK: Final = "database: ok"
+BENCH_CHECK_RUBRIC: Final = "rubric: {state}"
+BENCH_NO_DATABASE: Final = (
+    "database: GRADING_DATABASE_URL is not set. Every model call is logged to shared.model_calls; "
+    "set it, then run again."
+)
+BENCH_DATABASE_DOWN: Final = "database: did not answer ({kind}). Check that it is running and reachable. Nothing was called."
+BENCH_PROVIDER_MISMATCH: Final = (
+    "--provider is {flag} but MODEL_PROVIDER is {env}. Set MODEL_PROVIDER={flag} for this run. "
+    "Nothing was called."
+)
+BENCH_OUT_NOT_EMPTY: Final = (
+    "{path} already exists. Name a new folder or file; nothing is overwritten."
+)
+BENCH_OUT_RESULTS_NOT_FROZEN: Final = (
+    "The rubric is not frozen, so nothing may go into the set's results folder. Name a folder "
+    "outside testdata/b8-6-model-comparison/results."
+)
+BENCH_DONE: Final = (
+    "Drafted {drafted} of {items} items ({failures} transport failures). Report: {out}. "
+    "Undo: delete that folder."
+)
+BENCH_REPORT_UNREADABLE: Final = (
+    "{path} is not a model-bench report ({error}). Give the report.json of a run."
+)
+BENCH_COMPARE_PROMPTS: Final = (
+    "The runs used different prompt versions ({versions}). A comparison needs the same prompts for "
+    "every provider (module rule 7): run them again with one version."
+)
+BENCH_COMPARE_OK: Final = "{count} reports can be compared."
