@@ -293,9 +293,10 @@ Checks a course package against B1 and prints each error with what to do next. R
   that need the course rules library, so "no B1 errors" is never read as "the course is good".
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
-- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
-  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
-  reader is shared.
+- **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` also `output`; `record-restore`
+  reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
+  a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
 - `import-mbz` comes with its own pull request (FR-S-08).
 
 **Undo:** nothing to undo; the command only reads.
@@ -322,7 +323,6 @@ Checks the package against B1, builds its Moodle backup in `full` mode with the 
 - **Not offered yet:**
   - **`--mode sections-only`** is refused with a message (the library builds it only after FR-S-07 merges, and this command
     opens it only after the harness has shown that a file in that mode merges into the template).
-  - **`--config`** (see above; **OPS-05 is not met** for this command either).
 - **Open limitation: there is no build record.** The guide decided on 20 December 2026
   ([#473](https://github.com/narenccode/learnops/pull/473#issuecomment-7889361673)) that every generated `.mbz` must be tied to a stored package version with a version number,
   package hash and build record. This command reads a folder and writes a file with none of these, so **FR-S-09 and

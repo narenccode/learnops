@@ -294,12 +294,30 @@ def test_an_unknown_mode_exits_2_with_the_usage(
     assert "half" not in err
 
 
-def test_config_is_not_offered_yet_and_the_file_is_not_read(
+def test_the_config_file_gives_check_and_output(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    code, _, err = run(capsys, str(SAMPLE), "--config", str(tmp_path / "nope.yaml"))
+    """Decision 0020: the keys of the file are the option names, and a flag beats the file."""
+    target = tmp_path / "from-config.mbz"
+    config = tmp_path / "studio.yaml"
+    config.write_text(f"output: '{target.as_posix()}'\ncheck: true\n", encoding="utf-8")
+    code, _, _ = run(capsys, str(SAMPLE), "--config", str(config))
+    assert code == 0
+    assert not target.exists()
+    config.write_text(f"output: '{target.as_posix()}'\n", encoding="utf-8")
+    code, _, _ = run(capsys, str(SAMPLE), "--config", str(config))
+    assert code == 0
+    assert target.is_file()
+
+
+def test_a_key_build_does_not_read_exits_2(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    config = tmp_path / "studio.yaml"
+    config.write_text("mode: full\n", encoding="utf-8")
+    code, _, err = run(capsys, str(SAMPLE), "--check", "--config", str(config))
     assert code == 2
-    assert err.strip() == messages.CLI_CONFIG_NOT_YET
+    assert "dry-run, check, output" in err
 
 
 def test_a_missing_path_exits_2_with_what_to_do(
