@@ -114,10 +114,7 @@ class SmokeRun:
         self.report.set(name, PASS, messages.SMOKE_OK)
 
     def _get(self, path: str) -> Response:
-        answer = self.client.request("GET", path, dict(self.read))
-        if answer.status in REFUSED:
-            raise _Refused
-        return answer
+        return self.client.request("GET", path, dict(self.read))
 
     def _wait(self) -> None:
         if self.now() >= self.deadline:
@@ -141,18 +138,23 @@ class SmokeRun:
 
     def _session(self) -> None:
         answer = self._get("/api/session")
+        if answer.status in REFUSED:
+            raise _Refused
         if answer.status == 200 and _json(answer).get("role") != "mentor":
             raise _Refused  # a learner or an administrator: not the mentor the test acts as
         self._mark("session", answer.status == 200, messages.SMOKE_SESSION_FAILED)
 
     def _course_access(self) -> None:
         answer = self._get(f"{self.course}/jobs?limit=1")
+        if answer.status in REFUSED:
+            raise _Refused  # no fetch has been queued, so the run did not start
         self._mark("course_access", answer.status == 200, messages.SMOKE_COURSE_FAILED)
 
     def _fetch(self) -> bool:
         answer = self.client.request("POST", f"{self.course}/fetch", dict(self.change))
         if answer.status in REFUSED:
-            raise _Refused
+            self.report.set("fetch", FAIL, messages.SMOKE_FETCH_QUEUE_FAILED)
+            return False
         job = _json(answer).get("job")
         if (
             answer.status != 202
@@ -163,7 +165,11 @@ class SmokeRun:
             return False
         try:
             while True:
-                progress = _json(self._get(f"{self.course}/jobs/{job}"))
+                answer = self._get(f"{self.course}/jobs/{job}")
+                if answer.status in REFUSED:
+                    self.report.set("fetch", FAIL, messages.SMOKE_FETCH_POLL_FAILED)
+                    return False
+                progress = _json(answer)
                 status = progress.get("status")
                 if status in ENDED:
                     break
@@ -216,7 +222,10 @@ class SmokeRun:
         try:
             while True:
                 body = self._list()
-                rows = [] if body is None else body.get("submissions") or []
+                if body is None:
+                    self.report.set("draft", FAIL, messages.SMOKE_DRAFT_CHECK_FAILED)
+                    return
+                rows = body.get("submissions") or []
                 drafts = [r.get("draft") for r in rows if isinstance(r, dict)]
                 if "ok" in drafts:
                     self.report.set("draft", PASS, messages.SMOKE_OK)

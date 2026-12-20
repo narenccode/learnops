@@ -42,6 +42,10 @@ class FakeGrading:
         self.session_status, self.role = 200, "mentor"
         self.course_status = 200
         self.fetch_status = 202
+        self.job_status = 200
+        self.submissions_status = 200
+        self.draft_status = 200
+        self.list_calls = 0
         self.job_states = ["queued", "running", "done"]
         self.error_code: str | None = None
         self.total = 2
@@ -71,14 +75,19 @@ class FakeGrading:
                 else self.job_states[0]
             )
             return _answer(
-                200, {"job": JOB, "status": state, "error_code": self.error_code}
+                self.job_status,
+                {"job": JOB, "status": state, "error_code": self.error_code},
             )
         if path == "/api/courses/6/submissions?page=1":
+            status = (
+                self.submissions_status if self.list_calls == 0 else self.draft_status
+            )
+            self.list_calls += 1
             drafts = self.drafts.pop(0) if len(self.drafts) > 1 else self.drafts[0]
             rows = [{"version": str(uuid.uuid4()), "draft": d} for d in drafts][
                 : self.total
             ]
-            return _answer(200, {"total": self.total, "submissions": rows})
+            return _answer(status, {"total": self.total, "submissions": rows})
         return _answer(404, {"code": "not_found"})
 
 
@@ -370,6 +379,20 @@ def test_a_fetch_that_never_ends_fails_at_the_time_limit() -> None:
     assert code == 1 and steps(result)["fetch"] == ("fail", messages.SMOKE_TIMEOUT)
 
 
+def test_a_refused_job_poll_fails_fetch_without_resetting_the_run() -> None:
+    fake = FakeGrading()
+    fake.job_status = 404
+    code, result, _, fake = run_steps(fake)
+    assert code == 1 and result["status"] == "fail"
+    assert steps(result)["health"][0] == "pass"
+    assert steps(result)["session"][0] == "pass"
+    assert steps(result)["course_access"][0] == "pass"
+    assert steps(result)["fetch"] == ("fail", messages.SMOKE_FETCH_POLL_FAILED)
+    assert any(
+        method == "POST" and path.endswith("/fetch") for method, path, _ in fake.calls
+    )
+
+
 def test_a_fetch_that_cannot_be_queued_fails() -> None:
     fake = FakeGrading()
     fake.fetch_status = 503
@@ -378,6 +401,26 @@ def test_a_fetch_that_cannot_be_queued_fails() -> None:
         "fail",
         messages.SMOKE_FETCH_QUEUE_FAILED,
     )
+
+
+def test_a_refused_submission_list_preserves_the_completed_fetch() -> None:
+    fake = FakeGrading()
+    fake.submissions_status = 404
+    code, result, _, _ = run_steps(fake)
+    assert code == 1 and result["status"] == "fail"
+    assert steps(result)["fetch"][0] == "pass"
+    assert steps(result)["submissions"] == ("fail", messages.SMOKE_LIST_FAILED)
+    assert steps(result)["draft"] == ("not run", messages.SMOKE_NOT_RUN_BEFORE)
+
+
+def test_a_refused_draft_check_preserves_fetch_and_submissions() -> None:
+    fake = FakeGrading()
+    fake.draft_status = 403
+    code, result, _, _ = run_steps(fake, {**STEP_ENV, "GRADING_SMOKE_DRAFTS": "true"})
+    assert code == 1 and result["status"] == "fail"
+    assert steps(result)["fetch"][0] == "pass"
+    assert steps(result)["submissions"][0] == "pass"
+    assert steps(result)["draft"] == ("fail", messages.SMOKE_DRAFT_CHECK_FAILED)
 
 
 def test_drafts_that_are_all_unavailable_fail_and_none_in_time_fails() -> None:
