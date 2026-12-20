@@ -552,9 +552,8 @@ the pages, empty `GRADING_STATIC_DIR` and restart.
 ## Smoke test for the harness (FR-C-08; design row 27, T42)
 
 `python -m grading.smoke` acts as a mentor against a running Grading service, on the course the integration
-harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **Not yet:** the
-steps come in the next pull request; until then the settings, the result and `--check`/`--dry-run` work, and a
-run reports every step `not run` (exit 2).
+harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **NOT VERIFIED:**
+it has only run against a fake service; the first real run is on the lab tools host.
 
 ```
 PYTHONPATH=../../libs python -m grading.smoke             # run the steps
