@@ -61,6 +61,7 @@ from .queue import (
     JobRequest,
     QueueSettings,
     load_queue_settings,
+    still_held,
 )
 from .runner import Failed, Handler, JobContext, Retry
 
@@ -161,6 +162,7 @@ def fetch_course(
     course_id: int,
     keep_going: Callable[[], bool] = lambda: True,
     *,
+    lease_held: Callable[[], bool] | None = None,
     job: Job | None = None,
     queue_settings: QueueSettings | None = None,
     excerpt_settings: ExcerptSettings | None = None,
@@ -175,8 +177,11 @@ def fetch_course(
     assignments = get_assignments(client, course.id)
     keys = _confirmed(database, site_id, course.id)
     first = plan_fetch(course, assignments, {})
-    remember_assignments(database, site_id, course.id, first.assignments)
     wanted = [a for a in first.assignments if a.status == "to_grade"]
+    if not remember_assignments(
+        database, site_id, course.id, first.assignments, held=lease_held
+    ):
+        return FetchSummary(0, 0, sum(1 for a in wanted if a.cmid not in keys))
     ids = [a.assignment_id for a in wanted if a.cmid in keys]
     rows = get_submissions(client, ids) if ids else {}
     plan = plan_fetch(course, assignments, rows, file_reader(client))
@@ -207,12 +212,16 @@ def remember_assignments(
     site_id: str,
     course_id: int,
     assignments: Sequence[AssignmentPlan],
-) -> None:
+    *,
+    held: Callable[[], bool] = lambda: True,
+) -> bool:
     """Replace the course's saved assignment list (`grading.course_assignment`) with what this
     fetch saw, in one transaction: the confirmation page reads it, because the web service never
     calls Moodle. Course structure only. An assignment gone from Moodle leaves the list; its
     confirmed pair, if any, stays in `assignment_key`."""
     with database.transaction():
+        if not held():
+            return False
         database.execute(
             "DELETE FROM grading.course_assignment WHERE site_id = %s AND "
             "moodle_course_id = %s AND NOT (cmid = ANY(%s))",
@@ -241,6 +250,7 @@ def remember_assignments(
                     criteria,
                 ),
             )
+    return True
 
 
 def _confirmed(database: Database, site_id: str, course_id: int) -> dict[int, str]:
@@ -500,6 +510,10 @@ def fetch_handler(
                 job.site_id,
                 job.moodle_course_id,
                 keep_going=lambda: not context.lease_lost.is_set(),
+                lease_held=lambda: (
+                    not context.lease_lost.is_set()
+                    and still_held(database, job, lock=True)
+                ),
                 job=job,
                 queue_settings=load_queue_settings(environ),
                 excerpt_settings=load_excerpt_settings(environ),
