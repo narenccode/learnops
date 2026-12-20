@@ -525,12 +525,14 @@ and 36: validation is queued, not run in the request).
   `idnumber`, message and fix hint. The checker's rules run only on a package that passes B1 (`rules_ran`); `ok` is true
   when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
   be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
+- **Reading it.** `GET /api/packages/{id}/validation` answers `{"version", "state", "result"}` for the current version
+  (`result` is null until there is one), for the same people as the package routes. No page shows it yet.
 - **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
   renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
   worker that stopped runs out. A finished row names no worker.
 - **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
   the new `UPDATE` grant listed above.
-- **Not done.** No route returns the result yet and no page shows it, so FR-S-03 is not complete.
+- **Not done.** No page shows the result, so FR-S-03 is not complete.
 
 **Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
 it, and go back to the earlier code.
