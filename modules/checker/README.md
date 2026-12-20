@@ -118,6 +118,9 @@ harness never opens Studio's database (design item 40). A result is written only
 the page). If the harness itself fails (a timeout, a missing control, no course id), no file is written, the build
 stays pending in Studio and the run says so: run it again. The error notification Moodle shows is not yet seen on
 the real lab; until a deliberately broken backup is run there, only the known notification styles count as a refusal.
+**Known limitation:** a restore that Moodle takes into its queue and never finishes (seen in the lab with a damaged
+`assign.xml`) also writes no file, so the build stays pending. Nothing detects a restore stuck in the queue yet; a check for it
+can come in a later release.
 Without `--build-id` the build stage stays "not run".
 
 You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package, or the
