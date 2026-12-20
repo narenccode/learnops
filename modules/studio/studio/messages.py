@@ -313,10 +313,9 @@ CLI_USAGE = (
     "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
     "Check the command and try again."
 )
-CLI_CONFIG_NOT_YET = (
-    "The --config option is not available in this version of studio validate. "
-    "Run the command without it."
-)
+CLI_CONFIG_UNREADABLE = "The config file {path} cannot be read. Give a small YAML file of option names and values. Keys: {keys}."
+CLI_CONFIG_UNKNOWN = "{path}: unknown key '{key}'. Use only these keys: {keys}."
+CLI_CONFIG_TYPE = "{path}: '{key}' needs {wanted}. Keys: {keys}."
 CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
 CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
 CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."

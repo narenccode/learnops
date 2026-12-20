@@ -8,8 +8,7 @@ checked" every time, so a clean result is never read as a full check.
 `record-restore` records the harness's restore report for a build (FR-S-09): see `restore_results.py`.
 Exit code 1 means the report cannot be recorded for that build; `--undo` sets the build back to pending.
 
-`--config` (design CLI table, decision 0020) is not offered yet: the reader for it lives inside
-modules/checker, and shared code belongs in libs/, not in a copy. The README says so.
+Both take `--config <file>` (decision 0020, `cli_config.py`): a flag beats the file.
 """
 
 from __future__ import annotations
@@ -33,6 +32,7 @@ from audit_log import AuditError
 from pydantic import ValidationError
 
 from . import messages
+from .cli_config import BadConfig, load_options
 from .config import ConfigError as SettingsError
 from .config import Settings, split_idnumbers
 from .db import writable_connection
@@ -93,6 +93,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="the same read-only check; exit 1 if it finds errors",
     )
+    validate.add_argument("--config", help="YAML file; keys: dry-run, check")
     restore = commands.add_parser(
         "record-restore",
         help="Record the harness's restore report for a build.",
@@ -121,7 +122,37 @@ def _parser() -> argparse.ArgumentParser:
     restore.add_argument(
         "--check", action="store_true", help="the same; exit 1 if it cannot be recorded"
     )
+    restore.add_argument(
+        "--config", help="YAML file; keys: dry-run, check, undo, mbz, build-id"
+    )
     return parser
+
+
+# The options each command can also read from its `--config` file.
+_CONFIG_KEYS: dict[str, dict[str, type]] = {
+    "validate": {"dry-run": bool, "check": bool},
+    "record-restore": {
+        "dry-run": bool,
+        "check": bool,
+        "undo": bool,
+        "mbz": str,
+        "build-id": str,
+    },
+}
+
+
+def _apply_config(arguments: argparse.Namespace) -> None:
+    """Fill in from the file what the command line did not give (decision 0020: a flag beats the file)."""
+    if arguments.config is None:
+        return
+    try:
+        options = load_options(Path(arguments.config), _CONFIG_KEYS[arguments.command])
+    except BadConfig as bad:
+        raise _Refused(safe_text(str(bad))) from None
+    for key, value in options.items():
+        name = key.replace("-", "_")
+        if getattr(arguments, name) in (None, False):
+            setattr(arguments, name, value)
 
 
 def _validation_config() -> ValidationConfig:
@@ -290,9 +321,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     _use_utf8_output()
     try:
-        if any(a == "--config" or a.startswith("--config=") for a in arguments):
-            raise _Refused(messages.CLI_CONFIG_NOT_YET)
         parsed = _parser().parse_args(arguments)
+        _apply_config(parsed)
         run = {"record-restore": _record_restore, "validate": _validate}
         return run[parsed.command](parsed)
     except _Refused as refused:
