@@ -450,13 +450,33 @@ GRANT UPDATE (validation_state, validation_result, validation_claimed_by, valida
     ON studio.package_version TO studio_worker;
 ```
 
+### Recording a restore result (FR-S-09, design item 40)
+
+```powershell
+python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that was restored>
+```
+
+The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
+build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
+build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
+`python -m studio record-restore --undo --build-id <build id>` sets the build back to not yet restore-tested; the report
+is not needed. Run it with `STUDIO_DATABASE_URL` set
+to an account with these grants:
+
+```sql
+GRANT USAGE ON SCHEMA studio TO studio_recorder;
+GRANT USAGE ON SCHEMA shared TO studio_recorder;
+GRANT SELECT ON studio.build TO studio_recorder;
+GRANT UPDATE (restore_state, restore_result) ON studio.build TO studio_recorder;
+GRANT INSERT ON shared.audit_log TO studio_recorder;
+```
+
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
   separate pull request.
-- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) and the harness's restore
-  result (`studio record-restore`) are later.
+- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
 - No build was restored in Moodle, and no worker ran on a second host.
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
@@ -627,7 +647,11 @@ author's text in the box, stops further saves and offers to reload; every other 
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
 **Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
+result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
+the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell

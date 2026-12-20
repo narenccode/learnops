@@ -150,7 +150,9 @@ python -m grading write --site moodle53 --course-shortname <name> --approved-onl
   AND state = 'write_queued';`. After a write, the mentor changes or clears the grade in Moodle while it is
   unreleased (manual undo, the guide on #186; steps in the write worker section). LearnOps never releases a
   grade and never writes one back.
-- **Not yet:** the web route `POST /api/courses/{course}/write` (design §6.1), and a lab run.
+- The review page queues the same jobs with `POST /api/courses/{course}/write` (section "Web service"),
+  through the same functions (`jobs/write_queue.py`).
+- **Not yet:** a lab run.
 
 ## The `http_ok` check (PRD C3.5, design §9.3)
 
@@ -444,8 +446,8 @@ PYTHONPATH=../../libs python -m grading.worker write --check     # settings, dat
   send can still be under way when an attempt is marked `unknown`.
 - `--dry-run` and `--check` list only queued write jobs: a write job is never reclaimed, so a crashed one is not
   shown as one the worker would claim.
-- **Not yet:** the web route that queues write jobs (`grading write` queues them from the command line), and
-  the review pages that make the approval events. Tested on fakes only: no lab write through the worker yet.
+- **Not yet:** the review pages that make the approval events (`grading write` and
+  `POST /api/courses/{course}/write` queue the jobs). Tested on fakes only: no lab write through the worker yet.
 - **Undo:** a written grade is undone by the mentor in Moodle while it is unreleased (manual undo, the guide on
   #186); LearnOps does not write it back. The library's write and undo steps were checked on the lab in L4.
 
@@ -595,6 +597,16 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
   `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
   deleted. **Not yet:** the pages.
+- **`POST /api/courses/{course}/write`** (FR-G-06; design §6.1, §10.1; `web/write_route.py`): with the CSRF
+  check, queues one `write` job per version of the course that is fully approved and not stale, with
+  `requested_by` set to the mentor, and moves it to `write_queued`; the jobs and one `write.queue` audit entry
+  (ids and counts) are saved together or not at all. It never calls Moodle and never sends a grade (OPS-10):
+  the write worker checks every precondition, Moodle's included, before its one call, and nothing is ever
+  released. Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
+  `run`, `queued`, `jobs`, `waiting` (not yet approved), `already_queued` (the same approval was queued before;
+  it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
+  `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
+  `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
@@ -639,6 +651,44 @@ PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; ru
 - **Undo:** nothing to undo in Moodle. What the fetch stored for the harness's temporary course is test data;
   the retention command deletes it after `GRADING_RETENTION_DAYS`, or at once with the fetch undo SQL in
   "`grading fetch`" above, using the course id.
+
+## Model comparison study (FR-M-03; design §11.2, §11.4, §12.5)
+
+`python -m grading.bench` is the design's `model-bench`. It drafts every B8.6 grading item with one provider,
+scores the drafts against the B8.4 mentor reference grades and writes a report. Run it once per provider, then
+put the runs side by side. **PROVISIONAL and NOT RUN on a real model:** only the fake provider has been used.
+The local transport is not built yet, and the hosted provider waits for the guide (Q19). The rubric is not
+frozen, so every report says PROVISIONAL.
+
+```
+MODEL_PROVIDER=local PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out ../../out/local
+PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out DIR --check     # calls nothing
+PYTHONPATH=../../libs python -m grading.bench run --set b8.6 --provider local --out DIR --dry-run   # calls nothing
+PYTHONPATH=../../libs python -m grading.bench compare ../../out/local/report.json ../../out/hosted/report.json --out comparison.md
+```
+
+- **Same inputs and prompt for every provider** (module rule 7). Each item is one B8.4 submission, built by the
+  draft job's own `plan_draft` and sent through the draft worker's `run_grade_draft` call (`grade_draft/v1`).
+  The check results are the B8.4 author's expected outcomes (`expected.yaml`): no check and no learner code is
+  run. The report and README excerpts are scrubbed and capped like the fetch worker's. `compare` refuses runs
+  with different prompt versions.
+- **Grading drafts only.** Chapters and summaries are reported as not run (design §12.5, option A, proposed and
+  waiting for the guide). Practice is reported as not run because it is Release 5 stretch work.
+- **Measures (design §11.2, provisional):** within one band, with its 95 % Wilson interval; exact band; mean
+  absolute error; the share more than two bands above the reference; criterion scores exact and wrong by score
+  (the score part of Q48). Reliability: drafts with an unavailable criterion have no total. Transport failures
+  are counted on their own, never as wrong answers. Cost is the sum of `cost_estimate` of the call that gave
+  each draft, so retries are not counted twice; calls without a cost are counted separately.
+- **Not measured:** mentor review time needs the timed session (Q46). The judged part of the wrong-answer rate
+  needs a blinded mentor. `model_interface` has no spend cap yet (PRD A15.5), so agree a budget before a
+  hosted run.
+- **Provider:** `--provider` must match `MODEL_PROVIDER`. There is no silent switch. Every call is logged to
+  `shared.model_calls` through `GRADING_DATABASE_URL`, like a draft worker's call.
+- **Report:** `report.json` and `report.md` in a new folder; an existing folder is refused. Numbers and
+  submission ids only: no submission text, excerpt or model feedback. Nothing goes into
+  `testdata/b8-6-model-comparison/results/` until `rubric.yaml` says `frozen: true`. Exit **0** done, **1**
+  `--check` found a problem (or `compare` found different prompts), **2** a setting or the set is wrong.
+- **Undo:** delete the report folder. The `shared.model_calls` rows stay: they record what was called.
 
 ## Docker (OPS-01, OPS-10)
 
