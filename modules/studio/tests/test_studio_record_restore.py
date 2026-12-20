@@ -75,6 +75,31 @@ def test_without_the_file_or_the_database_it_cannot_run(
     assert main(["record-restore", missing, "--mbz", str(mbz(tmp_path))]) == 2
 
 
+def test_undo_needs_only_the_build_id(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("STUDIO_DATABASE_URL", raising=False)
+    assert main(["record-restore", "--undo", "--build-id", str(uuid4())]) == 2
+    # It got as far as the database: no report and no file were asked for.
+    assert "STUDIO_DATABASE_URL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--undo"],
+        ["--undo", "--build-id", "lab-b8-2-full"],
+        ["--build-id", "0b6f3f0e-4b1a-4c43-9d6e-2f6c2f0a9b11"],
+        [],
+    ],
+)
+def test_a_build_id_is_for_undo_only_and_something_must_name_the_build(
+    arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["record-restore", *arguments]) == 2
+    assert capsys.readouterr().err
+
+
 class World:
     def __init__(self, db: Any, tmp_path: Path) -> None:
         self.db = db
@@ -143,6 +168,14 @@ def test_another_outcome_is_refused_until_the_first_is_undone(world: World) -> N
     assert world.run("--undo") == 0
     assert world.state() == ("pending", None)
     assert world.run(outcome="passed") == 0
+
+
+@needs_database
+def test_a_recorded_result_is_undone_without_the_report(world: World) -> None:
+    assert world.run() == 0
+    assert main(["record-restore", "--undo", "--build-id", str(world.build)]) == 0
+    assert world.state() == ("pending", None)
+    assert world.audit() == 2
 
 
 @needs_database

@@ -98,7 +98,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Record the harness's restore report for a build.",
     )
     restore.add_argument(
-        "report", help="restore-<build id>-<version>.json from the harness"
+        "report",
+        nargs="?",
+        help="restore-<build id>-<version>.json from the harness",
+    )
+    restore.add_argument(
+        "--build-id", help="with --undo: the build to reset, instead of a report"
     )
     restore.add_argument(
         "--mbz", help="the file that was restored; it must be the build's"
@@ -205,6 +210,22 @@ def _restore_report(path: Path) -> tuple[UUID, RestoreReport]:
         raise _Refused(messages.CLI_RESTORE_BAD_REPORT.format(path=shown)) from None
 
 
+def _restore_target(
+    arguments: argparse.Namespace,
+) -> tuple[UUID, RestoreReport | None]:
+    """The build to change, and the report to record (None for an undo by build id)."""
+    if arguments.build_id is None:
+        if arguments.report is None:
+            raise _Refused(messages.CLI_RESTORE_NEEDS_REPORT)
+        return _restore_report(Path(arguments.report))
+    if not arguments.undo or arguments.report is not None:
+        raise _Refused(messages.CLI_RESTORE_BUILD_ID_FOR_UNDO)
+    try:
+        return UUID(arguments.build_id), None
+    except ValueError:
+        raise _Refused(messages.CLI_RESTORE_BAD_BUILD_ID) from None
+
+
 def _file_digest(path: Path) -> str:
     digest = hashlib.sha256()
     try:
@@ -223,7 +244,7 @@ def _file_digest(path: Path) -> str:
 def _record_restore(arguments: argparse.Namespace) -> int:
     if arguments.dry_run and arguments.check:
         raise _Refused(messages.CLI_DRY_RUN_AND_CHECK)
-    build_id, report = _restore_report(Path(arguments.report))
+    build_id, report = _restore_target(arguments)
     digest = None
     if not arguments.undo:
         if arguments.mbz is None:
@@ -255,7 +276,7 @@ def _record_restore(arguments: argparse.Namespace) -> int:
     except (psycopg.Error, AuditError, OSError):
         # The error's own text can hold the database address.
         raise _Refused(messages.CLI_RESTORE_DATABASE_FAILED) from None
-    outcome = "pending" if arguments.undo else report.outcome
+    outcome = "pending" if arguments.undo or report is None else report.outcome
     if not changed:
         text = messages.CLI_RESTORE_UNCHANGED
     else:

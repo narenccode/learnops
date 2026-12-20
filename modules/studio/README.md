@@ -459,7 +459,8 @@ python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that
 The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
 build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
 build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
-the same command with `--undo` sets the build back to not yet restore-tested. Run it with `STUDIO_DATABASE_URL` set
+`python -m studio record-restore --undo --build-id <build id>` sets the build back to not yet restore-tested; the report
+is not needed. Run it with `STUDIO_DATABASE_URL` set
 to an account with these grants:
 
 ```sql

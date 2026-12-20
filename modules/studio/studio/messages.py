@@ -616,6 +616,13 @@ RESTORE_OTHER_FILE = (
 )
 RESTORE_OTHER_OUTCOME = "The build is already recorded as {outcome}. If that was wrong, run record-restore --undo first."
 CLI_RESTORE_BAD_REPORT = "{path} is not a restore report of the harness (build_id, moodle_version, outcome, message)."
+CLI_RESTORE_NEEDS_REPORT = (
+    "Give the harness's report file, or for --undo the build with --build-id <id>."
+)
+CLI_RESTORE_BUILD_ID_FOR_UNDO = "--build-id is only for --undo, without a report file. Run it again with one or the other."
+CLI_RESTORE_BAD_BUILD_ID = (
+    "--build-id is not a build id of Studio. Copy the id from the build's history."
+)
 CLI_RESTORE_NEEDS_FILE = (
     "Name the restored file with --mbz, so that it can be checked against the build."
 )
