@@ -476,6 +476,29 @@ SMOKE_PLAN: Final = (
     "the review list{drafts}. Nothing is ever written to Moodle. Nothing was queued."
 )
 SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
+SMOKE_OK: Final = "ok"
 SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
 SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
-SMOKE_NOT_RUN_NO_STEPS: Final = "the steps are not built yet"
+SMOKE_NOT_RUN_REFUSED: Final = (
+    "the service refused the session or the course is not set up"
+)
+SMOKE_NOT_RUN_BEFORE: Final = "an earlier step failed"
+SMOKE_NOT_RUN_NOTHING_STORED: Final = "nothing was stored: no assignment of the course is confirmed for Grading, or none was submitted"
+SMOKE_NOT_RUN_DRAFTS_OFF: Final = "needs the model: set GRADING_SMOKE_DRAFTS=true"
+SMOKE_NOT_RUN_NO_SUBMISSION: Final = "no stored submission to draft"
+SMOKE_NOT_RUN_WRITE: Final = (
+    "the smoke test never writes to Moodle (a mentor approves every grade)"
+)
+SMOKE_HEALTH_FAILED: Final = "the service did not answer /health with its database ok"
+SMOKE_SESSION_FAILED: Final = "the session could not be checked"
+SMOKE_COURSE_FAILED: Final = "the course could not be opened"
+SMOKE_FETCH_QUEUE_FAILED: Final = "the fetch could not be queued"
+SMOKE_FETCH_POLL_FAILED: Final = "the fetch job status could not be checked"
+SMOKE_FETCH_ENDED: Final = "the fetch job ended as {status}"
+SMOKE_FETCH_ENDED_CODE: Final = "the fetch job ended as {status} ({code})"
+SMOKE_STORED: Final = "{total} submission version(s) stored"
+SMOKE_LIST_FAILED: Final = "the review list could not be read"
+SMOKE_DRAFT_UNAVAILABLE: Final = "the model gave no usable draft"
+SMOKE_DRAFT_CHECK_FAILED: Final = "the draft status could not be checked"
+SMOKE_TIMEOUT: Final = "did not finish within the time limit"
+SMOKE_STEP_FAILED: Final = "the step failed"

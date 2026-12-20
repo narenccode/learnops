@@ -602,9 +602,8 @@ the pages, empty `GRADING_STATIC_DIR` and restart.
 ## Smoke test for the harness (FR-C-08; design row 27, T42)
 
 `python -m grading.smoke` acts as a mentor against a running Grading service, on the course the integration
-harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **Not yet:** the
-steps come in the next pull request; until then the settings, the result and `--check`/`--dry-run` work, and a
-run reports every step `not run` (exit 2).
+harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **NOT VERIFIED:**
+it has only run against a fake service; the first real run is on the lab tools host.
 
 ```
 PYTHONPATH=../../libs python -m grading.smoke             # run the steps
@@ -619,13 +618,14 @@ PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; ru
   it asks for is the one fetch.
 - **`not run`, not a failure:** `submissions` when the fetch stored nothing (no assignment of the course is
   confirmed for Grading yet, or none was submitted); `draft` unless `GRADING_SMOKE_DRAFTS=true` (it needs the
-  model), or with nothing to draft. A refused session (not a mentor, or 401) or course (403, 404: not linked,
-  not this mentor's) makes the whole test `not run`.
+  model), or with nothing to draft. A refused session (not a mentor, or 401) or the initial course-access check
+  (403, 404: not linked, not this mentor's) makes the whole test `not run`. After course access passes, a refusal
+  fails the current fetch, submissions or draft step; earlier completed steps keep their result.
 - **Result:** the same shape as Video's smoke test, so the harness reads both alike. The last line of stdout is
   one JSON object, `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`, with fixed
   phrases and the service's own error codes only: no address, token or path. Exit **0** pass, **1** fail (a step
   failed or the time limit ran out; the steps after it are `not run`), **2** not run (a setting is missing or
-  wrong, or the session or course was refused).
+  wrong, or the initial session or course access was refused).
 - **Settings,** from the environment only, never the command line (in `.env.example`):
   `GRADING_SMOKE_BASE_URL` (https, optionally with the proxy's prefix such as `/grading`; plain http only for
   localhost, 127.0.0.1 and [::1], because the session goes with every request), `GRADING_SMOKE_SESSION` (the

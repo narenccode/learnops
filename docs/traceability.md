@@ -3304,15 +3304,18 @@ Removing a grant, granting DELETE on `approval` or SELECT on all of `shared.mode
 row locks back in the fetch or retention, and removing the attribute reset, the membership check or the
 ownership check each make a test fail.
 
-## Grading smoke test (`modules/grading/grading/smoke`), FR-C-08 (Grading's side), design row 27, T42: part 1
+## Grading smoke test (`modules/grading/grading/smoke`), FR-C-08 (Grading's side), design row 27, T42: part 2
 
-The guide decided on 20 Dec 2026 (#112) that the harness calls one grading smoke-test command. This part adds the
-command's settings, its result (the same shape as Video's smoke test) and `--check`/`--dry-run`; the steps come in
-the next pull request, and until then a run is `not run`. Tests in `modules/grading/tests/test_grading_smoke.py`. Wiring it
+The guide decided on 20 Dec 2026 (#112) that the harness calls one grading smoke-test command. Same result shape
+as Video's smoke test. Tests in `modules/grading/tests/test_grading_smoke.py`, against a fake service; **not verified**
+on the lab yet. Wiring it
 into `checker integration` is the harness owner's change.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
-| FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
+| FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2 | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps` | — | Apply |
+| FR-C-08, T42: health, session, course, one fetch, the review list and (when switched on) a draft, in order; never a write to Moodle | `test_a_run_passes_each_step_in_order_and_never_writes`, `test_drafts_are_not_run_unless_switched_on`, `test_nothing_stored_is_not_run_not_a_failure` | — | Apply |
+| FR-C-08: a failed step fails the test and the steps after it are `not run`; only the service's stable codes reach the result | `test_a_service_whose_database_is_down_fails_at_health`, `test_an_unreachable_service_fails_at_health`, `test_a_fetch_that_ends_badly_fails_with_only_its_stable_code`, `test_a_fetch_that_never_ends_fails_at_the_time_limit`, `test_a_fetch_that_cannot_be_queued_fails`, `test_a_refused_job_poll_fails_fetch_without_resetting_the_run`, `test_a_refused_submission_list_preserves_the_completed_fetch`, `test_a_refused_draft_check_preserves_fetch_and_submissions`, `test_drafts_that_are_all_unavailable_fail_and_none_in_time_fails`, `test_a_service_that_stops_answering_fails_the_step_it_was_in`, `test_a_server_error_on_the_course_fails_rather_than_being_refused` | — | Apply |
+| FR-C-08, SEC-09: refusal during the initial session or course-access check is `not run` and queues nothing; after that, a refusal fails only the current step and retains earlier results; the change carries CSRF and Origin | `test_a_refused_session_or_course_is_not_run`, `test_a_refused_job_poll_fails_fetch_without_resetting_the_run`, `test_a_refused_submission_list_preserves_the_completed_fetch`, `test_a_refused_draft_check_preserves_fetch_and_submissions`, `test_the_session_goes_as_the_cookie_and_the_change_carries_csrf_and_origin` | — | Apply |
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
