@@ -1,4 +1,9 @@
-"""Course-scoped job progress and queued-job cancellation (design §6.1; UI-04, OPS-06)."""
+"""Course-scoped job list, job progress and queued-job cancellation (design §6.1; UI-04, OPS-06).
+
+The list is what the status page shows: the course's jobs, newest first, with attempts and the
+worker's last heartbeat, so a mentor can leave and come back (UI-04). Like progress, it never
+returns a job's payload (it can hold a learner's link), the requester or the lease owner.
+"""
 
 from __future__ import annotations
 
@@ -7,9 +12,9 @@ import math
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
@@ -18,6 +23,18 @@ from audit_log import AuditEntry, record
 from .course_access import CourseAccess, refused
 
 log = logging.getLogger("grading.web")
+
+STATUSES: Final = ("queued", "running", "done", "failed", "cancelled")
+LIST_DEFAULT: Final = 50
+LIST_MAX: Final = 200
+# The worker's heartbeat of a job's lease owner ("worker@host#n"); null when no worker holds it.
+_COLUMNS: Final = (
+    "j.id, j.type, j.status, j.attempts, j.max_attempts, "
+    "j.run_after, j.created_at, j.started_at, j.finished_at, j.error_code, "
+    "(SELECT max(h.last_seen) FROM grading.worker_heartbeat h "
+    "WHERE h.worker = split_part(j.lease_owner, '@', 1) "
+    "AND h.host = split_part(split_part(j.lease_owner, '@', 2), '#', 1))"
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +50,7 @@ class JobProgress:
     finished_at: datetime | None
     error_code: str | None
     worker_last_seen: datetime | None
+    version: uuid.UUID | None = None  # the submission version the job is about, if any
 
 
 class JobsDown(Exception):
@@ -41,6 +59,12 @@ class JobsDown(Exception):
 
 class Jobs(Protocol):
     def get(self, access: CourseAccess, job_id: uuid.UUID) -> JobProgress | None: ...
+
+    def recent(
+        self, access: CourseAccess, status: str | None, limit: int
+    ) -> tuple[list[JobProgress], bool]:
+        """The course's newest jobs (all, or one status), and whether there are more."""
+        ...
 
     def cancel_queued(self, access: CourseAccess, job_id: uuid.UUID) -> str: ...
 
@@ -69,11 +93,7 @@ class PostgresJobs:
         try:
             with self._connect(read_only=True) as conn:
                 row = conn.execute(
-                    "SELECT j.id, j.type, j.status, j.attempts, j.max_attempts, "
-                    "j.run_after, j.created_at, j.started_at, j.finished_at, j.error_code, "
-                    "(SELECT max(h.last_seen) FROM grading.worker_heartbeat h "
-                    "WHERE h.worker = split_part(j.lease_owner, '@', 1) "
-                    "AND h.host = split_part(split_part(j.lease_owner, '@', 2), '#', 1)) "
+                    f"SELECT {_COLUMNS}, j.version_id "
                     "FROM grading.job j WHERE j.id = %s AND j.site_id = %s "
                     "AND j.moodle_course_id = %s",
                     (job_id, access.course.site_id, access.course.moodle_course_id),
@@ -85,6 +105,33 @@ class PostgresJobs:
             )
             raise JobsDown() from None
         return None if row is None else JobProgress(*row)
+
+    def recent(
+        self, access: CourseAccess, status: str | None, limit: int
+    ) -> tuple[list[JobProgress], bool]:
+        course = access.course
+        try:
+            with self._connect(read_only=True) as conn:
+                rows = conn.execute(
+                    f"SELECT {_COLUMNS}, j.version_id FROM grading.job j "
+                    "WHERE j.site_id = %s AND j.moodle_course_id = %s "
+                    "AND (%s::text IS NULL OR j.status = %s::text) "
+                    "ORDER BY j.created_at DESC, j.id DESC LIMIT %s",
+                    (
+                        course.site_id,
+                        course.moodle_course_id,
+                        status,
+                        status,
+                        limit + 1,
+                    ),
+                ).fetchall()
+        except Exception as error:  # noqa: BLE001 - driver text can contain the DB address
+            log.warning(
+                "job list unavailable",
+                extra={"action": "job.list", "error_type": type(error).__name__},
+            )
+            raise JobsDown() from None
+        return [JobProgress(*row) for row in rows[:limit]], len(rows) > limit
 
     def cancel_queued(self, access: CourseAccess, job_id: uuid.UUID) -> str:
         """Cancel only a queued job. Running handlers cannot be safely interrupted by this route."""
@@ -134,8 +181,55 @@ class PostgresJobs:
         return "cancelled"
 
 
+def _view(job: JobProgress) -> dict[str, Any]:
+    return {
+        "job": str(job.id),
+        "type": job.type,
+        "status": job.status,
+        "version": None if job.version is None else str(job.version),
+        "attempts": job.attempts,
+        "max_attempts": job.max_attempts,
+        "run_after": job.run_after,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "finished_at": job.finished_at,
+        "error_code": job.error_code,
+        "worker_last_seen": job.worker_last_seen,
+    }
+
+
 def add_jobs_routes(app: FastAPI, jobs: Jobs | None) -> None:
     access, csrf = app.state.require_course_access, app.state.require_csrf
+
+    @app.get("/api/courses/{course}/jobs")
+    def job_list(
+        checked: CourseAccess = Depends(access),
+        status: str | None = Query(default=None),
+        limit: str | None = Query(default=None),
+    ) -> Any:
+        # Checked here, not by FastAPI, so a bad value is answered in our error shape and is
+        # never repeated back (UI-05).
+        if status is not None and status not in STATUSES:
+            raise refused(400, "bad_job_filter")
+        size = LIST_DEFAULT
+        if limit is not None:
+            if (
+                not limit.isascii()
+                or not limit.isdigit()
+                or not 1 <= int(limit) <= LIST_MAX
+            ):
+                raise refused(400, "bad_job_filter")
+            size = int(limit)
+        if jobs is None:
+            raise refused(503, "database_not_configured")
+        try:
+            found, more = jobs.recent(checked, status, size)
+        except JobsDown:
+            raise refused(503, "database_unavailable") from None
+        return JSONResponse(
+            jsonable_encoder({"jobs": [_view(j) for j in found], "more": more}),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/api/courses/{course}/jobs/{job_id}")
     def progress(job_id: uuid.UUID, checked: CourseAccess = Depends(access)) -> Any:
@@ -148,22 +242,7 @@ def add_jobs_routes(app: FastAPI, jobs: Jobs | None) -> None:
         if job is None:
             raise refused(404, "job_not_found")
         return JSONResponse(
-            jsonable_encoder(
-                {
-                    "job": str(job.id),
-                    "type": job.type,
-                    "status": job.status,
-                    "attempts": job.attempts,
-                    "max_attempts": job.max_attempts,
-                    "run_after": job.run_after,
-                    "created_at": job.created_at,
-                    "started_at": job.started_at,
-                    "finished_at": job.finished_at,
-                    "error_code": job.error_code,
-                    "worker_last_seen": job.worker_last_seen,
-                }
-            ),
-            headers={"Cache-Control": "no-store"},
+            jsonable_encoder(_view(job)), headers={"Cache-Control": "no-store"}
         )
 
     @app.post(

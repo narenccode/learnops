@@ -450,7 +450,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   the last 120 s (proposed: the default job lease). No session needed, no other data. `status` is
   `degraded` when the database is not set or does not answer; the answer is still HTTP 200.
 - `GET /api/session`: your role and course from the LTI gateway's session (tool `grading`), never your
-  name, email or `sub`. A learner or any other role is refused (EXT-07).
+  name, email or `sub`. A learner or any other role is refused (EXT-07). It also returns `csrf_token`: the
+  pages send it back in `X-LearnOps-CSRF` on every change (SEC-09). It is derived from the session cookie
+  (which the page cannot read), is never logged, and the answer is not cached.
 - Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
   (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
   and course id of a checked session; never the path, query, cookie or a name.
@@ -477,25 +479,60 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
+- **`GET /api/courses/{course}/jobs`** (UI-04, design §6.1): the status page's list: the course's jobs,
+  newest first, each as below, and `more` (true when older jobs were left out). `?status=` one of queued,
+  running, done, failed, cancelled; `?limit=` 1 to 200 (default 50). Anything else is 400 `bad_job_filter`,
+  never repeated back. Read-only.
 - **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
-  type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
-  heartbeat. It never returns the job payload or lease owner. The response is not cached.
+  type, status, the submission version it is about (`version`, or null), attempts, schedule and lifecycle
+  times, stable error code, and the matching worker's last heartbeat. It never returns the job payload,
+  the requester or the lease owner. The response is not cached.
 - **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
   job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
   409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
 - **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
   course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
   version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
-  draft set's status, its total (only when every criterion has a score), and how many criteria are flagged
+  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), and how many criteria are flagged
   or unavailable. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
 - **`GET /api/courses/{course}/submissions/{version}`**: per criterion, its name, points and full-marks text;
   the draft (score, status, flags, evidence with quotes, feedback); its check results; and the current
   decision (the latest approval event: id, action, score, feedback), whose id a decision sends back as
-  `based_on_event_id`. Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
+  `based_on_event_id`. **`preview`**: the total, the points total and the exact feedback text the write
+  would send, built by the write worker's own function (`write_job.comment_text`): each criterion's decision,
+  or its draft before one. It is null while a criterion has no score, is rejected or is out of range, and for
+  a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
-  Both are read-only (the view writes only its audit entry) and not cached. **Not yet:** the decision routes
-  (approve, edit, reject, revoke), bulk approve, the exact text and total to be written, and the pages.
+  Both are read-only (the view writes only its audit entry) and not cached.
+- **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
+  **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
+  both need the CSRF check. A version is approved in bulk only when it is clean: not stale, not queued or
+  written; its latest draft set that is not discarded (the one the review view shows) is usable with a draft for every criterion; every draft is `ok` (none
+  flagged or unavailable: the guide's pilot rule, 26 Nov 2026); and no criterion is decided yet. Then one
+  `approve` event per criterion keeps the drafted score and feedback (before and after are the same), the
+  version becomes `approved`, and one audit entry (`approval.approve_all` or `approval.approve_unchanged`,
+  ids and the criteria count) is written, all in one transaction. The version row is locked and the
+  approval table's unique index refuses a second first decision, so two mentors at once approve once.
+  `approve-all` names the draft set the page showed: after a redraft it is refused with `draft_changed`;
+  otherwise `needs_review`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
+  why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason.
+  **Undo:** events are never deleted; a mentor revokes a decision (below).
+- **`POST /api/courses/{course}/submissions/{version}/criteria/{key}/approve`**, **`/edit`**, **`/reject`**
+  and **`/revoke`** (FR-G-05, FR-G-07; design §5.3, §6.1; `web/decision_route.py`): one criterion, with the
+  CSRF check. Body: `based_on_event_id` (the decision's `event` from the detail view, null before the first),
+  optionally `draft_set` (the set the page showed), and for `edit` a `score` from 0 to the criterion's points
+  and `feedback` (text, at most 10000 characters). Each saves one append-only event with the score and
+  feedback before and after; `approve` keeps the current values, `reject` and `revoke` keep none. If
+  `based_on_event_id` is not the criterion's latest event, someone else decided meanwhile: 409
+  `edit_conflict`, nothing saved, and the page keeps what was typed. The version becomes `approved` when
+  every criterion's latest event is an approve or edit, and goes back to `drafted` when one is not. Audited as
+  `approval.approve` (`.edit`, `.reject`, `.revoke`) with ids only. Other refusals: `no_score` (approve with
+  no drafted score: use edit), `decision_unchanged`, `nothing_to_revoke`, `bad_score`, `bad_feedback`,
+  `bad_decision` (a body that cannot be read; never repeated), `criterion_not_found`, `no_usable_draft`
+  (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
+  `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
+  deleted. **Not yet:** the pages.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.

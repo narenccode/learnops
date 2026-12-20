@@ -86,6 +86,18 @@ def package_report(folder: Path) -> Report:
     return _check(folder, timezone, _run_date(None, timezone), None)
 
 
+def backup_report(path: Path) -> tuple[Report | None, str]:
+    """The report of a backup, dated today in the site time zone; no report and the reason if unreadable.
+
+    A time zone that is not set still stops the run: that is a setting, not the backup's fault."""
+    timezone = _timezone()
+    run_date = _run_date(None, timezone)
+    try:
+        return check_backup(path, run_date), ""
+    except UsageError as unreadable:
+        return None, str(unreadable)
+
+
 def _check(
     folder: Path,
     timezone: str,

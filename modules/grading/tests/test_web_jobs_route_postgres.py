@@ -196,3 +196,68 @@ def test_audit_failure_rolls_back_job_cancellation(db: Any) -> None:
         "SELECT status FROM grading.job WHERE id = %s", (job_id,)
     ).fetchone() == ("queued",)
     assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0
+
+
+# --- the job list: the status page (UI-04) --------------------------------------------------------
+
+
+def test_the_job_list_holds_only_this_courses_jobs_newest_first(db: Any) -> None:
+    first, second = queue(db), queue(db)
+    db.execute(
+        "UPDATE grading.job SET created_at = now() - interval '1 hour' WHERE id = %s",
+        (first,),
+    )
+    queue(db, course_id=7)
+    queue(db, site_id="moodle45")
+    body = client(PostgresJobs(URL, 5.0)).get("/api/courses/6/jobs").json()
+    assert [j["job"] for j in body["jobs"]] == [str(second), str(first)]
+    assert body["more"] is False
+    for job in body["jobs"]:
+        assert "payload" not in job and "lease_owner" not in job
+        assert "requested_by" not in job and "mentor-sub-1" not in str(job)
+
+
+def test_the_job_list_filters_by_status_and_says_when_there_are_more(db: Any) -> None:
+    jobs = [queue(db) for _ in range(3)]
+    db.execute(
+        "UPDATE grading.job SET status = 'cancelled', finished_at = now() WHERE id = %s",
+        (jobs[0],),
+    )
+    store = PostgresJobs(URL, 5.0)
+    access = CourseAccess(MENTOR, CourseLink("moodle53", 6, "DEMO"))
+    cancelled, more = store.recent(access, "cancelled", 50)
+    assert [j.id for j in cancelled] == [jobs[0]] and more is False
+    two, more = store.recent(access, None, 2)
+    assert len(two) == 2 and more is True
+    three, more = store.recent(access, None, 3)
+    assert len(three) == 3 and more is False
+
+
+def test_the_job_list_shows_the_version_and_the_workers_heartbeat(db: Any) -> None:
+    job_id = queue(db)
+    db.execute(
+        "UPDATE grading.job SET status = 'running', lease_owner = 'fetch@tools-1#ab12', "
+        "lease_expires_at = now() + interval '2 minutes' WHERE id = %s",
+        (job_id,),
+    )
+    db.execute(
+        "INSERT INTO grading.worker_heartbeat (worker, host) VALUES ('fetch', 'tools-1')"
+    )
+    from test_web_review_route_postgres import version
+
+    v = version(db, learner=8101)
+    about = JobQueue(db, QueueSettings()).enqueue(
+        JobRequest(
+            run_id=uuid.uuid4(),
+            type="draft",
+            site_id="moodle53",
+            moodle_course_id=6,
+            version_id=v,
+            idempotency_key=f"draft:{v}",
+        )
+    )
+    shown = client(PostgresJobs(URL, 5.0)).get("/api/courses/6/jobs").json()["jobs"]
+    by_id = {j["job"]: j for j in shown}
+    assert by_id[str(job_id)]["worker_last_seen"] is not None
+    assert by_id[str(job_id)]["version"] is None
+    assert by_id[str(about.id)]["version"] == str(v)
