@@ -541,7 +541,9 @@ slug made from the course's short name is used.
   | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
   | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
 
-  Not verified: a real large course, the route as a whole, or several imports at once. No page uploads a backup yet.
+  Not verified: a real large course, the route as a whole, or several imports at once.
+- **Page:** "Import a Moodle backup" on the package list sends the file, shows the counts and every item of `report`, links
+  to the new package and reads the list again.
 
 ## Validation of stored versions (FR-S-03, part)
 
