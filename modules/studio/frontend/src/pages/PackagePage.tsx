@@ -29,6 +29,7 @@ export function PackagePage({ id }: { id: string }) {
           {state.data.current !== null && (
             <p className="actions">
               <a href={`#/packages/${state.data.id}/outline`}>{strings.openOutline}</a>
+              <a href={`#/packages/${state.data.id}/builds`}>{strings.openBuilds}</a>
               <a href={`${API}api/packages/${state.data.id}/export`}>{strings.download}</a>
             </p>
           )}

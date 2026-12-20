@@ -154,6 +154,10 @@ QUEUE_SETTING_RANGE: Final = (
     "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
     "to use the default ({default})."
 )
+SIMILARITY_THRESHOLD_RANGE: Final = (
+    "{name} must be a number above 0 and at most 1, with at most three decimals (for example 0.45). "
+    "Fix it in the environment, or remove it to use the default ({default})."
+)
 
 # --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
 # Every refusal is {code, message, hint}: what happened, then what to do next.
@@ -340,6 +344,11 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_NO_MODEL_LOG: Final = (
+    "The database account cannot add to the model call log (INSERT on shared.model_calls), so "
+    "no draft could be recorded. Ask the database owner to apply "
+    "modules/grading/db/grading_app_role.sql, then run the check again."
+)
 WORKER_CHECK_OK_DRAFT: Final = (
     "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
     "MODEL_PROVIDER is {provider}. No model was called."
@@ -467,6 +476,109 @@ SMOKE_PLAN: Final = (
     "the review list{drafts}. Nothing is ever written to Moodle. Nothing was queued."
 )
 SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
+SMOKE_OK: Final = "ok"
 SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
 SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
-SMOKE_NOT_RUN_NO_STEPS: Final = "the steps are not built yet"
+SMOKE_NOT_RUN_REFUSED: Final = (
+    "the service refused the session or the course is not set up"
+)
+SMOKE_NOT_RUN_BEFORE: Final = "an earlier step failed"
+SMOKE_NOT_RUN_NOTHING_STORED: Final = "nothing was stored: no assignment of the course is confirmed for Grading, or none was submitted"
+SMOKE_NOT_RUN_DRAFTS_OFF: Final = "needs the model: set GRADING_SMOKE_DRAFTS=true"
+SMOKE_NOT_RUN_NO_SUBMISSION: Final = "no stored submission to draft"
+SMOKE_NOT_RUN_WRITE: Final = (
+    "the smoke test never writes to Moodle (a mentor approves every grade)"
+)
+SMOKE_HEALTH_FAILED: Final = "the service did not answer /health with its database ok"
+SMOKE_SESSION_FAILED: Final = "the session could not be checked"
+SMOKE_COURSE_FAILED: Final = "the course could not be opened"
+SMOKE_FETCH_QUEUE_FAILED: Final = "the fetch could not be queued"
+SMOKE_FETCH_POLL_FAILED: Final = "the fetch job status could not be checked"
+SMOKE_FETCH_ENDED: Final = "the fetch job ended as {status}"
+SMOKE_FETCH_ENDED_CODE: Final = "the fetch job ended as {status} ({code})"
+SMOKE_STORED: Final = "{total} submission version(s) stored"
+SMOKE_LIST_FAILED: Final = "the review list could not be read"
+SMOKE_DRAFT_UNAVAILABLE: Final = "the model gave no usable draft"
+SMOKE_DRAFT_CHECK_FAILED: Final = "the draft status could not be checked"
+SMOKE_TIMEOUT: Final = "did not finish within the time limit"
+SMOKE_STEP_FAILED: Final = "the step failed"
+
+# The model comparison study, `python -m grading.bench` (FR-M-03; design §11.2, §11.4, §12.5).
+BENCH_NOT_RUN_SCOPE: Final = (
+    "not run: the Release 4 report covers grading drafts only (design §12.5, option A, "
+    "proposed; waiting for the guide)"
+)
+BENCH_NOT_RUN_STRETCH: Final = (
+    "not run: practice drafts are stretch work (FR-S-12, Release 5)"
+)
+BENCH_SET_FILE: Final = "Could not read {path} ({error}). Check that the B8.6 and B8.4 test sets are complete."
+BENCH_SET_SHAPE: Final = "{path} does not match its marking table or the set's form. Fix the test data, then run again."
+BENCH_CHECK_EVIDENCE: Final = (
+    "{result} (the B8.4 author's expected outcome; the check itself was not run)"
+)
+BENCH_NOTE_REFERENCE: Final = (
+    "Reference grades: {mentor}, a student acting as mentor (a recorded deviation from PRD B8.4 "
+    "and G-5)."
+)
+BENCH_NOTE_CHECKS: Final = (
+    "Check results are the B8.4 author's expected outcomes, the same for every provider: no check "
+    "and no learner code was run (the sandbox, FR-G-02, is not built)."
+)
+BENCH_NOTE_REVIEW_TIME: Final = "Mentor review time: not measured. It needs the timed review session of design §11.2 (Q46)."
+BENCH_NOTE_WRONG: Final = (
+    "Wrong-answer rate: only its score part is computed (Q48). Whether evidence and feedback are "
+    "supported needs a blinded mentor's review."
+)
+BENCH_NOTE_SPEND_CAP: Final = "Spend cap: model_interface has none yet (PRD A15.5). Agree a budget before a hosted run."
+BENCH_PROVISIONAL_BANNER: Final = (
+    "PROVISIONAL: the B8.6 set or its rubric is not fixed (rubric.yaml frozen: false). These "
+    "numbers are not the comparison report."
+)
+BENCH_PLAN: Final = (
+    "Would draft {calls} of {items} B8.6 grading items with provider {provider} (about {tokens} "
+    "input tokens, before the prompt) and write report.json and report.md to {out}. Nothing was called."
+)
+BENCH_PLAN_NOT_RUN: Final = "{task}: {why}"
+BENCH_CHECK_SET: Final = "set: ok, {items} grading items built from the test data"
+BENCH_CHECK_PROVIDER_OK: Final = "provider: ok, {name}"
+BENCH_CHECK_PROVIDER_FAIL: Final = "provider: not available. {error}"
+BENCH_CHECK_DATABASE_OK: Final = "database: ok"
+BENCH_CHECK_RUBRIC: Final = "rubric: {state}"
+BENCH_NO_DATABASE: Final = (
+    "database: GRADING_DATABASE_URL is not set. Every model call is logged to shared.model_calls; "
+    "set it, then run again."
+)
+BENCH_DATABASE_DOWN: Final = "database: did not answer ({kind}). Check that it is running and reachable. Nothing was called."
+BENCH_PROVIDER_MISMATCH: Final = (
+    "--provider is {flag} but MODEL_PROVIDER is {env}. Set MODEL_PROVIDER={flag} for this run. "
+    "Nothing was called."
+)
+BENCH_OUT_NOT_EMPTY: Final = (
+    "{path} already exists. Name a new folder or file; nothing is overwritten."
+)
+BENCH_OUT_RESULTS_NOT_FROZEN: Final = (
+    "The rubric is not frozen, so nothing may go into the set's results folder. Name a folder "
+    "outside testdata/b8-6-model-comparison/results."
+)
+BENCH_DONE: Final = (
+    "Drafted {drafted} of {items} items ({failures} transport failures). Report: {out}. "
+    "Undo: delete that folder."
+)
+BENCH_REPORT_UNREADABLE: Final = (
+    "{path} is not a model-bench report ({error}). Give the report.json of a run."
+)
+BENCH_COMPARE_PROMPTS: Final = (
+    "The runs used different prompt versions ({versions}). A comparison needs the same prompts for "
+    "every provider (module rule 7): run them again with one version."
+)
+BENCH_COMPARE_OK: Final = "{count} reports can be compared."
+
+# The worker containers' health check (`python -m grading.worker_health <kind>`; PRD OPS-03).
+WORKER_HEALTH_USAGE: Final = "unhealthy: give one worker kind ({kinds}). Fix the health check command in compose.yaml."
+WORKER_HEALTH_NO_DATABASE: Final = "unhealthy: GRADING_DATABASE_URL is not set. Set it in .env, then restart the container."
+WORKER_HEALTH_DATABASE_DOWN: Final = "unhealthy: the database did not answer ({error_type}). Check that it is running and reachable."
+WORKER_HEALTH_STALE: Final = (
+    "unhealthy: no {kind} heartbeat from this container in {seconds} s. "
+    "See `docker compose logs` for this worker."
+)
+WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"

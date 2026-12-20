@@ -396,7 +396,7 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. The command `studio import-mbz` and the upload route are later
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
 slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
@@ -479,13 +479,33 @@ GRANT UPDATE (validation_state, validation_result, validation_claimed_by, valida
     ON studio.package_version TO studio_worker;
 ```
 
+### Recording a restore result (FR-S-09, design item 40)
+
+```powershell
+python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that was restored>
+```
+
+The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
+build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
+build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
+`python -m studio record-restore --undo --build-id <build id>` sets the build back to not yet restore-tested; the report
+is not needed. Run it with `STUDIO_DATABASE_URL` set
+to an account with these grants:
+
+```sql
+GRANT USAGE ON SCHEMA studio TO studio_recorder;
+GRANT USAGE ON SCHEMA shared TO studio_recorder;
+GRANT SELECT ON studio.build TO studio_recorder;
+GRANT UPDATE (restore_state, restore_result) ON studio.build TO studio_recorder;
+GRANT INSERT ON shared.audit_log TO studio_recorder;
+```
+
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` writes a file
   from a package folder without a build record.
-- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) and the harness's restore
-  result (`studio record-restore`) are later.
+- `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
 - `compose.yaml` does not yet pass `STUDIO_DATABASE_URL`, the storage folder or the new settings to `studio-worker` (or
   to `studio-web`), so a Compose start still runs the worker without work. Setting them is a deployment step that comes
   with the shared storage mount.
@@ -497,6 +517,31 @@ its `mbz_path`; earlier builds are untouched. A worker that dies between writing
 file under `builds/<build id>/` that no row names: the folder name holds the build id, so an administrator can find and
 delete it, and a retry writes under a new hash prefix, so nothing is overwritten. The migration `0002_build_lease` is
 undone under Database below.
+
+## Importing a Moodle backup over the web (FR-S-08)
+
+`POST /api/imports` takes a `.mbz` as the raw body and stores the package the import makes, for a mentor of the launch
+course or an administrator. The checks and limits are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
+`STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`; CSRF token and Origin). `?slug=` names the package; without it the
+slug made from the course's short name is used.
+
+- **201:** `{"package", "ok", "sections", "activities", "report"}`. The package is stored even when `ok` is false, so that
+  it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
+- **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
+- **Undo.** No route removes a package yet.
+- **OPS-10 exception (guide, issue 112, 20 December 2026, Release 2).** The backup is read inside the request (in a
+  thread) instead of by a worker. The upload, unpacked-size and entry-count limits above stay. If it proves too slow or
+  takes too much memory it moves to a worker.
+- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`; storing
+  the package and the network are not included):
+
+  | Backup | Activities | Text | Time | Peak Python memory |
+  |---|---|---|---|---|
+  | 0.1 MB | 32 | 0.3 MB | 0.1 s | 2 MB |
+  | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
+  | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
+
+  Not verified: a real large course, the route as a whole, or several imports at once. No page uploads a backup yet.
 
 ## Validation of stored versions (FR-S-03, part)
 
@@ -634,7 +679,11 @@ author's text in the box, stops further saves and offers to reload; every other 
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
 **Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download come in a later pull request. **The save route is `narenccode/learnops#462`;** until it is merged the Save
+download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
+result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
+the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
 ```powershell

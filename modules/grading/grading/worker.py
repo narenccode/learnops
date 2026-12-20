@@ -313,8 +313,15 @@ def _check_draft(
         waiting = database.execute(
             f"SELECT count(*) FROM grading.job WHERE {claimable('draft')}", ("draft",)
         ).fetchone()[0]
-        database.execute("SELECT count(*) FROM shared.model_calls").fetchone()
+        # The account may only add to the call log (grading_app_role.sql), so ask whether it can,
+        # without reading the log.
+        (can_log,) = database.execute(
+            "SELECT has_table_privilege('shared.model_calls', 'INSERT')"
+        ).fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
+    if not can_log:
+        print(messages.WORKER_CHECK_NO_MODEL_LOG, file=err)
+        return EXIT_PROBLEMS
     print(
         messages.WORKER_CHECK_OK_DRAFT.format(count=waiting, provider=provider),
         file=out,

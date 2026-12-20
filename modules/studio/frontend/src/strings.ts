@@ -30,6 +30,23 @@ export const strings = {
   outlineSoon:
     "Open the outline and choose Edit on an activity to change its text. Or download the zip to work on it outside Studio.",
 
+  openBuilds: "Open the builds",
+  buildsTitle: "Builds",
+  buildsHelp:
+    "A build is a Moodle backup (.mbz) of the newest saved version. Restore it into a test course before you use it.",
+  buildNow: "Build",
+  buildsEmpty: "Nothing has been built yet. Choose Build to make the first backup.",
+  buildHeading: "Version {number}, asked {when}",
+  buildQueued: "Waiting to be built. This page updates by itself.",
+  buildRunning: "Being built. This page updates by itself.",
+  buildUntested: "Built, not yet restore-tested. Restore it into a test course first.",
+  buildPassed: "Built, and it passed the restore test.",
+  buildRestoreFailed:
+    "It failed the restore test, so it cannot be downloaded. Fix the package and build again. {message}",
+  buildFailed: "The build failed. Fix what is listed here, save, and build again.",
+  buildDownload: "Download version {number}",
+  buildsOlder: "Show older builds",
+
   outlineTitle: "Outline",
   backToPackage: "Back to the package",
   outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
