@@ -26,10 +26,11 @@ from test_fetch_cli import ENV, FakeMoodle, submission
 
 from grading import messages, retention
 from grading.jobs.fetch_job import fetch_course
+from gateway_session import Principal
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
 from grading.web.assignment_route import confirm_pair
-from gateway_session import Principal
 from grading.web.course_access import CourseAccess, CourseLink
+from grading.web.flag_route import Acknowledged, acknowledge_flag
 from grading.worker import main as worker_main
 from model_interface.call_log import CallRecord
 from model_interface.postgres_log import PostgresCallLogger
@@ -156,6 +157,7 @@ TABLES = {
     "shared.model_calls": {"INSERT"},
 }
 COLUMNS = {
+    ("grading.similarity_flag", "UPDATE"): {"acknowledged_by", "acknowledged_at"},
     ("grading.job", "UPDATE"): {
         "status",
         "attempts",
@@ -383,6 +385,36 @@ def test_a_fetch_saves_the_list_and_a_mentor_confirms_as_the_role(
     assert fetch_course(client, app, "moodle53", 6).stored == 1
 
 
+def test_a_mentor_acknowledges_a_flag_as_the_role(db: Any, app: Any) -> None:
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    db.execute(
+        "INSERT INTO grading.assignment_key (site_id, moodle_course_id, cmid, b1_idnumber, "
+        "confirmed_by) VALUES ('moodle53', 6, 84, 'week-2-project', 'mentor-sub-1')"
+    )
+    fetch_course(client, app, "moodle53", 6)
+    (one,) = db.execute("SELECT id FROM grading.submission_version").fetchone()
+    other = db.execute(
+        "INSERT INTO grading.submission_version (site_id, moodle_course_id, assignment_idnumber, "
+        "learner_ref, version_key, moodle_snapshot, marking_table_snapshot_id, state) "
+        "SELECT site_id, moodle_course_id, assignment_idnumber, 22, '0:1', moodle_snapshot, "
+        "marking_table_snapshot_id, 'fetched' FROM grading.submission_version WHERE id = %s "
+        "RETURNING id",
+        (one,),
+    ).fetchone()[0]
+    a, b = sorted((one, other))
+    flag_id = db.execute(
+        "INSERT INTO grading.similarity_flag (version_a, version_b, score, threshold, kind, "
+        "method_version) VALUES (%s, %s, 0.7, 0.4, 'report', 'k7w4') RETURNING id",
+        (a, b),
+    ).fetchone()[0]
+    mentor = Principal(
+        "https://moodle.test", "mentor-sub-1", "mentor", "6", "Demo course"
+    )
+    access = CourseAccess(mentor, CourseLink("moodle53", 6, "DEMO"))
+    with app.transaction():
+        assert isinstance(acknowledge_flag(app, access, flag_id), Acknowledged)
+
+
 def test_retention_deletes_and_empties_as_the_role(db: Any, app: Any) -> None:
     test_a_fetch_stores_and_marks_a_resubmission_stale_as_the_role(db, app)
     db.execute(
@@ -468,7 +500,8 @@ REFUSED = [
     "UPDATE grading.draft_set SET version_id = version_id WHERE false",
     "DELETE FROM grading.draft_set WHERE false",
     "UPDATE grading.similarity_fingerprint SET kind = kind WHERE false",
-    "UPDATE grading.similarity_flag SET acknowledged_at = now() WHERE false",
+    "UPDATE grading.similarity_flag SET score = score WHERE false",
+    "UPDATE grading.similarity_flag SET version_a = version_a WHERE false",
     "UPDATE grading.write_attempt SET intended = intended WHERE false",
     "DELETE FROM grading.write_attempt WHERE false",
     "SELECT task FROM shared.model_calls",
@@ -504,5 +537,7 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "DELETE FROM grading.course_assignment WHERE false",
         "UPDATE grading.course_assignment SET name = name, seen_at = seen_at WHERE false",
         "DELETE FROM grading.similarity_flag WHERE false",
+        "UPDATE grading.similarity_flag SET acknowledged_by = acknowledged_by, "
+        "acknowledged_at = acknowledged_at WHERE false",
     ):
         app.execute(statement)

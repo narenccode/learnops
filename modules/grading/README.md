@@ -245,7 +245,7 @@ nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python
 `grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
 Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` (retention)
 and `course_assignment` (each fetch replaces a course's list) can be deleted from; `approval` is insert-only; updates are allowed column by column (a job's status
-and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a saved
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a similarity flag's acknowledgement, a saved
 assignment's name, status, maximum grade, criteria and `seen_at`); `assignment_key` is insert-only (a
 confirmation is made once; an administrator undoes it); `shared.course_link` is read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
@@ -599,8 +599,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
   course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
   version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
-  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), and how many criteria are flagged
-  or unavailable. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
+  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), how many criteria are flagged
+  or unavailable, and `similar`: how many similarity flags of the version no mentor has acknowledged yet. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
 - **`GET /api/courses/{course}/submissions/{version}`**: per criterion, its name, points and full-marks text;
   the draft (score, status, flags, evidence with quotes, feedback); its check results; and the current
   decision (the latest approval event: id, action, score, feedback), whose id a decision sends back as
@@ -610,6 +610,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
+  **`similarity`**: the version's similarity flags from either side of the pair (FR-G-04, design §3.1): flag
+  id, kind, score, threshold, the other version, its learner's Moodle user id and state, and when a mentor
+  acknowledged it (never who). A flag is an indicator to look at, never a plagiarism decision (PRD C3.11).
   Both are read-only (the view writes only its audit entry) and not cached.
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
@@ -674,6 +677,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   **Undo** (an administrator, with the database owner's account; the application role never deletes a pair):
   `DELETE FROM grading.assignment_key WHERE site_id = 'moodle53' AND moodle_course_id = <id> AND cmid = <cmid>;`.
   Versions already fetched keep the `idnumber` they were stored with.
+- **`POST /api/courses/{course}/flags/{flag}/acknowledge`** (FR-G-04; design §3.1, §6.1; `web/flag_route.py`):
+  with the CSRF check, records that a mentor looked at a similarity flag: who (the LTI `sub`) and when, once,
+  with one `flag.acknowledge` audit entry (ids only) in the same transaction. Nothing else changes: the flag
+  stays shown, and no draft, decision or grade moves. Bulk approve is not changed by it. Refused, with nothing
+  changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
+  **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
+  `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
