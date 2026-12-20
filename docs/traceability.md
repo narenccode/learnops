@@ -3246,3 +3246,16 @@ mounted at exactly `/app`; any other mount, or another app at `/app`, is still r
 `index.html` stops the service at start, naming the setting. `.env.example`: `GRADING_STATIC_DIR` added and
 `GRADING_APP_URL` now ends in `/grading/app/`. Design §6.1 route table: an `/app/` row. Tests in
 `modules/grading/tests/test_web_pages.py`.
+
+## Grading smoke test (`modules/grading/grading/smoke`), FR-C-08 (Grading's side), design row 27, T42: part 1
+
+The guide decided on 20 Dec 2026 (#112) that the harness calls one grading smoke-test command. This part adds the
+command's settings, its result (the same shape as Video's smoke test) and `--check`/`--dry-run`; the steps come in
+the next pull request, and until then a run is `not run`. Tests in `modules/grading/tests/test_grading_smoke.py`. Wiring it
+into `checker integration` is the harness owner's change.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
+| CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
+| SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
