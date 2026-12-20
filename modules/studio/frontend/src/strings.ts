@@ -62,7 +62,7 @@ export const strings = {
   backToPackage: "Back to the package",
   outlineEmpty: "This package has no weeks yet. Download the zip and add them outside Studio.",
   weekHeading: "Section {number}: {title}",
-  weekEmpty: "This week has no activities.",
+  weekEmpty: "This section has no activities.",
   activityKind: "{type}, {id}",
   activityPoints: "{points} points",
   moveUp: "Move {title} up",
@@ -75,7 +75,7 @@ export const strings = {
   previewTitle: "Section {number}: {title}, as a learner sees it",
   previewApprox:
     "This is an approximate view: Moodle may draw a page a little differently. It shows the stored version, not changes you have not saved.",
-  previewEmpty: "This week has no activities to show.",
+  previewEmpty: "This section has no activities to show.",
   previewNoBody: "This activity has no text yet.",
   previewFrameTitle: "Preview of {title}",
   problemsHeading: "Things to fix in {title}",
