@@ -93,6 +93,17 @@ export interface Validation {
   result: (Partial<ValidationOutcome> & { messages?: string[] }) | null;
 }
 
+export type ImportKind = "not_imported" | "protected" | "warning" | "problem";
+
+/** The answer of `POST /api/imports`. */
+export interface Imported {
+  package: Package;
+  ok: boolean;
+  sections: number;
+  activities: number;
+  report: { kind: ImportKind; place: string; message: string }[];
+}
+
 export interface Package {
   id: string;
   slug: string;

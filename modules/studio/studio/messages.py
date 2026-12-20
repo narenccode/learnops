@@ -310,7 +310,8 @@ CONFIG_BAD_LIMIT = (
 
 # --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
 CLI_USAGE = (
-    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Usage: studio validate <package folder or zip> [--dry-run | --check], or "
+    "studio build <package folder or zip> --output <file.mbz> [--mode full] [--dry-run | --check]. "
     "Check the command and try again."
 )
 CLI_CONFIG_UNREADABLE = "The config file {path} cannot be read. Give a small YAML file of option names and values. Keys: {keys}."
@@ -341,6 +342,46 @@ CLI_RESULT_CLEAN = (
 )
 CLI_RESULT_ONE = "Result: 1 B1 error found."
 CLI_RESULT_MANY = "Result: {count} B1 errors found."
+
+# `studio build` (FR-S-11): the package is built into one new file; nothing else is written.
+CLI_BUILD_MODE_NOT_YET = (
+    "The sections-only mode is not available in studio build yet. The library builds it, but this command "
+    "offers it only after the harness has shown that a file in this mode merges into the template. "
+    "Use --mode full."
+)
+CLI_BUILD_NEEDS_OUTPUT = (
+    "Say where to write the file with --output <file.mbz>, or add --dry-run or --check "
+    "to see what would be built without writing anything."
+)
+CLI_BUILD_BAD_SETTING = "A Studio setting is not valid: {reason} Correct it in your environment and try again."
+CLI_BUILD_OUTPUT_EXISTS = (
+    "There is already a file at {path}. studio build never replaces a file: "
+    "choose another name with --output, or delete that file first."
+)
+CLI_BUILD_OUTPUT_FOLDER = (
+    "The folder for {path} does not exist, so nothing was written. "
+    "Create the folder, or choose another --output."
+)
+CLI_BUILD_WRITE_FAILED = (
+    "The file at {path} could not be written ({reason}), and nothing was kept. "
+    "Check that you may write there and that the disk has room, then try again."
+)
+CLI_BUILD_DRY_RUN = "Dry run: nothing is written."
+CLI_BUILD_MODE = "Mode: {mode}"
+CLI_BUILD_SECTION = "  Section {number}: {title}"
+CLI_BUILD_ACTIVITY = "    {idnumber} ({kind})"
+CLI_BUILD_WOULD_WRITE = "Would write: {path}"
+CLI_BUILD_NO_OUTPUT_YET = "Would write: nothing yet, because no --output was given."
+CLI_BUILD_NOT_BUILT_ONE = "Result: not built. 1 problem found."
+CLI_BUILD_NOT_BUILT_MANY = "Result: not built. {count} problems found."
+CLI_BUILD_RESULT_WOULD_BUILD = (
+    "Result: the package would validate and build. Nothing was written."
+)
+CLI_BUILD_RESULT_BUILT = "Result: built {path} ({size} bytes, SHA-256 {sha})."
+CLI_BUILD_NOT_RESTORED = (
+    "Not checked: that Moodle restores this file. Only the harness shows that, "
+    "so restore it on a test site before anyone relies on it."
+)
 
 
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
