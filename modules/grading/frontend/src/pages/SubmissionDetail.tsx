@@ -1,4 +1,6 @@
-import { getJson } from "../api";
+import { useState, type ReactNode } from "react";
+
+import { ApiError, getJson, postJson } from "../api";
 import { strings } from "../strings";
 import type {
   CheckResult,
@@ -7,28 +9,45 @@ import type {
   Preview,
   SubmissionDetail as Detail,
 } from "../types";
+import { Decide } from "./Decide";
 import { Problem } from "./Problem";
 import { useLoad } from "./useLoad";
 
-/** One submission: per criterion the draft, its evidence and checks, the decision, and at the bottom what
- * the write would send (design §6.1, PRD C3.4). Read only in this version. Every learner or model text is
- * rendered as React text, so markup in it is shown, never run (design §9.5). */
+// States in which decisions can no longer change (design §5.4): the write has the approvals, or a
+// newer version replaced this one.
+const PAST_REVIEW = new Set([
+  "write_queued",
+  "written",
+  "write_unknown",
+  "conflict",
+  "refused",
+  "stale",
+]);
+
+/** One submission: per criterion the draft, its evidence and checks, the decision with the buttons to
+ * make it, and at the bottom what the write would send (design §6.1, PRD C3.4). Every learner or model
+ * text is rendered as React text, so markup in it is shown, never run (design §9.5). After a decision
+ * the page loads the submission again, so it always shows what the service recorded. */
 export function SubmissionDetail({ course, version }: { course: string; version: string }) {
-  const state = useLoad(
-    () =>
-      getJson<Detail>(
-        `courses/${encodeURIComponent(course)}/submissions/${encodeURIComponent(version)}`,
-      ),
-    [course, version],
-  );
+  const path = `courses/${encodeURIComponent(course)}/submissions/${encodeURIComponent(version)}`;
+  const [round, setRound] = useState(0);
+  const [saved, setSaved] = useState("");
+  const state = useLoad(() => getJson<Detail>(path), [course, version], round);
+  const onSaved = (message: string) => {
+    setSaved(message);
+    setRound((n) => n + 1);
+  };
   return (
     <>
       <p>
         <a href="#/submissions">{strings.backToList}</a>
       </p>
+      <p role="status" className="saved">
+        {saved}
+      </p>
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <Problem message={state.message} hint={state.hint} />}
-      {state.status === "ready" && <Body detail={state.data} />}
+      {state.status === "ready" && <Body detail={state.data} path={path} onSaved={onSaved} />}
     </>
   );
 }
@@ -40,8 +59,17 @@ function when(iso: string): string {
     : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
 
-function Body({ detail }: { detail: Detail }) {
+function Body({
+  detail,
+  path,
+  onSaved,
+}: {
+  detail: Detail;
+  path: string;
+  onSaved: (message: string) => void;
+}) {
   const set = detail.draft_set;
+  const open = !PAST_REVIEW.has(detail.state);
   return (
     <article aria-labelledby="detail-title">
       <h2 id="detail-title">{strings.detailTitle(detail.learner)}</h2>
@@ -56,6 +84,8 @@ function Body({ detail }: { detail: Detail }) {
       {set !== null && set.status === "unavailable" && (
         <p className="attention">{strings.detailDraftUnavailable}</p>
       )}
+      {!open && <p className="hint">{strings.pastReview}</p>}
+      {open && set !== null && <ApproveAll detail={detail} path={path} onSaved={onSaved} />}
       <section aria-labelledby="criteria-title">
         <h3 id="criteria-title">{strings.criteriaTitle}</h3>
         <p className="hint">{strings.learnerTextNote}</p>
@@ -70,7 +100,15 @@ function Body({ detail }: { detail: Detail }) {
           </thead>
           <tbody>
             {detail.criteria.map((criterion) => (
-              <CriterionRow key={criterion.key} criterion={criterion} />
+              <CriterionRow
+                key={criterion.key}
+                criterion={criterion}
+                decide={
+                  open && set !== null ? (
+                    <Decide path={path} criterion={criterion} onSaved={onSaved} />
+                  ) : null
+                }
+              />
             ))}
           </tbody>
         </table>
@@ -80,7 +118,7 @@ function Body({ detail }: { detail: Detail }) {
   );
 }
 
-function CriterionRow({ criterion }: { criterion: Criterion }) {
+function CriterionRow({ criterion, decide }: { criterion: Criterion; decide: ReactNode }) {
   const draft = criterion.draft;
   const status = draft?.status ?? "unavailable";
   return (
@@ -134,6 +172,7 @@ function CriterionRow({ criterion }: { criterion: Criterion }) {
             <small>{strings.decisionAt(when(criterion.decision.at))}</small>
           </>
         )}
+        {decide}
       </td>
     </tr>
   );
@@ -208,5 +247,53 @@ function PreviewBox({ preview }: { preview: Preview | null }) {
         </>
       )}
     </section>
+  );
+}
+
+/** Approve every criterion as drafted, in one step, when all drafts are ready and none is decided
+ * (FR-G-07). It names the draft set shown, so a newer draft is never approved unseen (409 draft_changed). */
+function ApproveAll({
+  detail,
+  path,
+  onSaved,
+}: {
+  detail: Detail;
+  path: string;
+  onSaved: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
+  const set = detail.draft_set;
+  const clean =
+    set !== null &&
+    detail.criteria.length > 0 &&
+    detail.criteria.every((c) => c.draft?.status === "ok" && c.decision === null);
+  if (!clean) return null;
+
+  async function approve() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await postJson(`${path}/approve-all?draft_set=${encodeURIComponent(set?.id ?? "")}`);
+      onSaved(strings.approveAllDone);
+    } catch (error) {
+      setFailure(
+        error instanceof ApiError
+          ? { message: error.message, hint: error.hint }
+          : { message: strings.somethingWentWrong, hint: "" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="approve-all">
+      <p className="hint">{strings.approveAllHint}</p>
+      <button type="button" disabled={busy} onClick={() => void approve()}>
+        {busy ? strings.saving : strings.approveAll}
+      </button>
+      {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
+    </div>
   );
 }

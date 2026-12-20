@@ -3463,3 +3463,30 @@ against the fake service (`dev/fakeApi.ts`, made-up data). **Not served yet**, a
 Demo step: `npm run dev`, open the list, open Moodle user 9002 (every criterion scored: the preview shows the total and
 text) and Moodle user 9001 (one criterion not drafted: no preview yet). Checked by hand in a browser at 1366, 683 and
 375 px: no horizontal scrolling, one card per criterion on the phone (UI-02). Bloom level: Apply.
+
+
+## Grading: the review pages, part 3, decisions (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (approve, edit, reject per criterion), FR-G-07 in part (approve all, approve unchanged), design §6.1,
+SEC-09, UI-03, UI-05, UI-07. Tests run with vitest against the fake service (`dev/fakeApi.ts`, made-up data, decisions
+kept in memory). **Not served yet**; the service does not yet return `csrf_token` from `/api/session`, and the
+per-criterion routes of design §6.1 are not built (approve-all and approve-unchanged are, on the review branch).
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| Approve sends the CSRF token and `based_on_event_id` (none at first), and the page shows the recorded decision | FR-G-05, SEC-09 | `decide.test.tsx`: `approves with the CSRF token and the decision it replaces, then shows it` |
+| Deciding again names the earlier decision | design §6.1 | `decide.test.tsx`: `names the earlier decision when deciding again` |
+| A criterion with no draft score cannot be approved as drafted | FR-G-05 | `decide.test.tsx`: `cannot approve a criterion with no draft score` |
+| Edit sends score and feedback; the preview follows the decision | FR-G-05, design §9.5 | `decide.test.tsx`: `edits the score and feedback, and the preview follows` |
+| The edit is checked before sending; each field names its problem (aria-invalid, aria-describedby) | UI-03, UI-05 | `decide.test.tsx`: `checks the edit before sending, naming each field's problem` |
+| On a 409 the typed text stays and the message says how to continue | design §6.1, UI-05 | `decide.test.tsx`: `keeps the typed text when the service refuses, and says why` |
+| Focus moves into the edit form and back to Edit when it closes | UI-07 | `decide.test.tsx`: `moves focus into the form, and back to Edit when it closes` |
+| No decisions past review | design §5.4 | `decide.test.tsx`: `offers no decisions once the submission is past review` |
+| Without a CSRF token the page says it cannot save and sends nothing | SEC-09, UI-05 | `decide.test.tsx`: `says so when the session has no CSRF token, and sends nothing` |
+| Approve all is offered only for a clean submission and names the draft set shown | FR-G-07 | `decide.test.tsx`: `is offered only when every draft is ready and nothing is decided`, `names the draft set shown and approves every criterion` |
+| Approve unchanged asks first; cancel sends nothing and returns focus; the answer says how many are left; the list shows the new states | FR-G-07, UI-07 | `decide.test.tsx`: `asks first, and cancelling sends nothing`, `approves the clean submissions and says how many are left` |
+
+Demo step: `npm run dev`; open Moodle user 9001, edit "Design choices explained" by keyboard (the preview shows the new
+total); open Moodle user 9004 and approve all; on the list, approve unchanged drafts. Checked by hand in a browser at
+1366, 683 and 375 px with the edit form and the confirmation open: no horizontal scrolling, 44 px buttons (UI-02).
+Bloom level: Apply.
