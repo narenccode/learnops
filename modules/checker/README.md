@@ -120,8 +120,8 @@ stays pending in Studio and the run says so: run it again. The error notificatio
 the real lab; until a deliberately broken backup is run there, only the known notification styles count as a refusal.
 Without `--build-id` the build stage stays "not run".
 
-You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
-(`check.json`; an error finding fails the run), then restores the backup into a **new** course
+You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package, or the
+given backup with `--build-id` (`check.json`; an error finding fails the run), then restores the backup into a **new** course
 (`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
 it (default: the B8.2 expectations) and writes `report.json` and `report.txt` to
 `CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run yet are listed as "not run": the Studio

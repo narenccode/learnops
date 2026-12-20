@@ -219,10 +219,16 @@ def _store(
     new = old = 0
     with database.transaction():
         # Serialize version changes for this confirmed assignment. Without this lock, two fetches
-        # that observe different attempts at once could each leave their version non-stale.
+        # that observe different attempts at once could each leave their version non-stale. An
+        # advisory lock, not FOR UPDATE on the assignment_key row: a row lock needs an UPDATE grant,
+        # and the application role may only read that table (grading_app_role.sql).
+        database.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"grading.versions:{site_id}:{course_id}:{idnumber}",),
+        )
         confirmed = database.execute(
             "SELECT id FROM grading.assignment_key WHERE site_id = %s AND "
-            "moodle_course_id = %s AND b1_idnumber = %s FOR UPDATE",
+            "moodle_course_id = %s AND b1_idnumber = %s",
             (site_id, course_id, idnumber),
         ).fetchone()
         if confirmed is None:

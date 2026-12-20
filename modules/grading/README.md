@@ -185,6 +185,24 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
+## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
+
+`grading/similarity/fingerprint.py` computes report fingerprints and the pair score; nothing calls it yet (the
+fetch worker will add report fingerprints and a similarity worker the flags, in later pull requests). It imports
+only the standard library, so the sandbox can copy it unchanged when code fingerprints are added.
+
+- **Reports:** words, case-folded; spacing and punctuation do not count.
+- **Code:** not yet; code fingerprints come in the next pull request.
+- **Method:** winnowing of k-gram hashes. What it returns holds hashes, file paths and line numbers only, never
+  text. The method version (`winnow1-k7-w4` by default) names k and the window, so fingerprints of two methods
+  are never compared.
+- **Score:** the larger of the two containment ratios. A flag is an indicator for the mentor to look, never proof.
+
+Settings (not secrets; provisional until the calibration set fixes them; a wrong value stops at start and names
+the setting): `GRADING_SIMILARITY_K` (default 7, 3 to 50), `GRADING_SIMILARITY_WINDOW` (4, 1 to 100),
+`GRADING_SIMILARITY_THRESHOLD_CODE` (0.5) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
+most 1. **Undo:** nothing is stored by this code; remove the settings to go back to the defaults.
+
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
@@ -193,6 +211,38 @@ tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `sub
 the mentor's approval events and write attempts (`draft_set`, `draft`, `approval` (append-only), `write_attempt`;
 nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
 [migrations/README.md](migrations/README.md).
+
+**Application role** ([db/grading_app_role.sql](db/grading_app_role.sql), design §5.3): one login role,
+`grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
+Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` can be
+deleted from (retention); `approval` is insert-only; updates are allowed column by column (a job's status
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`); `assignment_key`
+and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
+insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
+TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
+model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
+the log (`has_table_privilege`) instead of reading it. A new table needs its line in the file, or a
+"No grant yet" line while no code uses it, as for the two similarity tables (`test_grading_app_role_static.py`
+checks every migration's tables are named).
+
+To provision it, as the owner, after `python -m db_migrate up` (nothing is printed or stored by the file):
+
+```sh
+psql "<the owner's connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_app_role.sql
+psql "<the owner's connection>" -c '\password grading_app'   # type the password at the prompt; never on the command line
+```
+
+Then put the role in `GRADING_DATABASE_URL` in your own `.env`, and check: `python -m grading.worker draft --check`
+and `python -m grading.worker fetch --check` (exit 0), and `/health` says `"database": "ok"`. The file can be
+run again: in one transaction it sets the role's attributes (login only: no superuser, database or role creation,
+replication or row-security bypass), takes every grant away and grants exactly its list. If the role already
+is a member of another role, has members of its own, or owns a table, schema, function, type, database or tablespace, the file stops with a message saying
+what to remove and changes nothing, because any of these could give it rights the file does not list. **Undo:**
+stop the web service and the workers, then run
+[db/grading_app_role_undo.sql](db/grading_app_role_undo.sql) the same way (it takes the grants away and drops
+the role). Tests: `test_grading_app_role_static.py` (the file as text) and
+`test_grading_app_role_postgres.py` (applies it to a throwaway database, runs the queue, a fetch, retention,
+the call logger and the draft check as the role, and checks what it is refused).
 
 **Job queue** (`grading/jobs/queue.py`, design §5.3): `enqueue` (the same idempotency key returns the existing
 job), `claim` (the oldest due job of the types asked for, with `FOR UPDATE SKIP LOCKED` and a lease; an expired
@@ -554,9 +604,8 @@ the pages, empty `GRADING_STATIC_DIR` and restart.
 ## Smoke test for the harness (FR-C-08; design row 27, T42)
 
 `python -m grading.smoke` acts as a mentor against a running Grading service, on the course the integration
-harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **Not yet:** the
-steps come in the next pull request; until then the settings, the result and `--check`/`--dry-run` work, and a
-run reports every step `not run` (exit 2).
+harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **NOT VERIFIED:**
+it has only run against a fake service; the first real run is on the lab tools host.
 
 ```
 PYTHONPATH=../../libs python -m grading.smoke             # run the steps
@@ -571,13 +620,14 @@ PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; ru
   it asks for is the one fetch.
 - **`not run`, not a failure:** `submissions` when the fetch stored nothing (no assignment of the course is
   confirmed for Grading yet, or none was submitted); `draft` unless `GRADING_SMOKE_DRAFTS=true` (it needs the
-  model), or with nothing to draft. A refused session (not a mentor, or 401) or course (403, 404: not linked,
-  not this mentor's) makes the whole test `not run`.
+  model), or with nothing to draft. A refused session (not a mentor, or 401) or the initial course-access check
+  (403, 404: not linked, not this mentor's) makes the whole test `not run`. After course access passes, a refusal
+  fails the current fetch, submissions or draft step; earlier completed steps keep their result.
 - **Result:** the same shape as Video's smoke test, so the harness reads both alike. The last line of stdout is
   one JSON object, `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`, with fixed
   phrases and the service's own error codes only: no address, token or path. Exit **0** pass, **1** fail (a step
   failed or the time limit ran out; the steps after it are `not run`), **2** not run (a setting is missing or
-  wrong, or the session or course was refused).
+  wrong, or the initial session or course access was refused).
 - **Settings,** from the environment only, never the command line (in `.env.example`):
   `GRADING_SMOKE_BASE_URL` (https, optionally with the proxy's prefix such as `/grading`; plain http only for
   localhost, 127.0.0.1 and [::1], because the session goes with every request), `GRADING_SMOKE_SESSION` (the
@@ -598,4 +648,5 @@ pytest -q modules/grading/tests
 
 The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
 `DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
-the jobs; take a backup first).
+the jobs; take a backup first). The application role's undo is `db/grading_app_role_undo.sql` (see
+**Application role** above); run it before `down grading`, or the role keeps grants on nothing.
