@@ -7,6 +7,10 @@ Every refusal is `{code, message, hint}` (messages.ERRORS). Every route other th
 route that changes something also depends on `require_csrf`. `unguarded_routes` lists any route
 that breaks this, and a test keeps that list empty. The first course route is the fetch
 (`fetch_route.py`).
+
+The one exception is the built review pages at `/app/` (`GRADING_STATIC_DIR`): static files that
+hold no data and are the same for everyone, served by `libs/page_server` with its security headers.
+Every piece of data they show comes from the routes above, with the same checks.
 """
 
 from __future__ import annotations
@@ -22,10 +26,12 @@ from typing import Any, Final
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from starlette.routing import Mount
 from pydantic import BaseModel
 
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
+from page_server import Pages, content_security_policy
 
 from .. import __version__, messages
 from .auth import GatewaySessions
@@ -52,6 +58,7 @@ REQUEST_ID_HEADER = "X-Request-Id"
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 # The only routes outside a course (design §6.1): no data of any course.
 OUTSIDE_A_COURSE: Final = frozenset({"/health", "/api/session"})
+PAGES_PATH: Final = "/app"
 COURSE_ROOT: Final = "/api/courses/{course}"
 CHANGING: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -249,6 +256,14 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    if settings.static_dir is not None:
+        # Moodle may not frame them (frame-ancestors 'self'): the launch opens a new window,
+        # because the session cookie is SameSite=Lax.
+        app.mount(
+            PAGES_PATH,
+            Pages(directory=settings.static_dir, policy=content_security_policy()),
+            name="pages",
+        )
     return app
 
 
@@ -278,6 +293,16 @@ def unguarded_routes(app: FastAPI) -> list[str]:
     return bad
 
 
+def _is_the_pages(route: Any, prefix: str) -> bool:
+    """Only the page server mounted at exactly `/app` is let through: any other mount, or another
+    app at `/app`, is still reported."""
+    return (
+        isinstance(route, Mount)
+        and prefix + route.path == PAGES_PATH
+        and isinstance(route.app, Pages)
+    )
+
+
 def _walk(
     routes: Any,
     prefix: str,
@@ -300,6 +325,8 @@ def _walk(
                 csrf,
                 bad,
             )
+            continue
+        if _is_the_pages(route, prefix):
             continue
         if not isinstance(route, APIRoute):
             bad.append(f"{type(route).__name__} {prefix}{getattr(route, 'path', '')}")

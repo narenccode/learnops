@@ -467,7 +467,15 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   address users open (the shared variable the gateway and Video read). Without it such routes answer 503.
 - A test walks the route table, into included routers with their prefix and router-level checks: any route
   other than `/health` and `/api/session` without course access, or a change without the CSRF check, fails it,
-  and so does a mounted app or any route type the check does not know.
+  and so does a mounted app or any route type the check does not know. The one mount it lets through is the
+  page server at exactly `/app` (below).
+- **`/app/`, the review pages** (design §6.1, SEC-05): when `GRADING_STATIC_DIR` names the folder that
+  `npm run build` makes in `frontend/` (`frontend/dist`), the service serves it at `/app/` through
+  `libs/page_server`: a content security policy (`frame-ancestors 'self'`, so Moodle shows them in a new
+  window, not a frame), `nosniff`, no referrer, the page itself never cached and the hashed assets cached
+  for good. The pages are static and hold no data; everything they show comes from the routes above, with
+  their checks. A folder without `index.html` stops the service at start with the setting's name. Empty:
+  nothing is served at `/app/`. The gateway's `GRADING_APP_URL` points at `https://<gateway host>/grading/app/`.
 - **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
   for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
   `shared.course_link` (never from the request), using `queue_course_fetch` (shared with `grading fetch`):
@@ -537,7 +545,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
-**Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
+**Check:** `curl http://127.0.0.1:8030/health`; with the pages, `curl -I http://127.0.0.1:8030/app/` shows the
+`content-security-policy` header. **Undo:** stop the process; it stores and changes nothing. To stop serving
+the pages, empty `GRADING_STATIC_DIR` and restart.
 
 ## Tests
 

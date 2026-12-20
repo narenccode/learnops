@@ -302,6 +302,10 @@ CONFIG_BAD_SECONDS: Final = (
 )
 CONFIG_BAD_LOG_LEVEL: Final = "{name} must be DEBUG, INFO, WARNING or ERROR."
 CONFIG_BAD_URL: Final = "{name} must be an http or https address with a host and no user name, query or fragment."
+CONFIG_NO_PAGES: Final = (
+    "{name} names a folder without the built pages (no index.html in it). Build them with "
+    "`npm run build` in modules/grading/frontend and set {name} to its dist folder, or leave it empty."
+)
 CONFIG_BAD_DATABASE_URL: Final = (
     "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
     "password."
