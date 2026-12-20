@@ -2,15 +2,17 @@
 
 Module 3, PRD C3, Release 4. Design: `docs/design/grading.md` (Approved).
 
-**Status: FR-G-01 fetch path implemented; full live-lab flow still needs verification.** The Moodle client,
-typed assignment and submission reads, report-file download, submission-content reader, `grading fetch`
-command, fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the
-read functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019). The complete
-`grading fetch` flow has not yet been run against the lab. Current unit tests use fictional response
-shapes rather than captured lab responses; do not treat them as recorded fixtures. The draft schemas and
-one-call model task are implemented as FR-G-03 groundwork. The grading draft worker, draft persistence,
-review UI and grade write worker are not built yet; sandbox checks still depend on the sandbox host and
-review.
+**Status: fetch, draft and approved grade-write code is implemented; live integration still needs verification.**
+The Moodle client, typed assignment and submission reads, report-file download, `grading fetch` command,
+fetch worker, job storage and `http_ok` check are implemented. Moodle 5.3 lab checks covered the read
+functions (7 Dec 2026) and a report-file download (8 Dec 2026; see decision 0019), but the complete
+`grading fetch` flow has not yet been run against the lab. Draft schemas, the one-call model task, draft
+persistence and the draft worker are implemented; the model transport to the lab is not. The grade-write
+worker is implemented and sends only approved grades after checking its preconditions. The review UI and
+sandbox checks are not built. This PR adds Docker and Compose services for the existing web and worker
+code; it does not verify deployment behind the gateway or fetch/write workers against Moodle. Current unit
+tests use fictional response shapes rather than captured lab responses; do not treat them as recorded
+fixtures.
 
 ## Draft task schemas (FR-G-03 groundwork)
 
@@ -593,7 +595,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
   `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
   deleted. **Not yet:** the pages.
-- **Not yet:** no pages, no Compose service. Settings: the queue's
+- **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
@@ -638,6 +640,45 @@ PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; ru
   the retention command deletes it after `GRADING_RETENTION_DAYS`, or at once with the fetch undo SQL in
   "`grading fetch`" above, using the course id.
 
+## Docker (OPS-01, OPS-10)
+
+One image (`modules/grading/Dockerfile`, built from the repository root) runs the web service and each
+worker; `compose.yaml` picks the command. From the repository root, with the settings in `.env`:
+
+```text
+docker compose build grading-web
+docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write
+docker compose ps                     # each shows healthy within about a minute
+docker compose logs grading-worker-fetch
+```
+
+- **The database account** in `GRADING_DATABASE_URL` is the `grading_app` role (`db/grading_app_role.sql`),
+  never the owner. The migrations are not in the image: run `python -m db_migrate up` from a checkout first
+  (section "Database").
+- **`grading-web`** listens on 8030 inside the container, published on `127.0.0.1:${GRADING_WEB_PORT}` only;
+  the reverse proxy's `/grading/` route decides what is public. Its health check is `GET /health`.
+- **One worker per job kind**: fetch and write call Moodle and get the Moodle settings; http_check calls only
+  learners' demo links and gets none; draft is the only one with the model settings and is **off** unless
+  started with `docker compose --profile model up -d grading-worker-draft`, once the model is set up. A worker's
+  health check is `python -m grading.worker_health <kind>`: healthy while this container's heartbeat is less than
+  120 s old. It reads one row and never calls Moodle or the model (the full `--check` would call Moodle every
+  30 s while jobs wait).
+- **Number settings** (`GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_RETENTION_DAYS`,
+  `GRADING_EXCERPT_MAX_CHARS_REPORT`) refuse an empty value, so Compose passes the code's defaults when `.env`
+  leaves them out.
+- **A lab Moodle with a private CA** (the 5.3 lab): set `GRADING_MOODLE_CA_FILE` to the CA certificate on the
+  host and add `-f modules/grading/compose.lab-ca.yaml` after `-f compose.yaml`. Only the fetch and write
+  workers trust it.
+- **No review pages yet**: the image has no front end, so `/app/` is not served (`GRADING_STATIC_DIR` empty).
+- **Checked on 20 Dec 2026 on a laptop**, not the lab: the image built; it runs as `learnops`; with a throwaway
+  PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
+  and a fetch health check in the same container failed; `docker compose config` accepted both files.
+  **NOT VERIFIED:** on the tools host, behind the gateway, and the fetch and write workers against Moodle.
+- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write`
+  (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
+  again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
+  is removed with the SQL in the sections above.
+
 ## Tests
 
 ```text
@@ -646,7 +687,11 @@ pytest -q modules/grading/tests
 
 ## Configuration and undo
 
-The reader has no settings. Nothing in this module stores or sends anything yet. The migrations take
-`DATABASE_URL` through `libs/db_migrate`; their undo is `python -m db_migrate down grading` (it deletes
-the jobs; take a backup first). The application role's undo is `db/grading_app_role_undo.sql` (see
-**Application role** above); run it before `down grading`, or the role keeps grants on nothing.
+The reader has no settings. The fetch path stores submission versions and related check data;
+the draft worker stores draft results; the web service stores review decisions; and the write worker can
+send an approved grade to Moodle after rechecking its preconditions. The Docker setup in this PR packages
+and starts these services, but deployment behind the gateway and fetch/write operation against Moodle
+remain unverified. The migrations take `DATABASE_URL` through `libs/db_migrate`; their undo is
+`python -m db_migrate down grading` (it deletes the jobs; take a backup first). The application role's
+undo is `db/grading_app_role_undo.sql` (see **Application role** above); run it before `down grading`,
+or the role keeps grants on nothing.
