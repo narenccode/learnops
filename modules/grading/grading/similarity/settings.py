@@ -37,7 +37,11 @@ class SimilaritySettings:
     threshold_report: float = 0.4
 
     def threshold(self, kind: str) -> float:
-        return self.threshold_code if kind == "code" else self.threshold_report
+        if kind == "code":
+            return self.threshold_code
+        if kind == "report":
+            return self.threshold_report
+        raise ValueError("kind must be 'code' or 'report'")
 
 
 def load_similarity_settings(environ: Mapping[str, str]) -> SimilaritySettings:

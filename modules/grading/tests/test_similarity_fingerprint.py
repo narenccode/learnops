@@ -40,8 +40,19 @@ A solar panel now charges them, and readings arrive without gaps."""
 
 def test_the_method_version_names_k_and_window() -> None:
     assert Method(k=7, window=4).version == "winnow1-k7-w4"
+
+
+@pytest.mark.parametrize("k, window", [(2, 4), (51, 4), (7, 0), (7, 101)])
+def test_the_method_rejects_values_outside_the_documented_ranges(
+    k: int, window: int
+) -> None:
     with pytest.raises(ValueError):
-        Method(k=0, window=4)
+        Method(k=k, window=window)
+
+
+def test_the_method_accepts_each_range_endpoint() -> None:
+    assert Method(k=3, window=1).version == "winnow1-k3-w1"
+    assert Method(k=50, window=100).version == "winnow1-k50-w100"
 
 
 def test_the_hash_is_the_same_in_every_process_and_below_2_to_the_48() -> None:

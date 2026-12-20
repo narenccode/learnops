@@ -41,8 +41,10 @@ class Method:
     window: int
 
     def __post_init__(self) -> None:
-        if self.k < 1 or self.window < 1:
-            raise ValueError("k and window must be at least 1")
+        if not 3 <= self.k <= 50 or not 1 <= self.window <= 100:
+            raise ValueError(
+                "k must be between 3 and 50; window must be between 1 and 100"
+            )
 
     @property
     def version(self) -> str:

@@ -19,6 +19,12 @@ def test_the_provisional_defaults() -> None:
     assert settings.threshold("report") == 0.4
 
 
+def test_an_unknown_threshold_kind_is_refused() -> None:
+    settings = SimilaritySettings()
+    with pytest.raises(ValueError, match="kind must be 'code' or 'report'"):
+        settings.threshold("repository")
+
+
 def test_each_setting_is_read() -> None:
     settings = load_similarity_settings(
         {
