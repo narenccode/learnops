@@ -532,16 +532,18 @@ def test_a_url_activity_is_refused_until_b1_says_where_its_address_comes_from(
     assert "wk-01-link" in str(caught.value)
 
 
-def test_sections_only_mode_is_not_built_yet(tmp_path: Path) -> None:
+def test_a_sections_only_package_needs_the_template_s_protected_section(
+    tmp_path: Path,
+) -> None:
     def edit(document: dict) -> None:
         document["course"]["mode"] = "sections-only"
-        # In sections-only mode every section waits for a task of the template course.
+        # In sections-only mode the first week waits for a task of the template course (B1.2).
         document["sections"][0]["unlock"] = {"after": "template-week-3-task"}
 
     with pytest.raises(BuildRefused) as caught:
         build_mbz(make_package(tmp_path, edit), now=NOW)
     assert "sections-only mode" in str(caught.value)
-    assert "cannot build yet" in str(caught.value)
+    assert "STUDIO_PROTECTED_SECTION" in str(caught.value)
 
 
 def test_a_marking_table_that_does_not_add_up_is_refused(tmp_path: Path) -> None:
