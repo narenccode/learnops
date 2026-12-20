@@ -654,6 +654,10 @@ the download only when the service says `downloadable`. It has no `sections-only
 mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
 button gets a 404/405 from the service, which the form shows as the service's message.
 
+**Uploading a package** (FR-S-02): under the package list, a form takes a name and a zip file, sends the zip as the
+body of `POST /api/packages?slug=<name>` with the CSRF token, and opens the new package. A refusal shows the
+service's message and keeps the form. Moodle backups (`.mbz`) cannot be uploaded from the page yet.
+
 ```powershell
 cd modules/studio/frontend
 npm ci --ignore-scripts      # exactly what package-lock.json says, no install scripts

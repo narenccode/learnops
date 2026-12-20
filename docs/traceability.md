@@ -3345,6 +3345,15 @@ into `checker integration` is the harness owner's change.
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
 
+## Course Studio: the upload form (`modules/studio/frontend/src/pages/UploadForm.tsx`)
+
+| Requirement | Test(s) (`pages/upload.test.tsx`) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-S-02 (part): a mentor makes a package from a zip on the page | `the zip is sent under its name with the CSRF token and the new package opens` | Upload the B8.2 sample zip | Apply |
+| UI-05: a refusal or a missing field says what to do | `a refusal shows what the server said and keeps the name`, `nothing is sent without a name and a file` | Upload the same name twice | Apply |
+
+**Not verified:** against a running service, a real launch from Moodle, keyboard and screen reader use.
+
 ## Course Studio in Docker Compose (OPS-01)
 
 | Requirement | Test(s) (`modules/studio/tests/test_studio_compose.py`) | Demo step | Bloom level |
