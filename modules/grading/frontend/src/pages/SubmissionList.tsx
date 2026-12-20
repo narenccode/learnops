@@ -1,5 +1,5 @@
 import { getJson } from "../api";
-import { pageHref } from "../router";
+import { pageHref, submissionHref } from "../router";
 import { strings } from "../strings";
 import type { SubmissionPage, SubmissionRow } from "../types";
 import { Problem } from "./Problem";
@@ -34,7 +34,7 @@ function Table({ data }: { data: SubmissionPage }) {
   return (
     <>
       <p>{strings.submissionsCount(data.total, from, Math.max(from, to))}</p>
-      <table className="submissions">
+      <table className="cards submissions">
         <thead>
           <tr>
             <th scope="col">{strings.columnLearner}</th>
@@ -61,7 +61,9 @@ function Row({ row }: { row: SubmissionRow }) {
     <tr>
       {/* data-label names the column on a phone, where each row is shown as a card (UI-02). */}
       <th scope="row" data-label={strings.columnLearner}>
-        {strings.learnerLabel(row.learner)}
+        <a href={submissionHref(row.version)} aria-label={strings.openSubmission(row.learner)}>
+          {strings.learnerLabel(row.learner)}
+        </a>
       </th>
       <td data-label={strings.columnAssignment}>{row.assignment}</td>
       <td data-label={strings.columnDraft}>
