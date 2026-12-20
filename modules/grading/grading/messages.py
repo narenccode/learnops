@@ -299,6 +299,24 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "This criterion has no approval to withdraw. Nothing was saved.",
         "Reload the submission to see the current decision.",
     ),
+    "assignment_not_found": (
+        "This assignment is not in the course's list, so nothing was confirmed.",
+        "Fetch the course again to refresh the list, then confirm from the updated page.",
+    ),
+    "bad_idnumber": (
+        "The B1 assignment id could not be read, so nothing was confirmed. It must be lower-case "
+        "letters and digits separated by single hyphens, at most 100 characters.",
+        "Choose the B1 assignment from the list and confirm again.",
+    ),
+    "assignment_already_confirmed": (
+        "This assignment is already confirmed. A confirmation is made once, so nothing was changed.",
+        "Reload the page to see the confirmed match. To correct it, ask an administrator to undo it.",
+    ),
+    "idnumber_already_confirmed": (
+        "That B1 assignment is already confirmed for another assignment of this course. Nothing "
+        "was changed.",
+        "Choose a different B1 assignment, or ask an administrator to undo the other confirmation.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (

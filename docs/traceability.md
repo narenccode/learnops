@@ -3435,6 +3435,24 @@ only (§12.5, option A, proposed and waiting for the guide).
 | FR-M-03, root rule 9: `--provider` must match `MODEL_PROVIDER`; `--dry-run` and `--check` call nothing and write nothing; an existing folder and, while the rubric is not frozen, the set's results folder are refused | `test_the_provider_flag_must_match_model_provider`, `test_dry_run_lists_the_calls_and_calls_and_writes_nothing`, `test_check_reports_a_missing_provider_and_database_and_calls_nothing`, `test_an_existing_folder_and_the_results_folder_are_refused` | Undo: delete the report folder | Apply |
 | FR-M-03, PRD B5.3: a run goes through `run_grade_draft` and `model.run`, every call logged; the report is provisional, numbers only; `compare` needs the same prompt version | `test_a_run_through_model_run_logs_every_call`, `test_a_run_writes_a_provisional_report_of_numbers_only`, `test_compare_puts_runs_side_by_side_and_needs_the_same_prompts` | Fake provider, in-memory call log | Apply |
 
+## Assignment confirmation, server side (`web/assignment_route.py`, migration `0011`), FR-G-01
+
+Design §4.1, §5.2, §6.1, Q71 (the owner's proposal: the mentor confirms each match once). Tests in
+`modules/grading/tests/test_web_assignment_route.py` (fakes) and `test_web_assignment_route_postgres.py`,
+`test_grading_app_role_postgres.py` (PostgreSQL 16; skipped unless `TEST_DATABASE_URL` names an empty database).
+**Data-model change at implementation:** `grading.course_assignment` is new, because the web service has no Moodle
+settings and the page needs the course's assignments. **Not here yet:** the page that calls these routes, the
+suggested match and the list of the course's B1 assignments from Studio's route.
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-01, design §4.1: each fetch saves every assignment it saw, confirmed or not, and replaces the course's list; another course is untouched; a confirmation outlives its assignment leaving the list | `test_a_fetch_saves_every_assignment_it_saw_confirmed_or_not`, `test_the_next_fetch_replaces_the_list_and_keeps_the_confirmations`, `test_another_course_is_never_touched_or_listed`, `test_a_name_longer_than_moodles_field_is_cut_not_refused` | Course structure only | Apply |
+| Design §5.3, review of #533: a fetch whose job lease ran out in the database (expired or taken by another worker) leaves the saved assignment list as it was; one that holds it replaces the list | `test_a_fetch_whose_lease_ran_out_in_the_database_keeps_the_saved_list`, `test_a_fetch_that_holds_its_lease_replaces_the_saved_list`, `test_a_fetch_that_lost_its_lease_keeps_the_saved_assignment_list` | Real fetch handler and PostgreSQL job row | Apply |
+| FR-G-01, design §6.1, SEC-02: a mentor or administrator of the launched course lists its assignments with the confirmed match, never who confirmed it | `test_the_list_shows_each_assignment_and_its_confirmed_match`, `test_another_courses_list_is_not_found` | | Apply |
+| FR-G-01, design §4.1, Q71, EXT-06: a confirmation is stored once with its audit entry; refused for an assignment the fetch has not seen, an assignment already confirmed, or a B1 idnumber already used in the course; nothing is stored without the audit entry | `test_a_confirmation_stores_the_pair_and_its_audit_entry`, `test_a_confirmation_is_made_once`, `test_one_b1_assignment_is_never_two_moodle_assignments`, `test_an_assignment_the_fetch_has_not_seen_is_not_found`, `test_without_its_audit_entry_nothing_is_confirmed`, `test_a_refused_confirmation_says_why` | Undo in the module README (an administrator) | Apply |
+| FR-G-01, PRD B1 identifier, SEC-09, UI-05: the idnumber has the contracts' identifier form; a bad body, cmid, missing CSRF token or another site is refused with a message and nothing is stored; no database is a 503 | `test_the_idnumber_form_is_the_contracts_identifier`, `test_a_bad_idnumber_is_refused_and_not_repeated`, `test_a_body_that_is_not_json_is_refused`, `test_a_cmid_that_cannot_exist_is_not_found`, `test_a_confirmation_not_from_the_tools_page_is_refused`, `test_without_a_database_both_routes_are_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_both_routes_have_their_checks` | | Apply |
+| FR-G-01, design §5.3: the application role saves the list and adds a confirmation, and cannot change or delete a confirmation | `test_a_fetch_saves_the_list_and_a_mentor_confirms_as_the_role`, `test_the_role_is_refused`, `test_nothing_forbidden_is_granted` | | Apply |
+
 ## Similarity worker (`modules/grading/grading/jobs/similarity_job.py`), FR-G-04 (part), Release 4
 
 Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similarity_settings.py`, `test_fetch_job_postgres.py` and
@@ -3472,9 +3490,27 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 |---|---|---|---|
 | SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
 
+## Course Studio: the page that shows the validation of a version (FR-S-03)
+
+| Requirement | Test (`modules/studio/frontend/src/pages/validation.test.tsx`) | Demo step | Bloom |
+|---|---|---|---|
+| FR-S-03 (part): the package page shows errors and findings by activity, and what was not checked; it asks again while the check waits | `a clean result says so`, `errors and findings are listed under their item with what to do`, `what was not checked is listed, so a clean result is not read as a full check`, `a waiting validation is asked for again until it is done` | Upload the B8.3 `missing-body` package and open it | Apply |
+| UI-05: a failed check and a refusal say what happened | `a validation that could not run says why`, `a refusal shows the service's words` | Stop the database and open a package | Understand |
+
 ## Course Studio: the page that imports a Moodle backup (FR-S-08)
 
 | Requirement | Test (`modules/studio/frontend/src/pages/import.test.tsx`) | Demo step | Bloom |
 |---|---|---|---|
 | FR-S-08 (part): a `.mbz` is uploaded with the CSRF token, the report is shown with a link to the package, a name is optional, the list is read again | `the backup is sent with the CSRF token and the report is shown with a link`, `a name, when given, is sent as the slug`, `the list above is read again, and the report stays` | On the package list, import a `.mbz` of the B8.2 sample | Apply |
 | UI-05: a refusal shows the server's message and keeps the name; nothing is sent without a file | `a refusal shows what the server said and keeps the name`, `nothing is sent without a file` | Import a second time under the same name | Understand |
+
+## Course Studio: studio import-mbz (FR-S-11, FR-S-08)
+
+| Behaviour | Requirement | Test (modules/studio/tests/test_studio_cli_import.py) |
+|---|---|---|
+| Writes the package into a new folder, and it validates | FR-S-11, FR-S-08 | test_it_writes_the_package_into_a_new_folder |
+| --dry-run and --check write nothing | OPS-05 | test_a_dry_run_and_a_check_write_nothing |
+| Every item left out is printed; problems exit 1 | FR-S-08, OPS-05 | test_every_item_left_out_is_printed, test_problems_exit_1_and_the_package_is_still_written |
+| An existing folder is never written into; a broken file writes nothing | UI-05 | test_an_existing_folder_is_never_written_into, test_a_missing_or_broken_file_exits_2_and_writes_nothing |
+
+Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.

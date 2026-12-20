@@ -235,7 +235,7 @@ most 1. **Undo:** nothing is stored by this code; remove the settings to go back
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
-tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
+tables for what a fetch stores (`assignment_key`, `course_assignment`, `marking_table_snapshot`, `submission_version`,
 `submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), drafts,
 the mentor's approval events and write attempts (`draft_set`, `draft`, `approval` (append-only), `write_attempt`;
 nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
@@ -243,10 +243,11 @@ nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python
 
 **Application role** ([db/grading_app_role.sql](db/grading_app_role.sql), design §5.3): one login role,
 `grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
-Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` can be
-deleted from (retention); `approval` is insert-only; updates are allowed column by column (a job's status
-and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`); `assignment_key`
-and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
+Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` (retention)
+and `course_assignment` (each fetch replaces a course's list) can be deleted from; `approval` is insert-only; updates are allowed column by column (a job's status
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a saved
+assignment's name, status, maximum grade, criteria and `seen_at`); `assignment_key` is insert-only (a
+confirmation is made once; an administrator undoes it); `shared.course_link` is read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
 TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
 model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
@@ -311,8 +312,14 @@ claims one due job of its handlers' types at a time and calls its handler.
 with the rules of `grading fetch` and stores, per assignment, in one transaction:
 - **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
   #186). Moodle does not give the service account the assignment's idnumber, so an unconfirmed assignment
-  is counted and nothing more of it is read. Nothing fills `assignment_key` yet: the confirmation page comes
-  later, so today a fetch stores nothing unless a row is added by hand on a test database.
+  is counted and nothing more of it is read. A mentor confirms each assignment once with
+  `POST /api/courses/{course}/assignments/{cmid}/confirm` (section "Web service"); the page that calls it
+  comes with the review pages.
+- **The course's assignment list** (`grading.course_assignment`), first and in its own transaction: every
+  assignment the fetch saw, confirmed or not, with its name, the fetch's status for it, its maximum grade and
+  its number of criteria. Course structure only. Each fetch replaces the course's list; an assignment gone
+  from Moodle leaves it, and its confirmation stays in `assignment_key`. The confirmation page reads this
+  list, because the web service never calls Moodle.
 - its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
 - one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
   the same version is stored once (a job may run more than once); a resubmission is a new row, and older
@@ -642,6 +649,19 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
   `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
+- **`GET /api/courses/{course}/assignments`** and **`POST /api/courses/{course}/assignments/{cmid}/confirm`**
+  (FR-G-01; design §4.1, §6.1, Q71; `web/assignment_route.py`): the list is the course's assignments as the
+  last fetch saw them (`cmid`, name, status, maximum grade, number of criteria, when seen), each with its
+  confirmed B1 `idnumber` and when, or `null`; never who confirmed it. The confirmation, with the CSRF check,
+  takes `{"b1_idnumber": "..."}` in the B1 form (lower-case letters and digits separated by single hyphens,
+  at most 100 characters) and stores the pair and one `assignment.confirm` audit entry (ids only) together.
+  Refused, with nothing changed: `assignment_not_found` (404; not in the course's list), `bad_idnumber` (400),
+  `assignment_already_confirmed` and `idnumber_already_confirmed` (409; a confirmation is made once, and one
+  B1 assignment is never two Moodle assignments). The list of the course's B1 assignments comes to the page
+  from Studio's route, not through this service, so only the form of the `idnumber` is checked here.
+  **Undo** (an administrator, with the database owner's account; the application role never deletes a pair):
+  `DELETE FROM grading.assignment_key WHERE site_id = 'moodle53' AND moodle_course_id = <id> AND cmid = <cmid>;`.
+  Versions already fetched keep the `idnumber` they were stored with.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.

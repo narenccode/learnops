@@ -214,9 +214,8 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   `<slug>-v<n>.mbz` when the harness has said it restores, and `<slug>-v<n>-not-restore-tested.mbz` until it has.
   A build whose restore the harness **failed** is not handed out: 409 `restore_failed` with the harness's message.
   A build that is queued or running is 409 `build_not_ready`; one that failed is 409 `build_failed` with the
-  reasons the worker wrote. Design section 5 proposes that a failed restore stays downloadable for diagnosis; this
-  version refuses it, so that nobody restores a file the harness rejected. **This is waiting for the guide's
-  decision (design section 12 item 42):** until he answers, the design text and this behaviour differ on purpose.
+  reasons the worker wrote. The file is refused so that nobody restores one the harness rejected; it stays in
+  storage, so an administrator can diagnose it (decided by the guide, design section 12 item 42).
 - **The file is checked on the way out.** Its SHA-256 is compared with the one the worker saved; a file that no
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.
@@ -294,10 +293,10 @@ Checks a course package against B1 and prints each error with what to do next. R
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
 - **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
-  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` also `output`; `record-restore`
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` and `import-mbz` also `output`; `record-restore`
   reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
   a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
-- `import-mbz` comes with its own pull request (FR-S-08).
+- `import-mbz` is described below (FR-S-08).
 
 **Undo:** nothing to undo; the command only reads.
 
@@ -332,6 +331,19 @@ Checks the package against B1, builds its Moodle backup in `full` mode with the 
   Moodle accepts it (design row 16).
 
 **Undo:** delete the file you wrote with `--output`. Nothing else was written.
+
+## The command line: `studio import-mbz` (FR-S-11, FR-S-08)
+
+`python -m studio import-mbz course.mbz --output my-course` (run as for `studio validate`) reads a Moodle backup, writes
+the course package into a new folder and prints every item it left out or changed (what is read is described under
+"Reading a `.mbz` back into a package").
+
+- `--dry-run` prints the files it would write and the report; `--check` prints the report. Neither writes anything.
+- **Exit codes:** 0 no problems; 1 the package has problems (it is still written, to be corrected); 2 the command could
+  not run (no file, not a backup, the folder exists).
+- **Undo:** delete the folder named with `--output`. It never writes into a folder that exists.
+- Settings: `STUDIO_BUILD_TIMEZONE`, `STUDIO_PROTECTED_IDNUMBERS`, `STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`.
+- `--config <file>`: as above; the keys are `dry-run`, `check` and `output`.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -399,8 +411,8 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
-slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` (above) writes it to
+a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
 - **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the
@@ -557,13 +569,15 @@ and 36: validation is queued, not run in the request).
   when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
   be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
 - **Reading it.** `GET /api/packages/{id}/validation` answers `{"version", "state", "result"}` for the current version
-  (`result` is null until there is one), for the same people as the package routes. No page shows it yet.
+  (`result` is null until there is one), for the same people as the package routes.
+- **Page.** The package page shows the result: problems by activity with what to do, and what was not checked (folded,
+  with its count). It asks again while the state is `queued` or `running`.
 - **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
   renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
   worker that stopped runs out. A finished row names no worker.
 - **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
   the new `UPDATE` grant listed above.
-- **Not done.** No page shows the result, so FR-S-03 is not complete.
+- **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
 **Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
 it, and go back to the earlier code.
