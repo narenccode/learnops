@@ -32,6 +32,9 @@ from .auth import GatewaySessions
 from .config import WebSettings
 from .fetch_route import Fetches, PostgresFetches, add_fetch_route
 from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
+from .approve_route import Approvals, PostgresApprovals, add_approve_routes
+from .decision_route import Decisions, PostgresDecisions, add_decision_routes
+from .review_route import PostgresReviews, Reviews, add_review_read_routes
 from .course_access import (
     CourseAccess,
     CourseLinks,
@@ -61,10 +64,16 @@ class Course(BaseModel):
 
 
 class SessionView(BaseModel):
-    """What the browser may know: no name, email, `sub` or cookie."""
+    """What the browser may know: no name, email, `sub` or cookie.
+
+    `csrf_token` is the one value the page sends back in `X-LearnOps-CSRF` on every change
+    (SEC-09). It is derived from the session cookie, which the page's script cannot read, and is
+    exactly what `require_csrf` expects. A secret for as long as the session lives: never logged.
+    """
 
     role: str
     course: Course
+    csrf_token: str
 
 
 def create_app(
@@ -75,6 +84,9 @@ def create_app(
     course_links: CourseLinks | None = None,
     fetches: Fetches | None = None,
     jobs: Jobs | None = None,
+    reviews: Reviews | None = None,
+    approvals: Approvals | None = None,
+    decisions: Decisions | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -98,6 +110,18 @@ def create_app(
         )
     if jobs is None and settings.database_url:
         jobs = PostgresJobs(settings.database_url, settings.database_timeout_seconds)
+    if reviews is None and settings.database_url:
+        reviews = PostgresReviews(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if approvals is None and settings.database_url:
+        approvals = PostgresApprovals(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if decisions is None and settings.database_url:
+        decisions = PostgresDecisions(
+            settings.database_url, settings.database_timeout_seconds
+        )
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
         configure_logging(settings.log_level)
@@ -189,6 +213,9 @@ def create_app(
     app.state.require_csrf = require_csrf
     add_fetch_route(app, fetches)
     add_jobs_routes(app, jobs)
+    add_review_read_routes(app, reviews)
+    add_approve_routes(app, approvals)
+    add_decision_routes(app, decisions)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
@@ -209,10 +236,14 @@ def create_app(
         )
 
     @app.get("/api/session", response_model=SessionView)
-    def session_view(principal: Principal = Depends(require_principal)) -> JSONResponse:
+    def session_view(
+        request: Request, principal: Principal = Depends(require_principal)
+    ) -> JSONResponse:
         view = SessionView(
             role=principal.role,
             course=Course(id=principal.context_id, title=principal.context_title),
+            # require_principal has accepted this cookie, so it is present and well formed.
+            csrf_token=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
         )
         response = JSONResponse(view.model_dump())
         response.headers["Cache-Control"] = "no-store"
