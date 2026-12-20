@@ -24,7 +24,7 @@ describe("the submissions list", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(51); // the heading row and 50
     expect(screen.getByText("Showing 1 to 50 of 120 submissions.")).toBeTruthy();
     expect(within(table).getByText("Moodle user 9000")).toBeTruthy();
-    expect(within(table).getAllByText(strings.states.in_review ?? "").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(strings.states.drafted ?? "x").length).toBeGreaterThan(0);
   });
 
   it("prints an assignment idnumber with markup as text, never as HTML (§9.5)", async () => {

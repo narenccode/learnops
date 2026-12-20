@@ -3490,3 +3490,4 @@ Demo step: `npm run dev`; open Moodle user 9001, edit "Design choices explained"
 total); open Moodle user 9004 and approve all; on the list, approve unchanged drafts. Checked by hand in a browser at
 1366, 683 and 375 px with the edit form and the confirmation open: no horizontal scrolling, 44 px buttons (UI-02).
 Bloom level: Apply.
+

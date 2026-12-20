@@ -11,6 +11,8 @@ const ROWS = fakeRows(120);
 const PARTIAL = ROWS[1]?.version ?? ""; // flagged criterion 2, undrafted criterion 3
 const CLEAN = ROWS[4]?.version ?? ""; // every draft ready, nothing decided
 const WRITTEN = ROWS[10]?.version ?? ""; // state "written": past review
+const NO_DRAFT = ROWS[8]?.version ?? ""; // the AI could not draft it: the draft set is unavailable
+const SET_OF_PARTIAL = "11111111-0000-4000-8000-000000000002";
 
 let sent: SentRequest[];
 
@@ -51,7 +53,7 @@ describe("deciding one criterion", () => {
     const [post] = posts();
     expect(post?.path).toBe(`/api/courses/6/submissions/${PARTIAL}/criteria/1/approve`);
     expect(post?.headers["x-learnops-csrf"]).toBe(FAKE_CSRF);
-    expect(post?.body).toEqual({ based_on_event_id: null });
+    expect(post?.body).toEqual({ based_on_event_id: null, draft_set: SET_OF_PARTIAL });
     await waitFor(() => {
       expect(row("The app runs").getByText(/Approved: 10 \/ 10/)).toBeTruthy();
     });
@@ -69,6 +71,7 @@ describe("deciding one criterion", () => {
     });
     expect(posts()[1]?.body).toEqual({
       based_on_event_id: "00000000-0000-4000-9000-000000000001",
+      draft_set: SET_OF_PARTIAL,
     });
   });
 
@@ -93,6 +96,7 @@ describe("deciding one criterion", () => {
     await screen.findByText(strings.decisionSaved("Design choices explained"));
     expect(posts()[0]?.body).toEqual({
       based_on_event_id: null,
+      draft_set: SET_OF_PARTIAL,
       score: 2,
       feedback: "Name the trade-offs.",
     });
@@ -136,6 +140,50 @@ describe("deciding one criterion", () => {
     expect((screen.getByLabelText(strings.editFeedback) as HTMLTextAreaElement).value).toBe(
       "My own words.",
     );
+  });
+
+  it("offers Withdraw instead of Approve once approved, and withdrawing brings Approve back", async () => {
+    await open(PARTIAL);
+    fireEvent.click(screen.getByRole("button", { name: strings.approveLabel("The app runs") }));
+    const revoke = await screen.findByRole("button", { name: strings.revokeLabel("The app runs") });
+    expect(screen.queryByRole("button", { name: strings.approveLabel("The app runs") })).toBeNull();
+    fireEvent.click(revoke);
+    await screen.findByRole("button", { name: strings.approveLabel("The app runs") });
+    expect(posts()[1]?.path).toBe(`/api/courses/6/submissions/${PARTIAL}/criteria/1/revoke`);
+    expect(posts()[1]?.body).toEqual({
+      based_on_event_id: "00000000-0000-4000-9000-000000000001",
+      draft_set: SET_OF_PARTIAL,
+    });
+    expect(row("The app runs").getByText(strings.actions.revoke ?? "x")).toBeTruthy();
+  });
+
+  it("does not offer Reject again for a rejected criterion", async () => {
+    await open(PARTIAL);
+    fireEvent.click(screen.getByRole("button", { name: strings.rejectLabel("The app runs") }));
+    await screen.findByText(strings.decisionSaved("The app runs"));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: strings.rejectLabel("The app runs") }),
+      ).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: strings.approveLabel("The app runs") })).toBeTruthy();
+  });
+
+  it("refuses feedback longer than the service accepts, and sends nothing", async () => {
+    await open(PARTIAL);
+    fireEvent.click(screen.getByRole("button", { name: strings.editLabel("The app runs") }));
+    fireEvent.change(screen.getByLabelText(strings.editFeedback), {
+      target: { value: "x".repeat(10001) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: strings.editSave }));
+    expect(screen.getByText(strings.feedbackTooLong(10000))).toBeTruthy();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("offers no decisions when the AI could not draft the submission", async () => {
+    await open(NO_DRAFT);
+    expect(screen.getByText(strings.detailDraftUnavailable)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Approve|^Edit|^Reject/ })).toBeNull();
   });
 
   it("offers no decisions once the submission is past review", async () => {

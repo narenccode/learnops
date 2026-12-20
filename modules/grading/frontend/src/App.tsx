@@ -1,9 +1,10 @@
 import { readSession } from "./api";
+import { Jobs } from "./pages/Jobs";
 import { Problem } from "./pages/Problem";
 import { SubmissionDetail } from "./pages/SubmissionDetail";
 import { SubmissionList } from "./pages/SubmissionList";
 import { useLoad } from "./pages/useLoad";
-import { useRoute } from "./router";
+import { JOBS_HREF, useRoute } from "./router";
 import { strings } from "./strings";
 
 export function App() {
@@ -24,8 +25,16 @@ export function App() {
               <p className="course">{session.data.course.title}</p>
             )}
             <nav aria-label={strings.appName}>
-              <a href="#/submissions" aria-current={route.page === "missing" ? undefined : "page"}>
+              <a
+                href="#/submissions"
+                aria-current={
+                  route.page === "submissions" || route.page === "submission" ? "page" : undefined
+                }
+              >
                 {strings.navSubmissions}
+              </a>
+              <a href={JOBS_HREF} aria-current={route.page === "jobs" ? "page" : undefined}>
+                {strings.navJobs}
               </a>
             </nav>
           </>
@@ -39,6 +48,9 @@ export function App() {
         )}
         {session.status === "ready" && route.page === "submission" && (
           <SubmissionDetail course={session.data.course.id} version={route.version} />
+        )}
+        {session.status === "ready" && route.page === "jobs" && (
+          <Jobs course={session.data.course.id} />
         )}
         {session.status === "ready" && route.page === "missing" && <p>{strings.notFound}</p>}
       </main>
