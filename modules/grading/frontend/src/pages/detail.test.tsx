@@ -92,8 +92,8 @@ describe("the submission detail", () => {
   it("shows the service's refusal for a submission of another course", async () => {
     await open("ffffffff-ffff-4fff-8fff-ffffffffffff").catch(() => undefined);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("not in this course");
-    expect(alert.textContent).toContain("open one from the list");
+    expect(alert.textContent).toContain("was not found for the current course");
+    expect(alert.textContent).toContain("Go back to the submission list");
   });
 
   it("links back to the list", async () => {

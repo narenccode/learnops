@@ -4,11 +4,20 @@
 // shows the refusal a learner sees. Decisions are kept in memory until the dev server stops.
 import { loadEnv, type Plugin } from "vite";
 
-import type { Criterion, Decision, Preview, SubmissionDetail, SubmissionRow } from "../src/types";
+import type {
+  Criterion,
+  Decision,
+  Job,
+  Preview,
+  SubmissionDetail,
+  SubmissionRow,
+} from "../src/types";
 
 const COURSE = "6";
 const PAGE_SIZE = 50;
-const STATES = ["drafted", "in_review", "approved", "write_queued", "written", "checked"];
+// The version states of design §5.4 (the service has no "in review" state: a version is drafted until
+// every criterion is approved).
+const STATES = ["drafted", "drafted", "approved", "write_queued", "written", "checked"];
 export const FAKE_CSRF = "fake-csrf-token";
 const PAST_REVIEW = ["write_queued", "written", "write_unknown", "conflict", "refused", "stale"];
 
@@ -19,6 +28,102 @@ export interface FakeAnswer {
 
 function refusal(status: number, code: string, message: string, hint: string): FakeAnswer {
   return { status, body: { code, message, hint } };
+}
+
+// The service's own refusals, word for word (modules/grading/grading/messages.py), with their status.
+const REFUSALS: Record<string, [number, string, string]> = {
+  not_from_the_page: [
+    403,
+    "This change did not come from the grading assistant's own page, so it was refused.",
+    "Reload the grading assistant from your Moodle course and try again.",
+  ],
+  edit_conflict: [
+    409,
+    "Someone else changed this. Reload and review.",
+    "Nothing you typed was saved. Reload the submission, check the latest decision, and decide again.",
+  ],
+  draft_changed: [
+    409,
+    "A newer draft was made after you opened this page. Nothing was approved.",
+    "Reload the submission, check the new draft, and approve again.",
+  ],
+  no_score: [
+    409,
+    "This criterion has no drafted score, so there is nothing to approve.",
+    "Use Edit to give it a score and feedback.",
+  ],
+  decision_unchanged: [
+    409,
+    "This criterion already has that decision. Nothing was saved.",
+    "Reload the submission to see the current decision.",
+  ],
+  nothing_to_revoke: [
+    409,
+    "This criterion has no approval to withdraw. Nothing was saved.",
+    "Reload the submission to see the current decision.",
+  ],
+  no_usable_draft: [
+    409,
+    "This submission has no usable draft yet, so nothing was approved.",
+    "Wait for the draft, or grade each criterion yourself.",
+  ],
+  criterion_not_found: [
+    404,
+    "This submission's marking table has no such criterion.",
+    "Reload the submission from the list.",
+  ],
+  needs_review: [
+    409,
+    "Some criteria are flagged or have no draft, so they cannot be approved all at once.",
+    "Review those criteria one by one.",
+  ],
+  submission_not_found: [
+    404,
+    "This submission was not found for the current course.",
+    "Go back to the submission list of the course you opened the grading assistant from.",
+  ],
+  job_not_found: [
+    404,
+    "This job was not found for the current course.",
+    "Open the grading assistant from the course that started the job.",
+  ],
+  job_not_cancellable: [
+    409,
+    "This job is no longer waiting, so it could not be cancelled.",
+    "Only a queued job can be cancelled here. Refresh its status.",
+  ],
+};
+
+function refused(code: string): FakeAnswer {
+  const [status, message, hint] = REFUSALS[code] ?? [404, "Not faked.", "Not faked."];
+  return refusal(status, code, message, hint);
+}
+
+const APPROVED = ["approve", "edit"];
+
+/** Made-up jobs of the course for the status page: one running, one queued, one failed, done ones. */
+function fakeJobs(): Job[] {
+  const job = (n: number, type: string, status: string, extra: Partial<Job> = {}): Job => ({
+    job: `22222222-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    type,
+    status,
+    version: type === "fetch" ? null : `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    attempts: status === "queued" ? 0 : 1,
+    max_attempts: type === "write" ? 1 : 5,
+    run_after: "2026-12-19T09:00:00Z",
+    created_at: `2026-12-19T09:${String(60 - n).padStart(2, "0")}:00Z`,
+    started_at: status === "queued" ? null : "2026-12-19T09:01:00Z",
+    finished_at: ["done", "failed", "cancelled"].includes(status) ? "2026-12-19T09:02:00Z" : null,
+    error_code: null,
+    worker_last_seen: status === "running" ? "2026-12-19T09:03:00Z" : null,
+    ...extra,
+  });
+  return [
+    job(1, "draft", "running"),
+    job(2, "http_check", "queued"),
+    job(3, "draft", "failed", { attempts: 5, error_code: "model_unavailable" }),
+    job(4, "fetch", "done"),
+  ];
 }
 
 /** Index 2: every criterion scored but one flagged. Every 4th from 4: clean (all drafts ready, nothing
@@ -187,6 +292,7 @@ function preview(criteria: Criterion[]): Preview | null {
 export class FakeService {
   private readonly rows: SubmissionRow[];
   private readonly decisions = new Map<string, Map<string, Decision>>();
+  private readonly jobs: Job[] = fakeJobs();
   private events = 0;
 
   constructor(
@@ -201,10 +307,11 @@ export class FakeService {
     if (row === undefined) throw new Error("no such row");
     const made = this.decisions.get(row.version) ?? new Map<string, Decision>();
     const criteria = criteriaFor(index).map((c) => ({ ...c, decision: made.get(c.key) ?? null }));
+    const usable = row.draft !== "unavailable";
     const draftSet = {
       id: `11111111-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-      status: "ok",
-      reason: null,
+      status: usable ? "ok" : "unavailable",
+      reason: usable ? null : "model_unavailable",
       prompt_version: "grade_draft@1",
       created_at: "2026-12-18T09:00:00Z",
     };
@@ -220,30 +327,42 @@ export class FakeService {
     };
   }
 
-  private decide(index: number, key: string, action: string, body: Record<string, unknown>) {
+  /** One decision, by the service's rules (decision_route.py): the refusal code, or null when saved. */
+  private decide(
+    index: number,
+    key: string,
+    action: string,
+    body: Record<string, unknown>,
+  ): string | null {
     const row = this.rows[index];
-    if (row === undefined) return;
+    if (row === undefined) return "submission_not_found";
     const made = this.decisions.get(row.version) ?? new Map<string, Decision>();
     const draft = criteriaFor(index).find((c) => c.key === key)?.draft ?? null;
+    const head = made.get(key) ?? null;
+    const approved = head !== null && APPROVED.includes(head.action);
+    // The values the decision starts from: the approval's, else the draft's.
+    const score = approved ? head.score : (draft?.score ?? null);
+    const feedback = approved ? (head.feedback ?? "") : (draft?.feedback ?? "");
+    if (action === "approve" && approved) return "decision_unchanged";
+    if (action === "approve" && score === null) return "no_score";
+    if (action === "reject" && head?.action === "reject") return "decision_unchanged";
+    if (action === "revoke" && !approved) return "nothing_to_revoke";
     this.events += 1;
     made.set(key, {
       event: `00000000-0000-4000-9000-${String(this.events).padStart(12, "0")}`,
       action,
-      score:
-        action === "edit"
-          ? Number(body.score)
-          : action === "approve"
-            ? (draft?.score ?? null)
-            : null,
-      feedback: action === "edit" ? String(body.feedback) : null,
+      score: action === "edit" ? Number(body.score) : action === "approve" ? score : null,
+      feedback: action === "edit" ? String(body.feedback) : action === "approve" ? feedback : null,
       at: "2026-12-19T10:00:00Z",
     });
     this.decisions.set(row.version, made);
     const all = criteriaFor(index).every((c) => {
       const d = made.get(c.key);
-      return d !== undefined && (d.action === "approve" || d.action === "edit");
+      return d !== undefined && APPROVED.includes(d.action);
     });
-    row.state = all ? "approved" : "in_review";
+    if (all) row.state = "approved";
+    else if (row.state === "approved") row.state = "drafted";
+    return null;
   }
 
   private clean(index: number): string | null {
@@ -260,6 +379,51 @@ export class FakeService {
 
   private approveAll(index: number): void {
     for (const c of criteriaFor(index)) this.decide(index, c.key, "approve", {});
+  }
+
+  /** The status page's routes (jobs_route.py, fetch_route.py), or null for another path. */
+  private handleJobs(method: string, path: string, query: URLSearchParams): FakeAnswer | null {
+    if (method === "GET" && path === "/jobs") {
+      const status = query.get("status");
+      const limit = Number(query.get("limit") ?? "50");
+      const found = this.jobs.filter((j) => status === null || j.status === status);
+      return { status: 200, body: { jobs: found.slice(0, limit), more: found.length > limit } };
+    }
+    if (method === "POST" && path === "/fetch") {
+      const active = this.jobs.find(
+        (j) => j.type === "fetch" && (j.status === "queued" || j.status === "running"),
+      );
+      if (active !== undefined) {
+        return { status: 202, body: { job: active.job, status: active.status, new: false } };
+      }
+      this.events += 1;
+      const job: Job = {
+        job: `33333333-0000-4000-8000-${String(this.events).padStart(12, "0")}`,
+        type: "fetch",
+        status: "queued",
+        version: null,
+        attempts: 0,
+        max_attempts: 5,
+        run_after: "2026-12-19T10:00:00Z",
+        created_at: "2026-12-19T10:00:00Z",
+        started_at: null,
+        finished_at: null,
+        error_code: null,
+        worker_last_seen: null,
+      };
+      this.jobs.unshift(job);
+      return { status: 202, body: { job: job.job, status: job.status, new: true } };
+    }
+    const cancel = /^\/jobs\/([0-9a-f-]{36})\/cancel$/.exec(path);
+    if (method === "POST" && cancel !== null) {
+      const job = this.jobs.find((j) => j.job === cancel[1]);
+      if (job === undefined) return refused("job_not_found");
+      if (job.status !== "queued") return refused("job_not_cancellable");
+      job.status = "cancelled";
+      job.finished_at = "2026-12-19T10:00:00Z";
+      return { status: 200, body: { job: job.job, status: "cancelled" } };
+    }
+    return null;
   }
 
   /** The answer to one request, or null for a path that is not the service's. */
@@ -280,12 +444,7 @@ export class FakeService {
       );
     }
     if (method === "POST" && headers["x-learnops-csrf"] !== FAKE_CSRF) {
-      return refusal(
-        403,
-        "csrf_failed",
-        "The change was refused because it did not come from this page's session.",
-        "Reload the page and try again.",
-      );
+      return refused("not_from_the_page");
     }
     if (pathname === "/api/session") {
       return {
@@ -326,6 +485,8 @@ export class FakeService {
       });
       return { status: 200, body: { approved: versions.length, versions, skipped } };
     }
+    const jobs = this.handleJobs(method, pathname.slice(base.length), searchParams);
+    if (jobs !== null) return jobs;
     const match = new RegExp(`^${base}/submissions/([0-9a-f-]{36})(/.*)?$`).exec(pathname);
     if (match === null) {
       return refusal(
@@ -336,60 +497,44 @@ export class FakeService {
       );
     }
     const index = this.rows.findIndex((row) => row.version === match[1]);
-    if (index < 0) {
-      return refusal(
-        404,
-        "submission_not_found",
-        "That submission is not in this course.",
-        "Go back to the submissions and open one from the list.",
-      );
-    }
+    if (index < 0) return refused("submission_not_found");
     const rest = match[2] ?? "";
     if (method === "GET" && rest === "") return { status: 200, body: this.detail(index) };
     if (method === "POST" && rest === "/approve-all") {
       if (searchParams.get("draft_set") !== this.detail(index).draft_set?.id) {
-        return refusal(
-          409,
-          "draft_changed",
-          "A newer draft was made after you opened this page. Nothing was approved.",
-          "Reload the submission, check the new draft, and approve again.",
-        );
+        return refused("draft_changed");
       }
-      const why = this.clean(index);
-      if (why !== null) {
-        return refusal(
-          409,
-          "needs_review",
-          "Not every criterion is ready to approve unchanged. Nothing was approved.",
-          "Decide the flagged or undrafted criteria one by one.",
-        );
-      }
+      if (this.clean(index) !== null) return refused("needs_review");
       this.approveAll(index);
       return { status: 200, body: { version: match[1], state: "approved" } };
     }
-    const decision = /^\/criteria\/([1-9][0-9]{0,2})\/(approve|edit|reject)$/.exec(rest);
+    const decision = /^\/criteria\/([1-9][0-9]{0,2})\/(approve|edit|reject|revoke)$/.exec(rest);
     if (method === "POST" && decision !== null) {
       const [, key = "", action = ""] = decision;
       const body = JSON.parse(raw === "" ? "{}" : raw) as Record<string, unknown>;
-      const current = this.detail(index).criteria.find((c) => c.key === key);
-      if (current === undefined) {
-        return refusal(
-          404,
-          "criterion_not_found",
-          "That criterion is not in this marking table.",
-          "Reload the submission.",
-        );
+      const shown = this.detail(index);
+      const current = shown.criteria.find((c) => c.key === key);
+      if (current === undefined) return refused("criterion_not_found");
+      if (shown.draft_set?.status !== "ok") return refused("no_usable_draft");
+      if (body.draft_set !== undefined && body.draft_set !== shown.draft_set.id) {
+        return refused("draft_changed");
       }
       if ((current.decision?.event ?? null) !== (body.based_on_event_id ?? null)) {
-        return refusal(
-          409,
-          "edit_conflict",
-          "Someone else changed this criterion after you opened the page. Your decision was not saved.",
-          "Reload the submission and review it again.",
-        );
+        return refused("edit_conflict");
       }
-      this.decide(index, key, action, body);
-      return { status: 200, body: { criterion: key, action } };
+      const why = this.decide(index, key, action, body);
+      if (why !== null) return refused(why);
+      const event = this.decisions.get(shown.version)?.get(key)?.event ?? "";
+      return {
+        status: 200,
+        body: {
+          version: shown.version,
+          criterion: key,
+          event,
+          action,
+          state: this.rows[index]?.state,
+        },
+      };
     }
     return refusal(
       404,
