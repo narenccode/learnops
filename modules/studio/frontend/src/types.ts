@@ -70,6 +70,17 @@ export interface BuildList {
 }
 
 /** A package as `GET /api/packages` and `GET /api/packages/{id}` show it (`current` is null before a first version). */
+export type ImportKind = "not_imported" | "protected" | "warning" | "problem";
+
+/** The answer of `POST /api/imports`. */
+export interface Imported {
+  package: Package;
+  ok: boolean;
+  sections: number;
+  activities: number;
+  report: { kind: ImportKind; place: string; message: string }[];
+}
+
 export interface Package {
   id: string;
   slug: string;

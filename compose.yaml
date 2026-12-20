@@ -2,13 +2,32 @@
 # Each module adds its own services here.
 # Configuration comes from the environment (copy .env.example to .env, never commit .env).
 
+# Studio's web service and worker read the same database and package folder.
+x-studio-environment: &studio-environment
+  STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+  STUDIO_DATABASE_URL: ${STUDIO_DATABASE_URL:-}
+  STUDIO_DATABASE_TIMEOUT_SECONDS: ${STUDIO_DATABASE_TIMEOUT_SECONDS:-5}
+  STUDIO_STORAGE_STORAGE: local
+  STUDIO_STORAGE_ROOT: /srv/learnops-studio
+  STUDIO_PROTECTED_IDNUMBERS: ${STUDIO_PROTECTED_IDNUMBERS:-}
+  STUDIO_PROTECTED_SECTION: ${STUDIO_PROTECTED_SECTION:-}
+  STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
+  STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
+
 services:
   studio-web:
     build:
       context: .
       dockerfile: modules/studio/Dockerfile
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      # Without these two every request that needs a session, and every save, is refused.
+      STUDIO_LTI_GATEWAY_URL: ${STUDIO_LTI_GATEWAY_URL:-}
+      STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS: ${STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS:-5}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      STUDIO_MAX_UPLOAD_MB: ${STUDIO_MAX_UPLOAD_MB:-50}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     ports:
       # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
       - "127.0.0.1:${STUDIO_WEB_PORT:-8000}:8000"
@@ -25,9 +44,13 @@ services:
       dockerfile: modules/studio/Dockerfile
     command: ["python", "-m", "studio.worker"]
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      STUDIO_WORKER_LEASE_SECONDS: ${STUDIO_WORKER_LEASE_SECONDS:-60}
+      STUDIO_BUILD_TIMEZONE: ${STUDIO_BUILD_TIMEZONE:-UTC}
       STUDIO_WORKER_POLL_SECONDS: ${STUDIO_WORKER_POLL_SECONDS:-5}
       STUDIO_WORKER_HEALTH_PORT: ${STUDIO_WORKER_HEALTH_PORT:-8001}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     # No ports: the worker's /health is for this container's own health check only.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['STUDIO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
@@ -226,9 +249,9 @@ services:
     restart: on-failure:5
 
   # Grading (module 3): the web service behind the gateway's /grading/ route, and one worker per job kind
-  # (design §6.2, PRD OPS-10). All four need GRADING_DATABASE_URL: the `grading_app` role of
+  # (design §6.2, PRD OPS-10). All of them need GRADING_DATABASE_URL: the `grading_app` role of
   # modules/grading/db/grading_app_role.sql, never the owner. `docker compose up -d grading-web
-  # grading-worker-fetch grading-worker-http-check grading-worker-write`; undo: `docker compose stop` the same
+  # grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`; undo: `docker compose stop` the same
   # names (what a worker stored is removed with the SQL in the module README). The draft worker needs the model
   # and is OFF unless started with its profile (README, "Docker").
   grading-web:
@@ -269,6 +292,10 @@ services:
       GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
       GRADING_RETENTION_DAYS: ${GRADING_RETENTION_DAYS:-30}
       GRADING_EXCERPT_MAX_CHARS_REPORT: ${GRADING_EXCERPT_MAX_CHARS_REPORT:-8000}
+      # The fingerprint method: the similarity worker must get the same two values, or it leaves the
+      # fetch's fingerprints out as another method.
+      GRADING_SIMILARITY_K: ${GRADING_SIMILARITY_K:-7}
+      GRADING_SIMILARITY_WINDOW: ${GRADING_SIMILARITY_WINDOW:-4}
       MOODLE53_URL: ${MOODLE53_URL:-}
       MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
       MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
@@ -324,6 +351,29 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # Compares each new version's cohort and stores flags (FR-G-04). Never reaches Moodle or a model.
+  grading-worker-similarity:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "similarity"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      GRADING_SIMILARITY_K: ${GRADING_SIMILARITY_K:-7}
+      GRADING_SIMILARITY_WINDOW: ${GRADING_SIMILARITY_WINDOW:-4}
+      GRADING_SIMILARITY_THRESHOLD_CODE: ${GRADING_SIMILARITY_THRESHOLD_CODE:-0.5}
+      GRADING_SIMILARITY_THRESHOLD_REPORT: ${GRADING_SIMILARITY_THRESHOLD_REPORT:-0.4}
+      GRADING_SIMILARITY_MAX_COHORT: ${GRADING_SIMILARITY_MAX_COHORT:-200}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "similarity"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
   # One model call per submission version (FR-G-03). OFF unless started with the profile:
   # `docker compose --profile model up -d grading-worker-draft`, once the model is set up (#501). Its drafts are
   # only ever drafts: a mentor approves each criterion (PRD A7 rule 5).
@@ -353,3 +403,7 @@ networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
     internal: true
+
+volumes:
+  # Package zips and built .mbz files; `docker compose down` keeps it, `down -v` deletes it.
+  studio-packages:

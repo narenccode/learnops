@@ -169,6 +169,8 @@ All commands accept `--dry-run`, `--check`, `--config <file>`. Exit codes: 0 = O
 | `studio build <pkg> --mode full\|sections-only` | Prints which sections and activities would be written and the output path; writes nothing | Reports whether a build is current for the package hash and would validate; writes nothing | Delete the build record and its `.mbz` for that build id; earlier builds are untouched (FR-S-09) |
 | `studio import-mbz <file>` | Prints the package that would be created and any unsupported items | Reports whether the file parses and which items are unsupported | Remove the package folder/version the import created |
 
+**Guide's decision, 20 December 2026** ([#473](https://github.com/narenccode/learnops/pull/473#issuecomment-7889361673)): each generated `.mbz` is tied to a stored package version with a version number, package hash and build record, the CLI's included. The first `studio build` reads a folder and keeps no record; that is an open limitation, not a change of this design.
+
 ### Configuration (all through environment variables, C-06; every variable is added to `.env.example` with a placeholder when implemented)
 
 | Variable (Proposal) | Purpose | Default | In `.env.example` |

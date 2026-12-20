@@ -467,7 +467,7 @@ Variables are listed here; adding them to `.env.example` is a separate step by t
 | `GRADING_EXCERPT_MAX_CHARS_REPORT` | 8000 (default; report excerpts) | added by #469; in `.env.example` and the fetch worker |
 | `GRADING_EXCERPT_MAX_CHARS_README` | 4000 | to add (proposed; README excerpts depend on the sandbox) |
 | `GRADING_RETENTION_DAYS` | 30 (guide, #112, 17 Dec 2026, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)): excerpts, check results and evidence, similarity fingerprints; and the payload of ended jobs (guide, Q72, [comment 7865715899](https://github.com/narenccode/learnops/issues/112#issuecomment-7865715899)) | added for report-excerpt expiry by #469; retention deletion job is separate (#470) |
-| `GRADING_SIMILARITY_K`, `GRADING_SIMILARITY_WINDOW`, `GRADING_SIMILARITY_THRESHOLD_CODE`, `GRADING_SIMILARITY_THRESHOLD_REPORT` | 7, 4, 0.5, 0.4: provisional until the calibration set fixes them | in `.env.example` and `grading/similarity/settings.py`; not used by a worker yet |
+| `GRADING_SIMILARITY_K`, `GRADING_SIMILARITY_WINDOW`, `GRADING_SIMILARITY_THRESHOLD_CODE`, `GRADING_SIMILARITY_THRESHOLD_REPORT`, `GRADING_SIMILARITY_MAX_COHORT` | 7, 4, 0.5, 0.4: provisional until the calibration set fixes them; 200 (Q49, guide, 20 Dec 2026) | in `.env.example` and `grading/similarity/settings.py`; read by the fetch and similarity workers |
 
 Under the sandbox-on-host proposal `GRADING_SANDBOX_DOCKER_HOST` is not needed; with a remote Docker API it would be added with certificate paths. Keys and tokens never appear in code, tests, logs or this document (PRD C-06).
 
