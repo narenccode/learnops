@@ -103,6 +103,7 @@ def db(database: Any) -> Any:
         "grading.check_run",
         "grading.submission_excerpt",
         "grading.job",
+        "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "grading.assignment_key",

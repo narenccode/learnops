@@ -69,6 +69,7 @@ CLEAN = (
     "grading.job",
     "grading.worker_heartbeat",
     "grading.submission_check",
+    "grading.similarity_fingerprint",
     "grading.check_run",
     "grading.submission_excerpt",
     "grading.submission_version",
@@ -140,6 +141,7 @@ TABLES = {
     "grading.draft": {"SELECT", "INSERT"},
     "grading.submission_excerpt": {"SELECT", "INSERT", "DELETE"},
     "grading.submission_check": {"SELECT", "INSERT", "DELETE"},
+    "grading.similarity_fingerprint": {"SELECT", "INSERT", "DELETE"},
     "grading.approval": {"SELECT", "INSERT"},
     "grading.write_attempt": {"SELECT", "INSERT"},
     "shared.course_link": {"SELECT"},
@@ -430,6 +432,7 @@ REFUSED = [
     "UPDATE grading.submission_version SET learner_ref = learner_ref WHERE false",
     "DELETE FROM grading.submission_version WHERE false",
     "UPDATE grading.draft SET status = status WHERE false",
+    "UPDATE grading.similarity_fingerprint SET kind = kind WHERE false",
     "UPDATE grading.write_attempt SET intended = intended WHERE false",
     "DELETE FROM grading.write_attempt WHERE false",
     "SELECT task FROM shared.model_calls",
@@ -459,5 +462,6 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "UPDATE grading.write_attempt SET status = status, error_code = error_code WHERE false",
         "SELECT id FROM grading.submission_version FOR UPDATE",
         "DELETE FROM grading.submission_check WHERE false",
+        "DELETE FROM grading.similarity_fingerprint WHERE false",
     ):
         app.execute(statement)
