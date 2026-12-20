@@ -334,6 +334,9 @@ similarity_fingerprint(id pk, version_id fk, kind in (code, report), method_vers
   status in (ok, not_checked), created_at, unique (version_id, kind, method_version))
 assignment_key(id pk, site_id, moodle_course_id, cmid, b1_idnumber, confirmed_by, confirmed_at,
   unique (site_id, moodle_course_id, cmid))   -- proposed (§4.1, Q71): the mentor's one-time confirmation of cmid to B1 idnumber
+course_assignment(site_id, moodle_course_id, cmid, name, status, max_grade, criteria null, seen_at,
+  pk (site_id, moodle_course_id, cmid))   -- added at implementation (§4.1, Q71): the course's assignments as the last fetch saw them;
+  -- the confirmation page reads it, because the web service never calls Moodle; course structure only, replaced at each fetch
 similarity_flag(id pk, version_a fk, version_b fk, score, threshold, kind, method_version, acknowledged_by,
   acknowledged_at, created_at, unique (version_a, version_b, kind, method_version), version_a < version_b)
 job(id pk, run_id uuid not null, type, site_id, moodle_course_id, version_id null, payload jsonb,
@@ -407,6 +410,8 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 | `/courses/{c}/submissions/{v}/approve-all` | POST | One event per criterion; refused if any criterion is flagged or unavailable |
 | `/courses/{c}/approve-unchanged` | POST | Bulk approve for unchanged drafts (PRD FR-G-05); same refusal rule |
 | `/courses/{c}/fetch` | POST | Queues a fetch job |
+| `/courses/{c}/assignments` | GET | The course's assignments as the last fetch saw them (`grading.course_assignment`), each with its confirmed B1 `idnumber` or none (§4.1, Q71); added at implementation |
+| `/courses/{c}/assignments/{cmid}/confirm` | POST | Body: `b1_idnumber`. The mentor's one-time confirmation, stored in `grading.assignment_key` with one audit entry; refused if the `cmid` is not in the list or either side is already confirmed (§4.1, Q71); added at implementation |
 | `/courses/{c}/submissions/{v}/redraft` | POST | Queues check and draft jobs for a new run |
 | `/courses/{c}/write` | POST | Queues write jobs for versions that are fully approved and not stale |
 | `/courses/{c}/write-attempts/{id}/retry` | POST | Retry after a failed or unknown write (PRD §C3.8), using §10.1 |
