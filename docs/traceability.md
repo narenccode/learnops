@@ -3435,3 +3435,10 @@ only (§12.5, option A, proposed and waiting for the guide).
 | Requirement | Test | Demo step | Bloom |
 |---|---|---|---|
 | SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
+
+## Course Studio: the page that imports a Moodle backup (FR-S-08)
+
+| Requirement | Test (`modules/studio/frontend/src/pages/import.test.tsx`) | Demo step | Bloom |
+|---|---|---|---|
+| FR-S-08 (part): a `.mbz` is uploaded with the CSRF token, the report is shown with a link to the package, a name is optional, the list is read again | `the backup is sent with the CSRF token and the report is shown with a link`, `a name, when given, is sent as the slug`, `the list above is read again, and the report stays` | On the package list, import a `.mbz` of the B8.2 sample | Apply |
+| UI-05: a refusal shows the server's message and keeps the name; nothing is sent without a file | `a refusal shows what the server said and keeps the name`, `nothing is sent without a file` | Import a second time under the same name | Understand |
