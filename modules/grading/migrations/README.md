@@ -15,6 +15,7 @@ says: numbered from `0001` without gaps, the first creates the `grading` schema,
 | `0007_submission_excerpt` | `grading.submission_excerpt`: the capped README or report, one per source per version, with `expires_at` for the retention job; index on `expires_at` |
 | `0008_check_run` | `grading.check_run` (one run of the machine checks for a version, and the job that started it; index on `version_id`) and `grading.submission_check` (one row per check of the run: one of the six check names of PRD C3.5, pass, fail or error, a reason code unless it passed, short evidence of at most 500 characters, whether that evidence is the learner's text, and the time taken) |
 | `0009_review_and_write` | `grading.draft_set` and `grading.draft` (one draft run per version and matching check run; a scored draft has finite nonnegative score and at least one evidence item), `grading.approval` (the mentor's approve, edit, reject and revoke events: **append-only**, triggers refuse update, delete and truncate; composite foreign keys keep events tied to the same version, draft and criterion; one event per prior event) and `grading.write_attempt` (tied to the same version as its draft set; one per idempotency key; `intent` until it ends; a refusal, conflict or mismatch says why) |
+| `0011_course_assignment` | `grading.course_assignment`: the course's Moodle assignments as the last fetch saw them (name, the fetch's status, maximum grade, number of criteria), one row per `cmid` of a course; the confirmation page reads it (design §4.1, Q71). Course structure only |
 
 `grading.job` enforces the rules of design §5.3 in the database: the six job types and five statuses; one job per
 idempotency key, and the key starts with its type (`fetch:…`); a `write` job has `max_attempts` 1 **and** at most
@@ -44,7 +45,7 @@ PYTHONPATH=libs python -m db_migrate down grading
 
 ## Not here yet
 
-The code that fills `assignment_key` (the mentor's confirmation page) and the check tables (the http_check worker
+The page that calls the confirmation route (it fills `assignment_key`), and the check tables (the http_check worker
 and the sandbox); the code that fills the draft, approval and write-attempt tables; the code that fills the similarity tables (`0010`); database
 roles and `GRANT` (open in decision 0024).
 

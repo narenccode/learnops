@@ -44,9 +44,13 @@ class NoKeys:
 
     def __init__(self) -> None:
         self.closed = False
+        self.listed: list[Any] = []  # what was saved in course_assignment
 
     def execute(self, query: str, params: Any = None) -> Any:
-        assert "assignment_key" in query
+        if "course_assignment" in query:  # the saved list, written for every fetch
+            self.listed.append(params)
+        else:
+            assert "assignment_key" in query
 
         class Rows:
             def fetchall(self) -> list[Any]:
