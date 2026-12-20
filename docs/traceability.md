@@ -1336,7 +1336,7 @@ implemented, so no row in the table above maps to it.
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
-| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06 and C3.5 "Moodle semantics (v1)" (Q50). C3.5 "What is kept" decided by the guide on 17 Dec 2026 (Q34, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)) and added to the PRD | None: text change only; nothing new is built or tested | — | — |
+| A5, C-05, EXT-09, OPS-03, C3.5 (data list, similarity), C3.7 to C3.9, App-C 1: wording proposed in grading design §12.2, for the guide's approval. Kept open after his review of 7 Dec: SEC-06 and C3.5 "Moodle semantics (v1)" (Q50). C3.5 "What is kept" decided by the guide on 17 Dec 2026 (Q34, [comment 7805723843](https://github.com/narenccode/learnops/issues/112#issuecomment-7805723843)) and added to the PRD; its job-payload rule decided by the guide on 19 Dec 2026 (Q72, [comment 7865715899](https://github.com/narenccode/learnops/issues/112#issuecomment-7865715899)) and added to the PRD | None: text change only; nothing new is built or tested | — | — |
 
 ## Course Checker command line skeleton (`modules/checker`), Release 1
 
@@ -2753,6 +2753,37 @@ test. For the preview, two more (decisions ignored, no range check) each failed 
 | FR-G-05 (detail), FR-G-06, design §6.1, §9.5, §10.1 step 6: the preview shows the total and the exact text the write would send, from each decision or the draft before one; none while a criterion is rejected, unscored or out of range, or for a draft set the write would not use; a discarded draft set is never shown | `test_before_any_decision_the_preview_is_built_from_the_drafts`, `test_a_decision_replaces_the_draft_in_the_preview`, `test_a_rejected_criterion_or_one_without_a_score_has_no_preview`, `test_a_decided_score_out_of_range_has_no_preview`, `test_an_unavailable_draft_set_has_no_preview`, `test_a_discarded_latest_set_falls_back_to_the_latest_active_set`, `test_once_every_criterion_is_approved_the_preview_is_exactly_what_the_write_sends` | Open a drafted submission; the preview shows the text and total; approve every criterion; the write sends that text | Apply |
 | OPS-06, design §6.4: opening a submission is audited as an access event with ids only; a database that does not answer is 503 and logs the error type only | `test_opening_a_submission_is_audited_as_an_access_event_with_ids_only`, `test_a_database_that_does_not_answer_is_503_and_logs_the_error_type_only` | — | Apply |
 
+## Grading: the review view, bulk approve (`modules/grading/grading/web/approve_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_approve_route_postgres.py` (PostgreSQL 16, the session and course-link fakes;
+skipped without `TEST_DATABASE_URL`). Design §6.1; the guide's pilot rule for bulk approve (26 Nov 2026). Four deliberate
+breaks (a flagged draft let through, the shown draft set ignored, the row lock and the duplicate guard removed, the audit
+left out) each failed a test. A fifth (the explicit "already decided" check removed) did not: the approval table's
+unique index still refuses a second first decision and the route still answers `already_decided`, so that check and
+the index are two layers for the same outcome.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-05 (bulk approve for unchanged drafts), FR-G-07: a clean version gets one unchanged `approve` event per criterion, by the mentor, and becomes `approved`; audited with ids only | `test_a_clean_version_is_approved_with_one_unchanged_event_per_criterion`, `test_approve_unchanged_approves_only_clean_undecided_versions` | — | Apply |
+| Guide's pilot rule (26 Nov 2026): a flagged or unavailable criterion, or one already decided, blocks bulk approve | `test_a_flagged_or_unavailable_criterion_blocks_approve_all`, `test_one_criterion_decided_by_hand_blocks_approve_all`, `test_approve_unchanged_approves_only_clean_undecided_versions` | — | Apply |
+| PRD C3.7 (retries and concurrent actions create no duplicate approval), design §6.1: a redraft after the page was opened, a second approve, and two mentors at once approve a version once | `test_a_discarded_newer_draft_set_does_not_hide_the_one_the_page_showed`, `test_a_newer_draft_than_the_page_showed_is_refused`, `test_a_version_already_decided_is_not_approved_twice`, `test_two_mentors_at_once_approve_a_version_once` | — | Analyse |
+| FR-G-08, design §5.4: a stale, queued or written version is never approved | `test_a_stale_or_written_version_is_refused` | — | Apply |
+| SEC-09, SEC-02: the CSRF check, course access, and a draft set refused without repeating it | `test_approve_all_needs_the_csrf_check_course_access_and_a_draft_set`, `test_approve_unchanged_needs_the_csrf_check` | — | Apply |
+
+## Grading: the review view, decisions per criterion (`modules/grading/grading/web/decision_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_decision_route_postgres.py` (PostgreSQL 16, the session and course-link
+fakes; skipped without `TEST_DATABASE_URL`). Design §5.3, §6.1. Five deliberate breaks (the stale-event check removed,
+the version state never updated, no score range check, the audit left out, an unusable draft set accepted) each failed
+a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-G-05 (approve / edit / reject), FR-G-07: each decision is one append-only event by the mentor with the score and feedback before and after; revoke withdraws an approval; the version is `approved` once every criterion is approved and `drafted` again when one is not; the write accepts exactly these decisions | `test_approve_keeps_the_drafted_score_and_feedback_and_is_audited`, `test_edit_records_what_changed_from_the_draft`, `test_every_criterion_approved_makes_the_version_approved_and_writable`, `test_revoke_withdraws_an_approval_and_the_version_goes_back_to_drafted`, `test_reject_sets_a_criterion_aside_and_approve_can_follow_it`, `test_the_review_view_shows_each_new_decision_with_the_id_to_send_back` | Open a submission, approve one criterion, edit the other; the preview and state change; revoke one | Apply |
+| Design §5.3, PRD C3.7: a decision based on an older event is refused (`edit_conflict`) and nothing is saved; two mentors on the same event save one decision; a redraft after the page was opened is refused | `test_a_decision_based_on_an_older_event_is_refused_and_nothing_is_saved`, `test_two_mentors_on_the_same_event_save_one_decision`, `test_a_newer_draft_than_the_page_showed_is_refused` | — | Analyze |
+| FR-G-08, design §5.4, §6.1: no score, an unchanged decision, nothing to revoke, an unknown criterion, an unusable draft set, a stale, queued or written version are refused with their reason | `test_what_cannot_be_decided_is_refused_with_its_reason`, `test_a_stale_or_written_version_is_refused`, `test_a_version_without_a_usable_draft_set_is_refused`, `test_a_draft_set_the_write_would_not_use_cannot_be_decided` | — | Apply |
+| SEC-09, SEC-02, UI-05: the CSRF check and course access; a bad score, bad feedback or an unreadable body is refused without repeating it | `test_an_edit_with_a_bad_score_is_refused`, `test_an_edit_with_bad_feedback_is_refused`, `test_a_body_that_cannot_be_read_is_refused_without_repeating_it`, `test_decisions_need_the_csrf_check_and_course_access` | — | Apply |
+
 ## Grading: job progress and cancellation (`modules/grading/grading/web/jobs_route.py`), Release 4
 
 Tests in `modules/grading/tests/test_web_jobs_route.py` (fake job store) and
@@ -2765,6 +2796,20 @@ Design §6.1, §6.4; UI-04, OPS-06.
 | SEC-02, SEC-09: another course is refused and cancellation requires CSRF | `test_job_from_another_course_is_not_found`, `test_a_job_cannot_be_cancelled_from_another_course`; live: `test_cancel_does_not_find_a_job_from_another_course_or_site`; `test_cancel_requires_csrf`, `test_every_job_route_has_the_required_course_and_csrf_checks` | — | Apply |
 | Design §6.1: a queued job can be cancelled; a running job is left alone; a missing or non-queued job gets a stable refusal | `test_a_queued_job_can_be_cancelled_and_is_audited_by_the_store`, `test_only_queued_jobs_can_be_cancelled`; live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_running_job_is_not_cancelled` | — | Apply |
 | OPS-06: cancellation and its audit record commit or roll back together | live: `test_cancel_marks_queued_job_and_audits_the_human_action`, `test_audit_failure_rolls_back_job_cancellation` | — | Analyse |
+
+## Grading: the status page's job list and the page's CSRF token (`web/jobs_route.py`, `web/app.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_jobs_route.py` (fake job store), `test_web_jobs_route_postgres.py`
+(PostgreSQL 16; skipped without `TEST_DATABASE_URL`) and `test_grading_web.py`. Design §6.1, UI details (the status
+page lists jobs with attempts and worker heartbeat). Five deliberate breaks (no course filter, oldest first, `more`
+never set, no status check, a session token that is not the session's) each failed a test.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| UI-04: the status page lists the course's jobs newest first, with attempts, the worker's heartbeat and the version, never the payload, requester or lease owner; it says when older jobs were left out and can show one status | `test_the_job_list_shows_the_courses_jobs_like_progress_and_whether_there_are_more`, `test_the_job_list_can_be_filtered_by_status_and_sized`, live: `test_the_job_list_holds_only_this_courses_jobs_newest_first`, `test_the_job_list_filters_by_status_and_says_when_there_are_more`, `test_the_job_list_shows_the_version_and_the_workers_heartbeat` | Queue a fetch; the status page lists it | Apply |
+| SEC-02, UI-05: another course is refused; a bad filter is refused without repeating it | `test_the_job_list_is_course_scoped_and_needs_a_database`, `test_a_bad_job_filter_is_refused_without_repeating_it` | — | Apply |
+| SEC-09: `/api/session` returns the session's CSRF token, which a change accepts and which differs per session; it is not the cookie and is never logged | `test_a_mentor_sees_their_role_and_course_and_nothing_else`, `test_the_csrf_token_differs_per_session`, `test_a_request_is_logged_with_its_route_user_and_course_only`, `test_the_session_answers_the_token_a_change_needs` | — | Apply |
+
 ## Grading: the fetch storage tables (`modules/grading/migrations/0004` to `0007`), Release 4
 
 Files: `0004_assignment_key`, `0005_marking_table_snapshot`, `0006_submission_version`, `0007_submission_excerpt`
@@ -3125,6 +3170,13 @@ stay `checks_not_run`.
 | Design §5.3: the runner's handler fails a job with a bad payload before connecting, and drafts the version on a connection of its own that it closes | `test_the_handler_fails_a_job_with_a_bad_payload_before_connecting`, `test_the_handler_drafts_the_version_on_its_own_connection` | — | Apply |
 | Design §5.3, review of #485: a job that lost its lease (the keeper's event or the database's lease) makes no call and stores nothing; only a `fetched` or `checked` version is drafted, and one made stale during the call is not stored; a check run of another version fails the job and its results are never sent; the time limit covers the library's two attempts | `test_a_job_that_lost_its_lease_before_the_call_makes_none`, `test_a_lease_lost_during_the_call_stores_nothing`, `test_the_handler_of_a_job_without_its_lease_makes_no_call`, `test_only_a_fetched_or_checked_version_is_drafted`, `test_a_checked_version_is_drafted`, `test_a_version_made_stale_during_the_call_is_not_stored`, `test_a_check_run_of_another_version_is_refused_and_never_sent`, `test_the_draft_time_limit_covers_the_librarys_two_attempts` | — | Apply |
 
+## Similarity tables (migration `0010_similarity`), FR-G-04 (foundation)
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-04 (foundation), design §5.2, §3.1: a fingerprint is one per version, kind (`code`, `report`) and method version; one that could not be computed is `not_checked` and stores nothing | `test_a_fingerprint_is_one_per_method_and_empty_unless_ok`; live: `test_a_fingerprint_is_kept_once_per_version_kind_and_method`, `test_a_bad_fingerprint_is_refused_by_its_rule`, `test_a_version_that_could_not_be_fingerprinted_keeps_nothing` | Design §5.2 gains `created_at` (retention) | Apply |
+| FR-G-04 (foundation), design §3.1: a flag is one ordered pair per kind and method, only at or above its threshold, with who acknowledged it and when | `test_a_flag_is_one_ordered_pair_that_reaches_its_threshold`; live: `test_a_flag_is_stored_once_per_pair_kind_and_method`, `test_a_pair_is_stored_smaller_id_first_and_never_with_itself`, `test_a_bad_flag_is_refused_by_its_rule`, `test_a_flag_records_who_acknowledged_it_and_when`, `test_a_flag_needs_versions_that_exist` | Design §5.2 gains `acknowledged_at`, `created_at` | Apply |
+
 ## Course Studio: validation of stored versions, queued for the worker (FR-S-03, part)
 
 | Behaviour | Requirement | Test (`modules/studio/tests/test_studio_validation_sql.py`) |
@@ -3188,3 +3240,25 @@ idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the
 | Dry run, check, undo | OPS-05 | test_a_dry_run_and_a_check_write_nothing, test_another_outcome_is_refused_until_the_first_is_undone, test_without_the_file_or_the_database_it_cannot_run |
 
 Demo step: record-restore the lab report of a downloaded build and show the build as passed. Bloom level: Apply.
+
+## Grading serves its review pages (`/app/`), SEC-05, UI-04
+
+`grading.web` mounts the built pages (`GRADING_STATIC_DIR`) at `/app/` through `libs/page_server`, so they get
+the same security headers as Video's. The route check (`unguarded_routes`) lets through only the page server
+mounted at exactly `/app`; any other mount, or another app at `/app`, is still reported. A folder without
+`index.html` stops the service at start, naming the setting. `.env.example`: `GRADING_STATIC_DIR` added and
+`GRADING_APP_URL` now ends in `/grading/app/`. Design §6.1 route table: an `/app/` row. Tests in
+`modules/grading/tests/test_web_pages.py`.
+
+## Grading smoke test (`modules/grading/grading/smoke`), FR-C-08 (Grading's side), design row 27, T42: part 1
+
+The guide decided on 20 Dec 2026 (#112) that the harness calls one grading smoke-test command. This part adds the
+command's settings, its result (the same shape as Video's smoke test) and `--check`/`--dry-run`; the steps come in
+the next pull request, and until then a run is `not run`. Tests in `modules/grading/tests/test_grading_smoke.py`. Wiring it
+into `checker integration` is the harness owner's change.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
+| CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
+| SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |

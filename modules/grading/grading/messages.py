@@ -214,6 +214,10 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The grading assistant does not know its public address, so it cannot accept changes.",
         "The tool administrator sets GATEWAY_BASE_URL.",
     ),
+    "bad_job_filter": (
+        "The job list could not be filtered that way.",
+        "Reload the status page; it asks for a known status and at most 200 jobs.",
+    ),
     "job_not_found": (
         "This job was not found for the current course.",
         "Open the grading assistant from the course that started the job.",
@@ -230,6 +234,67 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "This submission was not found for the current course.",
         "Go back to the submission list of the course you opened the grading assistant from.",
     ),
+    "bad_draft_set": (
+        "The page did not say which draft it showed, so nothing was approved.",
+        "Reload the submission and approve again.",
+    ),
+    "version_stale": (
+        "The learner submitted again, so this version is out of date. Nothing was approved.",
+        "Open the newest version from the submission list.",
+    ),
+    "not_reviewable": (
+        "This grade is already queued for Moodle or written, so it can no longer be approved here.",
+        "Check its write status in the submission list.",
+    ),
+    "no_usable_draft": (
+        "This submission has no usable draft yet, so nothing was approved.",
+        "Wait for the draft, or grade each criterion yourself.",
+    ),
+    "draft_changed": (
+        "A newer draft was made after you opened this page. Nothing was approved.",
+        "Reload the submission, check the new draft, and approve again.",
+    ),
+    "needs_review": (
+        "Some criteria are flagged or have no draft, so they cannot be approved all at once.",
+        "Review those criteria one by one.",
+    ),
+    "already_decided": (
+        "Someone has already decided on this submission. Nothing was approved twice.",
+        "Reload the submission to see the decisions.",
+    ),
+    # Decisions per criterion (FR-G-05, FR-G-07; design §6.1, §9.6).
+    "edit_conflict": (
+        "Someone else changed this. Reload and review.",
+        "Nothing you typed was saved. Reload the submission, check the latest decision, and decide again.",
+    ),
+    "criterion_not_found": (
+        "This submission's marking table has no such criterion.",
+        "Reload the submission from the list.",
+    ),
+    "bad_decision": (
+        "The decision could not be read, so nothing was saved.",
+        "Reload the submission and decide again.",
+    ),
+    "bad_score": (
+        "The score must be a number from 0 to the criterion's points.",
+        "Correct the score and save again.",
+    ),
+    "bad_feedback": (
+        "The feedback must be text of at most 10000 characters.",
+        "Shorten the feedback and save again.",
+    ),
+    "no_score": (
+        "This criterion has no drafted score, so there is nothing to approve.",
+        "Use Edit to give it a score and feedback.",
+    ),
+    "decision_unchanged": (
+        "This criterion already has that decision. Nothing was saved.",
+        "Reload the submission to see the current decision.",
+    ),
+    "nothing_to_revoke": (
+        "This criterion has no approval to withdraw. Nothing was saved.",
+        "Reload the submission to see the current decision.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
@@ -237,6 +302,10 @@ CONFIG_BAD_SECONDS: Final = (
 )
 CONFIG_BAD_LOG_LEVEL: Final = "{name} must be DEBUG, INFO, WARNING or ERROR."
 CONFIG_BAD_URL: Final = "{name} must be an http or https address with a host and no user name, query or fragment."
+CONFIG_NO_PAGES: Final = (
+    "{name} names a folder without the built pages (no index.html in it). Build them with "
+    "`npm run build` in modules/grading/frontend and set {name} to its dist folder, or leave it empty."
+)
 CONFIG_BAD_DATABASE_URL: Final = (
     "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
     "password."
@@ -364,3 +433,40 @@ WRITE_QUEUED: Final = (
     "worker to send them: python -m grading.worker write. Undo: before it runs, cancel a queued job "
     "(module README); after a write, the mentor changes the grade in Moodle while it is unreleased."
 )
+
+# --- the smoke test (`python -m grading.smoke`; FR-C-08, design row 27, T42) ---------------------
+# Messages for people go to stderr. The JSON `detail` texts are fixed phrases: the harness keeps them,
+# so they never hold an address, a token, a path or the text of an error.
+SMOKE_NO_SETTING: Final = (
+    "{name} is not set. Set it in the environment and run the test again."
+)
+SMOKE_BAD_URL: Final = (
+    "{name} must be an https address such as https://tools.example, or with the path a proxy serves "
+    "Grading under, such as https://tools.example/grading (http is accepted only for localhost, "
+    "127.0.0.1 or [::1]), because the session is sent with every request. Fix it and run the test "
+    "again."
+)
+SMOKE_BAD_NUMBER: Final = "{name} must be a whole number of seconds from 1 to 86400. Fix it or remove it to use {default}."
+SMOKE_BAD_COURSE: Final = (
+    "{name} must be the Moodle course id (a whole number) of the course the harness restored. Fix "
+    "it and run the test again."
+)
+SMOKE_BAD_FLAG: Final = (
+    "{name} must be true or false. Fix it or remove it to use false."
+)
+SMOKE_BAD_ARGUMENTS: Final = (
+    "The smoke test takes only --check and --dry-run (the text you gave is not repeated because it "
+    "can hold a secret). Settings and the session come from GRADING_SMOKE_ variables, never the "
+    "command line."
+)
+SMOKE_CHECKED: Final = (
+    "The settings are complete. No step was run and nothing was queued."
+)
+SMOKE_PLAN: Final = (
+    "Would check /health and the session, open the course, queue one fetch and wait for it, read "
+    "the review list{drafts}. Nothing is ever written to Moodle. Nothing was queued."
+)
+SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
+SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
+SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
+SMOKE_NOT_RUN_NO_STEPS: Final = "the steps are not built yet"

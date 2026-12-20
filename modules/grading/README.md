@@ -450,7 +450,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   the last 120 s (proposed: the default job lease). No session needed, no other data. `status` is
   `degraded` when the database is not set or does not answer; the answer is still HTTP 200.
 - `GET /api/session`: your role and course from the LTI gateway's session (tool `grading`), never your
-  name, email or `sub`. A learner or any other role is refused (EXT-07).
+  name, email or `sub`. A learner or any other role is refused (EXT-07). It also returns `csrf_token`: the
+  pages send it back in `X-LearnOps-CSRF` on every change (SEC-09). It is derived from the session cookie
+  (which the page cannot read), is never logged, and the answer is not cached.
 - Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
   (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
   and course id of a checked session; never the path, query, cookie or a name.
@@ -465,7 +467,15 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   address users open (the shared variable the gateway and Video read). Without it such routes answer 503.
 - A test walks the route table, into included routers with their prefix and router-level checks: any route
   other than `/health` and `/api/session` without course access, or a change without the CSRF check, fails it,
-  and so does a mounted app or any route type the check does not know.
+  and so does a mounted app or any route type the check does not know. The one mount it lets through is the
+  page server at exactly `/app` (below).
+- **`/app/`, the review pages** (design §6.1, SEC-05): when `GRADING_STATIC_DIR` names the folder that
+  `npm run build` makes in `frontend/` (`frontend/dist`), the service serves it at `/app/` through
+  `libs/page_server`: a content security policy (`frame-ancestors 'self'`, so Moodle shows them in a new
+  window, not a frame), `nosniff`, no referrer, the page itself never cached and the hashed assets cached
+  for good. The pages are static and hold no data; everything they show comes from the routes above, with
+  their checks. A folder without `index.html` stops the service at start with the setting's name. Empty:
+  nothing is served at `/app/`. The gateway's `GRADING_APP_URL` points at `https://<gateway host>/grading/app/`.
 - **`POST /api/courses/{course}/fetch`** (FR-G-01): a mentor or administrator of the launched course asks
   for a fetch, with the CSRF token. It queues a `fetch` job for the course's site and Moodle course id from
   `shared.course_link` (never from the request), using `queue_course_fetch` (shared with `grading fetch`):
@@ -477,9 +487,14 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
+- **`GET /api/courses/{course}/jobs`** (UI-04, design §6.1): the status page's list: the course's jobs,
+  newest first, each as below, and `more` (true when older jobs were left out). `?status=` one of queued,
+  running, done, failed, cancelled; `?limit=` 1 to 200 (default 50). Anything else is 400 `bad_job_filter`,
+  never repeated back. Read-only.
 - **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
-  type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
-  heartbeat. It never returns the job payload or lease owner. The response is not cached.
+  type, status, the submission version it is about (`version`, or null), attempts, schedule and lifecycle
+  times, stable error code, and the matching worker's last heartbeat. It never returns the job payload,
+  the requester or the lease owner. The response is not cached.
 - **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
   job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
   409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
@@ -497,13 +512,79 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
-  Both are read-only (the view writes only its audit entry) and not cached. **Not yet:** the decision routes
-  (approve, edit, reject, revoke), bulk approve and the pages.
+  Both are read-only (the view writes only its audit entry) and not cached.
+- **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
+  **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
+  both need the CSRF check. A version is approved in bulk only when it is clean: not stale, not queued or
+  written; its latest draft set that is not discarded (the one the review view shows) is usable with a draft for every criterion; every draft is `ok` (none
+  flagged or unavailable: the guide's pilot rule, 26 Nov 2026); and no criterion is decided yet. Then one
+  `approve` event per criterion keeps the drafted score and feedback (before and after are the same), the
+  version becomes `approved`, and one audit entry (`approval.approve_all` or `approval.approve_unchanged`,
+  ids and the criteria count) is written, all in one transaction. The version row is locked and the
+  approval table's unique index refuses a second first decision, so two mentors at once approve once.
+  `approve-all` names the draft set the page showed: after a redraft it is refused with `draft_changed`;
+  otherwise `needs_review`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
+  why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason.
+  **Undo:** events are never deleted; a mentor revokes a decision (below).
+- **`POST /api/courses/{course}/submissions/{version}/criteria/{key}/approve`**, **`/edit`**, **`/reject`**
+  and **`/revoke`** (FR-G-05, FR-G-07; design §5.3, §6.1; `web/decision_route.py`): one criterion, with the
+  CSRF check. Body: `based_on_event_id` (the decision's `event` from the detail view, null before the first),
+  optionally `draft_set` (the set the page showed), and for `edit` a `score` from 0 to the criterion's points
+  and `feedback` (text, at most 10000 characters). Each saves one append-only event with the score and
+  feedback before and after; `approve` keeps the current values, `reject` and `revoke` keep none. If
+  `based_on_event_id` is not the criterion's latest event, someone else decided meanwhile: 409
+  `edit_conflict`, nothing saved, and the page keeps what was typed. The version becomes `approved` when
+  every criterion's latest event is an approve or edit, and goes back to `drafted` when one is not. Audited as
+  `approval.approve` (`.edit`, `.reject`, `.revoke`) with ids only. Other refusals: `no_score` (approve with
+  no drafted score: use edit), `decision_unchanged`, `nothing_to_revoke`, `bad_score`, `bad_feedback`,
+  `bad_decision` (a body that cannot be read; never repeated), `criterion_not_found`, `no_usable_draft`
+  (only an `ok` draft set can be decided, as only it is written), `draft_changed`, `version_stale`,
+  `not_reviewable`. Nothing reaches Moodle here. **Undo:** `revoke` withdraws an approval; events are never
+  deleted. **Not yet:** the pages.
 - **Not yet:** no pages, no Compose service. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
-**Check:** `curl http://127.0.0.1:8030/health`. **Undo:** stop the process; it stores and changes nothing.
+**Check:** `curl http://127.0.0.1:8030/health`; with the pages, `curl -I http://127.0.0.1:8030/app/` shows the
+`content-security-policy` header. **Undo:** stop the process; it stores and changes nothing. To stop serving
+the pages, empty `GRADING_STATIC_DIR` and restart.
+
+## Smoke test for the harness (FR-C-08; design row 27, T42)
+
+`python -m grading.smoke` acts as a mentor against a running Grading service, on the course the integration
+harness restored. The guide decided on 20 Dec 2026 that the harness calls this one command. **Not yet:** the
+steps come in the next pull request; until then the settings, the result and `--check`/`--dry-run` work, and a
+run reports every step `not run` (exit 2).
+
+```
+PYTHONPATH=../../libs python -m grading.smoke             # run the steps
+PYTHONPATH=../../libs python -m grading.smoke --check     # settings complete? runs no step
+PYTHONPATH=../../libs python -m grading.smoke --dry-run   # what it would do; runs no step
+```
+
+- **Steps, in order:** `health` (`/health` answers with its database ok), `session` (the mentor's gateway
+  session is accepted), `course_access` (the course's job list opens), `fetch` (one fetch is queued and followed
+  until it ends), `submissions` (the review list answers), `draft` (a usable draft appears), `write`.
+- **Never writes to Moodle:** `write` is always `not run`, because a mentor approves every grade. The only change
+  it asks for is the one fetch.
+- **`not run`, not a failure:** `submissions` when the fetch stored nothing (no assignment of the course is
+  confirmed for Grading yet, or none was submitted); `draft` unless `GRADING_SMOKE_DRAFTS=true` (it needs the
+  model), or with nothing to draft. A refused session (not a mentor, or 401) or course (403, 404: not linked,
+  not this mentor's) makes the whole test `not run`.
+- **Result:** the same shape as Video's smoke test, so the harness reads both alike. The last line of stdout is
+  one JSON object, `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`, with fixed
+  phrases and the service's own error codes only: no address, token or path. Exit **0** pass, **1** fail (a step
+  failed or the time limit ran out; the steps after it are `not run`), **2** not run (a setting is missing or
+  wrong, or the session or course was refused).
+- **Settings,** from the environment only, never the command line (in `.env.example`):
+  `GRADING_SMOKE_BASE_URL` (https, optionally with the proxy's prefix such as `/grading`; plain http only for
+  localhost, 127.0.0.1 and [::1], because the session goes with every request), `GRADING_SMOKE_SESSION` (the
+  gateway session of the harness's mentor launch; a secret), `GRADING_SMOKE_COURSE` (the Moodle course id the
+  harness restored), `GRADING_SMOKE_TIMEOUT_SECONDS` (300), `GRADING_SMOKE_POLL_SECONDS` (5),
+  `GRADING_SMOKE_DRAFTS` (false). Redirects are never followed.
+- **Undo:** nothing to undo in Moodle. What the fetch stored for the harness's temporary course is test data;
+  the retention command deletes it after `GRADING_RETENTION_DAYS`, or at once with the fetch undo SQL in
+  "`grading fetch`" above, using the course id.
 
 ## Tests
 
