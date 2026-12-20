@@ -73,15 +73,24 @@ def test_nothing_forbidden_is_granted() -> None:
 
 
 def test_the_role_can_log_in_and_nothing_more() -> None:
-    created = re.search(r"CREATE ROLE grading_app ([A-Z ]+);", ROLE_SQL)
-    assert created and created.group(1).split() == [
+    assert (
+        "CREATE ROLE grading_app;" in ROLE_SQL
+    )  # attributes come from the ALTER, every run
+    fixes = re.findall(r"fix := fix \|\| ' ([A-Z -1]+)';", ROLE_SQL)
+    assert fixes == [
         "LOGIN",
         "NOSUPERUSER",
         "NOCREATEDB",
         "NOCREATEROLE",
         "NOREPLICATION",
         "NOBYPASSRLS",
+        "INHERIT",
+        "CONNECTION LIMIT -1",
     ]
+    assert "EXECUTE 'ALTER ROLE grading_app' || fix;" in ROLE_SQL
+    # An existing role that a membership or an owned object would widen stops the file.
+    assert "pg_auth_members WHERE member = 'grading_app'::regrole" in ROLE_SQL
+    assert ROLE_SQL.count("RAISE EXCEPTION") == 2
 
 
 def test_no_password_or_connection_address_is_in_either_file() -> None:

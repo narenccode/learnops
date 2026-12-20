@@ -216,7 +216,10 @@ psql "<the owner's connection>" -c '\password grading_app'   # type the password
 
 Then put the role in `GRADING_DATABASE_URL` in your own `.env`, and check: `python -m grading.worker draft --check`
 and `python -m grading.worker fetch --check` (exit 0), and `/health` says `"database": "ok"`. The file can be
-run again: it takes every grant away and grants exactly its list, in one transaction. **Undo:**
+run again: in one transaction it sets the role's attributes (login only: no superuser, database or role creation,
+replication or row-security bypass), takes every grant away and grants exactly its list. If the role already
+exists as a member of another role, or owns a table, schema, function or type, the file stops with a message saying
+what to remove and changes nothing, because either would give the role rights the file does not list. **Undo:**
 stop the web service and the workers, then run
 [db/grading_app_role_undo.sql](db/grading_app_role_undo.sql) the same way (it takes the grants away and drops
 the role). Tests: `test_grading_app_role_static.py` (the file as text) and

@@ -3257,7 +3257,9 @@ README "Application role" (provision, check, undo: OPS-09), `.env.example` (`GRA
 | Applied on PostgreSQL 16, the catalogue holds exactly the reviewed table, column and schema privileges; running it again changes nothing | design §5.3 | `test_grading_app_role_postgres.py`: `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_running_the_file_again_changes_nothing` |
 | As the role: the queue (claim, heartbeat upsert, lease, retry, finish), a fetch with a resubmission, retention and the call logger work | design §5.3 | `test_the_queue_works_as_the_role`, `test_a_fetch_stores_and_marks_a_resubmission_stale_as_the_role`, `test_retention_deletes_and_empties_as_the_role`, `test_the_model_call_log_is_written_and_only_its_id_comes_back`, `test_the_updates_it_needs_are_allowed_column_by_column` |
 | As the role, refused: TRUNCATE, deletes outside retention, updates of other columns, changing or deleting approvals, reading the call and audit logs, writing course links, locking `assignment_key`, DDL, creating roles | design §5.2, §5.3 | `test_the_role_is_refused` (25 statements) |
+| A role that already exists is set back to login-only attributes; one that is a member of another role or owns an object stops the file, which changes nothing (vnaags' review of #517) | design §5.3 | `test_an_existing_role_with_more_attributes_is_set_back`, `test_an_existing_role_that_is_a_member_of_another_stops_the_file`, `test_an_existing_role_that_owns_a_table_stops_the_file`; static: `test_the_role_can_log_in_and_nothing_more` |
 | `worker draft --check` says the INSERT on `shared.model_calls` is missing and exits 1, without reading the log | OPS-05, UI-05 | `test_the_draft_check_asks_for_the_insert_grant_without_reading_the_log` |
 
 Removing a grant, granting DELETE on `approval` or SELECT on all of `shared.model_calls`, and putting the
-row locks back in the fetch or retention each make a test fail.
+row locks back in the fetch or retention, and removing the attribute reset, the membership check or the
+ownership check each make a test fail.

@@ -55,6 +55,10 @@ def _sql(name: str) -> str:
     return (DB_FOLDER / name).read_text(encoding="utf-8").replace("grading_app", ROLE)
 
 
+def _sql_for(role: str, name: str) -> str:
+    return (DB_FOLDER / name).read_text(encoding="utf-8").replace("grading_app", role)
+
+
 def _role_url() -> str:
     parts = urlsplit(URL)
     netloc = f"{ROLE}:{PASSWORD}@{parts.hostname}:{parts.port}"
@@ -199,6 +203,77 @@ def test_the_catalogue_holds_exactly_the_reviewed_privileges(db: Any) -> None:
 def test_running_the_file_again_changes_nothing(db: Any) -> None:
     db.execute(_sql("grading_app_role.sql"))
     test_the_catalogue_holds_exactly_the_reviewed_privileges(db)
+
+
+# --- a role that already exists (vnaags' review of #517) -----------------------------------------
+
+ATTRIBUTES = (
+    "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, "
+    "rolinherit, rolconnlimit FROM pg_roles WHERE rolname = %s"
+)
+
+
+def _grant_count(db: Any, role: str) -> int:
+    (count,) = db.execute(
+        "SELECT count(DISTINCT c.oid) FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a "
+        "WHERE a.grantee = %s::regrole",
+        (role,),
+    ).fetchone()
+    return int(count)
+
+
+def _run_and_expect_refusal(role: str) -> str:
+    """Runs the file on its own connection: a refusal leaves that session's transaction aborted."""
+    assert psycopg is not None
+    with psycopg.connect(URL, autocommit=True) as conn:
+        with pytest.raises(psycopg.errors.RaiseException) as refused:
+            conn.execute(_sql_for(role, "grading_app_role.sql"))
+    return str(refused.value)
+
+
+def test_an_existing_role_with_more_attributes_is_set_back(db: Any) -> None:
+    other = f"{ROLE}_wide"
+    db.execute(
+        f'CREATE ROLE "{other}" NOLOGIN SUPERUSER CREATEDB CREATEROLE REPLICATION '  # noqa: S608
+        "BYPASSRLS NOINHERIT CONNECTION LIMIT 1"
+    )
+    try:
+        db.execute(_sql_for(other, "grading_app_role.sql"))
+        attributes = db.execute(ATTRIBUTES, (other,)).fetchone()
+        assert attributes == (True, False, False, False, False, False, True, -1)
+        assert _grant_count(db, other) == len(TABLES)
+    finally:
+        db.execute(_sql_for(other, "grading_app_role_undo.sql"))
+
+
+def test_an_existing_role_that_is_a_member_of_another_stops_the_file(db: Any) -> None:
+    other, group = f"{ROLE}_member", f"{ROLE}_group"
+    db.execute(f'CREATE ROLE "{group}"')  # noqa: S608 - our own names
+    db.execute(f'CREATE ROLE "{other}" NOLOGIN CREATEDB IN ROLE "{group}"')  # noqa: S608
+    try:
+        message = _run_and_expect_refusal(other)
+        assert "member of another role" in message and "Nothing was changed" in message
+        # The whole file is one transaction: no attribute and no grant changed.
+        attributes = db.execute(ATTRIBUTES, (other,)).fetchone()
+        assert attributes[:3] == (False, False, True)
+        assert _grant_count(db, other) == 0
+    finally:
+        db.execute(f'DROP ROLE "{other}"')  # noqa: S608
+        db.execute(f'DROP ROLE "{group}"')  # noqa: S608
+
+
+def test_an_existing_role_that_owns_a_table_stops_the_file(db: Any) -> None:
+    other = f"{ROLE}_owner"
+    db.execute(f'CREATE ROLE "{other}"')  # noqa: S608 - our own name
+    db.execute("CREATE TABLE public.owned_by_the_role (id int)")
+    db.execute(f'ALTER TABLE public.owned_by_the_role OWNER TO "{other}"')  # noqa: S608
+    try:
+        message = _run_and_expect_refusal(other)
+        assert "owns a table" in message and "REASSIGN OWNED" in message
+        assert _grant_count(db, other) == 0
+    finally:
+        db.execute("DROP TABLE public.owned_by_the_role")
+        db.execute(f'DROP ROLE "{other}"')  # noqa: S608
 
 
 # --- Grading's code works as the role ------------------------------------------------------------

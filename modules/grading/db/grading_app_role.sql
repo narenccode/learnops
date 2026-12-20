@@ -5,16 +5,53 @@
 --   psql "<the owner's connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_app_role.sql
 -- There is no password in this file. Set it afterwards, privately, typing it at the prompt:
 --   \password grading_app
--- Safe to run again: it takes every grant away, then grants exactly this list, in one transaction.
+-- Safe to run again: it checks the role, sets its attributes, takes every grant away and grants exactly this
+-- list, in one transaction; if the role is not in a state it can fix, it stops and changes nothing.
 -- A new table in a migration needs its line here (test_grading_app_role_static.py checks that).
 -- Undo: grading_app_role_undo.sql.
 
 BEGIN;
 
+-- An existing role is checked, never trusted: a membership or an object it owns would give it rights this
+-- file does not list, so the file stops (and changes nothing) instead of carrying on. Its attributes are
+-- set again below on every run (vnaags' review of #517).
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grading_app') THEN
-        CREATE ROLE grading_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+        CREATE ROLE grading_app;
+    END IF;
+    IF EXISTS (SELECT FROM pg_auth_members WHERE member = 'grading_app'::regrole) THEN
+        RAISE EXCEPTION 'grading_app is a member of another role, which can give it more rights than this file grants. Nothing was changed. Remove the membership (REVOKE <role> FROM grading_app), then run the file again.';
+    END IF;
+    IF EXISTS (SELECT FROM pg_class WHERE relowner = 'grading_app'::regrole)
+        OR EXISTS (SELECT FROM pg_namespace WHERE nspowner = 'grading_app'::regrole)
+        OR EXISTS (SELECT FROM pg_proc WHERE proowner = 'grading_app'::regrole)
+        OR EXISTS (SELECT FROM pg_type WHERE typowner = 'grading_app'::regrole) THEN
+        RAISE EXCEPTION 'grading_app owns a table, schema, function or type in this database, and an owner has every right on it. Nothing was changed. Give the objects to the owner (REASSIGN OWNED BY grading_app TO <owner>), then run the file again.';
+    END IF;
+END
+$$;
+
+-- Exactly these attributes, also when the role existed with others: LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+-- NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT -1. Only a wrong one is changed, because PostgreSQL asks
+-- for a superuser whenever SUPERUSER, REPLICATION or BYPASSRLS is named; a role that has one of them can only be
+-- set back by a superuser, and for anyone else the file then fails and changes nothing.
+DO $$
+DECLARE
+    r pg_roles%ROWTYPE;
+    fix text := '';
+BEGIN
+    SELECT * INTO r FROM pg_roles WHERE rolname = 'grading_app';
+    IF NOT r.rolcanlogin THEN fix := fix || ' LOGIN'; END IF;
+    IF r.rolsuper THEN fix := fix || ' NOSUPERUSER'; END IF;
+    IF r.rolcreatedb THEN fix := fix || ' NOCREATEDB'; END IF;
+    IF r.rolcreaterole THEN fix := fix || ' NOCREATEROLE'; END IF;
+    IF r.rolreplication THEN fix := fix || ' NOREPLICATION'; END IF;
+    IF r.rolbypassrls THEN fix := fix || ' NOBYPASSRLS'; END IF;
+    IF NOT r.rolinherit THEN fix := fix || ' INHERIT'; END IF;
+    IF r.rolconnlimit <> -1 THEN fix := fix || ' CONNECTION LIMIT -1'; END IF;
+    IF fix <> '' THEN
+        EXECUTE 'ALTER ROLE grading_app' || fix;
     END IF;
 END
 $$;
