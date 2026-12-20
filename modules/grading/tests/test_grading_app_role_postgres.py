@@ -296,6 +296,19 @@ def test_an_existing_role_that_owns_a_table_stops_the_file(db: Any) -> None:
         db.execute(f'DROP ROLE "{other}"')  # noqa: S608
 
 
+def test_an_existing_role_that_owns_a_database_stops_the_file(db: Any) -> None:
+    other, owned = f"{ROLE}_db_owner", f"{ROLE}_owned_db"
+    db.execute(f'CREATE ROLE "{other}"')  # noqa: S608 - our own name
+    db.execute(f'CREATE DATABASE "{owned}" OWNER "{other}"')  # noqa: S608 - our own names
+    try:
+        message = _run_and_expect_refusal(other)
+        assert "or a database or tablespace" in message and "REASSIGN OWNED" in message
+        assert _grant_count(db, other) == 0
+    finally:
+        db.execute(f'DROP DATABASE "{owned}"')  # noqa: S608 - our own name
+        db.execute(f'DROP ROLE "{other}"')  # noqa: S608 - our own name
+
+
 # --- Grading's code works as the role ------------------------------------------------------------
 
 

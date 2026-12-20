@@ -91,6 +91,8 @@ def test_the_role_can_log_in_and_nothing_more() -> None:
     # Membership in either direction or an owned object stops the file.
     assert "pg_auth_members WHERE member = 'grading_app'::regrole" in ROLE_SQL
     assert "pg_auth_members WHERE roleid = 'grading_app'::regrole" in ROLE_SQL
+    for owned in ("relowner", "nspowner", "proowner", "typowner", "datdba", "spcowner"):
+        assert f"{owned} = 'grading_app'::regrole" in ROLE_SQL
     assert ROLE_SQL.count("RAISE EXCEPTION") == 3
 
 

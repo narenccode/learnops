@@ -218,7 +218,7 @@ Then put the role in `GRADING_DATABASE_URL` in your own `.env`, and check: `pyth
 and `python -m grading.worker fetch --check` (exit 0), and `/health` says `"database": "ok"`. The file can be
 run again: in one transaction it sets the role's attributes (login only: no superuser, database or role creation,
 replication or row-security bypass), takes every grant away and grants exactly its list. If the role already
-is a member of another role, has members of its own, or owns a table, schema, function or type, the file stops with a message saying
+is a member of another role, has members of its own, or owns a table, schema, function, type, database or tablespace, the file stops with a message saying
 what to remove and changes nothing, because any of these could give it rights the file does not list. **Undo:**
 stop the web service and the workers, then run
 [db/grading_app_role_undo.sql](db/grading_app_role_undo.sql) the same way (it takes the grants away and drops

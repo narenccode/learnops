@@ -13,7 +13,7 @@
 BEGIN;
 
 -- An existing role is checked, never trusted: membership in another role, members inheriting this role,
--- or an object it owns could give it rights this file does not list, so it stops (and changes nothing).
+-- or an object, database or tablespace it owns could give it rights this file does not list, so it stops (and changes nothing).
 -- Its attributes are set again below on every run (vnaags' review of #517).
 DO $$
 BEGIN
@@ -29,8 +29,12 @@ BEGIN
     IF EXISTS (SELECT FROM pg_class WHERE relowner = 'grading_app'::regrole)
         OR EXISTS (SELECT FROM pg_namespace WHERE nspowner = 'grading_app'::regrole)
         OR EXISTS (SELECT FROM pg_proc WHERE proowner = 'grading_app'::regrole)
-        OR EXISTS (SELECT FROM pg_type WHERE typowner = 'grading_app'::regrole) THEN
-        RAISE EXCEPTION 'grading_app owns a table, schema, function or type in this database, and an owner has every right on it. Nothing was changed. Give the objects to the owner (REASSIGN OWNED BY grading_app TO <owner>), then run the file again.';
+        OR EXISTS (SELECT FROM pg_type WHERE typowner = 'grading_app'::regrole)
+        -- Databases and tablespaces are the cluster's, not this database's: an owned one counts as well
+        -- (Shraddha's review of #517); REASSIGN OWNED gives these away too.
+        OR EXISTS (SELECT FROM pg_database WHERE datdba = 'grading_app'::regrole)
+        OR EXISTS (SELECT FROM pg_tablespace WHERE spcowner = 'grading_app'::regrole) THEN
+        RAISE EXCEPTION 'grading_app owns a table, schema, function or type in this database, or a database or tablespace, and an owner has every right on it. Nothing was changed. Give the objects to the owner (REASSIGN OWNED BY grading_app TO <owner>, in each database it owns objects in), then run the file again.';
     END IF;
 END
 $$;
