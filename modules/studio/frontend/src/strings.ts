@@ -12,8 +12,15 @@ export const strings = {
   notFound: "That page does not exist. Go back to the list of packages.",
 
   packagesTitle: "Packages",
-  packagesEmpty:
-    "This course has no packages yet. Ask your administrator to import one, then reload the page.",
+  packagesEmpty: "This course has no packages yet. Upload a package zip to make the first one.",
+  uploadTitle: "Upload a package",
+  uploadHelp:
+    "Give the package a short name with lowercase letters, digits and single hyphens, for example intro-course.",
+  uploadName: "Package name",
+  uploadFile: "Package zip file",
+  uploadButton: "Upload",
+  uploading: "Uploading…",
+  uploadMissing: "Type a package name and choose a zip file, then choose Upload.",
   columnPackage: "Package",
   columnVersion: "Version",
   columnSaved: "Saved",

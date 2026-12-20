@@ -3345,6 +3345,26 @@ into `checker integration` is the harness owner's change.
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
 
+## Course Studio: the upload form (`modules/studio/frontend/src/pages/UploadForm.tsx`)
+
+| Requirement | Test(s) (`pages/upload.test.tsx`) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-S-02 (part): a mentor makes a package from a zip on the page | `the zip is sent under its name with the CSRF token and the new package opens` | Upload the B8.2 sample zip | Apply |
+| UI-05: a refusal or a missing field says what to do | `a refusal shows what the server said and keeps the name`, `nothing is sent without a name and a file` | Upload the same name twice | Apply |
+
+**Not verified:** against a running service, a real launch from Moodle, keyboard and screen reader use.
+
+## Course Studio in Docker Compose (OPS-01)
+
+| Requirement | Test(s) (`modules/studio/tests/test_studio_compose.py`) | Demo step | Bloom level |
+|---|---|---|---|
+| OPS-01 (part): web service and worker get the database and share one package folder | `test_web_and_worker_share_the_database_the_storage_folder_and_the_settings`, `test_each_service_gets_its_own_settings`, `test_the_image_makes_the_storage_folder_for_the_user_that_runs_it` | `docker compose up`, then build a package | Apply |
+| SEC-02, C-06: no address is written into the file | `test_no_value_is_written_into_the_file_for_an_address` | Read `compose.yaml` | Apply |
+
+Checked by hand, 20 December 2026: both images built and ran healthy against a temporary PostgreSQL 16; a package
+stored by the web container was validated and built by the worker container (B8.2 sample, 9,809 bytes). **Not
+verified:** an upload through HTTP with a gateway session, a second host, any server deployment.
+
 ## Similarity: report fingerprints at fetch (`modules/grading/grading/jobs/fetch_job.py`), FR-G-04 (part), Release 4
 
 Tests in `modules/grading/tests/test_fetch_job_postgres.py` and `test_grading_retention_postgres.py` (PostgreSQL 16; skipped
@@ -3413,3 +3433,9 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 | Design §5.3 key: one job per assignment, method and run; the fetch worker queues it for a new version and not for a refetch | `test_one_job_is_queued_per_assignment_method_and_run`, `test_a_new_version_queues_its_cohorts_similarity_once_and_a_refetch_none` | — | Apply |
 | OPS-10, CLI rule: the worker runs from the queue on its own connection; `--check` and `--dry-run` | `test_the_handler_compares_on_its_own_connection_and_closes_it`, `test_the_handler_fails_a_bad_payload_before_connecting`, `test_check_reports_the_method_and_the_limit_and_reaches_no_moodle`, `test_dry_run_counts_the_similarity_jobs_and_claims_none` | — | Apply |
 | PRD C3.5, data map: flags older than `GRADING_RETENTION_DAYS` are deleted and audited | `test_old_similarity_flags_are_deleted_and_fresh_ones_kept` | — | Apply |
+
+## Course Studio: security headers of the pages (SEC-05)
+
+| Requirement | Test | Demo step | Bloom |
+|---|---|---|---|
+| SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
