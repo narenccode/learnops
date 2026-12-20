@@ -248,6 +248,130 @@ services:
       retries: 3
     restart: on-failure:5
 
+  # Grading (module 3): the web service behind the gateway's /grading/ route, and one worker per job kind
+  # (design §6.2, PRD OPS-10). All four need GRADING_DATABASE_URL: the `grading_app` role of
+  # modules/grading/db/grading_app_role.sql, never the owner. `docker compose up -d grading-web
+  # grading-worker-fetch grading-worker-http-check grading-worker-write`; undo: `docker compose stop` the same
+  # names (what a worker stored is removed with the SQL in the module README). The draft worker needs the model
+  # and is OFF unless started with its profile (README, "Docker").
+  grading-web:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_DATABASE_TIMEOUT_SECONDS: ${GRADING_DATABASE_TIMEOUT_SECONDS:-}
+      # An empty number is refused (it is not the default), so these four carry the code's defaults;
+      # test_grading_compose.py keeps them equal.
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      # The session and course routes (SEC-02) and the CSRF check (SEC-09) need both; empty = they answer 503.
+      GRADING_LTI_GATEWAY_URL: ${GRADING_LTI_GATEWAY_URL:-}
+      GRADING_LTI_GATEWAY_TIMEOUT_SECONDS: ${GRADING_LTI_GATEWAY_TIMEOUT_SECONDS:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+    ports:
+      # Localhost only, as Studio and Video: the reverse proxy decides what is public. 8030 inside the container.
+      - "127.0.0.1:${GRADING_WEB_PORT:-8030}:8030"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8030/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  grading-worker-fetch:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "fetch"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      GRADING_RETENTION_DAYS: ${GRADING_RETENTION_DAYS:-30}
+      GRADING_EXCERPT_MAX_CHARS_REPORT: ${GRADING_EXCERPT_MAX_CHARS_REPORT:-8000}
+      MOODLE53_URL: ${MOODLE53_URL:-}
+      MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
+      MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
+      MOODLE_WS_DEADLINE_S: ${MOODLE_WS_DEADLINE_S:-}
+      MOODLE_WS_MAX_RESPONSE_BYTES: ${MOODLE_WS_MAX_RESPONSE_BYTES:-}
+    # No ports. The health check reads this container's heartbeat; it never reaches Moodle.
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "fetch"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Tests learners' demo links (http_ok, PRD C3.5). It never reaches Moodle, so it gets no Moodle settings.
+  grading-worker-http-check:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "http_check"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "http_check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Sends approved grades only, never releases one (FR-G-06, PRD A7 rule 5). Nothing reaches it until a mentor
+  # approves and `grading write --approved-only` queues the job.
+  grading-worker-write:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "write"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      MOODLE53_URL: ${MOODLE53_URL:-}
+      MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
+      MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
+      MOODLE_WS_DEADLINE_S: ${MOODLE_WS_DEADLINE_S:-}
+      MOODLE_WS_MAX_RESPONSE_BYTES: ${MOODLE_WS_MAX_RESPONSE_BYTES:-}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "write"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # One model call per submission version (FR-G-03). OFF unless started with the profile:
+  # `docker compose --profile model up -d grading-worker-draft`, once the model is set up (#501). Its drafts are
+  # only ever drafts: a mentor approves each criterion (PRD A7 rule 5).
+  grading-worker-draft:
+    profiles: ["model"]
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "draft"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      MODEL_HOSTED_API_KEY: ${MODEL_HOSTED_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "draft"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
 networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
