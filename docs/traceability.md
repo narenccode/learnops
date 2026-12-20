@@ -1672,6 +1672,28 @@ into Moodle; the harness does that (design row 16).
 - The `url` activity: B1 has no field for its web address, so a `url` activity is refused until the guide says where it comes from.
 - `studio build` and `sections-only` (FR-S-07): later slices. The build routes, the history and the download (FR-S-09) are Part 3 below.
 
+### Part 1b: `sections-only` mode (FR-S-07, PRD B1.4; `backup/protected.py`, `course_model.py`, `files.py`)
+
+Demo step: set `STUDIO_PROTECTED_SECTION=3`, change the sample package to `mode: sections-only` with the first week waiting for a
+template task, and build it: the file holds only the listed weeks, and a week numbered 3 is refused by name. Bloom level: Apply.
+**NOT VERIFIED:** that Moodle merges the file into the B8.1 template with its protected items, badge and completion criteria
+unchanged (design test row 500; only the harness shows it, so the worker and the build route still refuse `sections-only`
+until it has). B1.2 requires `unlock.after` on every listed section and allows it to name a template task; a backup cannot
+carry that rule, so such a section is written without it and `unlocks_outside_package` lists it (set after the merge, checked
+by CK-04). Item 13's collision rule is for the guide to confirm.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| The file holds exactly the listed sections, with no section 0 (folder, index or settings); the index and the course still name themselves | FR-S-07, B1.4 | `test_a_sections_only_build_holds_exactly_the_listed_sections`, `test_there_is_no_section_zero_anywhere_in_the_file`, `test_the_index_lists_only_those_sections_and_the_course_still_names_itself` |
+| No course completion criteria, no badge and no protected idnumber is written; the same package and time give the same bytes | FR-S-07, B1.4, C-04 | `test_no_course_completion_criteria_and_no_badge`, `test_no_protected_idnumber_is_written_anywhere`, `test_the_same_package_and_time_give_the_same_bytes` |
+| A full build is unchanged by the new setting and still has section 0 and needs no protected section | FR-S-06 | `test_a_full_build_is_unchanged_and_still_has_section_zero`, `test_a_full_build_does_not_need_a_protected_section` |
+| A section on the template's protected number is refused by name; without the setting a `sections-only` build says to set it | B1.4, module rule 2 | `test_a_section_on_the_protected_number_is_refused_by_name`, `test_without_a_protected_section_a_sections_only_build_says_to_set_it`, `test_a_sections_only_package_needs_the_template_s_protected_section` |
+| A protected idnumber (a default or one the site adds) is refused in either mode | B1.4, module rule 2 | `test_a_protected_idnumber_is_refused_in_either_mode`, `test_an_idnumber_the_site_protects_is_refused_in_sections_only` |
+| A build asked for in another mode than the package names is refused; a matching one builds | FR-S-06, FR-S-07 | `test_a_build_asked_for_in_another_mode_than_the_package_says_is_refused`, `test_a_mode_that_matches_the_package_builds` |
+| A week that waits for a template task is written without that rule and listed by name; a full package lists none | B1.2 rule 2 | `test_a_week_that_waits_for_a_template_task_is_written_without_that_rule`, `test_the_sections_that_wait_for_the_template_are_listed_by_name`, `test_a_full_package_has_no_template_waits` |
+| The second check on the finished files finds a protected idnumber, section 0 or the protected section, a completion criterion and a badge, finds nothing in a clean file, and runs before the file is written | FR-S-07, design section 4 | `test_a_clean_tree_has_no_findings`, `test_a_protected_idnumber_in_an_activity_is_found`, `test_section_zero_and_the_protected_section_are_found`, `test_a_course_completion_criterion_is_found`, `test_a_badge_is_found`, `test_the_check_runs_on_the_finished_tree_before_the_file_is_written` |
+| `STUDIO_PROTECTED_SECTION` has no default, is read as a whole number from 1, and a bad value is refused naming the variable | OPS-02 | `test_the_protected_section_has_no_default_and_is_read_from_the_environment`, `test_a_bad_protected_section_is_refused_and_the_message_names_the_variable` |
+
 ### Part 2: the build queue and the worker (FR-S-06, FR-S-09 in part, OPS-10)
 
 Demo step: add a `studio.build` row for a stored version, start the worker, watch the row become `generated` with a `.mbz`
@@ -3207,8 +3229,8 @@ address with a user name or password, so that check and the pattern are two laye
 ## FR-S-08: reverse import of a `.mbz` (`modules/studio/studio/reverse`), Release 2, library only
 
 Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
-protected item to the backup and show each named in the report. Bloom level: Analyse. The command `studio import-mbz`, the upload route
-and `POST /api/imports` are later slices. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+protected item to the backup and show each named in the report. Bloom level: Analyse. `POST /api/imports` is in the section on the upload route below; the command
+`studio import-mbz` is a later slice. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
 (restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
 open with the guide: this slice reports and skips, which is the design's proposal.
 
@@ -3237,6 +3259,17 @@ idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the
 |---|---|---|---|
 | FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; code fingerprints and the calibration set (T34) follow | Apply |
 | FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Provisional defaults 7, 4, 0.5, 0.4 | Apply |
+
+## Course Studio: importing a backup over the web (FR-S-08)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_imports_web.py`) |
+|---|---|---|
+| A backup becomes a stored package of the launch course, with the whole report | FR-S-08 | `test_a_backup_becomes_a_package_of_the_launch_course_with_its_report`, `test_a_slug_in_the_address_names_the_package_and_its_course_yaml` |
+| Learners, a missing session, CSRF token or Origin are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_imported` |
+| A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
+| The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
+
+Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet. OPS-10: the import runs in the request by the guide's exception (issue 112, 20 December); not verified for a real large course.
 
 ## Grading serves its review pages (`/app/`), SEC-05, UI-04
 
