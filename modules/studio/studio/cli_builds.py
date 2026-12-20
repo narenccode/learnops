@@ -24,6 +24,7 @@ from studio.config import Settings
 
 CLI_ISS = "urn:learnops:studio-cli"
 CLI_SUB = "system:studio-cli"
+CLI_BUILDS = "studio.cli_build"  # the view of migration 0004
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ def build_and_record(
     """Write the build record and its audit entry, run the build, and say what came of it."""
     with connection.transaction():
         row = connection.execute(
-            "INSERT INTO studio.build (package_version_id, mode, requested_by_iss, requested_by_sub) "
+            "INSERT INTO studio.cli_build (package_version_id, mode, requested_by_iss, requested_by_sub) "
             "VALUES (%s, 'full', %s, %s) RETURNING id",
             (version.id, CLI_ISS, CLI_SUB),
         ).fetchone()
@@ -89,7 +90,7 @@ def build_and_record(
         build_id: UUID = row[0]
         # Taken in the same transaction, so no worker ever sees it queued.
         connection.execute(
-            "UPDATE studio.build SET state = 'running', claimed_by = %s, attempts = 1, "
+            "UPDATE studio.cli_build SET state = 'running', claimed_by = %s, attempts = 1, "
             "lease_expires_at = now() + make_interval(secs => %s), heartbeat_at = now() "
             "WHERE id = %s",
             (worker_id, settings.worker_lease_seconds, build_id),
@@ -114,6 +115,7 @@ def build_and_record(
         attempts=1,
         storage_path=version.storage_path,
         content_hash=version.content_hash,
+        table=CLI_BUILDS,
     )
     builds.run_job(connection, store, settings, job, worker_id, now)
     state, path, digest, result = connection.execute(
@@ -134,14 +136,15 @@ def undo(
 ) -> bool:
     """Delete a build this command made, and its file. False when there is no such build to delete: an
     unknown one, one asked for in Studio (FR-S-09 keeps those), or one that is queued or running. The
-    database enforces the same: the account has no DELETE right, only the function of migration 0004."""
+    database enforces the same: the account has no DELETE, INSERT or UPDATE right on studio.build,
+    only the view and the function of migration 0004."""
     with connection.transaction():
         if not write:
             return (
                 connection.execute(
-                    "SELECT 1 FROM studio.build WHERE id = %s AND requested_by_iss = %s "
+                    "SELECT 1 FROM studio.cli_build WHERE id = %s "
                     "AND state IN ('generated', 'failed')",
-                    (build_id, CLI_ISS),
+                    (build_id,),
                 ).fetchone()
                 is not None
             )

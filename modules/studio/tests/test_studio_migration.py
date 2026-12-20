@@ -46,7 +46,7 @@ def test_the_runner_finds_the_studio_migration_after_the_shared_ones() -> None:
         "studio/0001_packages_and_builds",
         "studio/0002_build_lease",
         "studio/0003_version_validation",
-        "studio/0004_cli_build_delete",
+        "studio/0004_cli_build_access",
     ]
     assert [m.area for m in migrations()][:-4] == ["shared"] * (len(labels) - 4)
 
@@ -369,7 +369,7 @@ def test_the_lease_migration_goes_down_and_up_and_keeps_the_builds(db: Any) -> N
         assert [m.name for m in pending(store, migrations())] == [
             "0002_build_lease",
             "0003_version_validation",
-            "0004_cli_build_delete",
+            "0004_cli_build_access",
         ]
         up(store, migrations())
     assert one(db, columns, added) == 5

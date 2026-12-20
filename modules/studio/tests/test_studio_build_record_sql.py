@@ -152,7 +152,7 @@ def test_it_builds_and_undoes_with_only_the_documented_grants(
         assert cli.main(["build", "--undo", str(made)]) == 0
 
 
-def test_the_command_s_account_cannot_delete_a_mentor_s_build(
+def test_the_command_s_account_cannot_touch_a_mentor_s_build(
     setup: Path, db: Any
 ) -> None:
     """SEC-09 (review of #543): the database refuses it, not only the command."""
@@ -177,4 +177,18 @@ def test_the_command_s_account_cannot_delete_a_mentor_s_build(
                 "SELECT * FROM studio.delete_cli_build(%s)", (mentors,)
             ).fetchall()
             assert gone == []
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                connection.execute("UPDATE studio.build SET mbz_path = 'x.mbz'")
+            changed = connection.execute(
+                "UPDATE studio.cli_build SET mbz_path = 'x.mbz', state = 'failed'"
+            ).rowcount
+            assert changed == 0
+            with pytest.raises(psycopg.errors.WithCheckOptionViolation):
+                connection.execute(
+                    "INSERT INTO studio.cli_build (package_version_id, mode, requested_by_iss, "
+                    "requested_by_sub) SELECT package_version_id, 'full', 'https://moodle.invalid', "
+                    "'test-mentor' FROM studio.build"
+                )
     assert one(db, "SELECT count(*) FROM studio.build") == 1
+    assert one(db, "SELECT mbz_path FROM studio.build") == "b.mbz"
+    assert one(db, "SELECT state FROM studio.build") == "generated"

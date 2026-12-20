@@ -37,6 +37,8 @@ from studio.package_store import PackageStoreError, read_stored_zip
 from studio.package_zip import ZipRefused, unpack_zip
 
 MAX_ATTEMPTS = 3
+# Where a running build is written. `studio build` writes through a view that holds only its own rows.
+BUILDS = "studio.build"
 
 log = logging.getLogger("studio.builds")
 
@@ -72,20 +74,20 @@ UPDATE studio.build
 """
 
 _HEARTBEAT = """
-UPDATE studio.build
+UPDATE {table}
    SET lease_expires_at = now() + make_interval(secs => %s), heartbeat_at = now()
  WHERE id = %s AND claimed_by = %s AND state = 'running'
 """
 
 _GENERATED = """
-UPDATE studio.build
+UPDATE {table}
    SET state = 'generated', mbz_path = %s, mbz_sha256 = %s, result = %s,
        finished_at = now(), lease_expires_at = NULL
  WHERE id = %s AND claimed_by = %s AND state = 'running'
 """
 
 _FAILED = """
-UPDATE studio.build
+UPDATE {table}
    SET state = 'failed', result = %s, finished_at = now(), lease_expires_at = NULL
  WHERE id = %s AND claimed_by = %s AND state = 'running'
 """
@@ -100,6 +102,7 @@ class Job:
     attempts: int
     storage_path: str
     content_hash: str
+    table: str = BUILDS  # one of our own names, never input
 
 
 def claim_next(
@@ -134,10 +137,13 @@ def heartbeat(
     worker_id: str,
     *,
     lease_seconds: float,
+    table: str = BUILDS,
 ) -> bool:
     """Renew the lease. False when `worker_id` no longer holds the build: stop working on it."""
     return (
-        connection.execute(_HEARTBEAT, (lease_seconds, build_id, worker_id)).rowcount
+        connection.execute(
+            _HEARTBEAT.format(table=table), (lease_seconds, build_id, worker_id)
+        ).rowcount
         == 1
     )
 
@@ -150,11 +156,13 @@ def finish_generated(
     mbz_path: str,
     mbz_sha256: str,
     size_bytes: int,
+    table: str = BUILDS,
 ) -> bool:
     """Record the file. False (and no change) when `worker_id` no longer holds the build."""
     result = Jsonb({"size_bytes": size_bytes})
     done = connection.execute(
-        _GENERATED, (mbz_path, mbz_sha256, result, build_id, worker_id)
+        _GENERATED.format(table=table),
+        (mbz_path, mbz_sha256, result, build_id, worker_id),
     )
     return done.rowcount == 1
 
@@ -164,10 +172,12 @@ def finish_failed(
     build_id: UUID,
     worker_id: str,
     reasons: list[str],
+    *,
+    table: str = BUILDS,
 ) -> bool:
     """Record why the build failed. False (and no change) when `worker_id` no longer holds it."""
     done = connection.execute(
-        _FAILED, (Jsonb({"messages": reasons}), build_id, worker_id)
+        _FAILED.format(table=table), (Jsonb({"messages": reasons}), build_id, worker_id)
     )
     return done.rowcount == 1
 
@@ -216,6 +226,7 @@ def run_job(
                 job.id,
                 worker_id,
                 lease_seconds=settings.worker_lease_seconds,
+                table=job.table,
             ):
                 return "lost"
             data = build_mbz(
@@ -262,6 +273,7 @@ def _store(
             mbz_path=key,
             mbz_sha256=digest,
             size_bytes=len(data),
+            table=job.table,
         )
     except psycopg.Error:
         _forget(store, key)
@@ -276,7 +288,11 @@ def _store(
 def _fail(
     connection: psycopg.Connection[Any], job: Job, worker_id: str, reasons: list[str]
 ) -> str:
-    return "failed" if finish_failed(connection, job.id, worker_id, reasons) else "lost"
+    return (
+        "failed"
+        if finish_failed(connection, job.id, worker_id, reasons, table=job.table)
+        else "lost"
+    )
 
 
 def _forget(store: MediaStore, key: str) -> None:

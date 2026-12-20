@@ -339,9 +339,10 @@ Run it from `modules/studio` with `PYTHONPATH=.:../../libs`.
 audit entry; then delete the file you wrote with `--output`. A build asked for in Studio is never deleted (FR-S-09), nor
 is one that is queued or running. `--dry-run` or `--check` with `--undo` writes nothing.
 
-The account of `STUDIO_DATABASE_URL` for this command has no `DELETE` right. It may only call
-`studio.delete_cli_build` (migration `0004_cli_build_delete`), which deletes a finished build made by this command and
-nothing else, so the database itself refuses a mentor's build. It needs:
+The account of `STUDIO_DATABASE_URL` for this command cannot write to `studio.build`. Migration
+`0004_cli_build_access` gives it a view, `studio.cli_build`, to write through, and a function,
+`studio.delete_cli_build`, to delete with. Both reach only builds made by this command, so the database itself refuses a
+change to a mentor's build. It needs:
 
 ```sql
 GRANT USAGE ON SCHEMA studio TO studio_builder;
@@ -349,10 +350,11 @@ GRANT USAGE ON SCHEMA shared TO studio_builder;
 GRANT SELECT ON studio.package TO studio_builder;
 GRANT SELECT ON studio.package_version TO studio_builder;
 GRANT SELECT ON studio.build TO studio_builder;
-GRANT EXECUTE ON FUNCTION studio.delete_cli_build(uuid) TO studio_builder;
-GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.build TO studio_builder;
+GRANT SELECT ON studio.cli_build TO studio_builder;
+GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.cli_build TO studio_builder;
 GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_path, mbz_sha256, result, finished_at)
-    ON studio.build TO studio_builder;
+    ON studio.cli_build TO studio_builder;
+GRANT EXECUTE ON FUNCTION studio.delete_cli_build(uuid) TO studio_builder;
 GRANT INSERT ON shared.audit_log TO studio_builder;
 ```
 
@@ -603,7 +605,7 @@ and 36: validation is queued, not run in the request).
   the new `UPDATE` grant listed above.
 - **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0004_cli_build_delete` first (no row changes), then `0003_version_validation`: versions stay,
+**Undo.** `down studio` undoes `0004_cli_build_access` first (no row changes), then `0003_version_validation`: versions stay,
 their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
@@ -814,8 +816,8 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0004_cli_build_delete`: it removes the
-function `studio build --undo` uses. The next one undoes `0003_version_validation`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0004_cli_build_access`: it removes the
+view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the
 validation columns and keeps every row. The one after undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
 table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
@@ -831,7 +833,7 @@ package, version and build row**. Back the database up first (the whole of it, s
 ```bash
 pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
-PYTHONPATH=libs python -m db_migrate down studio   # 0004: the command's delete function
+PYTHONPATH=libs python -m db_migrate down studio   # 0004: the command's view and function
 PYTHONPATH=libs python -m db_migrate down studio   # 0003: the validation columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0002: the queue's columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table
