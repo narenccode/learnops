@@ -3229,8 +3229,8 @@ address with a user name or password, so that check and the pattern are two laye
 ## FR-S-08: reverse import of a `.mbz` (`modules/studio/studio/reverse`), Release 2, library only
 
 Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
-protected item to the backup and show each named in the report. Bloom level: Analyse. The command `studio import-mbz`, the upload route
-and `POST /api/imports` are later slices. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+protected item to the backup and show each named in the report. Bloom level: Analyse. `POST /api/imports` is in the section on the upload route below; the command
+`studio import-mbz` is a later slice. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
 (restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
 open with the guide: this slice reports and skips, which is the design's proposal.
 
@@ -3262,6 +3262,17 @@ idnumbers, the empty-backup refusal, the one-condition-per-kind unlock rule, the
 | Dry run, check, undo | OPS-05 | test_a_dry_run_and_a_check_write_nothing, test_another_outcome_is_refused_until_the_first_is_undone, test_without_the_file_or_the_database_it_cannot_run |
 
 Demo step: record-restore the lab report of a downloaded build and show the build as passed. Bloom level: Apply.
+
+## Course Studio: importing a backup over the web (FR-S-08)
+
+| Behaviour | Requirement | Test (`modules/studio/tests/test_studio_imports_web.py`) |
+|---|---|---|
+| A backup becomes a stored package of the launch course, with the whole report | FR-S-08 | `test_a_backup_becomes_a_package_of_the_launch_course_with_its_report`, `test_a_slug_in_the_address_names_the_package_and_its_course_yaml` |
+| Learners, a missing session, CSRF token or Origin are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_imported` |
+| A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
+| The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
+
+Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet. OPS-10: the import runs in the request by the guide's exception (issue 112, 20 December); not verified for a real large course.
 
 ## Grading serves its review pages (`/app/`), SEC-05, UI-04
 

@@ -88,6 +88,8 @@ flowchart LR
 - **Model interface:** not used in Release 2. R5 only, through `libs/model_interface` (C-10).
 - **Media store:** not written by Studio. Studio stores only relative paths and slugs where a package references media (C-08).
 
+**Exception to OPS-10: importing a backup (guide, issue 112, 20 December 2026).** For Release 2, `POST /api/imports` reads the size-limited backup inside the request. The upload, unpacked-size and entry-count limits stay; a representative large backup is measured before the route is called verified (measurements in the module README), and if it proves too slow or resource-intensive the import moves to a worker.
+
 **Worker on a separate host (PRD OPS-10, EXT-04; guide's answer of 10 December, §12 item 29):** OPS-10 requires that workers can run on a different host from the web service "by configuration alone". The design meets this by letting the two sides share only two things, both reached through configuration:
 1. **The PostgreSQL database** (`STUDIO_DATABASE_URL`). The worker connects to it over the network, claims queued builds there, and writes the result back. The worker accepts no inbound requests: it only polls the database and reads and writes storage. The one exception is `GET /health` (OPS-03), which answers on the worker's own health port.
 2. **The package and `.mbz` storage, through a storage adapter** (EXT-04: "local folder or S3-compatible"). `STUDIO_STORAGE_STORAGE=local` uses a folder and works only when web service and worker can see the same folder (same host or a shared mount). `STUDIO_STORAGE_STORAGE=s3` uses an S3-compatible bucket and works across hosts. Moving the worker to another host is therefore a change of environment variables, not of code.
