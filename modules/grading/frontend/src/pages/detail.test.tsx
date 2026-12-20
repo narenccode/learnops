@@ -9,7 +9,7 @@ import { fakeService } from "../testing";
 
 const ROWS = fakeRows(120);
 const COMPLETE = ROWS[2]?.version ?? ""; // every criterion scored: has a preview
-const PARTIAL = ROWS[1]?.version ?? ""; // criterion 3 not drafted; criterion 1 approved
+const PARTIAL = ROWS[1]?.version ?? ""; // criterion 3 not drafted
 
 async function open(version: string) {
   window.location.hash = submissionHref(version);
@@ -42,7 +42,7 @@ describe("the submission detail", () => {
     expect(rows).toHaveLength(3);
     const [first, second, third] = rows;
     expect(first?.textContent).toContain("10 / 10");
-    expect(first?.textContent).toContain(strings.actions.approve);
+    expect(first?.textContent).toContain(strings.noDecision);
     expect(second?.textContent).toContain("3 / 5");
     expect(second?.textContent).toContain(strings.flagNames.check_failed);
     expect(second?.textContent).toContain(strings.noDecision);

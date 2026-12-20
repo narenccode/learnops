@@ -3,6 +3,9 @@
 export interface Session {
   role: string;
   course: { id: string; title: string | null };
+  // The CSRF token every change sends in X-LearnOps-CSRF (SEC-09); the service adds it with the
+  // decision pages. Without it the pages can show but not change anything.
+  csrf_token?: string;
 }
 
 export interface SubmissionRow {

@@ -43,7 +43,7 @@ export const strings = {
 
   openSubmission: (id: number) => `Open the submission of Moodle user ${id}`,
 
-  // The detail page (design §6.1, PRD C3.4). Read only in this version.
+  // The detail page (design §6.1, PRD C3.4).
   backToList: "Back to the submissions",
   detailTitle: (id: number) => `Submission of Moodle user ${id}`,
   detailAssignment: "Assignment",
@@ -106,6 +106,44 @@ export const strings = {
   previewTotal: (total: number, of: number) => `Total: ${total} / ${of}`,
   previewNotYet:
     "The text to write appears here when every criterion has a score and none is rejected.",
+
+  // Decisions (FR-G-05, FR-G-07; design §6.1). Each one is recorded with who made it and what changed.
+  cannotChange:
+    "This page cannot save changes: the session did not give it a security token. Open the Grading activity in Moodle again.",
+  changeNotSent:
+    "Your change could not be sent: the service did not answer. Check your connection and try again; nothing was saved.",
+  approve: "Approve",
+  approveLabel: (name: string) => `Approve the draft for ${name}`,
+  edit: "Edit",
+  editLabel: (name: string) => `Edit the score and feedback for ${name}`,
+  reject: "Reject",
+  rejectLabel: (name: string) => `Reject the draft for ${name}`,
+  saving: "Saving…",
+  decisionSaved: (name: string) => `Saved your decision for ${name}.`,
+  pastReview:
+    "This submission is past review (queued, written or out of date), so its decisions can no longer change here.",
+  editTitle: (name: string) => `Your score and feedback for ${name}`,
+  editScore: (points: number) => `Score (0 to ${points})`,
+  editFeedback: "Feedback for the learner",
+  editSave: "Save and approve",
+  editCancel: "Cancel",
+  scoreMissing: "Enter a score.",
+  scoreOutOfRange: (points: number) => `The score must be a number from 0 to ${points}.`,
+  feedbackMissing: "Write the feedback the learner will read.",
+  approveAll: "Approve all criteria as drafted",
+  approveAllHint:
+    "Every criterion has a ready draft and none is decided yet, so you can approve them all at once.",
+  approveAllDone: "Approved every criterion as drafted.",
+  bulkTitle: "Approve unchanged drafts",
+  bulkIntro:
+    "Approve every submission whose drafts are all ready and not yet decided, exactly as drafted. Submissions with a flagged or missing draft are left for you to decide one by one.",
+  bulkStart: "Approve unchanged drafts…",
+  bulkConfirm: "Yes, approve them",
+  bulkCancel: "Cancel",
+  bulkConfirmText:
+    "Approve every submission whose drafts are all ready and undecided? Each approval is recorded with your name. Nothing is written to Moodle until you queue the write.",
+  bulkDone: (approved: number, left: number) =>
+    `Approved ${approved} submission${approved === 1 ? "" : "s"}; ${left} left for you to decide one by one.`,
 
   // The version states of design §5.4. An unknown state is shown by its name, never hidden.
   states: {
