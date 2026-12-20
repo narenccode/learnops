@@ -681,8 +681,7 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
 - **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
   browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
-  reader (UI-03), the load time. No security headers are sent for the pages yet (Video's are in a separate pull
-  request).
+  reader (UI-03), the load time.
 
 ## Run
 
