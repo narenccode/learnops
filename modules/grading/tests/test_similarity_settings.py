@@ -17,6 +17,7 @@ def test_the_provisional_defaults() -> None:
     assert settings.method.version == "winnow1-k7-w4"
     assert settings.threshold("code") == 0.5
     assert settings.threshold("report") == 0.4
+    assert settings.max_cohort == 200  # Q49 (guide, 20 Dec 2026)
 
 
 def test_an_unknown_threshold_kind_is_refused() -> None:
@@ -32,9 +33,11 @@ def test_each_setting_is_read() -> None:
             "GRADING_SIMILARITY_WINDOW": "6",
             "GRADING_SIMILARITY_THRESHOLD_CODE": "0.65",
             "GRADING_SIMILARITY_THRESHOLD_REPORT": "1",
+            "GRADING_SIMILARITY_MAX_COHORT": "50",
         }
     )
     assert settings.method.version == "winnow1-k9-w6"
+    assert settings.max_cohort == 50
     assert (settings.threshold_code, settings.threshold_report) == (0.65, 1.0)
 
 
@@ -46,6 +49,8 @@ def test_each_setting_is_read() -> None:
         ("GRADING_SIMILARITY_K", "seven"),
         ("GRADING_SIMILARITY_WINDOW", "0"),
         ("GRADING_SIMILARITY_WINDOW", " 4"),
+        ("GRADING_SIMILARITY_MAX_COHORT", "1"),
+        ("GRADING_SIMILARITY_MAX_COHORT", "1001"),
     ],
 )
 def test_a_bad_whole_number_is_refused_with_its_name(name: str, value: str) -> None:
