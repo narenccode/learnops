@@ -68,7 +68,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: modules/video/frontend/package-lock.json
+          cache-dependency-path: |
+            modules/video/frontend/package-lock.json
+            modules/studio/frontend/package-lock.json
 
       - name: Video pages (install from the lock file, vulnerability scan, format, lint, types, tests, build)
         if: hashFiles('modules/video/frontend/package-lock.json') != ''
@@ -76,6 +78,19 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           # The JavaScript vulnerability scan the guide asked for with the first lock file (#366, 15 December).
+          npm audit --audit-level=critical
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Studio pages (install from the lock file, vulnerability scan, format, lint, types, tests, build)
+        # The same steps as Video's pages (guide, issue 112, 17 December).
+        if: hashFiles('modules/studio/frontend/package-lock.json') != ''
+        working-directory: modules/studio/frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=critical
           npm run format:check
           npm run lint
