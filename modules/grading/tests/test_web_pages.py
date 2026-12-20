@@ -1,0 +1,92 @@
+"""The built review pages at /app/ (GRADING_STATIC_DIR; design §6.1, PRD SEC-05).
+
+The pages are static and hold no data, so they are the one mount the course-access check lets
+through; these tests keep that exception exactly as narrow as app.py says.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.staticfiles import StaticFiles
+
+from grading import messages
+from grading.web.app import create_app, unguarded_routes
+from grading.web.config import ConfigError, WebSettings
+from page_server import Pages, content_security_policy
+
+INDEX = "<!doctype html><title>Grading assistant</title>"
+
+
+@pytest.fixture
+def dist(tmp_path: Path) -> Path:
+    """A stand-in for `npm run build`: index.html and one hashed asset."""
+    (tmp_path / "index.html").write_text(INDEX, encoding="utf-8")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index-abc123.js").write_text(
+        "console.log(1)", encoding="utf-8"
+    )
+    return tmp_path
+
+
+def serving(dist: Path) -> FastAPI:
+    return create_app(WebSettings.from_env({"GRADING_STATIC_DIR": str(dist)}))
+
+
+def test_the_pages_are_served_at_app_with_the_page_servers_headers(dist: Path) -> None:
+    answer = TestClient(serving(dist)).get("/app/")
+    assert answer.status_code == 200
+    assert answer.text == INDEX
+    assert answer.headers["content-security-policy"] == content_security_policy()
+    assert "frame-ancestors 'self'" in answer.headers["content-security-policy"]
+    assert answer.headers["x-content-type-options"] == "nosniff"
+    assert answer.headers["referrer-policy"] == "no-referrer"
+    assert answer.headers["cache-control"] == "no-cache"
+
+
+def test_hashed_assets_may_be_cached_but_the_page_may_not(dist: Path) -> None:
+    answer = TestClient(serving(dist)).get("/app/assets/index-abc123.js")
+    assert answer.status_code == 200
+    assert "immutable" in answer.headers["cache-control"]
+
+
+def test_the_api_still_answers_beside_the_pages(dist: Path) -> None:
+    answer = TestClient(serving(dist)).get("/health")
+    assert answer.status_code == 200
+
+
+def test_without_the_setting_nothing_is_served_at_app() -> None:
+    app = create_app(WebSettings.from_env({}))
+    assert WebSettings.from_env({"GRADING_STATIC_DIR": "  "}).static_dir is None
+    assert TestClient(app).get("/app/").status_code == 404
+
+
+def test_a_folder_without_the_built_pages_stops_the_service_at_start(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ConfigError) as refused:
+        WebSettings.from_env({"GRADING_STATIC_DIR": str(tmp_path)})
+    assert str(refused.value) == messages.CONFIG_NO_PAGES.format(
+        name="GRADING_STATIC_DIR"
+    )
+    # The message names the setting, never the path.
+    assert str(tmp_path) not in str(refused.value)
+
+
+def test_the_pages_are_the_only_mount_the_route_check_lets_through(dist: Path) -> None:
+    assert unguarded_routes(serving(dist)) == []
+
+
+def test_another_app_mounted_at_app_is_still_reported(dist: Path) -> None:
+    app = create_app(WebSettings())
+    app.mount("/app", StaticFiles(directory=str(dist)))
+    assert unguarded_routes(app) == ["Mount /app"]
+
+
+def test_the_page_server_mounted_anywhere_else_is_still_reported(dist: Path) -> None:
+    app = create_app(WebSettings())
+    app.mount("/pages", Pages(directory=str(dist), policy=content_security_policy()))
+    assert unguarded_routes(app) == ["Mount /pages"]
