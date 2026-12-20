@@ -732,7 +732,7 @@ worker; `compose.yaml` picks the command. From the repository root, with the set
 
 ```text
 docker compose build grading-web
-docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write
+docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity
 docker compose ps                     # each shows healthy within about a minute
 docker compose logs grading-worker-fetch
 ```
@@ -743,13 +743,14 @@ docker compose logs grading-worker-fetch
 - **`grading-web`** listens on 8030 inside the container, published on `127.0.0.1:${GRADING_WEB_PORT}` only;
   the reverse proxy's `/grading/` route decides what is public. Its health check is `GET /health`.
 - **One worker per job kind**: fetch and write call Moodle and get the Moodle settings; http_check calls only
-  learners' demo links and gets none; draft is the only one with the model settings and is **off** unless
+  learners' demo links and gets none; similarity compares fingerprints in the database and gets none, but gets the
+  similarity settings (the fetch gets the same `GRADING_SIMILARITY_K` and `GRADING_SIMILARITY_WINDOW`); draft is the only one with the model settings and is **off** unless
   started with `docker compose --profile model up -d grading-worker-draft`, once the model is set up. A worker's
   health check is `python -m grading.worker_health <kind>`: healthy while this container's heartbeat is less than
   120 s old. It reads one row and never calls Moodle or the model (the full `--check` would call Moodle every
   30 s while jobs wait).
 - **Number settings** (`GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_RETENTION_DAYS`,
-  `GRADING_EXCERPT_MAX_CHARS_REPORT`) refuse an empty value, so Compose passes the code's defaults when `.env`
+  `GRADING_EXCERPT_MAX_CHARS_REPORT`, the `GRADING_SIMILARITY_*` settings) refuse an empty value, so Compose passes the code's defaults when `.env`
   leaves them out.
 - **A lab Moodle with a private CA** (the 5.3 lab): set `GRADING_MOODLE_CA_FILE` to the CA certificate on the
   host and add `-f modules/grading/compose.lab-ca.yaml` after `-f compose.yaml`. Only the fetch and write
@@ -759,7 +760,7 @@ docker compose logs grading-worker-fetch
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
   and a fetch health check in the same container failed; `docker compose config` accepted both files.
   **NOT VERIFIED:** on the tools host, behind the gateway, and the fetch and write workers against Moodle.
-- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write`
+- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
