@@ -3274,3 +3274,13 @@ into `checker integration` is the harness owner's change.
 | FR-C-08: one JSON line, `pass`/`fail`/`not run` with exit 0/1/2; a run before the steps exist is `not run`, never a pass | `test_the_result_is_one_compact_json_line_whose_status_follows_the_steps`, `test_a_run_before_the_steps_exist_is_not_run_never_a_pass` | — | Apply |
 | CLI rule: `--check` and `--dry-run` run no step and exit 0; other arguments are refused and not repeated | `test_check_and_dry_run_run_no_step_and_exit_0`, `test_dry_run_names_the_draft_step_only_when_it_is_switched_on`, `test_other_arguments_are_refused_and_not_repeated` | — | Apply |
 | SEC-02, UI-05: settings from the environment only, named and never repeated; https except loopback; the session and address never reach the output | `test_the_settings_and_their_defaults`, `test_a_missing_or_wrong_setting_is_not_run_named_and_never_repeated`, `test_plain_http_is_accepted_only_for_this_computer`, `test_the_session_and_address_never_reach_the_output` | — | Apply |
+
+## Course Studio: the builds screen (`modules/studio/frontend/src/pages/BuildsPage.tsx`)
+
+| Requirement | Test(s) (`pages/builds.test.tsx`) | Demo step | Bloom level |
+|---|---|---|---|
+| FR-S-06 (part): a mentor asks for a `full` build from the page | `Build asks for a full build with the CSRF token and shows it waiting`, `a refused build request shows what the server said and keeps the history` | Package page, Open the builds, Build | Apply |
+| FR-S-09 (part): every earlier version is listed and can be downloaded when the service allows it | `the history shows each version, what happened to it, and a link only when allowed`, `older builds are read a page at a time` | Download an earlier version | Apply |
+| UI-04, UI-05: progress without reloading; a failure says what happened | `a waiting build is checked again until it finishes, and then no more`, `a history that cannot be read says so` | Watch a build finish | Apply |
+
+**Not verified:** the screen against a running service and worker, a real launch from Moodle, keyboard and screen reader use.
