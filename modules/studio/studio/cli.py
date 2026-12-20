@@ -5,10 +5,10 @@ writes nothing else. Exit code 0 = no B1 errors, 1 = B1 errors found, 2 = the pa
 read or the command was wrong. Only the B1 checks run here; the course rules (FR-S-03) are listed as
 "not checked" every time, so a clean result is never read as a full check.
 
-`build` checks the package the same way and then builds its `.mbz` with the library the worker uses.
-It writes one new file, the one named with `--output`, and never replaces a file. It keeps no build
-record, which the guide decided it must (20 December 2026): an open limitation, stated in the README.
-`--dry-run` and `--check` build in memory and write nothing.
+`build` checks the package the same way, finds the version Studio stores with that content, builds its
+`.mbz` with the worker's code and keeps a build record (`cli_builds.py`). It writes the one new file named
+with `--output` and never replaces a file. `--dry-run` and `--check` build in memory and write nothing;
+`--undo <build id>` deletes a build this command made.
 
 `import-mbz` turns a Moodle backup into a package folder (FR-S-08) and prints everything it left out or
 changed. It writes only into a folder it makes itself, the one named with `--output`; deleting that folder
@@ -32,15 +32,17 @@ import sys
 import tempfile
 import time
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
-from typing import NoReturn
-from uuid import UUID
+from typing import Any, NoReturn
+from uuid import UUID, uuid4
 
 from contracts import ConfigError, ValidationConfig, ValidationReport, validate_package
 from contracts.source import DirectorySource
 import psycopg
 from audit_log import AuditError
+from media_storage.base import MediaStore, StorageError
 from pydantic import ValidationError
 
 from . import messages
@@ -51,6 +53,8 @@ from .config import ConfigError as SettingsError
 from .config import Settings, split_idnumbers
 from .db import writable_connection
 from .package_zip import ZipRefused, import_zip
+from . import cli_builds
+from .package_store import content_hash_of
 from .restore_results import NotRecorded, RestoreReport, record_result
 from .reverse.archive import Limits as BackupLimits
 from .reverse.archive import ReverseRefused
@@ -115,7 +119,9 @@ def _parser() -> argparse.ArgumentParser:
         "build",
         help="Build a course package folder or zip into a Moodle backup (.mbz). Writes one new file.",
     )
-    build.add_argument("package", help="a course package folder, or a zip of one")
+    build.add_argument(
+        "package", nargs="?", help="a course package folder, or a zip of one"
+    )
     build.add_argument(
         "--mode",
         choices=("full", "sections-only"),
@@ -135,7 +141,13 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="say whether the package would validate and build; exit 1 if not; write nothing",
     )
-    build.add_argument("--config", help="YAML file; keys: dry-run, check, output")
+    build.add_argument(
+        "--package-id", help="which package, when several have the same content"
+    )
+    build.add_argument("--undo", help="delete a build this command made, by its id")
+    build.add_argument(
+        "--config", help="YAML file; keys: dry-run, check, output, package-id, undo"
+    )
     restore = commands.add_parser(
         "record-restore",
         help="Record the harness's restore report for a build.",
@@ -192,7 +204,13 @@ def _parser() -> argparse.ArgumentParser:
 
 # The options each command can also read from its `--config` file.
 _CONFIG_KEYS: dict[str, dict[str, type]] = {
-    "build": {"dry-run": bool, "check": bool, "output": str},
+    "build": {
+        "dry-run": bool,
+        "check": bool,
+        "output": str,
+        "package-id": str,
+        "undo": str,
+    },
     "import-mbz": {"dry-run": bool, "check": bool, "output": str},
     "validate": {"dry-run": bool, "check": bool},
     "record-restore": {
@@ -368,6 +386,11 @@ def _build(arguments: argparse.Namespace) -> int:
         raise _Refused(messages.CLI_DRY_RUN_AND_CHECK)
     if arguments.mode != "full":
         raise _Refused(messages.CLI_BUILD_MODE_NOT_YET)
+    if arguments.undo is not None:
+        return _undo_build(arguments)
+    if arguments.package is None:
+        raise _Refused(messages.CLI_BUILD_NEEDS_PACKAGE)
+    package_id = None if arguments.package_id is None else _uuid(arguments.package_id)
     reading_only = arguments.dry_run or arguments.check
     if arguments.output is None and not reading_only:
         raise _Refused(messages.CLI_BUILD_NEEDS_OUTPUT)
@@ -384,23 +407,29 @@ def _build(arguments: argparse.Namespace) -> int:
         ) from None
     config = settings.validation_config()
     path = Path(arguments.package)
+    has_store = bool(settings.database_url and settings.storage)
     with tempfile.TemporaryDirectory() as temp:
         folder, report = _read_folder(path, config, Path(temp))
         name = _display_name(path)
         if not report.ok:
             return _not_built(_problem_lines(name, report), len(report.errors))
         try:
-            data = build_mbz(
+            # Built in memory first: a package that cannot be built gets no record.
+            build_mbz(
                 folder,
                 now=_now(),
                 timezone=settings.build_timezone,
                 config=config,
             )
+            digest = content_hash_of(folder, settings.limits())
             plan = _plan_lines(folder, settings, config) if arguments.dry_run else []
         except BuildRefused as refused:
             lines = [messages.CLI_PACKAGE.format(name=safe_text(name))]
             lines.extend(safe_text(reason) for reason in refused.reasons)
             return _not_built(lines, len(refused.reasons))
+    # After the package's own problems, which need no database to be shown.
+    if not reading_only and not has_store:
+        raise _Refused(messages.CLI_BUILD_NEEDS_STORE)
     lines = [messages.CLI_BUILD_DRY_RUN] if arguments.dry_run else []
     lines.append(messages.CLI_PACKAGE.format(name=safe_text(name)))
     if arguments.dry_run:
@@ -411,31 +440,124 @@ def _build(arguments: argparse.Namespace) -> int:
             if output is not None
             else messages.CLI_BUILD_NO_OUTPUT_YET
         )
-    if reading_only or output is None:
+    if not has_store:  # only a dry run or a check gets this far without one
+        lines.append(messages.CLI_BUILD_STORED_UNKNOWN)
         lines.append(messages.CLI_BUILD_RESULT_WOULD_BUILD)
         print("\n".join(lines))
         return 0
-    shown = safe_text(str(output))
-    try:
-        _write_new(output, data)
-    except (
-        FileExistsError
-    ):  # made by someone else since the check above: not ours to remove
-        raise _Refused(messages.CLI_BUILD_OUTPUT_EXISTS.format(path=shown)) from None
-    except OSError as error:
-        output.unlink(missing_ok=True)  # a half-written file is worse than none
-        raise _Refused(
-            messages.CLI_BUILD_WRITE_FAILED.format(
-                path=shown, reason=type(error).__name__
+    with _studio_store(settings) as (connection, store):
+        found = cli_builds.find_versions(connection, digest, package_id)
+        if len(found) != 1:
+            lines.append(
+                messages.CLI_BUILD_NOT_STORED
+                if not found
+                else messages.CLI_BUILD_MANY_STORED.format(
+                    count=len(found),
+                    ids=", ".join(f"{v.package_id} ({v.slug})" for v in found),
+                )
             )
-        ) from None
+            print("\n".join(lines))
+            return 1
+        version = found[0]
+        lines.append(
+            messages.CLI_BUILD_STORED.format(slug=version.slug, number=version.number)
+        )
+        if reading_only or output is None:
+            existing = cli_builds.current_build(connection, version.id)
+            lines.append(
+                messages.CLI_BUILD_NO_CURRENT
+                if existing is None
+                else messages.CLI_BUILD_CURRENT.format(build=existing)
+            )
+            lines.append(messages.CLI_BUILD_RESULT_WOULD_BUILD)
+            print("\n".join(lines))
+            return 0
+        outcome = cli_builds.build_and_record(
+            connection,
+            store,
+            settings,
+            version,
+            worker_id=f"studio-cli-{uuid4()}",
+            now=_now,
+        )
+        if outcome.mbz_path is None:
+            lines.extend(safe_text(reason) for reason in outcome.reasons)
+            lines.append(messages.CLI_BUILD_RECORD.format(build=outcome.build_id))
+            return _not_built(lines, max(len(outcome.reasons), 1))
+        shown = safe_text(str(output))
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                copy = Path(temp) / "build.mbz"
+                store.get_file(outcome.mbz_path, copy)
+                data = copy.read_bytes()
+            _write_new(output, data)
+        except (OSError, StorageError) as error:
+            if isinstance(error, FileExistsError):  # not ours to remove
+                reason = messages.CLI_BUILD_OUTPUT_EXISTS.format(path=shown)
+            else:
+                output.unlink(missing_ok=True)  # a half-written file is worse than none
+                reason = messages.CLI_BUILD_WRITE_FAILED.format(
+                    path=shown, reason=type(error).__name__
+                )
+            kept = messages.CLI_BUILD_NOT_COPIED.format(build=outcome.build_id)
+            raise _Refused(f"{reason} {kept}") from None
     lines.append(
         messages.CLI_BUILD_RESULT_BUILT.format(
             path=shown, size=len(data), sha=hashlib.sha256(data).hexdigest()
         )
     )
+    lines.append(messages.CLI_BUILD_RECORD.format(build=outcome.build_id))
     lines.append(messages.CLI_BUILD_NOT_RESTORED)
     print("\n".join(lines))
+    return 0
+
+
+@contextmanager
+def _studio_store(
+    settings: Settings,
+) -> Iterator[tuple[psycopg.Connection[Any], MediaStore]]:
+    """Studio's database and storage folder. Their errors can hold the address, so none is shown."""
+    from media_storage.config import create_store
+
+    assert settings.database_url and settings.storage  # the caller checked
+    try:
+        store = create_store(settings.storage)
+        with writable_connection(
+            settings.database_url, timeout_seconds=settings.database_timeout_seconds
+        ) as connection:
+            yield connection, store
+    except (psycopg.Error, AuditError, StorageError):
+        raise _Refused(messages.CLI_BUILD_DATABASE_FAILED) from None
+
+
+def _uuid(text: str) -> UUID:
+    try:
+        return UUID(text)
+    except ValueError:
+        raise _Refused(messages.CLI_BUILD_BAD_ID) from None
+
+
+def _undo_build(arguments: argparse.Namespace) -> int:
+    if arguments.dry_run and arguments.check:
+        raise _Refused(messages.CLI_DRY_RUN_AND_CHECK)
+    if arguments.package or arguments.output or arguments.package_id:
+        raise _Refused(messages.CLI_BUILD_UNDO_ALONE)
+    build_id = _uuid(arguments.undo)
+    try:
+        settings = Settings.from_env(os.environ)
+    except SettingsError as error:
+        raise _Refused(
+            messages.CLI_BUILD_BAD_SETTING.format(reason=safe_text(str(error)))
+        ) from None
+    if not (settings.database_url and settings.storage):
+        raise _Refused(messages.CLI_BUILD_NEEDS_STORE)
+    write = not (arguments.dry_run or arguments.check)
+    with _studio_store(settings) as (connection, store):
+        if not cli_builds.undo(connection, store, build_id, write=write):
+            print(messages.CLI_BUILD_NO_UNDO.format(build=build_id))
+            return 1
+    text = messages.CLI_BUILD_UNDONE if write else messages.CLI_BUILD_WOULD_UNDO
+    print(text.format(build=build_id))
     return 0
 
 
