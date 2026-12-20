@@ -39,7 +39,8 @@ COPY --from=pages /pages/dist /srv/studio-pages
 ENV STUDIO_STATIC_DIR=/srv/studio-pages
 
 # Not root: the services need no privileges.
-RUN useradd --system --no-create-home studio
+RUN useradd --system --no-create-home studio \
+    && mkdir -p /srv/learnops-studio && chown studio /srv/learnops-studio
 USER studio
 
 EXPOSE 8000
