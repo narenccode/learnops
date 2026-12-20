@@ -63,10 +63,16 @@ class Course(BaseModel):
 
 
 class SessionView(BaseModel):
-    """What the browser may know: no name, email, `sub` or cookie."""
+    """What the browser may know: no name, email, `sub` or cookie.
+
+    `csrf_token` is the one value the page sends back in `X-LearnOps-CSRF` on every change
+    (SEC-09). It is derived from the session cookie, which the page's script cannot read, and is
+    exactly what `require_csrf` expects. A secret for as long as the session lives: never logged.
+    """
 
     role: str
     course: Course
+    csrf_token: str
 
 
 def create_app(
@@ -223,10 +229,14 @@ def create_app(
         )
 
     @app.get("/api/session", response_model=SessionView)
-    def session_view(principal: Principal = Depends(require_principal)) -> JSONResponse:
+    def session_view(
+        request: Request, principal: Principal = Depends(require_principal)
+    ) -> JSONResponse:
         view = SessionView(
             role=principal.role,
             course=Course(id=principal.context_id, title=principal.context_title),
+            # require_principal has accepted this cookie, so it is present and well formed.
+            csrf_token=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
         )
         response = JSONResponse(view.model_dump())
         response.headers["Cache-Control"] = "no-store"

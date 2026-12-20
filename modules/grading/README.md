@@ -450,7 +450,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   the last 120 s (proposed: the default job lease). No session needed, no other data. `status` is
   `degraded` when the database is not set or does not answer; the answer is still HTTP 200.
 - `GET /api/session`: your role and course from the LTI gateway's session (tool `grading`), never your
-  name, email or `sub`. A learner or any other role is refused (EXT-07).
+  name, email or `sub`. A learner or any other role is refused (EXT-07). It also returns `csrf_token`: the
+  pages send it back in `X-LearnOps-CSRF` on every change (SEC-09). It is derived from the session cookie
+  (which the page cannot read), is never logged, and the answer is not cached.
 - Every refusal is `{code, message, hint}`; the codes and sentences are in `grading/messages.py`
   (`ERRORS`). One JSON log line per request: request id, route template, status, time, and the LTI `sub`
   and course id of a checked session; never the path, query, cookie or a name.
@@ -477,9 +479,14 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   class (`error_type`) only. Without a database: 503. The fetch
   worker (`python -m grading.worker fetch`) runs the job. **Undo:** cancel the job before it runs (the SQL
   under `grading fetch`).
+- **`GET /api/courses/{course}/jobs`** (UI-04, design §6.1): the status page's list: the course's jobs,
+  newest first, each as below, and `more` (true when older jobs were left out). `?status=` one of queued,
+  running, done, failed, cancelled; `?limit=` 1 to 200 (default 50). Anything else is 400 `bad_job_filter`,
+  never repeated back. Read-only.
 - **`GET /api/courses/{course}/jobs/{job_id}`** (UI-04, design §6.1): returns the course-scoped job id,
-  type, status, attempts, schedule and lifecycle times, stable error code, and the matching worker's last
-  heartbeat. It never returns the job payload or lease owner. The response is not cached.
+  type, status, the submission version it is about (`version`, or null), attempts, schedule and lifecycle
+  times, stable error code, and the matching worker's last heartbeat. It never returns the job payload,
+  the requester or the lease owner. The response is not cached.
 - **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
   job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
   409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
