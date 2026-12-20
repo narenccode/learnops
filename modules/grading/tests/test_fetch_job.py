@@ -15,6 +15,7 @@ import pytest
 from test_fetch_cli import ENV, FakeMoodle
 
 from contracts import Check, Criterion, MarkingTable
+from grading.jobs import fetch_job
 from grading.jobs.fetch_job import fetch_handler, table_hash, table_json, version_key
 from grading.jobs.queue import Job
 from grading.jobs.runner import Failed, JobContext, Retry
@@ -169,6 +170,15 @@ def test_a_database_that_cannot_be_reached_asks_for_a_retry() -> None:
     with pytest.raises(Retry) as raised:
         handler(JobContext(job(), threading.Event()))
     assert raised.value.code == "database_unavailable"
+
+
+def test_a_fetch_that_lost_its_lease_keeps_the_saved_assignment_list() -> None:
+    database = NoKeys()
+    database.listed.append(("previous-list",))
+    assert not fetch_job.remember_assignments(
+        database, "moodle53", 6, [], held=lambda: False
+    )
+    assert database.listed == [("previous-list",)]
 
 
 def test_with_no_confirmed_assignment_no_submission_is_read() -> None:
