@@ -20,6 +20,8 @@ from .fingerprint import Method
 _WHOLE: Final = {
     "GRADING_SIMILARITY_K": (7, 3, 50),
     "GRADING_SIMILARITY_WINDOW": (4, 1, 100),
+    # Q49 (guide, 20 Dec 2026): above it a cohort is "not checked"; pairs grow with its square.
+    "GRADING_SIMILARITY_MAX_COHORT": (200, 2, 1000),
 }
 # name: default. A threshold is a share of fingerprints, above 0 and at most 1.
 _THRESHOLDS: Final = {
@@ -35,6 +37,7 @@ class SimilaritySettings:
     method: Method = field(default_factory=lambda: Method(k=7, window=4))
     threshold_code: float = 0.5
     threshold_report: float = 0.4
+    max_cohort: int = 200
 
     def threshold(self, kind: str) -> float:
         if kind == "code":
@@ -53,6 +56,7 @@ def load_similarity_settings(environ: Mapping[str, str]) -> SimilaritySettings:
         ),
         threshold_code=_fraction("GRADING_SIMILARITY_THRESHOLD_CODE", environ),
         threshold_report=_fraction("GRADING_SIMILARITY_THRESHOLD_REPORT", environ),
+        max_cohort=whole_number("GRADING_SIMILARITY_MAX_COHORT", environ, _WHOLE),
     )
 
 

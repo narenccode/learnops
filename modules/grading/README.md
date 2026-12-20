@@ -192,9 +192,33 @@ local server with a certificate authority made for the test.
 ## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
 
 `grading/similarity/fingerprint.py` computes report fingerprints and the pair score. The fetch worker stores each
-new version's report fingerprint (below); a similarity worker that compares them and writes flags comes in a later
-pull request. It imports only the standard library, so the sandbox can copy it unchanged when code fingerprints
-are added.
+new version's report fingerprint (below), and the similarity worker compares them and writes flags. It imports
+only the standard library, so the sandbox can copy it unchanged when code fingerprints are added.
+
+### The similarity worker (FR-G-04; design §3.1, §5.3; Q49 and Q68, decided by the guide on 20 Dec 2026)
+
+```
+PYTHONPATH=../../libs python -m grading.worker similarity             # run until stopped
+PYTHONPATH=../../libs python -m grading.worker similarity --dry-run   # how many jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings and its tables answer
+```
+
+- **When:** the fetch worker queues one `similarity` job for each assignment that gained a version, in the same
+  transaction (key `similarity:<site>:<course>:<assignment>:<method_version>:<run>`, so once per fetch run).
+- **The cohort** (Q68): the current version of each learner of that site, course and assignment; never a `stale`
+  version, and never two versions of one learner. Above `GRADING_SIMILARITY_MAX_COHORT` (200 by default, Q49)
+  the job fails with `cohort_too_large` and the cohort is "not checked".
+- **What it stores:** for each kind (report now; code once the sandbox stores code fingerprints), every pair of
+  `ok` fingerprints of the current method is scored: the larger of the two containment ratios. A pair at or above
+  that kind's threshold gets one `grading.similarity_flag` row (scores and ids only, the smaller version id first),
+  written with the lease checked. A pair already flagged keeps its row and the mentor's acknowledgement. A
+  version with no usable fingerprint is left out and shows "not checked", never "no similarity".
+- **Wording:** a flag is "similar to", an indicator for the mentor; never a finding (PRD §C3.11).
+- **Never:** reaches Moodle, a model or a sandbox; reads learner text (only hashes); logs anything but counts.
+- **Undo** (a test or lab database only): flags are only shown to mentors, so stopping the worker is enough; to
+  remove one course's flags, `DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM
+  grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>);`. The next fetch run that
+  adds a version compares again.
 
 - **Reports:** words, case-folded; spacing and punctuation do not count.
 - **Code:** not yet; code fingerprints come in the next pull request.
@@ -302,10 +326,13 @@ an unknown course or site) fails it with a stable code. Each new version also ke
 (below) and its report's similarity fingerprint: word shingles of the full report text, computed in memory, stored
 in `grading.similarity_fingerprint` as hashes with line numbers only (`kind` `report`, `method_version` from
 `GRADING_SIMILARITY_K` and `_WINDOW`); a report too short for one shingle is stored as `not_checked`, and no
-report stores nothing. A wrong similarity setting stops the worker at the start. Each new version's next job is
+report stores nothing. A new version also queues its cohort's similarity job (above). A wrong similarity
+setting stops the worker at the start. Each new version's next job is
 queued in the same transaction: an `http_check` job when its marking table has an `http_ok` check and the
 submission a demo link (the draft follows it); otherwise the `draft` job itself (a missing demo link is stored as
 the check's result first). **Undo** of what a fetch stored, for one course (a test or lab database only):
+`DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM grading.submission_version WHERE
+site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.similarity_fingerprint WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
 site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.submission_excerpt WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
@@ -357,15 +384,15 @@ PYTHONPATH=../../libs python -m grading.retention --check     # settings and dat
 - **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
   so changing the setting later does not shorten or lengthen it), and check results with their evidence
   (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
-  Similarity fingerprints (`grading.similarity_fingerprint`) older than the same period, as the data map says.
+  Similarity fingerprints (`grading.similarity_fingerprint`) and flags (`grading.similarity_flag`) older than the
+  same period, as the data map says.
 - **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
   `cancelled`) before the cutoff: the learner's demo link or repository URL. `requested_by` (a mentor's
   pseudonymous id, or a command name) is cleared with it. The job row stays with its ids, type, site and
   course, status, attempts, error code and times, so `check_run.job_id` and the audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
   next run. Audited as `retention.payload_cleared`.
 - **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
-  retention in the data map (the guide, Q34). Similarity flags are not written yet; their retention comes with
-  the similarity worker.
+  retention in the data map (the guide, Q34).
 - **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
   its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
   cutoff in UTC; never text). A run with nothing due writes no audit entry.
@@ -705,7 +732,7 @@ worker; `compose.yaml` picks the command. From the repository root, with the set
 
 ```text
 docker compose build grading-web
-docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write
+docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity
 docker compose ps                     # each shows healthy within about a minute
 docker compose logs grading-worker-fetch
 ```
@@ -716,13 +743,14 @@ docker compose logs grading-worker-fetch
 - **`grading-web`** listens on 8030 inside the container, published on `127.0.0.1:${GRADING_WEB_PORT}` only;
   the reverse proxy's `/grading/` route decides what is public. Its health check is `GET /health`.
 - **One worker per job kind**: fetch and write call Moodle and get the Moodle settings; http_check calls only
-  learners' demo links and gets none; draft is the only one with the model settings and is **off** unless
+  learners' demo links and gets none; similarity compares fingerprints in the database and gets none, but gets the
+  similarity settings (the fetch gets the same `GRADING_SIMILARITY_K` and `GRADING_SIMILARITY_WINDOW`); draft is the only one with the model settings and is **off** unless
   started with `docker compose --profile model up -d grading-worker-draft`, once the model is set up. A worker's
   health check is `python -m grading.worker_health <kind>`: healthy while this container's heartbeat is less than
   120 s old. It reads one row and never calls Moodle or the model (the full `--check` would call Moodle every
   30 s while jobs wait).
 - **Number settings** (`GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_RETENTION_DAYS`,
-  `GRADING_EXCERPT_MAX_CHARS_REPORT`) refuse an empty value, so Compose passes the code's defaults when `.env`
+  `GRADING_EXCERPT_MAX_CHARS_REPORT`, the `GRADING_SIMILARITY_*` settings) refuse an empty value, so Compose passes the code's defaults when `.env`
   leaves them out.
 - **A lab Moodle with a private CA** (the 5.3 lab): set `GRADING_MOODLE_CA_FILE` to the CA certificate on the
   host and add `-f modules/grading/compose.lab-ca.yaml` after `-f compose.yaml`. Only the fetch and write
@@ -732,7 +760,7 @@ docker compose logs grading-worker-fetch
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
   and a fetch health check in the same container failed; `docker compose config` accepted both files.
   **NOT VERIFIED:** on the tools host, behind the gateway, and the fetch and write workers against Moodle.
-- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write`
+- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
