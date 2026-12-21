@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
@@ -31,6 +31,19 @@ test("the page has a title, a menu, a main area and a link to skip to it", () =>
   expect(screen.getByRole("link", { name: strings.skipToContent }).getAttribute("href")).toBe(
     "#content",
   );
+});
+
+test("the skip link moves focus to the content and keeps the page's address", () => {
+  window.location.hash = `#/packages/${id}`;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+  render(<App />);
+  const followed = fireEvent.click(screen.getByRole("link", { name: strings.skipToContent }));
+  expect(followed).toBe(false); // the browser must not change the address: the router would read it
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+  expect(window.location.hash).toBe(`#/packages/${id}`);
 });
 
 test("the list shows each package with its version and saved time, and a labelled Open link", async () => {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { BuildsPage } from "./pages/BuildsPage";
 import { ItemFormPage } from "./pages/ItemFormPage";
@@ -22,12 +22,21 @@ const PAGE_NAMES: Record<Route["page"], string> = {
 
 export function App() {
   const route = useRoute();
+  const content = useRef<HTMLElement>(null);
   useEffect(() => {
     document.title = `${PAGE_NAMES[route.page]}, ${strings.appName}`;
   }, [route.page]);
   return (
     <>
-      <a className="skip-link" href="#content">
+      {/* The address after # names the page, so following the link would leave it: move focus instead. */}
+      <a
+        className="skip-link"
+        href="#content"
+        onClick={(event) => {
+          event.preventDefault();
+          content.current?.focus();
+        }}
+      >
         {strings.skipToContent}
       </a>
       <header className="page-header">
@@ -38,7 +47,7 @@ export function App() {
           </a>
         </nav>
       </header>
-      <main id="content" className="page-main">
+      <main id="content" className="page-main" ref={content} tabIndex={-1}>
         {route.page === "packages" && <PackageList />}
         {route.page === "package" && <PackagePage id={route.id} />}
         {route.page === "outline" && <OutlinePage id={route.id} />}
