@@ -1,6 +1,6 @@
 import { getJson } from "../api";
 import { fill, strings } from "../strings";
-import type { Finding, Validation, ValidationOutcome } from "../types";
+import type { Finding, Outline, Validation, ValidationOutcome } from "../types";
 import { useLoad } from "./useLoad";
 
 const AGAIN_MS = 2000;
@@ -17,9 +17,32 @@ function byItem(findings: Finding[]): [string, Finding[]][] {
   return [...groups].sort(([a], [b]) => a.localeCompare(b));
 }
 
-function Outcome({ result }: { result: ValidationOutcome }) {
+/** The kinds of activity whose text the edit form can change. */
+const WITH_TEXT = new Set(["page", "assignment", "label"]);
+
+/** A link to the edit form for each group of problems that names an activity with text. A finding's
+ * `idnumber` can also name a week or nothing in the outline, so only the outline says what can be edited.
+ * Without the outline the problems are listed just the same, only without links. */
+function useEditable(packageId: string, wanted: boolean): Map<string, string> {
+  const [state] = useLoad(
+    () =>
+      wanted
+        ? getJson<Outline>(`api/packages/${packageId}/outline`)
+        : Promise.resolve<Outline | null>(null),
+    () => null,
+  );
+  if (state.status !== "ready" || state.data === null) return new Map();
+  const activities = state.data.sections.flatMap((section) => section.activities);
+  return new Map(activities.filter((a) => WITH_TEXT.has(a.type)).map((a) => [a.idnumber, a.title]));
+}
+
+function Outcome({ packageId, result }: { packageId: string; result: ValidationOutcome }) {
   const found = [...result.errors, ...result.findings];
   const notChecked = [...result.not_checked, ...result.rules_not_checked];
+  const editable = useEditable(
+    packageId,
+    found.some((finding) => Boolean(finding.idnumber)),
+  );
   return (
     <>
       <p>
@@ -30,6 +53,13 @@ function Outcome({ result }: { result: ValidationOutcome }) {
       {byItem(found).map(([name, list]) => (
         <div key={name}>
           <h4 id={`check-item-${name}`}>{name === "" ? strings.checkWholePackage : name}</h4>
+          {editable.has(name) && (
+            <p>
+              <a href={`#/packages/${packageId}/activities/${encodeURIComponent(name)}`}>
+                {fill(strings.editActivity, { title: editable.get(name) ?? name })}
+              </a>
+            </p>
+          )}
           <ul aria-labelledby={`check-item-${name}`}>
             {list.map((finding, index) => (
               <li key={index}>
@@ -85,7 +115,7 @@ export function ValidationResult({ packageId }: { packageId: string }) {
         </>
       )}
       {state.status === "ready" && state.data.state === "done" && state.data.result !== null && (
-        <Outcome result={state.data.result as ValidationOutcome} />
+        <Outcome packageId={packageId} result={state.data.result as ValidationOutcome} />
       )}
     </section>
   );

@@ -598,6 +598,7 @@ and 36: validation is queued, not run in the request).
   (`result` is null until there is one), for the same people as the package routes.
 - **Page.** The package page shows the result: problems by activity with what to do, and what was not checked (folded,
   with its count). It asks again while the state is `queued` or `running`.
+  A problem that names a page, assignment or label of the outline links to its edit form.
 - **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
   renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
   worker that stopped runs out. A finished row names no worker.

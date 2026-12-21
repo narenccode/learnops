@@ -3579,6 +3579,7 @@ Bloom level: Apply.
 | Requirement | Test (`modules/studio/frontend/src/pages/validation.test.tsx`) | Demo step | Bloom |
 |---|---|---|---|
 | FR-S-03 (part): the package page shows errors and findings by activity, and what was not checked; it asks again while the check waits | `a clean result says so`, `errors and findings are listed under their item with what to do`, `what was not checked is listed, so a clean result is not read as a full check`, `a waiting validation is asked for again until it is done` | Upload the B8.3 `missing-body` package and open it | Apply |
+| FR-S-03 (part): a problem that names a page, assignment or label links to its edit form; others get no link; the problems stay listed if the outline cannot be read | `a problem in an activity with text links to its edit form`, `a week, or an activity without text to edit, gets no link`, `the problems are still listed when the outline cannot be read`, `the outline is not asked for when no problem names an item` | Upload the B8.3 `missing-body` package, open it and follow the Edit link | Apply |
 | UI-05: a failed check and a refusal say what happened | `a validation that could not run says why`, `a refusal shows the service's words` | Stop the database and open a package | Understand |
 
 ## Course Studio: the page that imports a Moodle backup (FR-S-08)

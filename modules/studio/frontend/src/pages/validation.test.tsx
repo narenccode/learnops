@@ -28,9 +28,36 @@ const clean = {
   rules_not_checked: [],
 };
 
+const activity = (idnumber: string, type: string, title: string) => ({
+  idnumber,
+  type,
+  title,
+  points: null,
+});
+const outline = {
+  package_id: id,
+  sections: [
+    {
+      number: 4,
+      title: "Week 1",
+      idnumber: "wk-01",
+      activities: [
+        activity("wk-01-guide", "page", "Week 1 guide"),
+        activity("wk-01-link", "url", "Week 1 link"),
+      ],
+    },
+  ],
+};
+let outlineStatus = 200;
+
+afterEach(() => {
+  outlineStatus = 200;
+});
+
 function open(...answers: (() => Promise<Response>)[]) {
   let round = 0;
   const fetchFn = vi.fn((url: string) => {
+    if (url.endsWith("/outline")) return json(outline, outlineStatus);
     if (!url.endsWith("/validation")) return json(item);
     const answer = answers[Math.min(round, answers.length - 1)];
     round += 1;
@@ -39,6 +66,7 @@ function open(...answers: (() => Promise<Response>)[]) {
   vi.stubGlobal("fetch", fetchFn);
   window.location.hash = `#/packages/${id}`;
   render(<App />);
+  return fetchFn;
 }
 
 const done = (result: object) => () => json({ version: 3, state: "done", result });
@@ -107,4 +135,41 @@ test("a validation that could not run says why", async () => {
 test("a refusal shows the service's words", async () => {
   open(() => json({ error: "database_unavailable", message: "Try again soon." }, 503));
   expect((await screen.findByRole("alert")).textContent).toBe("Try again soon.");
+});
+
+const problem = (idnumber: string) => ({
+  code: "a",
+  message: `Problem in ${idnumber}.`,
+  fix_hint: "Mend it.",
+  idnumber,
+});
+const broken = (...names: string[]) => done({ ...clean, ok: false, errors: names.map(problem) });
+
+test("a problem in an activity with text links to its edit form", async () => {
+  open(broken("wk-01-guide"));
+  const link = await screen.findByRole("link", {
+    name: fill(strings.editActivity, { title: "Week 1 guide" }),
+  });
+  expect(link.getAttribute("href")).toBe(`#/packages/${id}/activities/wk-01-guide`);
+});
+
+test("a week, or an activity without text to edit, gets no link", async () => {
+  const fetchFn = open(broken("wk-01", "wk-01-link", "wk-01-guide"));
+  await screen.findByRole("link", { name: fill(strings.editActivity, { title: "Week 1 guide" }) });
+  expect(screen.getAllByRole("link", { name: /^Edit / })).toHaveLength(1);
+  expect(screen.getByRole("list", { name: "wk-01-link" }).textContent).toContain("Problem in");
+  expect(fetchFn.mock.calls.filter(([url]) => url.endsWith("/outline"))).toHaveLength(1);
+});
+
+test("the problems are still listed when the outline cannot be read", async () => {
+  outlineStatus = 422;
+  open(broken("wk-01-guide"));
+  expect(await screen.findByRole("list", { name: "wk-01-guide" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /^Edit / })).toBeNull();
+});
+
+test("the outline is not asked for when no problem names an item", async () => {
+  const fetchFn = open(done(clean));
+  await screen.findByText(strings.checkPassed);
+  expect(fetchFn.mock.calls.some(([url]) => url.endsWith("/outline"))).toBe(false);
 });
