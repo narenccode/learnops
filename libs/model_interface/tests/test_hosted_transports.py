@@ -43,6 +43,7 @@ CALL = {
 class FakeGroq:
     def __init__(self, answer: Any = None, error: Exception | None = None) -> None:
         self.sent: dict[str, Any] = {}
+        self.calls = 0
         self.error = error
         self.answer = answer or SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content='{"score": 4}'))],
@@ -51,6 +52,7 @@ class FakeGroq:
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(self, **request: Any) -> Any:
+        self.calls += 1
         self.sent = request
         if self.error is not None:
             raise self.error
@@ -340,12 +342,25 @@ def test_a_mistral_answer_without_text_is_an_error() -> None:
         MistralTransport(empty, no_retry=NO_RETRY_STAND_IN).complete(**CALL)  # type: ignore[arg-type]
 
 
-def test_openrouter_sends_the_same_chat_request_as_groq() -> None:
+def test_openrouter_disables_provider_fallbacks_in_its_chat_request() -> None:
     groq, openrouter = FakeGroq(), FakeGroq()
     GroqTransport(groq).complete(**CALL)  # type: ignore[arg-type]
     reply = OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
+    assert openrouter.sent.pop("extra_body") == {
+        "provider": {"allow_fallbacks": False}
+    }
     assert openrouter.sent == groq.sent and reply.text == '{"score": 4}'
     assert repr(OpenRouterTransport(openrouter)) == "OpenRouterTransport()"
+
+
+def test_a_failed_openrouter_request_is_sent_once_with_provider_fallbacks_disabled() -> None:
+    openrouter = FakeGroq(error=RuntimeError("provider unavailable"))
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
+    assert openrouter.calls == 1
+    assert openrouter.sent["extra_body"] == {
+        "provider": {"allow_fallbacks": False}
+    }
 
 
 def test_the_real_mistral_client_is_built_with_retries_off() -> None:
