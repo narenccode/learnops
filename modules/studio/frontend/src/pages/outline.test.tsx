@@ -126,5 +126,7 @@ test("the first order can be put back, and nothing is sent to the server", async
   expect(titles()).toEqual(["Item 1", "Item 2", "Item 3"]);
   expect(screen.queryByText(strings.orderNotSaved)).toBeNull();
   expect(screen.getByText(strings.orderReset)).toBeTruthy();
+  // The button is gone, so focus goes to the message that says what happened (UI-03).
+  expect(document.activeElement).toBe(screen.getByText(strings.orderReset));
   expect(fetchFn).toHaveBeenCalledTimes(1); // only the read of the outline
 });

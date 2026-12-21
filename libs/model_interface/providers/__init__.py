@@ -6,8 +6,8 @@ model.run(task, inputs, output_schema) keeps one fake provider and its responses
 
 Both read the real process environment through config.provider_from_env, and get_provider() does
 so on every call, so the fake-provider rule (decision record 0001 #3) applies to every caller even
-after a provider is cached. The real local and hosted transports are not implemented yet (design
-Q19).
+after a provider is cached. The hosted transport is built from MODEL_HOSTED_VENDOR and
+MODEL_HOSTED_API_KEY (hosted_transports.py); the real local transport is not merged yet.
 
 There is no fallback and no silent switch. Each setting has one branch and nothing here catches a
 failure, so if the selected provider cannot be built or reached the call fails. The shared provider
@@ -32,7 +32,6 @@ from ..config import (
     model_timeout_from_env,
     provider_from_env,
 )
-from ..errors import ProviderUnavailable
 from .base import Provider, ProviderRequest, ProviderResponse
 from .fake import FakeProvider
 from .hosted import HostedProvider, HostedTransport
@@ -95,20 +94,26 @@ def create_provider(
 ) -> Provider:
     """The provider named by MODEL_PROVIDER, after the fake-provider rule.
 
-    Only the selected provider's transport is used. `local` uses the real llama-server transport
-    (decision 0032) unless a test passes its own; `hosted` still needs a transport (Q19).
+    Only the selected provider's transport is used. Without a hosted transport, the one named by
+    MODEL_HOSTED_VENDOR is built with the key from MODEL_HOSTED_API_KEY. `local` uses the real
+    llama-server transport (decision 0032) unless a test passes its own.
     """
     selected = provider_from_env(os.environ, "MODEL_PROVIDER")
     if selected == "fake":
         return FakeProvider()
     timeout_s = model_timeout_from_env(os.environ)  # one total time for every provider
     if selected == "hosted":
+        vendor = ""
         if hosted_transport is None:
-            raise ProviderUnavailable(messages.HOSTED_NOT_INTEGRATED)
+            # Imported here: it imports this package's hosted module.
+            from ..hosted_transports import hosted_transport_from_env
+
+            vendor, hosted_transport = hosted_transport_from_env(os.environ)
         return HostedProvider(
             model=os.environ.get("MODEL_NAME", ""),
             transport=hosted_transport,
             timeout_s=timeout_s,
+            vendor=vendor,
         )
     if local_transport is None:
         # Imported here: the transport module imports this package's TransportError.

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { API, ApiError, getJson, postJson } from "../api";
 import { fill, strings, when } from "../strings";
 import type { Build, BuildList } from "../types";
+import { useFocusBack } from "./useFocusBack";
 
 // How often a waiting build is read again (UI-04: the mentor sees progress without reloading).
 const POLL_MS = 3000;
@@ -62,6 +63,7 @@ export function BuildsPage({ id }: { id: string }) {
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
   const [round, setRound] = useState(0);
+  const buildButton = useFocusBack(asking);
 
   useEffect(() => {
     let live = true;
@@ -113,7 +115,13 @@ export function BuildsPage({ id }: { id: string }) {
       <h2 id="builds-title">{strings.buildsTitle}</h2>
       <p className="hint">{strings.buildsHelp}</p>
       <p className="actions">
-        <button type="button" onClick={build} disabled={asking}>
+        <button
+          type="button"
+          className="primary"
+          ref={buildButton}
+          onClick={build}
+          disabled={asking}
+        >
           {strings.buildNow}
         </button>
       </p>
@@ -121,7 +129,7 @@ export function BuildsPage({ id }: { id: string }) {
       {builds === null && problem === "" && <p role="status">{strings.loading}</p>}
       {builds !== null && builds.length === 0 && <p>{strings.buildsEmpty}</p>}
       {builds !== null && builds.length > 0 && (
-        <ul aria-live="polite">
+        <ul className="builds" aria-live="polite">
           {builds.map((item) => (
             <BuildRow key={item.id} build={item} />
           ))}

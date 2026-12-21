@@ -98,9 +98,28 @@ or the reverse, and no call can miss the shared log.
 - **No fallback, ever.** If the selected provider can't be built or reached, the call fails. Local
   never falls back to hosted or fake, and nothing else is tried.
 - **Credentials.** A provider never holds one, so it can't reach a `repr()`, a log record or an
-  error. Mock transports need none, so no key is required to build `HostedProvider`. **The
-  requirement stays for the real thing:** a real hosted transport must take its key from the
-  environment only (PRD B5.2) and refuse to start without one. How it does so is pending Q19.
+  error. Mock transports need none, so no key is required to build `HostedProvider`. The real
+  hosted transports take the key from `MODEL_HOSTED_API_KEY` only and refuse to start without one;
+  the key lives only inside the provider's SDK client.
+
+## Hosted providers (PRD B5.2; guide, 21 Dec 2026)
+
+`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini` or `groq`, `MODEL_NAME` (that provider's
+model) and `MODEL_HOSTED_API_KEY`. `create_provider()` builds the chosen one
+(`hosted_transports.py`) and refuses to start when the vendor is missing or unknown, or the key is
+empty. Each uses its official SDK (`google-genai`, `groq`; both Apache-2.0), imported only when chosen,
+with the SDK's own retries off: one call is one request. The prompt is the system instruction, the
+inputs are the user message (JSON), temperature 0, and JSON matching the output schema is asked for;
+the interface still validates it and retries once.
+
+- **No fallback.** A failure says which provider failed and to check it or change
+  `MODEL_HOSTED_VENDOR`; the call is never sent to another provider.
+- **Cost** is `null` (free keys bill nothing; never 0). Paid use only with the guide's capped key.
+- **Data:** only fictional test data (B8.4, t001; never B8.5). What each provider does with it is in
+  `docs/data-map.md`. Gemini's free tier lets Google use prompts and answers to improve its products;
+  for Groq, turn on zero data retention in the console.
+- **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
+- **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
 
 ## Real server integration: local transport written, NOT VERIFIED on the lab; hosted PENDING
 
@@ -117,12 +136,12 @@ It is tested against a fake HTTP server only; the first run on the lab with a re
 **NOT VERIFIED** (decision 0032, gate 2). On the lab CPU a 30,000-token prompt takes tens of minutes, so
 `MODEL_TIMEOUT_S` has to be set well above its default of 120 there.
 
-**Hosted** has no transport yet. Q19 was decided on 21 Dec 2026: free API keys for the demo, three or four
-providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add one, write a class with the
-`complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure, then pass it to
-`create_provider()` at service start. `run()` and application code don't change. A hosted transport must use the
-chosen provider's official SDK (PRD B5.2), with a licence check for each SDK; any paid use stays under the
-spending cap (PRD A15.5).
+**Hosted.** Gemini and Groq are built (above), tested with fake SDK clients only
+(`tests/test_hosted_transports.py`). Q19 was decided on 21 Dec 2026: free API keys for the demo, three or
+four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
+class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
+and application code don't change. A hosted transport must use the chosen provider's official SDK (PRD B5.2),
+with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5).
 
 ## Adding a task
 

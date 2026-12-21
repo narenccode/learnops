@@ -306,6 +306,63 @@ def test_approve_unchanged_approves_only_clean_undecided_versions(db: Any) -> No
     assert again["approved"] == 0 and len(events(db, clean_a)) == 2
 
 
+def flag(
+    db: Any, one: uuid.UUID, other: uuid.UUID, *, acknowledged: bool = False
+) -> None:
+    a, b = sorted((one, other))
+    db.execute(
+        "INSERT INTO grading.similarity_flag (version_a, version_b, score, threshold, kind, "
+        "method_version, acknowledged_by, acknowledged_at) VALUES (%s, %s, 0.7, 0.4, 'report', "
+        "'k7w4', %s, CASE WHEN %s THEN now() END)",
+        (a, b, "mentor-sub-1" if acknowledged else None, acknowledged),
+    )
+
+
+@pytest.mark.parametrize("side", ["first", "second"])
+def test_an_unacknowledged_similarity_flag_blocks_approve_all_on_either_side(
+    db: Any, side: str
+) -> None:
+    one, other = version(db, learner=7101), version(db, learner=7102)
+    drafts = {v: drafted(db, v, second="ok") for v in (one, other)}
+    flag(db, one, other)
+    v = one if side == "first" else other
+    response = approve_all(client(), v, drafts[v])
+    assert response.status_code == 409
+    assert response.json()["code"] == "similarity_not_acknowledged"
+    assert events(db, v) == [] and audit(db) == [] and state(db, v) == "drafted"
+
+
+def test_an_acknowledged_flag_no_longer_blocks_approve_all(db: Any) -> None:
+    one, other = version(db, learner=7201), version(db, learner=7202)
+    drafts = drafted(db, one, second="ok")
+    drafted(db, other, second="ok")
+    flag(db, one, other, acknowledged=True)
+    assert approve_all(client(), one, drafts).status_code == 200
+    assert state(db, one) == "approved"
+
+
+def test_approve_unchanged_skips_versions_with_an_unacknowledged_flag(db: Any) -> None:
+    clean = version(db, learner=7301)
+    drafted(db, clean, second="ok")
+    one, other = version(db, learner=7302), version(db, learner=7303)
+    drafted(db, one, second="ok")
+    drafted(db, other, second="ok")
+    flag(db, one, other)
+    seen_a, seen_b = version(db, learner=7304), version(db, learner=7305)
+    drafted(db, seen_a, second="ok")
+    drafted(db, seen_b, second="ok")
+    flag(db, seen_a, seen_b, acknowledged=True)
+    body = (
+        client()
+        .post("/api/courses/6/approve-unchanged", headers=change_headers())
+        .json()
+    )
+    assert sorted(body["versions"]) == sorted(map(str, (clean, seen_a, seen_b)))
+    assert body["skipped"] == {"similar": 2}
+    assert events(db, one) == events(db, other) == []
+    assert state(db, one) == state(db, other) == "drafted"
+
+
 def test_approve_unchanged_needs_the_csrf_check(db: Any) -> None:
     v = version(db, learner=7001)
     drafted(db, v, second="ok")

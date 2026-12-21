@@ -125,9 +125,10 @@ def test_fake_failure_injection_raises_once(fake_env: None) -> None:
 # --- provider selection --------------------------------------------------------------------
 
 
-def test_hosted_is_not_implemented_yet(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hosted_without_a_vendor_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MODEL_PROVIDER", "hosted")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    monkeypatch.delenv("MODEL_HOSTED_VENDOR", raising=False)
+    with pytest.raises(ConfigError, match="MODEL_HOSTED_VENDOR"):
         create_provider()
 
 

@@ -4,6 +4,7 @@ export type Route =
   | { page: "submissions"; number: number }
   | { page: "submission"; version: string }
   | { page: "jobs" }
+  | { page: "assignments" }
   | { page: "missing" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -13,6 +14,7 @@ export function parse(hash: string): Route {
   const path = hash.replace(/^#/, "").replace(/\/+$/, "");
   if (path === "" || path === "/submissions") return { page: "submissions", number: 1 };
   if (path === "/jobs") return { page: "jobs" };
+  if (path === "/assignments") return { page: "assignments" };
   const match = /^\/submissions\/page\/([1-9][0-9]{0,5})$/.exec(path);
   if (match?.[1] !== undefined) return { page: "submissions", number: Number(match[1]) };
   const one = /^\/submissions\/(.+)$/.exec(path);
@@ -25,6 +27,7 @@ export function pageHref(number: number): string {
 }
 
 export const JOBS_HREF = "#/jobs";
+export const ASSIGNMENTS_HREF = "#/assignments";
 
 export function submissionHref(version: string): string {
   return `#/submissions/${version}`;

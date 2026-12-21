@@ -5,6 +5,7 @@
 import { loadEnv, type Plugin } from "vite";
 
 import type {
+  CourseAssignment,
   Criterion,
   Decision,
   Job,
@@ -82,6 +83,36 @@ const REFUSALS: Record<string, [number, string, string]> = {
     "This submission was not found for the current course.",
     "Go back to the submission list of the course you opened the grading assistant from.",
   ],
+  flag_not_found: [
+    404,
+    "This similarity flag was not found for the current course.",
+    "Open the submission again from the course you launched the grading assistant from.",
+  ],
+  flag_already_acknowledged: [
+    409,
+    "This similarity flag was already acknowledged.",
+    "Nothing more is needed. Reload the submission to see who acknowledged it and when.",
+  ],
+  assignment_not_found: [
+    404,
+    "This assignment is not in the course's list, so nothing was confirmed.",
+    "Fetch the course again to refresh the list, then confirm from the updated page.",
+  ],
+  assignment_already_confirmed: [
+    409,
+    "This assignment is already confirmed. A confirmation is made once, so nothing was changed.",
+    "Reload the page to see the confirmed match. To correct it, ask an administrator to undo it.",
+  ],
+  idnumber_already_confirmed: [
+    409,
+    "That B1 assignment is already confirmed for another assignment of this course. Nothing was changed.",
+    "Choose a different B1 assignment, or ask an administrator to undo the other confirmation.",
+  ],
+  bad_idnumber: [
+    400,
+    "The B1 assignment id could not be read, so nothing was confirmed. It must be lower-case letters and digits separated by single hyphens, at most 100 characters.",
+    "Choose the B1 assignment from the list and confirm again.",
+  ],
   job_not_found: [
     404,
     "This job was not found for the current course.",
@@ -100,6 +131,85 @@ function refused(code: string): FakeAnswer {
 }
 
 const APPROVED = ["approve", "edit"];
+
+interface FakeFlag {
+  flag: string;
+  kind: string;
+  score: number;
+  threshold: number;
+  a: number; // row indexes of the pair
+  b: number;
+  acknowledged_at: string | null;
+}
+
+/** Made-up similarity flags (FR-G-04): user 9001 has one open and one already looked at; users 9012 and
+ * 9016 are both clean, so bulk approval leaves them out until the flag is acknowledged. */
+function fakeFlags(): FakeFlag[] {
+  const flag = (n: number) => `22222222-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  return [
+    {
+      flag: flag(1),
+      kind: "report",
+      score: 0.91,
+      threshold: 0.8,
+      a: 1,
+      b: 3,
+      acknowledged_at: null,
+    },
+    {
+      flag: flag(2),
+      kind: "code",
+      score: 0.86,
+      threshold: 0.85,
+      a: 5,
+      b: 1,
+      acknowledged_at: "2026-12-19T09:30:00Z",
+    },
+    {
+      flag: flag(3),
+      kind: "report",
+      score: 0.88,
+      threshold: 0.8,
+      a: 12,
+      b: 16,
+      acknowledged_at: null,
+    },
+  ];
+}
+
+/** Made-up assignments of the course as a fetch saw them: one confirmed, one to confirm, one that
+ * cannot be graded here. */
+function fakeAssignments(): CourseAssignment[] {
+  return [
+    {
+      cmid: 101,
+      name: "Demo project",
+      status: "to_grade",
+      max_grade: 20,
+      criteria: 3,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: { b1_idnumber: "demo-project", confirmed_at: "2026-12-18T12:00:00Z" },
+    },
+    {
+      cmid: 102,
+      name: "Demo report",
+      status: "to_grade",
+      max_grade: 10,
+      criteria: 2,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: null,
+    },
+    {
+      cmid: 103,
+      name: "Team poster",
+      status: "team_submission",
+      max_grade: 10,
+      criteria: null,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: null,
+    },
+  ];
+}
 
 /** Made-up jobs of the course for the status page: one running, one queued, one failed, done ones. */
 function fakeJobs(): Job[] {
@@ -293,6 +403,8 @@ export class FakeService {
   private readonly rows: SubmissionRow[];
   private readonly decisions = new Map<string, Map<string, Decision>>();
   private readonly jobs: Job[] = fakeJobs();
+  private readonly flags: FakeFlag[] = fakeFlags();
+  private readonly assignments: CourseAssignment[] = fakeAssignments();
   private events = 0;
 
   constructor(
@@ -324,7 +436,29 @@ export class FakeService {
       draft_set: draftSet,
       criteria,
       preview: preview(criteria),
+      similarity: this.flags
+        .filter((f) => f.a === index || f.b === index)
+        .sort((x, y) => y.score - x.score)
+        .map((f) => {
+          const other = this.rows[f.a === index ? f.b : f.a];
+          return {
+            flag: f.flag,
+            kind: f.kind,
+            score: f.score,
+            threshold: f.threshold,
+            other_version: other?.version ?? "",
+            other_learner: other?.learner ?? 0,
+            other_state: other?.state ?? "",
+            acknowledged_at: f.acknowledged_at,
+          };
+        }),
     };
+  }
+
+  /** The row's similarity flags no mentor has acknowledged yet. */
+  private similar(index: number): number {
+    return this.flags.filter((f) => (f.a === index || f.b === index) && f.acknowledged_at === null)
+      .length;
   }
 
   /** One decision, by the service's rules (decision_route.py): the refusal code, or null when saved. */
@@ -371,6 +505,7 @@ export class FakeService {
     if (row.state === "stale") return "stale";
     if (PAST_REVIEW.includes(row.state)) return "past_review";
     if ((this.decisions.get(row.version)?.size ?? 0) > 0) return "already_decided";
+    if (this.similar(index) > 0) return "similar";
     const drafts = criteriaFor(index).map((c) => c.draft);
     if (drafts.some((d) => d === null || d.status === "unavailable")) return "unavailable";
     if (drafts.some((d) => d?.status === "flagged")) return "flagged";
@@ -466,7 +601,9 @@ export class FakeService {
           page,
           page_size: PAGE_SIZE,
           total: this.rows.length,
-          submissions: this.rows.slice(start, start + PAGE_SIZE),
+          submissions: this.rows
+            .slice(start, start + PAGE_SIZE)
+            .map((row, i) => ({ ...row, similar: this.similar(start + i) })),
         },
       };
     }
@@ -484,6 +621,33 @@ export class FakeService {
         }
       });
       return { status: 200, body: { approved: versions.length, versions, skipped } };
+    }
+    const ack = new RegExp(`^${base}/flags/([^/]+)/acknowledge$`).exec(pathname);
+    if (method === "POST" && ack !== null) {
+      const found = this.flags.find((f) => f.flag === ack[1]);
+      if (found === undefined) return refused("flag_not_found");
+      if (found.acknowledged_at !== null) return refused("flag_already_acknowledged");
+      found.acknowledged_at = "2026-12-19T10:00:00Z";
+      return { status: 200, body: { flag: found.flag, acknowledged_at: found.acknowledged_at } };
+    }
+    if (method === "GET" && pathname === `${base}/assignments`) {
+      return { status: 200, body: { assignments: this.assignments } };
+    }
+    const confirm = new RegExp(`^${base}/assignments/([^/]+)/confirm$`).exec(pathname);
+    if (method === "POST" && confirm !== null) {
+      const found = this.assignments.find((a) => String(a.cmid) === confirm[1]);
+      if (found === undefined) return refused("assignment_not_found");
+      const body = JSON.parse(raw === "" ? "{}" : raw) as { b1_idnumber?: unknown };
+      const id = body.b1_idnumber;
+      if (typeof id !== "string" || id.length > 100 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
+        return refused("bad_idnumber");
+      }
+      if (found.confirmed !== null) return refused("assignment_already_confirmed");
+      if (this.assignments.some((a) => a.confirmed?.b1_idnumber === id)) {
+        return refused("idnumber_already_confirmed");
+      }
+      found.confirmed = { b1_idnumber: id, confirmed_at: "2026-12-19T10:00:00Z" };
+      return { status: 200, body: { cmid: found.cmid, b1_idnumber: id, status: "confirmed" } };
     }
     const jobs = this.handleJobs(method, pathname.slice(base.length), searchParams);
     if (jobs !== null) return jobs;
