@@ -36,6 +36,8 @@ KEY_VARIABLE: Final = "MODEL_HOSTED_API_KEY"
 TEMPERATURE: Final = 0
 SEED: Final = 42  # the same input gives the same answer where the provider allows it
 MAX_OUTPUT_TOKENS: Final = 4096
+# Gemini counts attempts: 1 is the first request only, never a retry.
+NO_RETRY: Final = 1
 
 
 class BadAnswerError(TransportError):
@@ -147,7 +149,9 @@ class GeminiTransport:
             return self._config_type(**fields)
         from google.genai import types  # only when Gemini is the chosen provider
 
-        fields["http_options"] = types.HttpOptions(**fields["http_options"])
+        http = dict(fields["http_options"])
+        http["retry_options"] = types.HttpRetryOptions(**http["retry_options"])
+        fields["http_options"] = types.HttpOptions(**http)
         return types.GenerateContentConfig(**fields)
 
     def complete(
@@ -166,7 +170,12 @@ class GeminiTransport:
             max_output_tokens=MAX_OUTPUT_TOKENS,
             response_mime_type="application/json",
             response_json_schema=dict(output_schema),
-            http_options={"timeout": max(1, int(timeout_s * 1000))},  # milliseconds
+            # Milliseconds. One attempt: the SDK would otherwise retry up to five times, and the
+            # interface's own retry would multiply that (one transport call = one request).
+            http_options={
+                "timeout": max(1, int(timeout_s * 1000)),
+                "retry_options": {"attempts": NO_RETRY},
+            },
         )
         answer = self._client.models.generate_content(
             model=model, contents=_user(inputs), config=config
@@ -187,8 +196,13 @@ def _groq_client(key: str) -> Any:
 
 def _gemini_client(key: str) -> Any:
     from google import genai  # only when Gemini is the chosen provider
+    from google.genai import types
 
-    return genai.Client(api_key=key)
+    # Retries off for the whole client too, so no call it makes is ever repeated by the SDK.
+    retry = types.HttpRetryOptions(attempts=NO_RETRY)
+    return genai.Client(
+        api_key=key, http_options=types.HttpOptions(retry_options=retry)
+    )
 
 
 def hosted_transport_from_env(env: Mapping[str, str]) -> tuple[Vendor, HostedTransport]:

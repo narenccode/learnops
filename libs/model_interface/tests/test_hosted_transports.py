@@ -113,7 +113,11 @@ def test_gemini_gets_one_json_request_with_the_schema_and_a_time_limit() -> None
     assert config["response_mime_type"] == "application/json"
     assert config["response_json_schema"] == SCHEMA
     assert config["temperature"] == 0
-    assert config["http_options"] == {"timeout": 30000}  # milliseconds
+    # Milliseconds, and one attempt: the SDK never retries (one call = one request).
+    assert config["http_options"] == {
+        "timeout": 30000,
+        "retry_options": {"attempts": 1},
+    }
     assert (reply.text, reply.input_tokens, reply.output_tokens) == (
         '{"score": 5}',
         80,
@@ -222,3 +226,62 @@ def test_create_provider_builds_the_chosen_hosted_provider_from_the_settings(
     provider = create_provider()
     assert provider.name == "hosted" and provider.model == "m-1"
     assert KEY not in repr(provider)
+
+
+class _Types:
+    """Stands in for `google.genai.types`: each type keeps the fields it was given."""
+
+    class HttpRetryOptions(SimpleNamespace):
+        pass
+
+    class HttpOptions(SimpleNamespace):
+        pass
+
+    class GenerateContentConfig(SimpleNamespace):
+        pass
+
+
+def _fake_genai(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Puts a fake `google.genai` in sys.modules; returns the Client calls it saw."""
+    made: list[dict[str, Any]] = []
+
+    def client(**kwargs: Any) -> SimpleNamespace:
+        made.append(kwargs)
+        return SimpleNamespace()
+
+    genai = SimpleNamespace(Client=client, types=_Types)
+    monkeypatch.setitem(sys.modules, "google", SimpleNamespace(genai=genai))
+    monkeypatch.setitem(sys.modules, "google.genai", genai)
+    monkeypatch.setitem(sys.modules, "google.genai.types", _Types)
+    return made
+
+
+def test_the_gemini_client_is_built_with_retries_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = _fake_genai(monkeypatch)
+    hosted._gemini_client("k-test")
+    (kwargs,) = made
+    assert kwargs["api_key"] == "k-test"
+    assert kwargs["http_options"].retry_options.attempts == 1
+
+
+def test_each_gemini_request_carries_retries_off_in_the_sdk_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_genai(monkeypatch)
+    client = FakeGemini()
+    GeminiTransport(client).complete(**CALL)  # type: ignore[arg-type]
+    options = client.sent["config"].http_options
+    assert isinstance(options, _Types.HttpOptions)
+    assert isinstance(options.retry_options, _Types.HttpRetryOptions)
+    assert options.retry_options.attempts == 1
+    assert options.timeout == 30000
+
+
+def test_the_real_sdk_accepts_retries_off() -> None:
+    types = pytest.importorskip("google.genai.types")
+    options = types.HttpOptions(
+        timeout=1000, retry_options=types.HttpRetryOptions(attempts=1)
+    )
+    assert options.retry_options.attempts == 1
