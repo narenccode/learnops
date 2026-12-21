@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { ApiError, getJson, postJson } from "../api";
+import { when } from "../format";
 import { strings } from "../strings";
 import type {
   CheckResult,
@@ -52,13 +53,6 @@ export function SubmissionDetail({ course, version }: { course: string; version:
   );
 }
 
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-}
-
 function Body({
   detail,
   path,
@@ -70,6 +64,8 @@ function Body({
 }) {
   const set = detail.draft_set;
   const open = !PAST_REVIEW.has(detail.state);
+  // Only a usable draft set can be decided, as only it is written (the service refuses the rest).
+  const decidable = open && set?.status === "ok";
   return (
     <article aria-labelledby="detail-title">
       <h2 id="detail-title">{strings.detailTitle(detail.learner)}</h2>
@@ -85,7 +81,7 @@ function Body({
         <p className="attention">{strings.detailDraftUnavailable}</p>
       )}
       {!open && <p className="hint">{strings.pastReview}</p>}
-      {open && set !== null && <ApproveAll detail={detail} path={path} onSaved={onSaved} />}
+      {decidable && <ApproveAll detail={detail} path={path} onSaved={onSaved} />}
       <section aria-labelledby="criteria-title">
         <h3 id="criteria-title">{strings.criteriaTitle}</h3>
         <p className="hint">{strings.learnerTextNote}</p>
@@ -104,8 +100,8 @@ function Body({
                 key={criterion.key}
                 criterion={criterion}
                 decide={
-                  open && set !== null ? (
-                    <Decide path={path} criterion={criterion} onSaved={onSaved} />
+                  decidable && set !== null ? (
+                    <Decide path={path} draftSet={set.id} criterion={criterion} onSaved={onSaved} />
                   ) : null
                 }
               />

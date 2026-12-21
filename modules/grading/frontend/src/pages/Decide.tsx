@@ -7,9 +7,15 @@ import { Problem } from "./Problem";
 
 interface Props {
   path: string; // courses/<c>/submissions/<v>
+  draftSet: string; // the draft set shown: a newer one is refused (409 draft_changed), never decided unseen
   criterion: Criterion;
   onSaved: (message: string) => void;
 }
+
+// The decisions the write counts as an approval (design §5.3).
+const APPROVED = new Set(["approve", "edit"]);
+// The service's limit on feedback (modules/grading/grading/web/decision_route.py).
+const FEEDBACK_MAX = 10000;
 
 type Failure = { message: string; hint: string } | null;
 
@@ -19,16 +25,20 @@ function failureOf(error: unknown): Failure {
     : { message: strings.somethingWentWrong, hint: "" };
 }
 
-/** Approve, edit or reject one criterion (FR-G-05). Each decision names the decision it replaces
- * (`based_on_event_id`, none before the first), so a decision someone else made meanwhile is never
- * overwritten: the service answers 409 and the typed text stays in the form (design §6.1). */
-export function Decide({ path, criterion, onSaved }: Props) {
+/** Approve, edit, reject or revoke one criterion (FR-G-05). Each decision names the decision it
+ * replaces (`based_on_event_id`, none before the first), so a decision someone else made meanwhile is
+ * never overwritten: the service answers 409 and the typed text stays in the form (design §6.1). The
+ * buttons follow the service's rules: an approved criterion offers Revoke instead of Approve, and a
+ * rejected one does not offer Reject again. */
+export function Decide({ path, draftSet, criterion, onSaved }: Props) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const based = criterion.decision?.event ?? null;
+  const action = criterion.decision?.action ?? null;
+  const approved = action !== null && APPROVED.has(action);
 
   // Closing the form puts focus back on its Edit button, so a keyboard user stays in place (UI-07).
   useEffect(() => {
@@ -44,11 +54,11 @@ export function Decide({ path, criterion, onSaved }: Props) {
   }
   const url = `${path}/criteria/${encodeURIComponent(criterion.key)}`;
 
-  async function send(action: "approve" | "reject") {
+  async function send(chosen: "approve" | "reject" | "revoke") {
     setBusy(true);
     setFailure(null);
     try {
-      await postJson(`${url}/${action}`, { based_on_event_id: based });
+      await postJson(`${url}/${chosen}`, { based_on_event_id: based, draft_set: draftSet });
       onSaved(strings.decisionSaved(criterion.name));
     } catch (error) {
       setFailure(failureOf(error));
@@ -63,6 +73,7 @@ export function Decide({ path, criterion, onSaved }: Props) {
         url={url}
         criterion={criterion}
         based={based}
+        draftSet={draftSet}
         onCancel={close}
         onSaved={(message) => {
           close();
@@ -74,14 +85,16 @@ export function Decide({ path, criterion, onSaved }: Props) {
   return (
     <div className="decide">
       <div className="buttons">
-        <button
-          type="button"
-          disabled={busy || criterion.draft?.score == null}
-          aria-label={strings.approveLabel(criterion.name)}
-          onClick={() => void send("approve")}
-        >
-          {busy ? strings.saving : strings.approve}
-        </button>
+        {!approved && (
+          <button
+            type="button"
+            disabled={busy || criterion.draft?.score == null}
+            aria-label={strings.approveLabel(criterion.name)}
+            onClick={() => void send("approve")}
+          >
+            {busy ? strings.saving : strings.approve}
+          </button>
+        )}
         <button
           type="button"
           ref={editButton}
@@ -91,14 +104,26 @@ export function Decide({ path, criterion, onSaved }: Props) {
         >
           {strings.edit}
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          aria-label={strings.rejectLabel(criterion.name)}
-          onClick={() => void send("reject")}
-        >
-          {strings.reject}
-        </button>
+        {approved && (
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={strings.revokeLabel(criterion.name)}
+            onClick={() => void send("revoke")}
+          >
+            {busy ? strings.saving : strings.revoke}
+          </button>
+        )}
+        {action !== "reject" && (
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={strings.rejectLabel(criterion.name)}
+            onClick={() => void send("reject")}
+          >
+            {strings.reject}
+          </button>
+        )}
       </div>
       {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
     </div>
@@ -109,12 +134,14 @@ function EditForm({
   url,
   criterion,
   based,
+  draftSet,
   onCancel,
   onSaved,
 }: {
   url: string;
   criterion: Criterion;
   based: string | null;
+  draftSet: string;
   onCancel: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -144,14 +171,24 @@ function EditForm({
         : !Number.isFinite(value) || value < 0 || value > criterion.points
           ? strings.scoreOutOfRange(criterion.points)
           : "";
-    const badFeedback = feedback.trim() === "" ? strings.feedbackMissing : "";
+    const badFeedback =
+      feedback.trim() === ""
+        ? strings.feedbackMissing
+        : feedback.length > FEEDBACK_MAX
+          ? strings.feedbackTooLong(FEEDBACK_MAX)
+          : "";
     setScoreError(badScore);
     setFeedbackError(badFeedback);
     if (badScore !== "" || badFeedback !== "") return;
     setBusy(true);
     setFailure(null);
     try {
-      await postJson(`${url}/edit`, { based_on_event_id: based, score: value, feedback });
+      await postJson(`${url}/edit`, {
+        based_on_event_id: based,
+        draft_set: draftSet,
+        score: value,
+        feedback,
+      });
       onSaved(strings.decisionSaved(criterion.name));
     } catch (error) {
       // The typed score and feedback stay in the form (design §6.1).
