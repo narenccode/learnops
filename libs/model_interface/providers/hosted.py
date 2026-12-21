@@ -1,6 +1,7 @@
-"""Hosted provider: one hosted model API (PRD B5.2), behind an injectable transport.
+"""Hosted provider: one hosted model API at a time (PRD B5.2), behind an injectable transport.
 
-The hosted provider and its SDK are NOT chosen (design Q19), so this module does not guess them. A
+Which of the supported providers is used is a setting (PRD B5.2, guide 21 Dec 2026); none is built
+yet, so this module does not guess one. A
 HostedTransport does the actual request through the provider's official SDK; none is implemented
 yet, and tests inject a fake transport. The transport takes no URL, because how a hosted API is
 addressed depends on that SDK.
