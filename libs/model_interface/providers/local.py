@@ -1,9 +1,8 @@
 """Local provider: the lab model endpoint (PRD B5.2), behind an injectable transport.
 
-The endpoint's wire protocol is NOT decided (design Q19, needs the lab), so this module does not
-guess it. A LocalTransport does the actual request; none is implemented yet. Tests inject a fake
-transport. When Q19 is answered, the real transport is added here and create_provider() uses it;
-LocalProvider and run() do not change.
+A LocalTransport does the actual request. The real one is `model_interface.model_transport`
+(OpenAI-compatible chat completions on the lab llama-server, decision 0032); create_provider() uses it
+unless a test passes its own. LocalProvider and run() do not depend on the wire protocol.
 """
 
 from __future__ import annotations

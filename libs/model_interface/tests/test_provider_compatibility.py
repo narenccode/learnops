@@ -505,8 +505,8 @@ def test_a_provider_that_disagrees_with_the_setting_is_refused(
     hosted = HostedProvider(model="m", transport=MockTransport())
     with pytest.raises(ConfigError, match="'hosted' but MODEL_PROVIDER is 'local'"):
         configure_provider(hosted)
-    with pytest.raises(ProviderUnavailable, match="Q19"):
-        get_provider()  # nothing was left configured, so it tries to build local and cannot
+    # nothing was left configured, so get_provider() builds its own local provider, not the hosted one
+    assert get_provider().name == "local"
 
 
 def test_a_second_provider_is_refused_and_the_first_stays(

@@ -47,9 +47,9 @@ LOCAL_UNREACHABLE: Final = (
     "The local model endpoint did not answer ({detail}). Check that the lab model service is "
     "running and MODEL_LOCAL_URL is right, then try again."
 )
-LOCAL_NOT_INTEGRATED: Final = (
-    "The local provider has no transport yet: the lab endpoint's protocol is not decided "
-    "(design Q19). Pass a transport to create_provider() in tests."
+LOCAL_BAD_URL: Final = (
+    "MODEL_LOCAL_URL is not usable: it must be an http or https address with no user name, password, "
+    "query or fragment. Set it in .env (see .env.example)."
 )
 HOSTED_UNREACHABLE: Final = (
     "The hosted model API did not answer ({detail}). Check the service status and the hosted "
