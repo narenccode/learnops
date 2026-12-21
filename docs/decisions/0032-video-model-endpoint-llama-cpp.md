@@ -1,8 +1,8 @@
 # 0032. Video: the lab language-model endpoint (llama.cpp server, OpenAI-compatible chat)
 
 **Date:** 2026-12-19
-**Status:** **Accepted** (the peer approved and merged the pull request of this decision, #486, on 2026-12-19). The files that implement it (compose service, Dockerfile, weights fetcher) are in pull request #496; what has been built, downloaded and run on the lab is recorded below and in the evidence file, and every gate stays NOT VERIFIED until its evidence is here. **Decided by the owner (Nagashree) and the peer reviewer (Harshitha, owner of `libs/model_interface`).** It follows the same rule as decision 0031 (guide, [issue #112](https://github.com/narenccode/learnops/issues/112)): lab candidates are decided by the owner and the peer; the **production** choice and the hosted provider stay the guide's (Q19, Q67). The decision was accepted through #486; #496 only adds the files that implement it. The three gates below stay closed until their evidence is in this file.
-**Scope:** the lab, and made-up test text only until all three gates are `VERIFIED`. This is an evaluation candidate, not a production workflow.
+**Status:** **Accepted** (the peer approved and merged the pull request of this decision, #486, on 2026-12-19). The files that implement it (compose service, Dockerfile, weights fetcher) are in pull request #496; what has been built, downloaded and run on the lab is recorded below and in the evidence file. All three gates are recorded `VERIFIED` (21 December 2026), and the peer confirmed them on 2026-12-21 on condition that this status line is corrected (this change). **Decided by the owner (Nagashree) and the peer reviewer (Harshitha, owner of `libs/model_interface`).** It follows the same rule as decision 0031 (guide, [issue #112](https://github.com/narenccode/learnops/issues/112)): lab candidates are decided by the owner and the peer; the **production** choice and the hosted provider stay the guide's (Q19, Q67). The decision was accepted through #486; #496 only adds the files that implement it. The evidence for each gate is in this file. The real transcript of an approved B8.5 team recording may go to this service only as the other rules of this record say, and for Release 3 run 6 (the 90-minute timing, G-7) on the conditions of the peer's confirmation of 21 December 2026: consent lines checked before the run (as for the audio); the transcript stays on the `tools` VM, is not copied into the repository, and is deleted with the audio after the last measurement (decision 0011); the call log keeps no transcript text; the results say the recording is a looped set; and if the model restarts during the run, the cause is found before those times count.
+**Scope:** the lab; made-up test text for the evidence runs, and approved B8.5 team transcripts now that all three gates are `VERIFIED`. This is an evaluation candidate, not a production workflow.
 **Number:** 0032 (0031 is the last number on `main`).
 **Requirements:** PRD B5.1, B5.2, B5.3, C-10, C-11, C-12, FR-M-01, FR-V-05, FR-V-06, G-7; design Q19 (the endpoint's protocol, only for the `local` provider)
 **Contracts touched:** none.
@@ -11,9 +11,9 @@
 
 | Gate | Status | Stays closed until |
 |---|---|---|
-| 1. Resources | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026" (the caps, the 30,000-token call, both services busy, the memory kill and its fix, a clean soak). Was closed until: the VM's cores, memory and the other services' use are read again on the day of installation (the 18 December figures in decision 0031 are the starting point, not the evidence), the caps are set, and the capacity check against the speech service is recorded (section "Resource limits"). The peak memory is measured in the gate 2 run. |
-| 2. Prompt and text handling, logs | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026". `/props` answers 200 with settings only, where this record said "refused or empty"; the peer accepted that on 21 December. Was closed until: the rows of section "Text handling" are confirmed on the running container with the made-up transcript, including `docker diff` and a search of the logs for words of the text. |
-| 3. Network boundary | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026". Was closed until: the four reachability checks have been run against the deployed Compose stack and their output is pasted here. |
+| 1. Resources | **VERIFIED, 21 December 2026 (peer confirmed on 21 December 2026)** | Evidence: "Lab evidence, 21 December 2026" (the caps, the 30,000-token call, both services busy, the memory kill and its fix, a clean soak). Was closed until: the VM's cores, memory and the other services' use are read again on the day of installation (the 18 December figures in decision 0031 are the starting point, not the evidence), the caps are set, and the capacity check against the speech service is recorded (section "Resource limits"). The peak memory is measured in the gate 2 run. |
+| 2. Prompt and text handling, logs | **VERIFIED, 21 December 2026 (peer confirmed on 21 December 2026)** | Evidence: "Lab evidence, 21 December 2026". `/props` answers 200 with settings only, where this record said "refused or empty"; the peer accepted that on 21 December. Was closed until: the rows of section "Text handling" are confirmed on the running container with the made-up transcript, including `docker diff` and a search of the logs for words of the text. |
+| 3. Network boundary | **VERIFIED, 21 December 2026 (peer confirmed on 21 December 2026)** | Evidence: "Lab evidence, 21 December 2026". Was closed until: the four reachability checks have been run against the deployed Compose stack and their output is pasted here. |
 
 **While any gate is not `VERIFIED`: no real transcript is sent to the service.** Real transcripts come only from approved B8.5 team recordings and only after the three gates. Installing and running the service on made-up text, to produce the evidence, is allowed on the same basis as decision 0031.
 
@@ -60,7 +60,7 @@ All on 2026-12-19, from the project pages, without downloading any model or imag
 
 ## Resource limits (gate 1)
 
-**Status: VERIFIED on 21 December 2026 (peer to confirm in review); the measured values are in "Lab evidence, 21 December 2026", and they replace the estimates in the second column.** Caps are set in Compose and enforced by Docker, as in 0031 (`cpus`, `mem_limit`, `memswap_limit` equal, `pids_limit`, hardening). **Everything in the second column is an estimate** until the gate 2 run.
+**Status: VERIFIED on 21 December 2026 (peer confirmed on 21 December 2026); the measured values are in "Lab evidence, 21 December 2026", and they replace the estimates in the second column.** Caps are set in Compose and enforced by Docker, as in 0031 (`cpus`, `mem_limit`, `memswap_limit` equal, `pids_limit`, hardening). **Everything in the second column is an estimate** until the gate 2 run.
 
 | Item | Estimate and rule |
 |---|---|
@@ -79,7 +79,7 @@ The context size `-c` is set to **32,768** (the model's own limit). A prompt lon
 
 ## Text handling, logs and retention (gate 2)
 
-**Status: VERIFIED on 21 December 2026 (peer to confirm in review); every row is confirmed in "Lab evidence, 21 December 2026", and the peer accepted the `/props` finding.** I had read the documentation, not the server source, and a documentation line is not a fact about a running container. Every row is confirmed on the container with the made-up transcript.
+**Status: VERIFIED on 21 December 2026 (peer confirmed on 21 December 2026); every row is confirmed in "Lab evidence, 21 December 2026", and the peer accepted the `/props` finding.** I had read the documentation, not the server source, and a documentation line is not a fact about a running container. Every row is confirmed on the container with the made-up transcript.
 
 | Question | What I know now | Confirmed on the container by |
 |---|---|---|
@@ -93,7 +93,7 @@ The context size `-c` is set to **32,768** (the model's own limit). A prompt lon
 
 ## Network boundary and how it is verified (gate 3)
 
-**Status: VERIFIED on 21 December 2026 (peer to confirm in review); results in "Lab evidence, 21 December 2026".** The intended topology is the same as in 0031, in its own internal network `video-model` shared only by the service and the Video worker: no `ports:`, no `network_mode: host`, the weights mounted so no internet is needed at run time, and the worker reaches it by its Compose name. The server has **no login** (we do not set `--api-key`), so the network boundary is the only protection.
+**Status: VERIFIED on 21 December 2026 (peer confirmed on 21 December 2026); results in "Lab evidence, 21 December 2026".** The intended topology is the same as in 0031, in its own internal network `video-model` shared only by the service and the Video worker: no `ports:`, no `network_mode: host`, the weights mounted so no internet is needed at run time, and the worker reaches it by its Compose name. The server has **no login** (we do not set `--api-key`), so the network boundary is the only protection.
 
 Four checks, run once after the first start, output pasted into the results:
 1. From the Video worker, `GET /health` of the service answers 200.
@@ -160,8 +160,8 @@ What this means for the rest: **`MODEL_TIMEOUT_S` must be at least 3600 on this 
 
 **Open items.**
 1. The restart is an **open item**, as the peer asked, not closed: the kernel log proves a memory kill and the fix passed a clean soak, but which part of the server grew is read, not proved. If the server restarts again during the bench run or later, the cause is found before those results count. The container's restart policy is `on-failure`, at most 5; the exit code of the killed run is not kept.
-2. The three gates are recorded `VERIFIED` here for the peer to confirm in review; no real transcript goes to the service before that.
-3. Not measured: the real `video_chapters` prompt and the interface's own validation on a real call (Run 2), the call-log row through the worker, and the time of the 97-minute transcript (Run 6).
+2. The three gates are recorded `VERIFIED` here and the peer confirmed them in writing on 21 December 2026, so the approval is given. A real transcript of an approved B8.5 team recording may go to the service only on the rules of this record and, for Run 6, the conditions in the status line above.
+3. Run 2 (21 December 2026, made-up text) covered the real `video_chapters` prompt, the interface's own validation on a real call and the call-log row through the worker. Not measured: the time of the 97-minute transcript (Run 6).
 4. A dropped call ends as an unavailable draft with nothing saved (the peer's note); this is about reliability, not safety.
 
 ## Not checked or not known yet
