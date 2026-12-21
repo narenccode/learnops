@@ -3766,3 +3766,23 @@ builds, runs as `learnops`, holds `index.html` and `assets/`, and has no Node; a
 with the content security policy and `nosniff`, serves a built asset (200), and still answers `/api/session` without a login
 with 401. **NOT VERIFIED:** on the tools host, behind the gateway at `/grading/app/`, from a Moodle launch, and the
 `npm ci` download from the tools host's network. Phone and keyboard use of the pages is not checked here.
+
+## Grading: what the lab run on the tools VM verified (21 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
+
+No requirement is added or changed and no contract changes. This section records what was run on the Moodle 5.3 lab's tools
+VM with test data, so a reader can tell what is verified from what is not. Method and install steps: `modules/grading/README.md`,
+sections "Docker" and "Installing on a shared tools VM".
+
+| Requirement | What was seen on the tools VM | Status |
+|---|---|---|
+| OPS-01, OPS-10 | The five Grading services started from their own Compose project; the web service and the four workers reported healthy | Verified on the lab |
+| Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
+| OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
+| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
+| FR-G-05 (review pages) | The image change is merged (#581); the VM had not been rebuilt with it when this was written | **NOT VERIFIED** on the lab |
+| FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
+| FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
+
+Two things the run showed, now in the README and in `modules/grading/CLAUDE.md`: `GATEWAY_BASE_URL` must start with
+`https://` (without it `grading-web` restarts in a loop while the workers stay healthy), and `db_migrate up` applies every
+module's pending migrations, so on a shared database `--dry-run` comes first.

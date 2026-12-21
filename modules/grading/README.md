@@ -114,7 +114,7 @@ suspended learner is left out, because Moodle leaves the row out (lab check 11).
 confirmed assignment in a local grading database, finished `done` and stored one version, one marking-table
 snapshot and one check run, and queued an `http_check` job; a second fetch stored nothing new. A course
 shortname with `&` was refused until the lookup compared the shortname unescaped (`libs/moodle_ws`).
-**Not run on the lab:** the `http_check` job itself, and the web routes (no LTI registration for grading yet).
+**Not run on the lab by that run:** the `http_check` job itself, and the web routes (no LTI registration for grading yet). The web service has since been started on the tools VM and one launch from Moodle was seen (section "Docker", 21 Dec 2026). **Still not run on the lab:** a fetch through the worker, and the `http_check` job.
 
 **Undo:** nothing is stored or sent, so there is nothing to undo.
 
@@ -822,10 +822,50 @@ docker compose logs grading-worker-fetch
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
   and a fetch health check in the same container failed; `docker compose config` accepted both files.
   **NOT VERIFIED:** on the tools host, behind the gateway, and the fetch and write workers against Moodle.
+- **Checked on the tools VM, 21 Dec 2026** (the lab, test data only; from its own checkout and Compose project, with the
+  `grading_app` login; this replaces "not verified on the tools host" above, but not the Moodle part). Migrations 0010
+  and 0011 were applied (0001 to 0009 already were; 11 of 11 now). `grading_app_role.sql` ran as the table owner: the role
+  can log in, is not a superuser and cannot create databases or roles, with 38 table grants. The web service and the fetch,
+  `http_check`, write and similarity workers started and reported healthy; `/health` said `status: ok`,
+  `database: ok` and 4 recent workers; one launch from a Moodle 5.3 course (as a site administrator) reached
+  `/api/session` through the gateway and nginx and returned the role and the course from the launch.
+  **NOT VERIFIED:** the review pages at `/grading/app/` on the VM (the image change is merged in #581; the VM has not
+  been rebuilt with it as of this note); a fetch through the worker against Moodle (the service token is set, no job has
+  run); the `http_check` and similarity jobs; the write worker; a learner launch and a mentor-only launch.
 - **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
+
+### Installing on a shared tools VM (what was done on 21 Dec 2026)
+
+For a VM where the database and other modules already run in Docker. Nothing here touches another module's containers,
+files or data. **Undo:** the "Undo" bullet above, then `grading_app_role_undo.sql` as the owner (stop the services
+first: a role with open connections cannot be dropped).
+
+1. **Your own checkout and Compose project.** Clone the repository into your own folder; the folder name is the project
+   name (`learnops-grading`), so its containers and network do not mix with another module's.
+2. **A dump first.** `pg_dump -Fc` of the database, run inside the database container and saved in your own folder with
+   mode 600; read it back with `pg_restore --list` before going on.
+3. **Migrations.** The database container publishes no port, so `db_migrate` runs from a one-off
+   `python:3.12-slim-bookworm` container on the database's Docker network, with the checkout mounted read-only,
+   `psycopg`, `psycopg-binary` and `PyYAML` installed at the versions in `requirements.txt`, and `DATABASE_URL` passed
+   by name (`-e DATABASE_URL`), never written on the command line. **`up` applies every module's pending
+   migrations**, not only Grading's: run `up --dry-run` first on a shared database and read the list.
+4. **The role.** Run `modules/grading/db/grading_app_role.sql` as the table owner through the database container
+   (`psql -v ON_ERROR_STOP=1 < the file`), then set the password in an interactive `psql` with `\password grading_app`.
+   The password never goes on a command line, in chat or in a file in the repository.
+5. **`.env`** in your checkout, mode 600 and listed in `.git/info/exclude`: `GRADING_DATABASE_URL` (the database
+   container's name as host), the Moodle address and service token, `GRADING_MOODLE_CA_FILE`, `GATEWAY_BASE_URL` and
+   `GRADING_LTI_GATEWAY_URL` (the gateway container's name and port on the shared network). Write it with silent
+   prompts (`read -s`) so no secret is shown. **`GATEWAY_BASE_URL` must start with `https://`** (or `http://`): without
+   the scheme `grading-web` logs a configuration error and restarts in a loop while the workers stay healthy.
+6. **A Compose override** (not committed) that adds the five Grading services to the database's existing network as an
+   external network, next to their own.
+7. **Start only Grading's services,** by name, with the lab CA file after the main file:
+   `docker compose -f compose.yaml -f modules/grading/compose.lab-ca.yaml -f <override> up -d grading-web
+   grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`. The draft worker stays
+   off until the model is decided (Q19).
 
 ## Review pages (`frontend/`; FR-G-05 in part, design §6.1; PRD C3.4, UI-01 to UI-07)
 
