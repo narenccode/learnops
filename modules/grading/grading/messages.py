@@ -275,6 +275,11 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "Some criteria are flagged or have no draft, so they cannot be approved all at once.",
         "Review those criteria one by one.",
     ),
+    "similarity_not_acknowledged": (
+        "This submission has a similarity flag that no mentor has looked at yet, so it cannot be "
+        "approved all at once.",
+        "Open the submission, look at the similar submission and acknowledge the flag, then approve.",
+    ),
     "already_decided": (
         "Someone has already decided on this submission. Nothing was approved twice.",
         "Reload the submission to see the decisions.",
