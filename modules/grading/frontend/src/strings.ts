@@ -6,6 +6,7 @@ export const strings = {
   noScript: "These pages need JavaScript. Turn it on in your browser, then open the page again.",
   skipToContent: "Skip to the content",
   navSubmissions: "Submissions",
+  navJobs: "Status",
 
   loading: "Loading…",
   somethingWentWrong:
@@ -17,8 +18,7 @@ export const strings = {
   submissionsTitle: "Submissions",
   submissionsIntro:
     "Every submission of this course that LearnOps has fetched, with its AI draft. Drafts are only suggestions: nothing reaches Moodle until you approve it.",
-  submissionsEmpty:
-    "No submissions yet. Fetch the course's submissions first (the status page comes in a later version; for now the tool administrator runs `python -m grading fetch`).",
+  submissionsEmpty: "No submissions yet. Fetch the course's submissions first, on the Status page.",
   submissionsCount: (total: number, from: number, to: number) =>
     total === 0 ? "No submissions." : `Showing ${from} to ${to} of ${total} submissions.`,
   columnLearner: "Learner",
@@ -118,6 +118,8 @@ export const strings = {
   editLabel: (name: string) => `Edit the score and feedback for ${name}`,
   reject: "Reject",
   rejectLabel: (name: string) => `Reject the draft for ${name}`,
+  revoke: "Withdraw approval",
+  revokeLabel: (name: string) => `Withdraw your approval of ${name}`,
   saving: "Saving…",
   decisionSaved: (name: string) => `Saved your decision for ${name}.`,
   pastReview:
@@ -130,6 +132,8 @@ export const strings = {
   scoreMissing: "Enter a score.",
   scoreOutOfRange: (points: number) => `The score must be a number from 0 to ${points}.`,
   feedbackMissing: "Write the feedback the learner will read.",
+  feedbackTooLong: (most: number) =>
+    `The feedback is too long: shorten it to at most ${most.toLocaleString("en")} characters.`,
   approveAll: "Approve all criteria as drafted",
   approveAllHint:
     "Every criterion has a ready draft and none is decided yet, so you can approve them all at once.",
@@ -145,12 +149,53 @@ export const strings = {
   bulkDone: (approved: number, left: number) =>
     `Approved ${approved} submission${approved === 1 ? "" : "s"}; ${left} left for you to decide one by one.`,
 
+  // The status page (PRD UI-04; design §6.1): the course's jobs, which can be left and come back to.
+  jobsTitle: "Status",
+  jobsIntro:
+    "The work LearnOps is doing for this course, newest first. You can leave this page: the work goes on, and the list shows where it is when you come back.",
+  fetchStart: "Fetch submissions from Moodle",
+  fetchHint:
+    "Reads the course's submissions from Moodle. Nothing is written to Moodle, and the learners see nothing.",
+  fetchQueued: "The fetch is queued. It appears in the list below.",
+  fetchAlready: "A fetch of this course is already waiting or running; it is shown below.",
+  refresh: "Refresh",
+  jobsEmpty: "Nothing has run for this course yet. Start with a fetch.",
+  jobsMore: "Only the newest jobs are shown.",
+  columnJob: "Job",
+  columnJobStatus: "Status",
+  columnAttempts: "Attempts",
+  columnStarted: "Started",
+  columnWorker: "Worker last seen",
+  columnJobAction: "Action",
+  attemptsOf: (attempts: number, most: number) => `${attempts} of ${most}`,
+  notYet: "not yet",
+  noWorker: "—",
+  cancel: "Cancel",
+  cancelLabel: (type: string, when: string) => `Cancel the ${type} job queued on ${when}`,
+  cancelled: "The job is cancelled.",
+  openJobSubmission: "Open the submission",
+  jobTypes: {
+    fetch: "Fetch from Moodle",
+    check: "Automatic checks",
+    http_check: "Demo link check",
+    draft: "AI draft",
+    similarity: "Similarity check",
+    write: "Write to Moodle",
+  } as Record<string, string>,
+  jobStatuses: {
+    queued: "Waiting",
+    running: "Running",
+    done: "Done",
+    failed: "Failed",
+    cancelled: "Cancelled",
+  } as Record<string, string>,
+  jobErrorCode: (code: string) => `Reason: ${code}`,
+
   // The version states of design §5.4. An unknown state is shown by its name, never hidden.
   states: {
     fetched: "Fetched",
     checked: "Checked",
     drafted: "Drafted",
-    in_review: "In review",
     approved: "Approved",
     write_queued: "Waiting to be written",
     written: "Written to Moodle",

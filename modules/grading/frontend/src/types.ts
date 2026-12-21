@@ -3,8 +3,8 @@
 export interface Session {
   role: string;
   course: { id: string; title: string | null };
-  // The CSRF token every change sends in X-LearnOps-CSRF (SEC-09); the service adds it with the
-  // decision pages. Without it the pages can show but not change anything.
+  // The CSRF token every change sends in X-LearnOps-CSRF (SEC-09). Read as optional: without it (an
+  // older service) the pages can show but not change anything.
   csrf_token?: string;
 }
 
@@ -92,4 +92,31 @@ export interface SubmissionDetail {
   // What the write would send, from each criterion's decision, or its draft before one; null until
   // every criterion has a score (and none is rejected). Added to the service with this page.
   preview?: Preview | null;
+}
+
+// The status page (jobs_route.py): one job, never its payload, requester or lease owner.
+export interface Job {
+  job: string;
+  type: string; // fetch, check, http_check, draft, similarity, write
+  status: string; // queued, running, done, failed, cancelled
+  version: string | null; // the submission it is about, if any
+  attempts: number;
+  max_attempts: number;
+  run_after: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error_code: string | null;
+  worker_last_seen: string | null; // the last heartbeat of the worker running it
+}
+
+export interface JobList {
+  jobs: Job[];
+  more: boolean; // older jobs were left out
+}
+
+export interface FetchQueued {
+  job: string;
+  status: string;
+  new: boolean; // false: a fetch of the course was already queued or running
 }
