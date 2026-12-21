@@ -24,3 +24,17 @@ describe("parse", () => {
     expect(parse(pageHref(4))).toEqual({ page: "submissions", number: 4 });
   });
 });
+
+describe("the detail address", () => {
+  it("reads a submission's id", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(parse(`#/submissions/${id}`)).toEqual({ page: "submission", version: id });
+  });
+
+  it("treats an id that is not a uuid as missing", () => {
+    expect(parse("#/submissions/abc")).toEqual({ page: "missing" });
+    expect(parse("#/submissions/00000000-0000-4000-8000-00000000000Z")).toEqual({
+      page: "missing",
+    });
+  });
+});
