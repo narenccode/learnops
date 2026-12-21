@@ -518,7 +518,27 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
     ON studio.build TO studio_worker;
 GRANT UPDATE (validation_state, validation_result, validation_claimed_by, validation_lease_expires_at, validation_attempts)
     ON studio.package_version TO studio_worker;
+GRANT SELECT ON studio.import_job TO studio_worker;
+GRANT UPDATE (state, result, claimed_by, attempts, lease_expires_at, finished_at, upload_removed)
+    ON studio.import_job TO studio_worker;
+GRANT EXECUTE ON FUNCTION studio.complete_import(uuid, text, uuid, text, text, text, jsonb) TO studio_worker;
 ```
+
+### The import queue (FR-S-08, OPS-10)
+
+The worker also takes backup imports from the rows of `studio.import_job`, with the same lease and 3 takes as a build.
+It reads the stored upload, writes the package and finishes through `studio.complete_import`, which makes the package,
+its audit entry and the job's `done` in one transaction, only for an import this worker holds; so the worker's account
+still cannot create a package or write in `shared` on its own. The upload is removed after the import ends, done or
+failed, and the row records it (`upload_removed`): if a worker stops in between, or the storage cannot delete the
+file, a later poll of any worker removes it. One exception: if the database connection fails while an import is being
+queued, so that it is unknown whether the job was committed, the upload is kept, because a queued job needs it. If the
+job was not committed, its `imports/<id>/` folder has no row in `studio.import_job` and nothing removes it; an
+administrator may delete such a folder. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
+queue in the next change.
+
+**Upgrade.** Run migration `0005_import_queue` and add the three grants above **before** starting the new worker.
+Without them each poll logs a failure and the worker waits between polls.
 
 ### Recording a restore result (FR-S-09, design item 40)
 
@@ -606,7 +626,7 @@ and 36: validation is queued, not run in the request).
   the new `UPDATE` grant listed above.
 - **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0004_cli_build_access` first (no row changes), then `0003_version_validation`: versions stay,
+**Undo.** `down studio` undoes `0005_import_queue` first (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
 their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
@@ -818,7 +838,9 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0004_cli_build_access`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0005_import_queue`: it drops the
+import jobs and `studio.complete_import`; packages that imports made stay, and a waiting upload stays under `imports/` in
+the storage folder. The next one undoes `0004_cli_build_access`: it removes the
 view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the
 validation columns and keeps every row. The one after undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
@@ -829,7 +851,7 @@ are checked. What to do with those rows: a `running` row has no lease any more, 
 restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
 named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
 runs both.
-The fourth one undoes `0001`, which **deletes every
+The fifth one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash

@@ -22,7 +22,8 @@ import pytest
 from media_storage.local import LocalStore
 from psycopg import sql
 
-from studio import builds, validations
+from studio import builds, import_queue, validations
+from studio.backup import build_mbz
 from studio.config import Settings
 from studio.package_store import Author, create_package
 from test_package_store import B82
@@ -73,13 +74,17 @@ class Account:
 
 def build_as(account: Account, db: Any, course: Any, tmp_path: Path) -> str:
     """Store a package as the owner, queue a build, run the worker's two jobs as the account: the
-    build's state, or the validation's when that did not finish."""
+    build's state, or the validation's or the import's when that did not finish."""
     store = LocalStore(tmp_path / "store")
-    made = create_package(
-        db, store, course(db, 42), "pkg", B82, Author(iss=ISS, sub="mentor-1")
-    )
+    author, link = Author(iss=ISS, sub="mentor-1"), course(db, 42)
+    made = create_package(db, store, link, "pkg", B82, author)
     assert made.current is not None
     build_id = build(db, made.current.id)
+    backup = tmp_path / "upload.mbz"
+    backup.write_bytes(build_mbz(B82, now=NOW))
+    job_id = import_queue.request_import(
+        db, store, link, "imported", backup, author, context_id="42"
+    )
     with psycopg.connect(account.url, autocommit=True) as connection:
         validations.process_one(
             connection, store, Settings.from_env({}), worker_id="worker-a"
@@ -91,13 +96,22 @@ def build_as(account: Account, db: Any, course: Any, tmp_path: Path) -> str:
             worker_id="worker-a",
             now=lambda: NOW,
         )
+        import_queue.process_one(
+            connection, store, Settings.from_env({}), worker_id="worker-a"
+        )
+    imported = db.execute(
+        "SELECT state FROM studio.import_job WHERE id = %s", (job_id,)
+    ).fetchone()
+    assert imported is not None
     row = db.execute(
         "SELECT b.state, v.validation_state FROM studio.build b "
         "JOIN studio.package_version v ON v.id = b.package_version_id WHERE b.id = %s",
         (build_id,),
     ).fetchone()
     assert row is not None
-    return str(row[0]) if row[1] == "done" else f"validation {row[1]}"
+    if row[1] != "done":
+        return f"validation {row[1]}"
+    return str(row[0]) if imported[0] == "done" else f"import {imported[0]}"
 
 
 def test_the_readme_has_a_block_of_worker_grants() -> None:
