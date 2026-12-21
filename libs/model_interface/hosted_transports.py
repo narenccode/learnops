@@ -96,6 +96,9 @@ class _ChatCompletionsTransport:
     def __init__(self, client: Any) -> None:
         self._client = client
 
+    def _request_options(self) -> dict[str, Any]:
+        return {}
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}()"  # never the client, which holds the key
 
@@ -120,6 +123,7 @@ class _ChatCompletionsTransport:
             response_format={"type": "json_object"},
             stream=False,
             timeout=timeout_s,
+            **self._request_options(),
         )
         choices = getattr(answer, "choices", None) or [None]
         message = getattr(choices[0], "message", None)
@@ -138,9 +142,14 @@ class GroqTransport(_ChatCompletionsTransport):
 
 
 class OpenRouterTransport(_ChatCompletionsTransport):
-    """OpenRouter through the `openai` SDK (Apache-2.0), pointed at OpenRouter's address."""
+    """OpenRouter through the `openai` SDK, with provider fallback disabled."""
 
     vendor: Final = "openrouter"
+
+    def _request_options(self) -> dict[str, Any]:
+        # OpenRouter-specific request fields go through the OpenAI SDK's extra_body.
+        # Without this, OpenRouter may retry a failed provider through another provider.
+        return {"extra_body": {"provider": {"allow_fallbacks": False}}}
 
 
 class MistralTransport:
