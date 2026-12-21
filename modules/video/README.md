@@ -768,7 +768,7 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
   memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
 - **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
-  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM; the Compose file passes it to `video-worker` (empty means the default of 120 s).
 - **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
   **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
   rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also

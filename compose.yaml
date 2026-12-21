@@ -172,6 +172,9 @@ services:
       MODEL_PROVIDER: ${MODEL_PROVIDER:-}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      # Total time of one model call. Empty means the library default (120 s), far too short for the CPU lab model:
+      # set 3600 on the VM (decision 0032, lab evidence of 21 Dec 2026).
+      MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
