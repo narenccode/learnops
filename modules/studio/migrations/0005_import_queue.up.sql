@@ -5,8 +5,10 @@ CREATE TABLE studio.import_job (
     course_link_id   uuid        NOT NULL REFERENCES shared.course_link (id),
     -- The name asked for; empty: the worker uses the one made from the course's short name.
     slug             text        NOT NULL DEFAULT '',
-    -- A key in the package storage (PRD C-08). The file is removed when the import ends.
+    -- A key in the package storage (PRD C-08). The file is removed after the import ends.
     upload_path      text        NOT NULL CHECK (upload_path !~ '^([/\\]|[A-Za-z][A-Za-z0-9+.-]*:)'),
+    -- Set once the file is gone, so that a worker that stopped before removing it is made up for.
+    upload_removed   boolean     NOT NULL DEFAULT false,
     requested_by_iss text        NOT NULL,
     requested_by_sub text        NOT NULL,
     context_id       text        NOT NULL,
@@ -29,6 +31,8 @@ CREATE TABLE studio.import_job (
 );
 
 CREATE INDEX import_job_claimable ON studio.import_job (created_at) WHERE state IN ('queued', 'running');
+CREATE INDEX import_job_upload_left ON studio.import_job (finished_at)
+    WHERE state IN ('done', 'failed') AND NOT upload_removed;
 
 -- The worker's account may not create packages or write in `shared` (PRD SEC-09). It finishes an import
 -- through this function, which runs with the owner's rights and makes a package only for an import that

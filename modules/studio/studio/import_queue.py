@@ -1,7 +1,8 @@
 """The queue of backup imports and one import run (PRD FR-S-08, FR-S-10, OPS-10).
 
 The rows of `studio.import_job` are the queue, claimed and leased like builds. The uploaded backup waits
-in the package storage and is removed when the import ends, however it ends. The package is made by
+in the package storage and is removed after the import ends, however it ends; a row says whether that was
+done, so a worker that stops in between is made up for by the next poll of any worker. The package is made by
 `studio.complete_import` in one transaction with the job's `done`, so a worker that stops in between
 cannot leave a package behind a job that will be run again.
 
@@ -70,13 +71,22 @@ _GIVE_UP = """
 UPDATE studio.import_job
    SET state = 'failed', result = %s, finished_at = now(), lease_expires_at = NULL
  WHERE state = 'running' AND lease_expires_at < now() AND attempts >= %s
-RETURNING upload_path
 """
 
 _RENEW = """
 UPDATE studio.import_job SET lease_expires_at = now() + make_interval(secs => %s)
  WHERE id = %s AND claimed_by = %s AND state = 'running'
 """
+
+# The partial index import_job_upload_left serves this; a poll that finds nothing costs next to nothing.
+_UPLOADS_LEFT = """
+SELECT id, upload_path FROM studio.import_job
+ WHERE state IN ('done', 'failed') AND NOT upload_removed
+ ORDER BY finished_at
+ LIMIT 20
+"""
+
+_UPLOAD_REMOVED = "UPDATE studio.import_job SET upload_removed = true WHERE id = %s"
 
 _FAILED = """
 UPDATE studio.import_job
@@ -142,15 +152,28 @@ def request_import(
 
 def claim_next(
     connection: psycopg.Connection[Any], worker_id: str, *, lease_seconds: float
-) -> tuple[Job | None, list[str]]:
-    """Take the next import for `worker_id` (None when there is none), and give up the ones that stopped
-    their worker `MAX_ATTEMPTS` times; their uploads are returned, for the caller to remove."""
+) -> Job | None:
+    """Take the next import for `worker_id`, or None when there is none."""
     gave_up = {"messages": [messages.IMPORT_GAVE_UP.format(attempts=MAX_ATTEMPTS)]}
     with connection.transaction():
-        dead = connection.execute(_GIVE_UP, (Jsonb(gave_up), MAX_ATTEMPTS)).fetchall()
+        connection.execute(_GIVE_UP, (Jsonb(gave_up), MAX_ATTEMPTS))
         row = connection.execute(_CLAIM, (worker_id, lease_seconds)).fetchone()
-    job = None if row is None else Job(row[0], row[1], row[2])
-    return job, [str(uploaded[0]) for uploaded in dead]
+    return None if row is None else Job(row[0], row[1], row[2])
+
+
+def remove_uploads(connection: psycopg.Connection[Any], store: MediaStore) -> None:
+    """Remove the uploads of ended imports, and record it. One the storage cannot delete is left for a
+    later poll; deleting a file that is already gone succeeds, so two workers may both do it."""
+    for job_id, upload in connection.execute(_UPLOADS_LEFT).fetchall():
+        try:
+            store.delete(upload)
+        except StorageError:
+            log.warning(
+                "import_upload_not_removed",
+                extra={"action": "import", "import_id": str(job_id)},
+            )
+            continue
+        connection.execute(_UPLOAD_REMOVED, (job_id,))
 
 
 def process_one(
@@ -160,26 +183,20 @@ def process_one(
     *,
     worker_id: str,
 ) -> bool:
-    """Run one import. False when none was waiting.
+    """Run one import. False when none was waiting. Uploads left by ended imports are removed either way.
 
     A database error, or a fault in the reader, is not caught: the row keeps its lease, another poll
     takes it again, and after `MAX_ATTEMPTS` it is failed."""
-    job, dead = claim_next(
-        connection, worker_id, lease_seconds=settings.worker_lease_seconds
-    )
-    for upload in dead:
-        forget_stored(store, upload)
-    if job is None:
-        return False
-    log.info("import_started", extra={"action": "import", "import_id": str(job.id)})
-    outcome = run_job(connection, store, settings, job, worker_id)
-    if outcome != "lost":  # a lost job belongs to a worker that still needs the upload
-        forget_stored(store, job.upload_path)
-    log.info(
-        "import_finished",
-        extra={"action": "import", "import_id": str(job.id), "outcome": outcome},
-    )
-    return True
+    job = claim_next(connection, worker_id, lease_seconds=settings.worker_lease_seconds)
+    if job is not None:
+        log.info("import_started", extra={"action": "import", "import_id": str(job.id)})
+        outcome = run_job(connection, store, settings, job, worker_id)
+        log.info(
+            "import_finished",
+            extra={"action": "import", "import_id": str(job.id), "outcome": outcome},
+        )
+    remove_uploads(connection, store)
+    return job is not None
 
 
 def run_job(

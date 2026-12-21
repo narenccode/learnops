@@ -519,7 +519,8 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
 GRANT UPDATE (validation_state, validation_result, validation_claimed_by, validation_lease_expires_at, validation_attempts)
     ON studio.package_version TO studio_worker;
 GRANT SELECT ON studio.import_job TO studio_worker;
-GRANT UPDATE (state, result, claimed_by, attempts, lease_expires_at, finished_at) ON studio.import_job TO studio_worker;
+GRANT UPDATE (state, result, claimed_by, attempts, lease_expires_at, finished_at, upload_removed)
+    ON studio.import_job TO studio_worker;
 GRANT EXECUTE ON FUNCTION studio.complete_import(uuid, text, uuid, text, text, text, jsonb) TO studio_worker;
 ```
 
@@ -528,8 +529,9 @@ GRANT EXECUTE ON FUNCTION studio.complete_import(uuid, text, uuid, text, text, t
 The worker also takes backup imports from the rows of `studio.import_job`, with the same lease and 3 takes as a build.
 It reads the stored upload, writes the package and finishes through `studio.complete_import`, which makes the package,
 its audit entry and the job's `done` in one transaction, only for an import this worker holds; so the worker's account
-still cannot create a package or write in `shared` on its own. The upload is removed when the import ends, done or
-failed. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
+still cannot create a package or write in `shared` on its own. The upload is removed after the import ends, done or
+failed, and the row records it (`upload_removed`): if a worker stops in between, or the storage cannot delete the
+file, a later poll of any worker removes it. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
 queue in the next change.
 
 **Upgrade.** Run migration `0005_import_queue` and add the three grants above **before** starting the new worker.

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
 
 from studio import import_queue, messages
@@ -150,7 +151,7 @@ def test_a_name_that_is_taken_fails_and_leaves_no_file(world: World) -> None:
 def test_an_import_whose_worker_stopped_is_taken_again(world: World) -> None:
     job_id = world.queued()
     taken = import_queue.claim_next(world.db, "worker-a", lease_seconds=60)
-    assert taken[0] is not None
+    assert taken is not None
     assert world.run("worker-b") is False  # the lease still holds
     world.expire(job_id)
     assert world.run("worker-b") is True
@@ -160,7 +161,7 @@ def test_an_import_whose_worker_stopped_is_taken_again(world: World) -> None:
 def test_an_import_that_stops_its_worker_three_times_is_failed(world: World) -> None:
     job_id = world.queued()
     for _ in range(import_queue.MAX_ATTEMPTS):
-        assert import_queue.claim_next(world.db, "worker-a", lease_seconds=60)[0]
+        assert import_queue.claim_next(world.db, "worker-a", lease_seconds=60)
         world.expire(job_id)
     assert world.run() is False
     state, result, _, _, upload = world.job(job_id)
@@ -197,3 +198,69 @@ def test_the_log_names_the_job_and_no_content(
     text = log_stream.getvalue()
     assert str(job_id) in text
     assert "mentor-1" not in text and "from-backup" not in text
+
+
+# --- the upload is removed even when a worker stops right after the job ended (review of #569) ----------
+
+
+class Stopped(BaseException):
+    """A worker process that ends here: nothing after it runs."""
+
+
+def removed(world: World, job_id: Any) -> Any:
+    return one(
+        world.db, "SELECT upload_removed FROM studio.import_job WHERE id = %s", job_id
+    )
+
+
+def stops_at_delete(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    def stop(key: str) -> None:
+        raise Stopped
+
+    monkeypatch.setattr(world.store, "delete", stop)
+    with pytest.raises(Stopped):
+        world.run()
+    monkeypatch.undo()
+
+
+@pytest.mark.parametrize("data", [None, b"not a backup"], ids=["done", "failed"])
+def test_a_later_worker_removes_the_upload_of_a_finished_import(
+    world: World, monkeypatch: pytest.MonkeyPatch, data: bytes | None
+) -> None:
+    job_id = world.queued(data=data)
+    stops_at_delete(world, monkeypatch)
+    state, _, _, _, upload = world.job(job_id)
+    assert state in ("done", "failed")
+    assert world.has_file(upload) and removed(world, job_id) is False
+    assert world.run("worker-b") is False  # no job left, only the file
+    assert not world.has_file(upload) and removed(world, job_id) is True
+
+
+def test_a_later_worker_removes_the_upload_of_an_import_that_was_given_up(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job_id = world.queued()
+    for _ in range(import_queue.MAX_ATTEMPTS):
+        import_queue.claim_next(world.db, "worker-a", lease_seconds=60)
+        world.expire(job_id)
+    stops_at_delete(world, monkeypatch)
+    upload = world.job(job_id)[4]
+    assert world.job(job_id)[0] == "failed" and world.has_file(upload)
+    world.run("worker-b")
+    assert not world.has_file(upload) and removed(world, job_id) is True
+
+
+def test_an_upload_the_storage_cannot_delete_is_tried_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job_id = world.queued()
+
+    def fail(key: str) -> None:
+        raise StorageError("down")
+
+    monkeypatch.setattr(world.store, "delete", fail)
+    assert world.run() is True
+    assert world.job(job_id)[0] == "done" and removed(world, job_id) is False
+    monkeypatch.undo()
+    world.run()
+    assert removed(world, job_id) is True
