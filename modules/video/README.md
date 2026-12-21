@@ -656,6 +656,10 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
   in the first pass ends it with exit 2 (told once); a failure in a later pass is reported (the error's type only) and the
   next pass tries again. Watch it with `docker compose logs video-retention`; stop it with `docker compose stop video-retention`.
   **Undo:** stop the service; what a pass deleted is as undoable as with `--apply` (see above).
+  **Seen on the lab, 21 Dec 2026:** with `RETENTION_INTERVAL_HOURS=1` the container (built from this branch) ran for 88 minutes
+  with no restart. Its first pass at start said "Nothing is due." and a second pass followed on its own after the hour, also
+  "Nothing is due."; nothing was removed. The lab media store held only made-up lessons, none old enough to be due, so a pass that
+  deletes something was not seen there.
 - **Not built:** emptying the other folders under `.trash/` (`replaced/`, `superseded/`, the per-lesson copies). They carry no
   record of when they were put there and the media store cannot list ages, so a rule for "older than N days" needs a design
   decision first (see `docs/traceability.md`). **NOT VERIFIED** on the lab host or with a real upload server.
