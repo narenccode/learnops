@@ -125,7 +125,7 @@ matching the output schema is asked for; the interface still validates it and re
 - **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
 - **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
 
-## Real server integration: local transport written, NOT VERIFIED on the lab; hosted PENDING
+## Real server integration: local transport verified on the lab with made-up text; hosted PENDING
 
 **Local.** `model_transport.LlamaServerTransport` talks to the lab `llama-server` (decision 0032):
 one `POST <MODEL_LOCAL_URL>/v1/chat/completions`, not streaming. The versioned prompt is the system
@@ -136,9 +136,13 @@ falls back to nothing: the interface owns the one retry, and the network boundar
 (unreachable, timed out, an HTTP status, an answer of the wrong shape or over 16 MiB) is a
 `ProviderUnavailable` that names only the exception's class, never the address, prompt or answer.
 `MODEL_TIMEOUT_S` is enforced as a total deadline across connect, send and the whole answer.
-It is tested against a fake HTTP server only; the first run on the lab with a real model is
-**NOT VERIFIED** (decision 0032, gate 2). On the lab CPU a 30,000-token prompt takes tens of minutes, so
-`MODEL_TIMEOUT_S` has to be set well above its default of 120 there.
+It is tested against a fake HTTP server, and it was run against the real lab model on 21 Dec 2026 with made-up text only
+(decision 0032, "Lab evidence"): `video.chapters` wrote a valid `chapters.json` (40 chapters, `--check` exit 0, 696 s) and
+`video.summary` a valid `summary.en.md` (201 s), with `MODEL_TIMEOUT_S=3600`. A first chapters call on a repetitive lesson
+took 991 s and the interface's own validation refused the draft twice (`chapters_overlap`), so nothing was saved. On the lab
+CPU a 30,000-token prompt takes 39 minutes, so `MODEL_TIMEOUT_S` has to be set to 3600 there (default 120).
+**Not measured:** real recordings and real transcripts; the quality of the chapters (the model split one chapter per
+segment on a lesson of 8 topics).
 
 **Hosted.** Gemini, Groq, Mistral and OpenRouter are built (above), tested with fake SDK clients only
 (`tests/test_hosted_transports.py`). Q19 was decided on 21 Dec 2026: free API keys for the demo, three or
