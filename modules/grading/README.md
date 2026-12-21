@@ -655,6 +655,19 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
   `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
+- **`POST /api/courses/{course}/write-attempts/{attempt}/retry`** (FR-G-06, PRD C3.8; design §6.1, §10.1;
+  `web/retry_route.py`): with the CSRF check, a mentor asks for a write to be sent again. LearnOps never
+  resends by itself (B4 R8, R11). Only the version's latest attempt, and only when it ended `refused`, or
+  `unknown` with anything but `needs_mentor_confirmation` (Moodle already holds the intended values: the mentor
+  confirms that one). It queues one `write` job for a **new attempt** with its own key (the approval's key plus
+  `:r<n>`; the job's payload is `{"retry": n}`), and the worker runs every precondition again, so a write that
+  did reach Moodle is refused by precondition 13 (`REFUSED_ALREADY_GRADED`), not sent twice. The job, the
+  version's `write_queued` state and one `write.retry` audit entry (ids only) are saved together; two clicks
+  get the same job. Answers 202 with `attempt`, `job`, `retry`. Refused, with nothing changed: 404
+  `write_attempt_not_found` (or another course's), 409 `write_attempt_superseded`, `write_not_retryable`
+  (`written`, `mismatch`, `conflict`, or Moodle already holds it), `version_stale`, `write_approvals_changed`
+  (send it with the write route instead). **Undo:** cancel the queued job before it runs; a sent grade is
+  undone in Moodle by hand. **Not yet:** a Retry button on the status page; not run in the lab.
 - **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
   `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
   `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
