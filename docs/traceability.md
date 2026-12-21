@@ -3271,21 +3271,6 @@ stay `checks_not_run`.
 | Design §5.3: the runner's handler fails a job with a bad payload before connecting, and drafts the version on a connection of its own that it closes | `test_the_handler_fails_a_job_with_a_bad_payload_before_connecting`, `test_the_handler_drafts_the_version_on_its_own_connection` | — | Apply |
 | Design §5.3, review of #485: a job that lost its lease (the keeper's event or the database's lease) makes no call and stores nothing; only a `fetched` or `checked` version is drafted, and one made stale during the call is not stored; a check run of another version fails the job and its results are never sent; the time limit covers the library's two attempts | `test_a_job_that_lost_its_lease_before_the_call_makes_none`, `test_a_lease_lost_during_the_call_stores_nothing`, `test_the_handler_of_a_job_without_its_lease_makes_no_call`, `test_only_a_fetched_or_checked_version_is_drafted`, `test_a_checked_version_is_drafted`, `test_a_version_made_stale_during_the_call_is_not_stored`, `test_a_check_run_of_another_version_is_refused_and_never_sent`, `test_the_draft_time_limit_covers_the_librarys_two_attempts` | — | Apply |
 
-## Video: retention on a timer (FR-V-15 (part), OPS-01), Release 3
-
-`python -m video.retention --watch --apply` and the Compose service `video-retention` (profile `retention`, off by default).
-**NOT VERIFIED** on the lab host. **Not built:** emptying the `.trash/replaced/`, `.trash/superseded/` and per-lesson trash
-folders: nothing records when a file was put there and `MediaStore` has no listing with ages, so "older than N days" needs a
-decision on how to record the date (for example a dated folder name) before code.
-
-| Rule | PRD | Test(s) in `modules/video/tests/` |
-|---|---|---|
-| `--watch` applies at once and then every `RETENTION_INTERVAL_HOURS` (default 24), a new connection each pass | FR-V-15, OPS-01 | `retention/test_retention_watch.py::test_it_applies_at_once_and_then_every_interval`, `::test_the_interval_is_set_in_hours` |
-| A bad interval is refused before anything opens | UI-05 | `::test_a_bad_interval_is_refused_before_anything_is_opened` |
-| It only ever watches a plain `--apply`: no lessons, check, dry run or restore | FR-V-15 | `::test_it_only_ever_watches_a_plain_apply` |
-| A wrong setting ends it once with 2; a later failed pass is reported (type only) and the watch goes on | OPS-05, C-06 | `::test_a_first_pass_that_cannot_run_ends_the_watch_with_2`, `::test_a_later_pass_that_fails_is_reported_and_the_watch_goes_on` |
-| The service is off by default, runs the watch command, never `--lessons`, no port, same media folder, not root | OPS-01 | `test_video_compose_retention.py` (7 tests) |
-
 ## Model interface: the real local transport and `MODEL_TIMEOUT_S` (FR-V-05 (part), FR-M-01 (part), decision 0032)
 
 `libs/model_interface/model_transport.py` (`LlamaServerTransport`) and `model_timeout_from_env` in `config.py`.
