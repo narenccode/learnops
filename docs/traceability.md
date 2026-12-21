@@ -3274,7 +3274,7 @@ stay `checks_not_run`.
 ## Video: retention on a timer (FR-V-15 (part), OPS-01), Release 3
 
 `python -m video.retention --watch --apply` and the Compose service `video-retention` (profile `retention`, off by default).
-**NOT VERIFIED** on the lab host. **Not built:** emptying the `.trash/replaced/`, `.trash/superseded/` and per-lesson trash
+**Verified on the lab host in part (21 Dec 2026):** with `RETENTION_INTERVAL_HOURS=1` the service ran 88 minutes without a restart and made two passes (at start and after the hour), both "Nothing is due.". **Not verified:** a pass that deletes something (the lab store held only made-up lessons, none due) and the default 24-hour interval. **Not built:** emptying the `.trash/replaced/`, `.trash/superseded/` and per-lesson trash
 folders: nothing records when a file was put there and `MediaStore` has no listing with ages, so "older than N days" needs a
 decision on how to record the date (for example a dated folder name) before code.
 
@@ -3289,8 +3289,7 @@ decision on how to record the date (for example a dated folder name) before code
 ## Model interface: the real local transport and `MODEL_TIMEOUT_S` (FR-V-05 (part), FR-M-01 (part), decision 0032)
 
 `libs/model_interface/model_transport.py` (`LlamaServerTransport`) and `model_timeout_from_env` in `config.py`.
-Tested against a fake HTTP server in `libs/model_interface/tests/test_model_local_transport.py`. **NOT VERIFIED:** a call to the
-real lab model service; the lab value of `MODEL_TIMEOUT_S`; a lecture-sized prompt.
+Tested against a fake HTTP server in `libs/model_interface/tests/test_model_local_transport.py`. **Verified on the lab (21 Dec 2026, made-up text):** chapters and summary calls through the transport to the real lab model, with `MODEL_TIMEOUT_S=3600`. **Not verified:** real recordings and transcripts; a lecture-sized prompt through the transport (a 30,000-token prompt was timed on the server itself, 39 minutes).
 
 | Rule | PRD / decision | Test(s) |
 |---|---|---|
