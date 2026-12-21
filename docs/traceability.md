@@ -1149,7 +1149,7 @@ test run, and `PostgresCallLogger` writes the records to the table (section belo
 | Rule | PRD | Waiting for |
 |---|---|---|
 | Real local endpoint request | B5.2 | Q19 (lab endpoint protocol) |
-| Real hosted API call through the provider's official SDK (`HostedProvider` exists; no real `HostedTransport`) | B5.2 | Q19 decided 21 Dec 2026 (free keys for the demo, three or four providers by setting, no fallback). Gemini and Groq built with fake SDK clients (`libs/model_interface/tests/test_hosted_transports.py`); no real call yet; Mistral and OpenRouter not built |
+| Real hosted API call through the provider's official SDK (`HostedProvider` exists; no real `HostedTransport`) | B5.2 | Q19 decided 21 Dec 2026 (free keys for the demo, three or four providers by setting, no fallback). Gemini, Groq, Mistral and OpenRouter built with fake SDK clients, SDK retries off checked against the real SDKs (`libs/model_interface/tests/test_hosted_transports.py`); no real call yet |
 | Timeouts, transport retries and the budget guard | — | Design proposals only (grading.md §4.2) |
 | Task schemas as Pydantic models | Root `CLAUDE.md` §6 ("Pydantic models for every contract and API payload"); PRD B5.1 allows "JSON Schema / Pydantic model" | OPEN DECISION for the guide: JSON Schema is used meanwhile. Adding Pydantic (planned 2.14.1, grading.md §8) changes `requirements-dev.txt`, owned by Students 1 and 2 and the guide |
 
