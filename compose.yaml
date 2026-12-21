@@ -276,6 +276,10 @@ services:
       - "1"
       - "--no-webui"
       - "--no-slots"
+      # The server's own prompt cache defaults to 8192 MiB, as big as the whole memory cap below; the kernel killed
+      # the server for memory on 21 December 2026 (decision 0032). Our calls are unique, so the cache is off.
+      - "--cache-ram"
+      - "0"
       - "-to"
       - "3600"
     user: "10001:10001"

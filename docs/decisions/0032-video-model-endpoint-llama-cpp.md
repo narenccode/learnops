@@ -11,9 +11,9 @@
 
 | Gate | Status | Stays closed until |
 |---|---|---|
-| 1. Resources | **NOT VERIFIED** | The VM's cores, memory and the other services' use are read again on the day of installation (the 18 December figures in decision 0031 are the starting point, not the evidence), the caps are set, and the capacity check against the speech service is recorded (section "Resource limits"). The peak memory is measured in the gate 2 run. |
-| 2. Prompt and text handling, logs | **NOT VERIFIED** | The rows of section "Text handling" are confirmed on the running container with the made-up transcript, including `docker diff` and a search of the logs for words of the text. |
-| 3. Network boundary | **NOT VERIFIED** | The four reachability checks have been run against the deployed Compose stack and their output is pasted here. |
+| 1. Resources | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026" (the caps, the 30,000-token call, both services busy, the memory kill and its fix, a clean soak). Was closed until: the VM's cores, memory and the other services' use are read again on the day of installation (the 18 December figures in decision 0031 are the starting point, not the evidence), the caps are set, and the capacity check against the speech service is recorded (section "Resource limits"). The peak memory is measured in the gate 2 run. |
+| 2. Prompt and text handling, logs | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026". `/props` answers 200 with settings only, where this record said "refused or empty"; the peer accepted that on 21 December. Was closed until: the rows of section "Text handling" are confirmed on the running container with the made-up transcript, including `docker diff` and a search of the logs for words of the text. |
+| 3. Network boundary | **VERIFIED, 21 December 2026 (peer to confirm in review)** | Evidence: "Lab evidence, 21 December 2026". Was closed until: the four reachability checks have been run against the deployed Compose stack and their output is pasted here. |
 
 **While any gate is not `VERIFIED`: no real transcript is sent to the service.** Real transcripts come only from approved B8.5 team recordings and only after the three gates. Installing and running the service on made-up text, to produce the evidence, is allowed on the same basis as decision 0031.
 
@@ -60,7 +60,7 @@ All on 2026-12-19, from the project pages, without downloading any model or imag
 
 ## Resource limits (gate 1)
 
-Caps are set in Compose and enforced by Docker, as in 0031 (`cpus`, `mem_limit`, `memswap_limit` equal, `pids_limit`, hardening). **Everything in the second column is an estimate** until the gate 2 run.
+**Status: VERIFIED on 21 December 2026 (peer to confirm in review); the measured values are in "Lab evidence, 21 December 2026", and they replace the estimates in the second column.** Caps are set in Compose and enforced by Docker, as in 0031 (`cpus`, `mem_limit`, `memswap_limit` equal, `pids_limit`, hardening). **Everything in the second column is an estimate** until the gate 2 run.
 
 | Item | Estimate and rule |
 |---|---|
@@ -79,7 +79,7 @@ The context size `-c` is set to **32,768** (the model's own limit). A prompt lon
 
 ## Text handling, logs and retention (gate 2)
 
-**Status: NOT VERIFIED.** I have read the documentation, not the server source, and a documentation line is not a fact about a running container. Every row is confirmed on the container with the made-up transcript.
+**Status: VERIFIED on 21 December 2026 (peer to confirm in review); every row is confirmed in "Lab evidence, 21 December 2026", and the peer accepted the `/props` finding.** I had read the documentation, not the server source, and a documentation line is not a fact about a running container. Every row is confirmed on the container with the made-up transcript.
 
 | Question | What I know now | Confirmed on the container by |
 |---|---|---|
@@ -93,7 +93,7 @@ The context size `-c` is set to **32,768** (the model's own limit). A prompt lon
 
 ## Network boundary and how it is verified (gate 3)
 
-**Status: NOT VERIFIED.** The intended topology is the same as in 0031, in its own internal network `video-model` shared only by the service and the Video worker: no `ports:`, no `network_mode: host`, the weights mounted so no internet is needed at run time, and the worker reaches it by its Compose name. The server has **no login** (we do not set `--api-key`), so the network boundary is the only protection.
+**Status: VERIFIED on 21 December 2026 (peer to confirm in review); results in "Lab evidence, 21 December 2026".** The intended topology is the same as in 0031, in its own internal network `video-model` shared only by the service and the Video worker: no `ports:`, no `network_mode: host`, the weights mounted so no internet is needed at run time, and the worker reaches it by its Compose name. The server has **no login** (we do not set `--api-key`), so the network boundary is the only protection.
 
 Four checks, run once after the first start, output pasted into the results:
 1. From the Video worker, `GET /health` of the service answers 200.
@@ -111,9 +111,62 @@ The image was built on the `tools` VM from `modules/video/docker/model/Dockerfil
 - **Rebuild (lab, 2026-12-19, from commit `6ed10de`):** `build_exit=0`. A search of the build log for `huggingface` finds nothing; the `UI:` lines say "no assets available - building without an embedded UI" and "UI: embedded 0 assets" (the line "prebuilt UI version: latest" only prints the option's default value; no archive was fetched). `llama-server --version` still reports `1.2.0-dev (build 1, commit 7b923e6)`. So the server builds without any UI and the build downloads nothing but the pinned source.
 - The first image was 156 MB on disk (41 MB compressed). Nothing was started and no weights were downloaded; **the three gates stay NOT VERIFIED**.
 
+## Lab evidence, 21 December 2026 (`tools` VM, made-up text only)
+
+Every run below used made-up text written by a script. No real transcript, recording or learner data was sent. The first rows repeat the 19 December checks that were not run again. Addresses are left out on purpose.
+
+**Gate 1: resources**
+
+| Check | Result |
+|---|---|
+| Weights | `fetch_weights.py --check`: both files present, size and SHA-256 correct, exit 0. |
+| Caps (19 December, `docker inspect`) | 4 CPUs, memory = swap = 8 GiB, 64 processes, read-only root, user 10001, all capabilities dropped. |
+| Longest prompt | 30,340 prompt tokens (30,326 from the server's own `/tokenize`). Server log: prompt 30,338 tokens in 2,344.7 s (77.29 ms per token, **12.94 tokens per second**), answer 2 tokens, **total 2,346.1 s (39 min 6 s)**. Memory seen by a 10-second sampler: 5.476 to 5.494 GiB. CPU 370 to 401%. |
+| The same call again | 4.1 s: the server reused its cache (30,361 of 30,362 tokens cached). It is **not** a timing. |
+| Speed by prompt size | A 15,034-token prompt took 783.5 s (13 min 3 s, about 22 tokens per second at that size) while speech ran at the same time for the first 146 s. Prompt speed falls as the prompt grows. Answers come at about 3.7 tokens per second. |
+| Speech and model both busy | Speech: 1,200 s of generated audio in 146.3 s while the model was at full load (a tone is not speech, so this shows load, not the speech rate). Peaks: model 5.321 GiB and 398.95% CPU, speech 1.077 GiB. Neither passed its cap. |
+| **A memory kill** | The kernel log at 13:20:37 IST: `Memory cgroup out of memory: Killed process (llama-server)`, usage 8,388,608 kB = the limit, **`failcnt` 262**, anonymous memory 8.56 GB, file 0, swap 0. The restart policy (`on-failure`, at most 5) started it again at 13:20:38; `RestartCount` 1. Docker's `OOMKilled` reads `false` after an automatic restart (the state is reset), so it is not evidence either way. The exit code of the killed run is not kept. |
+| What the 10-second sampler missed | The sampler's 5.494 GiB peak was not the true peak: the container reached its cap for a short time as call 18 of 20 arrived. |
+| The server's own prompt cache | `llama-server --help` in the container: `--cache-ram N` "set the maximum cache size in MiB", **default 8192**, 0 disables it. That is as large as the whole container cap. I read this as the likely cause (the kernel log proves the memory kill; it does not prove which part of the server grew). Our calls are unique transcripts, so the cache gives nothing. |
+| The fix | `--cache-ram 0` in the Compose command, with a test (`test_the_servers_memory_prompt_cache_is_off`). |
+| Soak with the fix | **Clean.** A fresh container (started 14:07:45 IST, `RestartCount` 0, `--cache-ram 0` in the running command), then from 14:20 to 15:08: 20 chapters calls (20 of 20 valid by the same script, slowest 149.7 s), one call of 15,034 prompt tokens (772.3 s) and 5 `grade_draft` calls (5 of 5 valid, 79.6 to 89.6 s). The container's own cgroup counters and `docker stats` were read every 15 s (178 samples): `low`, `high`, `max`, `oom` and `oom_kill` were 0 in every sample, memory stayed between 4.875 and 4.919 GiB of 8 GiB, and `RestartCount` stayed 0. The old container reached its limit 262 times and was killed during the same kind of run. The soak is 48 minutes and 26 distinct calls; it does not prove nothing can ever fill the memory, it shows that the growth that killed the first container is gone. |
+| Capacity check on the day | Host: 8 cores, 32,092 MiB total, 24,696 MiB available. At the end of the soak: model 4.918 GiB, speech 0.996 GiB (its cap on the VM is 3 GiB), every other container together about 3.2 GiB, of which tusd 2.69 GiB is file cache. About 9 GiB of 31 GiB; the speech service's cap here is 3 GiB, not the 5 GiB written in "Resource limits". |
+
+What this means for the rest: **`MODEL_TIMEOUT_S` must be at least 3600 on this VM** (a 30,000-token call took 2,346 s). For G-7, a chapters prompt of about 15,000 tokens takes about 13 minutes on its own, and the summary is a second call, so the model's share of the 30-minute budget is at risk (an estimate; the 90-minute measurement decides, and a failure goes into the Release 3 waiver, as written above).
+
+**Gate 2: text handling**
+
+| Row | Result |
+|---|---|
+| Written to disk | `docker diff` after all the runs: only `A /models` (the read-only weights mount). |
+| Words of the text in the logs | Six words that appear only in the made-up text: 0 matches in 644 log lines. |
+| `/slots` | 501 (disabled), checked 19 December. |
+| `/props` | **Accepted by the peer on 21 December (their message); checked again whenever the server version or its network changes.** From the worker it answers 200 with only server settings. Top-level names: `bos_token`, `build_info`, `chat_template`, `chat_template_caps`, `cors_proxy_enabled`, `default_generation_settings`, `endpoint_metrics`, `endpoint_props`, `endpoint_slots`, `eos_token`, `is_sleeping`, `media_marker`, `modalities`, `model_alias`, `model_ftype`, `model_path`, `total_slots`, `ui`, `ui_settings`. `default_generation_settings` has `n_ctx` and `params` (sampling and limit settings, and `generation_prompt`, which is the chat template's marker, not request text). No field holds a prompt, an answer or a slot's contents. No other container reaches it (gate 3). Only setting names are recorded here; no prompt or slot content was read. |
+| Same call five times | Identical output 5 of 5 (`temperature` 0, seed 42), checked 19 December. |
+| Over-long prompt | 37,376 tokens: HTTP 400 `exceed_context_size_error`, no crash, checked 19 December. |
+| Interrupted call | 40 s later CPU 0.01% and memory back to idle, checked 19 December. |
+| Schema, chapters (B5.1) | 20 of 20 answers valid by my own script (end after start, ascending, no overlap, inside the duration, non-empty title), about 780 to 800 prompt tokens, 57 to 149 s each. The script used a shortened prompt, not `video_chapters/v1`, and it is **not** the interface's own validation; the real prompt and validation are Run 2. Calls 1 to 17 ran first; the memory kill happened as call 18 arrived (it got `RemoteDisconnected`, 19 and 20 got `URLError`); calls 18 to 20 were rerun on the same inputs and were valid. Four calls returned 16 chapters (one per segment), a quality point for the mentors, not a schema failure. |
+| Schema, `grade_draft` | 5 of 5 valid by my own check (the three keys, score between 0 and the maximum, evidence ids that exist, a failed check flagged and not given full marks). 634 prompt tokens, 240 to 263 answer tokens, 81.7 to 90.1 s each. Recorded separately from the chapters numbers. |
+| Warning in the log | `JSON schema conversion was incomplete: pattern \S is not supported ... accepting any string`: the server cannot stop a blank chapter title; the interface's own validation has to. Run 2 shows whether it does. |
+
+**Gate 3: network boundary**
+
+| Check | Result |
+|---|---|
+| Worker to the model, by Compose name and by address | `POST /v1/chat/completions` answers 200. |
+| Every other container, by name and by address | `video-web`, `video-upload-hooks`, `learnops-gw`: `URLError`. `video-speech` and `learnops-db`: connect failed. `video-tusd`: `wget` failed. `gitea`: curl status 000. Nothing reached the model. |
+| Networks | Only `video-model` and the worker are on `video-model`. The worker is also on the default and speech networks; the speech service has its own network. |
+| Published ports, outside access | None, and the model has no route out (19 December: tcp rc 1, dns rc 2). |
+
+**Open items.**
+1. The restart is an **open item**, as the peer asked, not closed: the kernel log proves a memory kill and the fix passed a clean soak, but which part of the server grew is read, not proved. If the server restarts again during the bench run or later, the cause is found before those results count. The container's restart policy is `on-failure`, at most 5; the exit code of the killed run is not kept.
+2. The three gates are recorded `VERIFIED` here for the peer to confirm in review; no real transcript goes to the service before that.
+3. Not measured: the real `video_chapters` prompt and the interface's own validation on a real call (Run 2), the call-log row through the worker, and the time of the 97-minute transcript (Run 6).
+4. A dropped call ends as an unavailable draft with nothing saved (the peer's note); this is about reliability, not safety.
+
 ## Not checked or not known yet
 
-- **Speed.** I have not measured tokens per second on this VM. The 30-minute budget (G-7) covers the whole path from recording to captions, chapters and index. The speech server took about 0.2 times real time on a generated 60-second tone on 19 December 2026 (a tone is not speech, so this is only a hint); the share left for chapters and summary is whatever remains after the real speech run, and the measurement decides whether this model is usable at all.
+- **Speed.** Measured on 21 December 2026 (see "Lab evidence, 21 December 2026"): about 12.9 prompt tokens per second and 3.7 answer tokens per second with 4 threads. The 30-minute budget (G-7) covers the whole path from recording to captions, chapters and index. The speech server took about 0.2 times real time on a generated 60-second tone on 19 December 2026 (a tone is not speech, so this is only a hint); the share left for chapters and summary is whatever remains after the real speech run, and the measurement decides whether this model is usable at all.
 - **Quality.** Whether a 7B model writes useful chapter titles and summaries is a quality question for the mentors' review (AI output is only ever a draft, A7 rule 5); this record measures validity, size and time only.
 - **Ollama** (also MIT) and **vLLM**: not evaluated. Ollama has its own API and an OpenAI-compatible one; if it is wanted instead, it needs its own note, decided by the owner and the peer.
 - The build of `llama-server` without the web app (see "How it runs"), and the licences of the packages inside the build image: listed before the build PR, as 0026 did.

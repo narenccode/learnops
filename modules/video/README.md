@@ -742,15 +742,21 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
   `ports:` to it.
 - **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
-  read-only root, no capabilities, not root. The 8 GiB is an **estimate** until the gate 2 run measures the peak.
+  read-only root, no capabilities, not root. The 8 GiB was checked on the lab on 21 December 2026: a 30,000-token call peaked at
+  5.5 GiB, and a 48-minute soak with the settings below stayed at 4.9 GiB with no limit hit and no restart.
 - **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
-  not a limit on the whole call.
+  not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
+  memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
+- **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
 - **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
   **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
   rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
   refused at run time (`--no-webui`).
-- **NOT VERIFIED:** the running container, the weights download, and every row of the gates. A model call from the worker (the transport and
-  its total-timeout setting) comes in the next pull request.
+- **Gates (decision 0032):** the three gates are recorded `VERIFIED` on 21 December 2026 with made-up text, for the peer to confirm in
+  review. **Still NOT VERIFIED:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+  the worker, and the 97-minute timing. The restart on 21 December stays an open item in the decision. The transport and its
+  total-timeout setting are in the transport pull request.
 
 ## BigBlueButton intake (FR-V-09, part)
 

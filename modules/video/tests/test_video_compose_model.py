@@ -92,6 +92,15 @@ def test_the_context_parallelism_and_threads_follow_decision_0032() -> None:
     assert "-to" in command
 
 
+def test_the_servers_memory_prompt_cache_is_off() -> None:
+    # Lab run of 21 December 2026: the server's own prompt cache (--cache-ram, default 8192 MiB) can grow as
+    # large as the container's whole 8 GiB cap, and the kernel killed the server for memory (decision 0032,
+    # "Lab evidence"). Our calls are unique transcripts, so the cache gives nothing; 0 turns it off.
+    command = model()["command"]
+    assert isinstance(command, list)
+    assert command[command.index("--cache-ram") + 1] == "0"
+
+
 def test_the_worker_is_on_the_model_network_and_passes_the_model_settings() -> None:
     worker = services()["video-worker"]
     assert "video-model" in worker["networks"]  # type: ignore[operator]
