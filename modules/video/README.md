@@ -717,6 +717,51 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
   `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
   clip confirms the real answer. The call logger (`PostgresCallLogger`, table `shared.model_calls`) is built and the captions step uses it; the chapters and summary steps do not log their calls yet.
 
+## Model service (lab candidate, decision 0032)
+
+`compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default**. The image was built on the lab on
+2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt the same day, and the rebuild passed, see below),
+and the service was started and exercised on the lab on 19 and 21 December with **made-up text only**: the 30,000-token call, both
+services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
+The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
+review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
+request), and no real transcript is sent until the peer has confirmed the gates.
+
+```
+docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
+python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
+python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct, 1 when not, 2 on an error
+docker compose --profile model up -d video-model
+docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
+```
+
+- **`--config FILE`** (OPS-05, decision 0020): a YAML file with the keys `folder`, `dry-run` and `check`; the command line wins. A bad file, an unknown key or a wrong type is exit 2. The file names, sizes and hashes of the weights stay fixed in the code by decision 0032. It needs PyYAML (already pinned) only when `--config` is used.
+- **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
+  from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
+  values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
+- **No published port.** The service is only on the internal network `video-model`, which only the Video worker shares. Set
+  `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
+  `ports:` to it.
+- **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
+  read-only root, no capabilities, not root. The 8 GiB was checked on the lab on 21 December 2026: a 30,000-token call peaked at
+  5.5 GiB, and a 48-minute soak with the settings below stayed at 4.9 GiB with no limit hit and no restart.
+- **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
+  not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
+  memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
+- **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+- **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
+  **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
+  rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
+  refused at run time (`--no-webui`).
+- **Gates (decision 0032):** the three gates are recorded `VERIFIED` on 21 December 2026 with made-up text, for the peer to confirm in
+  review. **Still NOT VERIFIED:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+  the worker, and the 97-minute timing. The restart on 21 December stays an open item in the decision. The transport and its
+  total-timeout setting are in the transport pull request.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```
