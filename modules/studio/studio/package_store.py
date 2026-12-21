@@ -105,6 +105,24 @@ def version_key(package_id: UUID, number: int, content_hash: str) -> str:
 # -- writing -------------------------------------------------------------------------------
 
 
+def store_first_version(
+    store: MediaStore, folder: Path, limits: Limits
+) -> tuple[UUID, str, str]:
+    """Write `folder` to the storage as version 1 of a new package id: the id, the file's SHA-256 and its
+    key. No row refers to it yet; `forget_stored` removes it if none will."""
+    with tempfile.TemporaryDirectory() as temp:
+        archive, digest = _zip(folder, Path(temp), limits)
+        package_id = uuid4()
+        key = version_key(package_id, 1, digest)
+        _put(store, key, archive)
+    return package_id, digest, key
+
+
+def forget_stored(store: MediaStore, key: str) -> None:
+    """Delete a file that no row refers to; a failure to delete is not worth reporting."""
+    _forget(store, key)
+
+
 def create_package(
     connection: psycopg.Connection[Any],
     store: MediaStore,
@@ -121,48 +139,44 @@ def create_package(
     `before_commit(connection, package_id, 1)` runs in the transaction, after the inserts."""
     if not valid_slug(slug):
         raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD)
-    with tempfile.TemporaryDirectory() as temp:
-        archive, digest = _zip(folder, Path(temp), limits)
-        package_id = uuid4()
-        key = version_key(package_id, 1, digest)
-        _put(store, key, archive)
-        written = False  # the whole transaction body ran; only COMMIT is left
-        try:
-            with connection.transaction():
-                connection.execute(
-                    "INSERT INTO studio.package (id, course_link_id, slug) VALUES (%s, %s, %s)",
-                    (package_id, course_link_id, slug),
-                )
-                _insert_version(connection, package_id, 1, digest, key, author)
-                if before_commit is not None:
-                    before_commit(connection, package_id, 1)
-                written = True
-        except PackageStoreError:
-            # The hook refused before the commit: nothing was committed.
-            _forget(store, key)
-            raise
-        except pg_errors.UniqueViolation:
-            _forget(store, key)  # nothing was committed
-            raise PackageStoreError("slug_taken", messages.STORE_SLUG_TAKEN) from None
-        except pg_errors.ForeignKeyViolation:
-            _forget(store, key)
-            raise PackageStoreError("not_found", messages.STORE_NOT_FOUND) from None
-        except pg_errors.ProgramLimitExceeded:
-            # A name too long for the unique index (about 2.7 kB that does not compress). Nothing was
-            # committed, and it is the name that is wrong, not the database.
-            _forget(store, key)
-            raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
-        except psycopg.Error:
-            if not written:
-                _forget(
-                    store, key
-                )  # the transaction rolled back: no row refers to the file
-            # An error while COMMIT itself ran may have committed (the connection was lost after the
-            # server wrote it). Then the row exists and needs its file, so the file stays: an orphan
-            # file is harmless, a committed package without its file is not.
-            raise PackageStoreError(
-                "database_unavailable", messages.STORE_DATABASE_FAILED
-            ) from None
+    package_id, digest, key = store_first_version(store, folder, limits)
+    written = False  # the whole transaction body ran; only COMMIT is left
+    try:
+        with connection.transaction():
+            connection.execute(
+                "INSERT INTO studio.package (id, course_link_id, slug) VALUES (%s, %s, %s)",
+                (package_id, course_link_id, slug),
+            )
+            _insert_version(connection, package_id, 1, digest, key, author)
+            if before_commit is not None:
+                before_commit(connection, package_id, 1)
+            written = True
+    except PackageStoreError:
+        # The hook refused before the commit: nothing was committed.
+        _forget(store, key)
+        raise
+    except pg_errors.UniqueViolation:
+        _forget(store, key)  # nothing was committed
+        raise PackageStoreError("slug_taken", messages.STORE_SLUG_TAKEN) from None
+    except pg_errors.ForeignKeyViolation:
+        _forget(store, key)
+        raise PackageStoreError("not_found", messages.STORE_NOT_FOUND) from None
+    except pg_errors.ProgramLimitExceeded:
+        # A name too long for the unique index (about 2.7 kB that does not compress). Nothing was
+        # committed, and it is the name that is wrong, not the database.
+        _forget(store, key)
+        raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
+    except psycopg.Error:
+        if not written:
+            _forget(
+                store, key
+            )  # the transaction rolled back: no row refers to the file
+        # An error while COMMIT itself ran may have committed (the connection was lost after the
+        # server wrote it). Then the row exists and needs its file, so the file stays: an orphan
+        # file is harmless, a committed package without its file is not.
+        raise PackageStoreError(
+            "database_unavailable", messages.STORE_DATABASE_FAILED
+        ) from None
     try:
         package = get_package(connection, course_link_id, package_id)
     except PackageStoreError:

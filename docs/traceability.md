@@ -3685,3 +3685,16 @@ typed: the list of the course's B1 assignments comes from Studio, which has no r
 |---|---|---|---|
 | FR-S-09, FR-S-11: each file the command writes has a record with the version, hashes and an audit entry | `test_a_build_keeps_a_record_with_the_version_and_hashes`, `test_a_package_that_is_not_stored_is_not_built` | Upload the B8.2 sample, then `studio build` it and open the build history | Apply |
 | OPS-05, SEC-09: check, dry run, documented undo and least database grants | `test_a_check_and_a_dry_run_say_the_version_and_write_nothing`, `test_undo_removes_the_record_and_its_file`, `test_undo_never_removes_a_mentor_s_build_or_an_unknown_one`, `test_it_builds_and_undoes_with_only_the_documented_grants`, `test_the_command_s_account_cannot_touch_a_mentor_s_build` | `studio build --undo <build id>` | Understand |
+
+## Course Studio: the backup import queue (FR-S-08, OPS-10), Release 2
+
+The queue and the worker step only; `POST /api/imports` still reads the backup inside the request until the next
+change. Demo step: queue an import of the B8.2 backup, run the worker, show the package and that the upload is gone.
+Bloom level: Analyse.
+
+| What is checked | Requirement | Test (`modules/studio/tests/`) |
+|---|---|---|
+| A queued upload becomes a package of the course, with its audit entry and report, and the upload is removed | FR-S-08, OPS-06, OPS-10 | `test_studio_import_queue_sql.py`: `test_the_worker_makes_the_package_and_removes_the_upload`, `test_an_import_waits_with_its_upload_stored` |
+| A file that cannot be read, or a name that is taken, fails with a sentence and leaves no file | FR-S-08, UI-05 | `test_a_file_that_is_not_a_backup_fails_with_a_sentence`, `test_a_name_that_is_taken_fails_and_leaves_no_file` |
+| A stopped worker's import is taken again, failed after 3 takes; a worker that lost it makes nothing | OPS-10 | `test_an_import_whose_worker_stopped_is_taken_again`, `test_an_import_that_stops_its_worker_three_times_is_failed`, `test_a_worker_that_lost_the_import_makes_no_package` |
+| The worker's account needs each documented grant and cannot create a package by itself | SEC-09 | `test_studio_build_grants_sql.py` |

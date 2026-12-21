@@ -22,7 +22,6 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import UUID
 
-import yaml
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -31,6 +30,7 @@ from studio import messages
 from studio.auth import AccessRefused, Principal
 from studio.config import Settings
 from studio.db import course_links_of
+from studio.import_queue import write_package
 from studio.package_store import Author, Package, PackageStoreError, valid_slug
 from studio.packages_web import (
     PackageWriter,
@@ -44,22 +44,6 @@ from studio.packages_web import (
 from studio.reverse.archive import Limits as BackupLimits
 from studio.reverse.archive import ReverseRefused
 from studio.reverse.importer import ImportResult, import_mbz
-
-
-def _write_package(result: ImportResult, folder: Path, slug: str) -> str:
-    """Write the imported files, with `slug` as the package's own when one was asked for; the slug."""
-    files = dict(result.files)
-    document = yaml.safe_load(files["course.yaml"])
-    if slug:
-        document["course"]["slug"] = slug
-        files["course.yaml"] = yaml.safe_dump(
-            document, allow_unicode=True, sort_keys=False, width=1000
-        )
-    for name, text in files.items():
-        target = folder / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8", newline="")
-    return str(document["course"]["slug"])
 
 
 def _import(
@@ -86,7 +70,7 @@ def _import(
         raise AccessRefused(400, "bad_backup", str(refused)) from None
     folder = work / "package"
     folder.mkdir()
-    name = _write_package(result, folder, slug)
+    name = write_package(result, folder, slug)
     try:
         package = writer.create(
             course_link_id,
