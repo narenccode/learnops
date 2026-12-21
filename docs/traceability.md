@@ -2972,6 +2972,20 @@ not in one transaction; the command's `requested_by` instead of the mentor) each
 | SEC-02, SEC-09: course access and the CSRF check; reading is not a write | `test_another_course_is_not_found_and_nothing_is_queued`, `test_a_write_not_from_the_tools_page_is_refused`, `test_reading_is_not_a_write`, `test_the_route_has_both_checks` | — | Apply |
 | UI-05, OPS-05: no database or one that does not answer is a 503 that says what to do | `test_without_a_database_a_write_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_database_that_does_not_answer_is_writes_down` | — | Apply |
 
+## Grading: the write retry (`modules/grading/grading/web/retry_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_retry_route.py` (no database) and
+`test_web_retry_route_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). Design §6.1, §10.1;
+PRD C3.8. Two deliberate breaks (a `mismatch` attempt allowed to retry; the worker reusing the first
+attempt's key) each failed a test. Not run in the lab; no Retry button on the pages yet.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| PRD C3.8, design §10.1: a refused or unknown write is retried only when a mentor asks, as a new attempt with its own key that the worker checks again; the first attempt stays as it ended | `test_a_refused_write_is_retried_as_a_new_fully_checked_attempt`, `test_an_unknown_write_is_retried_but_one_moodle_already_holds_is_confirmed_instead`, `test_a_retry_key_is_the_approval_key_plus_its_number` | — | Apply |
+| B4 R8, R11, R14: a written, mismatched or already-held write is never resent; only the latest attempt; two clicks queue one job; changed approvals or a stale version are refused | `test_a_written_or_mismatched_write_is_never_retried`, `test_only_the_latest_attempt_is_retried_and_the_next_retry_counts_on`, `test_two_clicks_queue_one_job`, `test_changed_approvals_are_not_a_retry`, `test_a_stale_version_is_not_retried` | — | Apply |
+| OPS-06: the job, the state and one `write.retry` audit entry (ids only) are saved together or not at all | `test_when_the_audit_fails_nothing_is_queued`, `test_the_audit_entry_holds_ids_only` | — | Apply |
+| SEC-02, SEC-09, UI-05: course access, the CSRF check, each refusal with its message, 503 without a database; a bad retry number fails the job before anything | `test_another_course_is_not_found`, `test_another_course_or_an_unknown_attempt_is_not_found`, `test_a_retry_not_from_the_tools_page_is_refused`, `test_the_route_has_both_checks`, `test_each_refusal_has_its_status_and_message`, `test_a_malformed_attempt_id_is_not_found_and_nothing_is_asked`, `test_without_a_database_or_with_one_down_it_is_a_503`, `test_a_retry_answers_with_the_new_job`, `test_the_handler_refuses_a_bad_retry_number_before_anything` | — | Apply |
+
 ## Grading: the draft job, part 2: queuing and the worker command (`modules/grading/grading/jobs/draft_job.py`, `modules/grading/grading/worker.py`), Release 4
 
 Tests in `modules/grading/tests/test_draft_job_postgres.py` (PostgreSQL 16; skipped without

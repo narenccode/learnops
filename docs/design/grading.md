@@ -417,7 +417,7 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 | `/courses/{c}/assignments/{cmid}/confirm` | POST | Body: `b1_idnumber`. The mentor's one-time confirmation, stored in `grading.assignment_key` with one audit entry; refused if the `cmid` is not in the list or either side is already confirmed (§4.1, Q71); added at implementation |
 | `/courses/{c}/submissions/{v}/redraft` | POST | Queues check and draft jobs for a new run |
 | `/courses/{c}/write` | POST | Queues write jobs for versions that are fully approved and not stale |
-| `/courses/{c}/write-attempts/{id}/retry` | POST | Retry after a failed or unknown write (PRD §C3.8), using §10.1 |
+| `/courses/{c}/write-attempts/{id}/retry` | POST | Retry after a failed or unknown write (PRD §C3.8), using §10.1: only the version's latest attempt, ended `refused` or `unknown` (not `needs_mentor_confirmation`, which the mentor confirms), with unchanged approvals; a new attempt with its own key (`<approval key>:r<n>`) that runs every precondition again (owner and peer decision, guide 21 Dec 2026) |
 | `/courses/{c}/flags/{id}/acknowledge` | POST | Mentor acknowledges a similarity flag |
 | `/courses/{c}/jobs` | GET | The status page's job list, newest first, optionally one status (PRD UI-04) |
 | `/courses/{c}/jobs/{id}` | GET | Progress for the status page (PRD UI-04) |
