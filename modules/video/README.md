@@ -588,6 +588,7 @@ service answers:
 
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `GET /bbb-poll`: `{"last_poll": <UTC time or null>}`, when the BigBlueButton poller last finished a poll without error.
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
@@ -625,6 +626,7 @@ lesson folder's slugs (a transcode outside `courses/` is recorded without them).
 python -m video.retention                      # list what is due; changes nothing
 python -m video.retention --check              # exit 1 when something is due
 python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --watch --apply      # the same every RETENTION_INTERVAL_HOURS (24) until stopped
 python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
 python -m video.retention --restore courses/<course>/<module>/<lesson>
 python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
@@ -646,7 +648,21 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 - **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
   after that `--apply` deletes them for good.
 - **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
-- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+- **On a timer:** `video-retention` in `compose.yaml` runs `python -m video.retention --watch --apply`. It is **off by
+  default**: `docker compose --profile retention up -d video-retention`. The first pass runs at once, then every
+  `RETENTION_INTERVAL_HOURS` (default 24, 1 to 168), each with a new database connection. It does what `--apply` does and
+  nothing more: it never removes a lesson (that asks for a typed yes: run `--apply --lessons` by hand), and `--watch` is
+  refused together with `--lessons`, `--check`, `--dry-run`, `--restore` or a `--config` that turns one on. A wrong setting
+  in the first pass ends it with exit 2 (told once); a failure in a later pass is reported (the error's type only) and the
+  next pass tries again. Watch it with `docker compose logs video-retention`; stop it with `docker compose stop video-retention`.
+  **Undo:** stop the service; what a pass deleted is as undoable as with `--apply` (see above).
+  **Seen on the lab, 21 Dec 2026:** with `RETENTION_INTERVAL_HOURS=1` the container (built from this branch) ran for 88 minutes
+  with no restart. Its first pass at start said "Nothing is due." and a second pass followed on its own after the hour, also
+  "Nothing is due."; nothing was removed. The lab media store held only made-up lessons, none old enough to be due, so a pass that
+  deletes something was not seen there.
+- **Not built:** emptying the other folders under `.trash/` (`replaced/`, `superseded/`, the per-lesson copies). They carry no
+  record of when they were put there and the media store cannot list ages, so a rule for "older than N days" needs a design
+  decision first (see `docs/traceability.md`). **NOT VERIFIED** on the lab host or with a real upload server.
 
 ## Approve or discard (C-09, part of FR-V-11)
 
@@ -768,7 +784,7 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
   memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
 - **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
-  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM; the Compose file passes it to `video-worker` (empty means the default of 120 s).
 - **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
   **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
   rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
@@ -801,7 +817,10 @@ after the third the recording is **given up on** and left alone, and its part-wr
   every recording is left until something does.
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
-- **Not built:** showing the last poll on the status page.
+- **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
+  read from that row by `GET /bbb-poll` (any signed-in mentor or administrator; one time for the whole site, no course data).
+  Seen on the lab on 21 Dec 2026 through the gateway, signed in as a mentor: the list says nothing has been checked yet and
+  `GET /bbb-poll` answers `{"last_poll":null}`. The state with a time was not seen: it needs a finished poll (waits for the BBB fix).
 
 **As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
 default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and

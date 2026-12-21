@@ -27,7 +27,10 @@ export const strings = {
   importName: "Name for the imported package (optional)",
   importFile: "Moodle backup file (.mbz)",
   importButton: "Import",
-  importing: "Importing… This can take a while for a large backup.",
+  importing: "Sending the backup…",
+  importQueued: "Waiting to be read. This page updates by itself.",
+  importRunning:
+    "Reading the backup. A large one can take a few minutes. This page updates by itself.",
   importMissing: "Choose a .mbz file, then choose Import.",
   importDone: "Made the package {name}: {sections} sections, {activities} activities.",
   importHasProblems: "Fix the problems listed below before you build this package.",

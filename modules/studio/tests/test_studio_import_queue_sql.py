@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import logging
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+import yaml
 from media_storage.base import StorageError
 from media_storage.local import LocalStore
 
@@ -335,3 +337,29 @@ def test_an_import_that_was_not_queued_leaves_no_upload(world: World) -> None:
         )
     assert one(world.db, "SELECT count(*) FROM studio.import_job") == 0
     assert uploads(world) == []
+
+
+def test_a_name_asked_for_is_also_the_one_in_course_yaml(world: World) -> None:
+    job_id = world.queued(slug="my-course")
+    world.run()
+    package_id = world.job(job_id)[3]
+    found = import_queue.find_import(world.db, job_id)
+    assert found is not None
+    assert (found.state, found.package_id, found.slug) == (
+        "done",
+        package_id,
+        "my-course",
+    )
+    assert found.summary is not None and found.summary["sections"] == 4
+    key = one(
+        world.db,
+        "SELECT storage_path FROM studio.package_version WHERE package_id = %s",
+        package_id,
+    )
+    with zipfile.ZipFile(world.tmp_path / "store" / key) as stored:
+        course = yaml.safe_load(stored.read("course.yaml"))
+    assert course["course"]["slug"] == "my-course"
+
+
+def test_a_job_that_is_not_there_is_none(world: World) -> None:
+    assert import_queue.find_import(world.db, uuid4()) is None

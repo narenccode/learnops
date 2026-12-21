@@ -151,6 +151,9 @@ GRANT SELECT, INSERT ON studio.package_version TO studio_app;
 GRANT SELECT ON studio.build TO studio_app;
 GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.build TO studio_app;
 GRANT INSERT ON shared.audit_log TO studio_app;
+GRANT SELECT ON studio.import_job TO studio_app;
+GRANT INSERT (id, course_link_id, slug, upload_path, requested_by_iss, requested_by_sub, context_id)
+    ON studio.import_job TO studio_app;
 ```
 
 The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
@@ -437,7 +440,7 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` (above) writes it to
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) queues a backup for the worker, which stores what it makes; the command `studio import-mbz` (above) writes it to
 a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
@@ -534,10 +537,10 @@ failed, and the row records it (`upload_removed`): if a worker stops in between,
 file, a later poll of any worker removes it. One exception: if the database connection fails while an import is being
 queued, so that it is unknown whether the job was committed, the upload is kept, because a queued job needs it. If the
 job was not committed, its `imports/<id>/` folder has no row in `studio.import_job` and nothing removes it; an
-administrator may delete such a folder. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
-queue in the next change.
+administrator may delete such a folder.
 
-**Upgrade.** Run migration `0005_import_queue` and add the three grants above **before** starting the new worker.
+**Upgrade.** Run migration `0005_import_queue` and add the grants above and the two `studio.import_job` grants of the web account
+**before** starting the new code.
 Without them each poll logs a failure and the worker waits between polls.
 
 ### Recording a restore result (FR-S-09, design item 40)
@@ -578,30 +581,26 @@ undone under Database below.
 
 ## Importing a Moodle backup over the web (FR-S-08)
 
-`POST /api/imports` takes a `.mbz` as the raw body and stores the package the import makes, for a mentor of the launch
-course or an administrator. The checks and limits are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
-`STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`; CSRF token and Origin). `?slug=` names the package; without it the
-slug made from the course's short name is used.
+`POST /api/imports` takes a `.mbz` as the raw body and queues it for the worker, for a mentor of the launch course or an
+administrator. The checks and limits of the upload are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
+CSRF token and Origin); the worker applies `STUDIO_MAX_UNZIPPED_MB` and `STUDIO_MAX_ZIP_ENTRIES`. `?slug=` names the
+package; without it the slug made from the course's short name is used.
 
-- **201:** `{"package", "ok", "sections", "activities", "report"}`. The package is stored even when `ok` is false, so that
-  it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
-- **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
+- **202:** `{"id", "state": "queued"}`, with an audit entry `import.request`.
+- **`GET /api/imports/{id}`** (mentor of that course, or administrator): `{"id", "state", "messages", "result"}`.
+  `state` is `queued`, `running`, `done` or `failed`. `done` has `result` = `{"package": {"id", "slug"}, "ok",
+  "sections", "activities", "report"}`; the package is stored even when `ok` is false, so that it can be corrected, and
+  `report` lists every item left out or changed, as `{kind, place, message}`. `failed` says why in `messages` (a file
+  that is not a backup, a limit, a name that is taken); nothing is stored.
+- **The worker must be running.** Without it an import stays `queued`.
 - **Undo.** No route removes a package yet.
-- **OPS-10 exception (guide, issue 112, 20 December 2026, Release 2).** The backup is read inside the request (in a
-  thread) instead of by a worker. The upload, unpacked-size and entry-count limits above stay. If it proves too slow or
-  takes too much memory it moves to a worker.
-- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`; storing
-  the package and the network are not included):
-
-  | Backup | Activities | Text | Time | Peak Python memory |
-  |---|---|---|---|---|
-  | 0.1 MB | 32 | 0.3 MB | 0.1 s | 2 MB |
-  | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
-  | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
-
-  Not verified: a real large course, the route as a whole, or several imports at once.
-- **Page:** "Import a Moodle backup" on the package list sends the file, shows the counts and every item of `report`, links
-  to the new package and reads the list again.
+- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`): up to
+  130 s and 727 MB of peak memory at the limits (`docs/releases/r2.md`). That is why the import is a job (PRD OPS-10).
+  Give the worker that much memory. Keep `STUDIO_WORKER_LEASE_SECONDS` as it is: the lease is renewed while a backup is
+  read. Not verified: a real large course, or several imports at once.
+- **Page:** "Import a Moodle backup" on the package list sends the file, waits for the worker, shows the counts and
+  every item of `report`, links to the new package and reads the list again. Leaving the page stops the waiting, not the
+  import: the package appears in the list when it is made.
 
 ## Validation of stored versions (FR-S-03, part)
 
