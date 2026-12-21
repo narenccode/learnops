@@ -531,7 +531,10 @@ It reads the stored upload, writes the package and finishes through `studio.comp
 its audit entry and the job's `done` in one transaction, only for an import this worker holds; so the worker's account
 still cannot create a package or write in `shared` on its own. The upload is removed after the import ends, done or
 failed, and the row records it (`upload_removed`): if a worker stops in between, or the storage cannot delete the
-file, a later poll of any worker removes it. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
+file, a later poll of any worker removes it. One exception: if the database connection fails while an import is being
+queued, so that it is unknown whether the job was committed, the upload is kept, because a queued job needs it. If the
+job was not committed, its `imports/<id>/` folder has no row in `studio.import_job` and nothing removes it; an
+administrator may delete such a folder. **Not used yet:** `POST /api/imports` still reads the backup inside the request (below); it moves to this
 queue in the next change.
 
 **Upgrade.** Run migration `0005_import_queue` and add the three grants above **before** starting the new worker.

@@ -140,10 +140,16 @@ def request_import(
             "storage_failed", messages.STORE_STORAGE_FAILED
         ) from None
     values = (job_id, course_link_id, slug, key, author.iss, author.sub, context_id)
+    written = False  # the insert ran; only COMMIT is left
     try:
-        connection.execute(_INSERT, values)
+        with connection.transaction():
+            connection.execute(_INSERT, values)
+            written = True
     except psycopg.Error:
-        forget_stored(store, key)
+        if not written:
+            forget_stored(store, key)  # rolled back: no row needs the file
+        # An error while COMMIT itself ran may have committed (the reply was lost). Then the job
+        # exists and needs its file, so the file stays, as for a package (`create_package`).
         raise PackageStoreError(
             "database_unavailable", messages.STORE_DATABASE_FAILED
         ) from None

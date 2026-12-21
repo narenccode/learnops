@@ -9,9 +9,12 @@ from __future__ import annotations
 import io
 import logging
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
+import psycopg
 import pytest
 from media_storage.base import StorageError
 from media_storage.local import LocalStore
@@ -20,7 +23,7 @@ from studio import import_queue, messages
 from studio.backup import build_mbz
 from studio.config import Settings
 from studio.logs import configure_logging
-from studio.package_store import Author
+from studio.package_store import Author, PackageStoreError
 from test_package_store import B82
 from test_studio_migration import ISS, needs_database, one
 
@@ -264,3 +267,71 @@ def test_an_upload_the_storage_cannot_delete_is_tried_again(
     monkeypatch.undo()
     world.run()
     assert removed(world, job_id) is True
+
+
+# --- queuing an import when the database fails (review of #569) ---------------------------------------
+
+
+class ReplyLost:
+    """A connection that loses the reply: the insert is committed, and then the caller gets an error."""
+
+    def __init__(self, db: Any) -> None:
+        self.db = db
+        self.in_transaction = False
+
+    def execute(self, *args: Any) -> Any:
+        result = self.db.execute(*args)
+        if not self.in_transaction:  # autocommit: the statement is its own commit
+            raise psycopg.OperationalError("connection lost")
+        return result
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        self.in_transaction = True
+        with self.db.transaction():
+            yield
+        raise psycopg.OperationalError("connection lost")
+
+
+def uploads(world: World) -> list[Path]:
+    return list((world.tmp_path / "store").rglob("upload.mbz"))
+
+
+def backup(world: World) -> Path:
+    archive = world.tmp_path / "upload.mbz"
+    archive.write_bytes(build_mbz(B82, now=NOW))
+    return archive
+
+
+def test_a_queued_import_keeps_its_upload_when_the_commit_reply_is_lost(
+    world: World,
+) -> None:
+    with pytest.raises(PackageStoreError):
+        import_queue.request_import(
+            ReplyLost(world.db),  # type: ignore[arg-type]
+            world.store,
+            world.link,
+            "from-backup",
+            backup(world),
+            AUTHOR,
+            context_id="42",
+        )
+    job_id = one(world.db, "SELECT id FROM studio.import_job")
+    assert world.has_file(world.job(job_id)[4])
+    assert world.run() is True
+    assert world.job(job_id)[0] == "done"
+
+
+def test_an_import_that_was_not_queued_leaves_no_upload(world: World) -> None:
+    with pytest.raises(PackageStoreError):
+        import_queue.request_import(
+            world.db,
+            world.store,
+            uuid4(),  # no such course: the insert is rolled back
+            "from-backup",
+            backup(world),
+            AUTHOR,
+            context_id="42",
+        )
+    assert one(world.db, "SELECT count(*) FROM studio.import_job") == 0
+    assert uploads(world) == []
