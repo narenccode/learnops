@@ -104,20 +104,24 @@ or the reverse, and no call can miss the shared log.
 
 ## Hosted providers (PRD B5.2; guide, 21 Dec 2026)
 
-`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini` or `groq`, `MODEL_NAME` (that provider's
+`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini`, `groq`, `mistral` or `openrouter`, `MODEL_NAME` (that provider's
 model) and `MODEL_HOSTED_API_KEY`. `create_provider()` builds the chosen one
 (`hosted_transports.py`) and refuses to start when the vendor is missing or unknown, or the key is
-empty. Each uses its official SDK (`google-genai`, `groq`; both Apache-2.0), imported only when chosen,
-with the SDK's own retries off: one call is one request. The prompt is the system instruction, the
-inputs are the user message (JSON), temperature 0, and JSON matching the output schema is asked for;
-the interface still validates it and retries once.
+empty. Each uses its official SDK (`google-genai`, `groq`, `mistralai`; OpenRouter documents the `openai` SDK
+pointed at `https://openrouter.ai/api/v1`; all Apache-2.0), imported only when chosen,
+with the SDK's own retries off: one call is one request. OpenRouter requests also set
+`provider.allow_fallbacks=false`, so a provider failure is not routed to another provider. The
+prompt is the system instruction, the inputs are the user message (JSON), temperature 0, and JSON
+matching the output schema is asked for; the interface still validates it and retries once.
 
 - **No fallback.** A failure says which provider failed and to check it or change
   `MODEL_HOSTED_VENDOR`; the call is never sent to another provider.
 - **Cost** is `null` (free keys bill nothing; never 0). Paid use only with the guide's capped key.
 - **Data:** only fictional test data (B8.4, t001; never B8.5). What each provider does with it is in
   `docs/data-map.md`. Gemini's free tier lets Google use prompts and answers to improve its products;
-  for Groq, turn on zero data retention in the console.
+  for Groq, turn on zero data retention in the console; for Mistral, turn off "Anonymous improvement
+  data" (Admin panel, Privacy); for OpenRouter, turn on the training opt-out and zero data retention
+  routing in its privacy settings (separate settings for free and paid models).
 - **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
 - **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
 
@@ -136,7 +140,7 @@ It is tested against a fake HTTP server only; the first run on the lab with a re
 **NOT VERIFIED** (decision 0032, gate 2). On the lab CPU a 30,000-token prompt takes tens of minutes, so
 `MODEL_TIMEOUT_S` has to be set well above its default of 120 there.
 
-**Hosted.** Gemini and Groq are built (above), tested with fake SDK clients only
+**Hosted.** Gemini, Groq, Mistral and OpenRouter are built (above), tested with fake SDK clients only
 (`tests/test_hosted_transports.py`). Q19 was decided on 21 Dec 2026: free API keys for the demo, three or
 four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
 class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
@@ -248,7 +252,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_NAME` | The model, for local and hosted. The fake keeps its fixed `fake-model` name. |
 | `MODEL_LOCAL_URL` | Local provider endpoint: the address of the lab model service, for example `http://video-model:8080` (no path, key or query) |
 | `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
-| `MODEL_HOSTED_API_KEY` | Reserved for the real hosted transport (Q19). Nothing reads it yet. |
+| `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
+| `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
 
 No key or token is ever stored in the repository.
 
@@ -304,7 +309,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Item | Waiting for |
 |---|---|
 | A run of the real local transport against the lab model service and a lecture-sized prompt (a 30,000-token prompt takes tens of minutes on the lab CPU), and the lab value of `MODEL_TIMEOUT_S` | Lab gate 2 run (decision 0032) |
-| Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
+| Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
 | Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

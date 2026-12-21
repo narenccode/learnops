@@ -1,7 +1,7 @@
-"""The hosted transports (PRD B5.2; guide, 21 Dec 2026): Gemini and Groq, chosen by setting.
+"""The hosted transports (PRD B5.2; guide, 21 Dec 2026): Gemini, Groq, Mistral and OpenRouter, chosen by setting.
 
 No test reaches a provider: each SDK client is a fake that records the request. The real SDKs are
-imported only when a provider is chosen, so these tests need neither SDK nor a key.
+imported only when a provider is chosen, so these tests need no SDK and no key.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from model_interface.hosted_transports import (
     BadAnswerError,
     GeminiTransport,
     GroqTransport,
+    MistralTransport,
+    OpenRouterTransport,
     hosted_transport_from_env,
     vendor_from_env,
 )
@@ -41,6 +43,7 @@ CALL = {
 class FakeGroq:
     def __init__(self, answer: Any = None, error: Exception | None = None) -> None:
         self.sent: dict[str, Any] = {}
+        self.calls = 0
         self.error = error
         self.answer = answer or SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content='{"score": 4}'))],
@@ -49,6 +52,7 @@ class FakeGroq:
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(self, **request: Any) -> Any:
+        self.calls += 1
         self.sent = request
         if self.error is not None:
             raise self.error
@@ -183,9 +187,11 @@ def test_a_failed_provider_is_named_with_the_setting_to_change_and_nothing_else_
 # --- settings ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", ["", "openai", "fake"])
+@pytest.mark.parametrize("value", ["", "openai", "fake", "mistral-ai"])
 def test_an_unknown_or_missing_vendor_is_refused(value: str) -> None:
-    with pytest.raises(ConfigError, match="MODEL_HOSTED_VENDOR.*gemini, groq"):
+    with pytest.raises(
+        ConfigError, match="MODEL_HOSTED_VENDOR.*gemini, groq, mistral, openrouter"
+    ):
         vendor_from_env({"MODEL_HOSTED_VENDOR": value})
 
 
@@ -199,15 +205,15 @@ def test_a_missing_key_is_refused_before_any_sdk_is_imported(
         )
 
 
-@pytest.mark.parametrize("vendor", ["groq", "gemini"])
+@pytest.mark.parametrize("vendor", ["groq", "gemini", "mistral", "openrouter"])
 def test_only_the_chosen_vendor_s_client_is_built_with_the_key(
     monkeypatch: pytest.MonkeyPatch, vendor: str
 ) -> None:
     built: list[tuple[str, str]] = []
-    monkeypatch.setattr(hosted, "_groq_client", lambda key: built.append(("groq", key)))
-    monkeypatch.setattr(
-        hosted, "_gemini_client", lambda key: built.append(("gemini", key))
-    )
+    for name in ("groq", "gemini", "mistral", "openrouter"):
+        monkeypatch.setattr(
+            hosted, f"_{name}_client", lambda key, name=name: built.append((name, key))
+        )
     chosen, transport = hosted_transport_from_env(
         {"MODEL_HOSTED_VENDOR": vendor.upper(), "MODEL_HOSTED_API_KEY": KEY}
     )
@@ -285,3 +291,86 @@ def test_the_real_sdk_accepts_retries_off() -> None:
         timeout=1000, retry_options=types.HttpRetryOptions(attempts=1)
     )
     assert options.retry_options.attempts == 1
+
+
+# --- Mistral and OpenRouter -------------------------------------------------------------------
+
+
+class FakeMistral:
+    def __init__(self, answer: Any = None) -> None:
+        self.sent: dict[str, Any] = {}
+        self.answer = answer or SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content='{"score": 3}'))],
+            usage=SimpleNamespace(prompt_tokens=70, completion_tokens=6),
+        )
+        self.chat = SimpleNamespace(complete=self._complete)
+
+    def _complete(self, **request: Any) -> Any:
+        self.sent = request
+        return self.answer
+
+
+NO_RETRY_STAND_IN = object()
+
+
+def test_mistral_gets_one_json_request_with_retries_off_and_the_timeout_in_ms() -> None:
+    client = FakeMistral()
+    transport = MistralTransport(client, no_retry=NO_RETRY_STAND_IN)
+    reply = transport.complete(**CALL)  # type: ignore[arg-type]
+    sent = client.sent
+    assert sent["model"] == "m-1" and sent["temperature"] == 0
+    assert sent["random_seed"] == hosted.SEED and sent["stream"] is False
+    assert sent["response_format"] == {"type": "json_object"}
+    assert sent["retries"] is NO_RETRY_STAND_IN and sent["timeout_ms"] == 30000
+    system, user = sent["messages"]
+    assert (
+        system["role"] == "system"
+        and json.dumps(SCHEMA, sort_keys=True) in system["content"]
+    )
+    assert user == {"role": "user", "content": json.dumps(INPUTS, sort_keys=True)}
+    assert (reply.text, reply.input_tokens, reply.output_tokens) == (
+        '{"score": 3}',
+        70,
+        6,
+    )
+    assert reply.cost_estimate is None and repr(transport) == "MistralTransport()"
+
+
+def test_a_mistral_answer_without_text_is_an_error() -> None:
+    empty = FakeMistral(SimpleNamespace(choices=[], usage=None))
+    with pytest.raises(BadAnswerError):
+        MistralTransport(empty, no_retry=NO_RETRY_STAND_IN).complete(**CALL)  # type: ignore[arg-type]
+
+
+def test_openrouter_disables_provider_fallbacks_in_its_chat_request() -> None:
+    groq, openrouter = FakeGroq(), FakeGroq()
+    GroqTransport(groq).complete(**CALL)  # type: ignore[arg-type]
+    reply = OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
+    assert openrouter.sent.pop("extra_body") == {"provider": {"allow_fallbacks": False}}
+    assert openrouter.sent == groq.sent and reply.text == '{"score": 4}'
+    assert repr(OpenRouterTransport(openrouter)) == "OpenRouterTransport()"
+
+
+def test_a_failed_openrouter_request_is_sent_once_with_provider_fallbacks_disabled() -> (
+    None
+):
+    openrouter = FakeGroq(error=RuntimeError("provider unavailable"))
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
+    assert openrouter.calls == 1
+    assert openrouter.sent["extra_body"] == {"provider": {"allow_fallbacks": False}}
+
+
+def test_the_real_mistral_client_is_built_with_retries_off() -> None:
+    pytest.importorskip("mistralai.client")
+    client = hosted._mistral_client(KEY)
+    assert client.sdk_configuration.retry_config.strategy == "none"
+    retries = MistralTransport(client)._retries()
+    assert retries.strategy == "none" and retries.retry_connection_errors is False
+
+
+def test_the_real_openrouter_client_points_at_openrouter_with_retries_off() -> None:
+    pytest.importorskip("openai")
+    client = hosted._openrouter_client(KEY)
+    assert str(client.base_url).rstrip("/") == hosted.OPENROUTER_BASE_URL
+    assert client.max_retries == 0

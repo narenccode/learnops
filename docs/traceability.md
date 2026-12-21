@@ -1149,7 +1149,7 @@ test run, and `PostgresCallLogger` writes the records to the table (section belo
 | Rule | PRD | Waiting for |
 |---|---|---|
 | Real local endpoint request | B5.2 | Q19 (lab endpoint protocol) |
-| Real hosted API call through the provider's official SDK (`HostedProvider` exists; no real `HostedTransport`) | B5.2 | Q19 decided 21 Dec 2026 (free keys for the demo, three or four providers by setting, no fallback). Gemini and Groq built with fake SDK clients (`libs/model_interface/tests/test_hosted_transports.py`); no real call yet; Mistral and OpenRouter not built |
+| Real hosted API call through the provider's official SDK (`HostedProvider` exists; no real `HostedTransport`) | B5.2 | Q19 decided 21 Dec 2026 (free keys for the demo, three or four providers by setting, no fallback). Gemini, Groq, Mistral and OpenRouter built with fake SDK clients, SDK retries off checked against the real SDKs (`libs/model_interface/tests/test_hosted_transports.py`); no real call yet |
 | Timeouts, transport retries and the budget guard | — | Design proposals only (grading.md §4.2) |
 | Task schemas as Pydantic models | Root `CLAUDE.md` §6 ("Pydantic models for every contract and API payload"); PRD B5.1 allows "JSON Schema / Pydantic model" | OPEN DECISION for the guide: JSON Schema is used meanwhile. Adding Pydantic (planned 2.14.1, grading.md §8) changes `requirements-dev.txt`, owned by Students 1 and 2 and the guide |
 
@@ -2972,6 +2972,20 @@ not in one transaction; the command's `requested_by` instead of the mentor) each
 | SEC-02, SEC-09: course access and the CSRF check; reading is not a write | `test_another_course_is_not_found_and_nothing_is_queued`, `test_a_write_not_from_the_tools_page_is_refused`, `test_reading_is_not_a_write`, `test_the_route_has_both_checks` | — | Apply |
 | UI-05, OPS-05: no database or one that does not answer is a 503 that says what to do | `test_without_a_database_a_write_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_a_database_that_does_not_answer_is_writes_down` | — | Apply |
 
+## Grading: the write retry (`modules/grading/grading/web/retry_route.py`), Release 4
+
+Tests in `modules/grading/tests/test_web_retry_route.py` (no database) and
+`test_web_retry_route_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). Design §6.1, §10.1;
+PRD C3.8. Two deliberate breaks (a `mismatch` attempt allowed to retry; the worker reusing the first
+attempt's key) each failed a test. Not run in the lab; no Retry button on the pages yet.
+
+| Requirement | Test(s) | Demo step | Bloom level |
+|---|---|---|---|
+| PRD C3.8, design §10.1: a refused or unknown write is retried only when a mentor asks, as a new attempt with its own key that the worker checks again; the first attempt stays as it ended | `test_a_refused_write_is_retried_as_a_new_fully_checked_attempt`, `test_an_unknown_write_is_retried_but_one_moodle_already_holds_is_confirmed_instead`, `test_a_retry_key_is_the_approval_key_plus_its_number` | — | Apply |
+| B4 R8, R11, R14: a written, mismatched or already-held write is never resent; only the latest attempt; two clicks queue one job; changed approvals or a stale version are refused | `test_a_written_or_mismatched_write_is_never_retried`, `test_only_the_latest_attempt_is_retried_and_the_next_retry_counts_on`, `test_two_clicks_queue_one_job`, `test_changed_approvals_are_not_a_retry`, `test_a_stale_version_is_not_retried` | — | Apply |
+| OPS-06: the job, the state and one `write.retry` audit entry (ids only) are saved together or not at all | `test_when_the_audit_fails_nothing_is_queued`, `test_the_audit_entry_holds_ids_only` | — | Apply |
+| SEC-02, SEC-09, UI-05: course access, the CSRF check, each refusal with its message, 503 without a database; a bad retry number fails the job before anything | `test_another_course_is_not_found`, `test_another_course_or_an_unknown_attempt_is_not_found`, `test_a_retry_not_from_the_tools_page_is_refused`, `test_the_route_has_both_checks`, `test_each_refusal_has_its_status_and_message`, `test_a_malformed_attempt_id_is_not_found_and_nothing_is_asked`, `test_without_a_database_or_with_one_down_it_is_a_503`, `test_a_retry_answers_with_the_new_job`, `test_the_handler_refuses_a_bad_retry_number_before_anything` | — | Apply |
+
 ## Grading: the draft job, part 2: queuing and the worker command (`modules/grading/grading/jobs/draft_job.py`, `modules/grading/grading/worker.py`), Release 4
 
 Tests in `modules/grading/tests/test_draft_job_postgres.py` (PostgreSQL 16; skipped without
@@ -3177,6 +3191,22 @@ checked on the lab, not by this test.
 | Off by default; no published port; one internal network shared only with the Video worker | decision 0031 (gate 3); PRD OPS-10 | `modules/video/tests/test_video_compose_speech.py`: `test_it_is_off_unless_the_speech_profile_is_asked_for`, `test_it_publishes_no_port_and_does_not_use_the_host_network`, `test_it_is_on_exactly_one_internal_network_and_only_the_worker_shares_it` |
 | CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0031 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only`, `test_the_thread_count_follows_the_cpu_cap` |
 | Built from the pinned commit, which is checked; no ffmpeg, no model download, not root | decision 0031; decision 0026 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_has_no_ffmpeg_no_model_and_does_not_run_as_root` |
+
+## Lab model service in Compose (FR-V-05, FR-V-06, part; decision 0032)
+
+`video-model` in `compose.yaml`, `modules/video/docker/model/Dockerfile` and `fetch_weights.py`. The image was built once on the lab (2026-12-19, decision 0032 "Build check"); that build downloaded an unpinned web UI, the Dockerfile is corrected and the rebuild on the lab passed (no download, 0 assets embedded, commit `7b923e6`). **NOT VERIFIED:** the
+service has not been started and no weights were downloaded; the tests read the files and check the fetcher on temporary files only. Nothing calls
+the service yet (the model transport is a later pull request). Gates 1 to 3 of the decision are checked on the lab, not by these tests.
+
+| Rule | Source | Test(s) |
+|---|---|---|
+| Off by default; no published port; one internal network shared only with the Video worker | decision 0032 (gate 3) | `test_it_is_off_unless_the_model_profile_is_asked_for`, `test_it_publishes_no_port_and_does_not_use_the_host_network`, `test_it_is_on_exactly_one_internal_network_and_only_the_worker_shares_it` |
+| CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0032 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only` |
+| No web page, no slots, no metrics, no login flag; context 32,768, one request, threads follow the cap; the server's own memory prompt cache is off (`--cache-ram 0`, because its default is as big as the cap and the kernel killed the server for memory on 21 December) | decision 0032 | `test_the_server_has_no_web_page_slots_or_metrics_and_no_login_flag`, `test_the_context_parallelism_and_threads_follow_decision_0032`, `test_the_servers_memory_prompt_cache_is_off` |
+| Built from the pinned commit, which is checked; server only, no web app, no model, not root | decision 0032; C-11 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_builds_only_the_server_has_no_model_and_is_not_root`, `test_the_health_check_uses_bash_and_the_image_installs_it` |
+| The worker is on the model network and passes `MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL` (empty unless set) | decision 0032 | `test_the_worker_is_on_the_model_network_and_passes_the_model_settings` |
+| Both weight files kept only with the right size and SHA-256; a bad download is deleted; a good file is not fetched again; pinned revision and publisher address | decision 0032 | `test_the_two_weight_files_and_their_checks_are_those_of_the_decision`, `test_a_wrong_size_is_refused_before_hashing`, `test_a_wrong_hash_is_refused`, `test_a_bad_download_is_deleted_not_kept`, `test_a_good_download_is_kept_and_an_existing_good_file_is_not_fetched_again`, `test_the_download_address_is_the_publishers_repository_at_the_pinned_revision` |
+| `fetch_weights.py` takes `--config FILE` (YAML keys `folder`, `dry-run`, `check`); the command line wins; an unknown key, a wrong type, a repeated key, a missing or unreadable file, no folder, or `--dry-run` with `--check` is exit 2 and changes nothing; a folder that is a file is exit 2 | OPS-05, decision 0020 | `test_the_folder_and_the_mode_can_come_from_a_config_file`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_is_exit_2_and_changes_nothing`, `test_a_missing_config_file_is_exit_2`, `test_no_folder_from_either_source_is_exit_2`, `test_dry_run_and_check_together_are_refused_from_any_source`, `test_a_folder_that_is_a_file_is_exit_2_not_a_traceback` |
 
 ## Local speech transport (FR-M-02, FR-V-04; decision 0031)
 

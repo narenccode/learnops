@@ -204,6 +204,20 @@ class Approved:
         return comment_text(self.criteria, self.scores, self.feedback)
 
 
+RETRY_MARK: Final = ":r"
+
+
+def attempt_key(base: str, retry: int) -> str:
+    """The attempt's idempotency key: the approval's key, plus `:r<n>` for the n-th retry a mentor asked
+    for (design §6.1 retry route, §10.1). A retry is a new attempt that runs every precondition again."""
+    return base if retry == 0 else f"{base}{RETRY_MARK}{retry}"
+
+
+def base_key(key: str) -> str:
+    """The approval's key an attempt key was made from (the key itself has no `:r`)."""
+    return key.partition(RETRY_MARK)[0]
+
+
 def comment_text(
     criteria: Sequence[Criterion],
     scores: Mapping[str, Decimal],
@@ -384,10 +398,12 @@ def write_version(
     *,
     gate: SendGate | None = None,
     lost_after: float = LOST_AFTER_S,
+    retry: int = 0,
 ) -> str:
     """Write one approved version and return the attempt's status (design §10.1).
 
-    `gate` is the one `client`'s transport asks before the send (`write_handler` wires both)."""
+    `gate` is the one `client`'s transport asks before the send (`write_handler` wires both).
+    `retry` is the n-th retry a mentor asked for: a new attempt with its own key, same checks."""
     try:
         plan = check_preconditions(client, database, course_id, version_id)
     except SubmissionChanged:
@@ -418,7 +434,10 @@ def write_version(
         raise NotWritable(
             "lease_lost"
         )  # the runner gave up on this job: record nothing
-    attempt, existing = _intent(database, approved, intended, _previous(plan.before))
+    key = attempt_key(approved.key, retry)
+    attempt, existing = _intent(
+        database, approved, intended, _previous(plan.before), key
+    )
     if attempt is not None and gate is not None:
         gate.attempt = attempt
     if attempt is None:
@@ -521,8 +540,10 @@ def _intent(
     approved: Approved,
     intended: Mapping[str, Any],
     previous: Mapping[str, Any] | None = None,
+    key: str | None = None,
 ) -> tuple[uuid.UUID | None, tuple[uuid.UUID, str, float]]:
     """The new attempt's id; or None and the existing attempt (id, status, age in seconds)."""
+    key = approved.key if key is None else key
     with database.transaction():
         row = database.execute(
             "INSERT INTO grading.write_attempt (version_id, draft_set_id, idempotency_key, "
@@ -531,7 +552,7 @@ def _intent(
             (
                 approved.version_id,
                 approved.draft_set_id,
-                approved.key,
+                key,
                 json.dumps(intended),
                 json.dumps(dict(approved.snapshot)),
                 None if previous is None else json.dumps(dict(previous)),
@@ -546,7 +567,7 @@ def _intent(
         earlier = database.execute(
             "SELECT id, status, extract(epoch FROM now() - created_at) FROM grading.write_attempt "
             "WHERE idempotency_key = %s FOR UPDATE",
-            (approved.key,),
+            (key,),
         ).fetchone()
     return None, (earlier[0], str(earlier[1]), float(earlier[2]))
 
@@ -650,7 +671,8 @@ def write_handler(
 
     def handle(context: JobContext) -> None:
         job = context.job
-        if job.version_id is None:
+        retry = job.payload.get("retry", 0)
+        if job.version_id is None or type(retry) is not int or retry < 0:
             raise Failed("bad_payload")
         try:
             site = load_site(job.site_id, environ)
@@ -672,6 +694,7 @@ def write_handler(
                 job.version_id,
                 gate=gate,
                 lost_after=lost_after,
+                retry=retry,
             )
         except NotWritable as refused:
             raise Failed(refused.code) from None
