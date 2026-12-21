@@ -626,6 +626,7 @@ lesson folder's slugs (a transcode outside `courses/` is recorded without them).
 python -m video.retention                      # list what is due; changes nothing
 python -m video.retention --check              # exit 1 when something is due
 python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --watch --apply      # the same every RETENTION_INTERVAL_HOURS (24) until stopped
 python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
 python -m video.retention --restore courses/<course>/<module>/<lesson>
 python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
@@ -647,7 +648,21 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 - **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
   after that `--apply` deletes them for good.
 - **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
-- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+- **On a timer:** `video-retention` in `compose.yaml` runs `python -m video.retention --watch --apply`. It is **off by
+  default**: `docker compose --profile retention up -d video-retention`. The first pass runs at once, then every
+  `RETENTION_INTERVAL_HOURS` (default 24, 1 to 168), each with a new database connection. It does what `--apply` does and
+  nothing more: it never removes a lesson (that asks for a typed yes: run `--apply --lessons` by hand), and `--watch` is
+  refused together with `--lessons`, `--check`, `--dry-run`, `--restore` or a `--config` that turns one on. A wrong setting
+  in the first pass ends it with exit 2 (told once); a failure in a later pass is reported (the error's type only) and the
+  next pass tries again. Watch it with `docker compose logs video-retention`; stop it with `docker compose stop video-retention`.
+  **Undo:** stop the service; what a pass deleted is as undoable as with `--apply` (see above).
+  **Seen on the lab, 21 Dec 2026:** with `RETENTION_INTERVAL_HOURS=1` the container (built from this branch) ran for 88 minutes
+  with no restart. Its first pass at start said "Nothing is due." and a second pass followed on its own after the hour, also
+  "Nothing is due."; nothing was removed. The lab media store held only made-up lessons, none old enough to be due, so a pass that
+  deletes something was not seen there.
+- **Not built:** emptying the other folders under `.trash/` (`replaced/`, `superseded/`, the per-lesson copies). They carry no
+  record of when they were put there and the media store cannot list ages, so a rule for "older than N days" needs a design
+  decision first (see `docs/traceability.md`). **NOT VERIFIED** on the lab host or with a real upload server.
 
 ## Approve or discard (C-09, part of FR-V-11)
 
