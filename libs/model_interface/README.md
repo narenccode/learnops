@@ -104,10 +104,11 @@ or the reverse, and no call can miss the shared log.
 
 ## Hosted providers (PRD B5.2; guide, 21 Dec 2026)
 
-`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini` or `groq`, `MODEL_NAME` (that provider's
+`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini`, `groq`, `mistral` or `openrouter`, `MODEL_NAME` (that provider's
 model) and `MODEL_HOSTED_API_KEY`. `create_provider()` builds the chosen one
 (`hosted_transports.py`) and refuses to start when the vendor is missing or unknown, or the key is
-empty. Each uses its official SDK (`google-genai`, `groq`; both Apache-2.0), imported only when chosen,
+empty. Each uses its official SDK (`google-genai`, `groq`, `mistralai`; OpenRouter documents the `openai` SDK
+pointed at `https://openrouter.ai/api/v1`; all Apache-2.0), imported only when chosen,
 with the SDK's own retries off: one call is one request. The prompt is the system instruction, the
 inputs are the user message (JSON), temperature 0, and JSON matching the output schema is asked for;
 the interface still validates it and retries once.
@@ -117,7 +118,9 @@ the interface still validates it and retries once.
 - **Cost** is `null` (free keys bill nothing; never 0). Paid use only with the guide's capped key.
 - **Data:** only fictional test data (B8.4, t001; never B8.5). What each provider does with it is in
   `docs/data-map.md`. Gemini's free tier lets Google use prompts and answers to improve its products;
-  for Groq, turn on zero data retention in the console.
+  for Groq, turn on zero data retention in the console; for Mistral, turn off "Anonymous improvement
+  data" (Admin panel, Privacy); for OpenRouter, turn on the training opt-out and zero data retention
+  routing in its privacy settings (separate settings for free and paid models).
 - **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
 - **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
 
@@ -128,7 +131,7 @@ fake SDK clients only (`tests/mock_transport.py`, `tests/test_hosted_transports.
 interface, not the servers.
 
 Q19 was decided on 21 Dec 2026: free API keys for the demo, three or four providers chosen by settings,
-one at a time, no automatic fallback (PRD B5.2); Gemini and Groq are built (above). When the lab endpoint exists, add a class with the `complete()` of
+one at a time, no automatic fallback (PRD B5.2); Gemini, Groq, Mistral and OpenRouter are built (above). When the lab endpoint exists, add a class with the `complete()` of
 `LocalTransport` or `HostedTransport` that returns a `TransportReply` and raises on failure, then
 pass it to `create_provider()` at service start. `run()` and application code don't change. A hosted
 transport must use the chosen provider's official SDK (PRD B5.2), with a licence check for each SDK; any
@@ -238,7 +241,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_ALLOW_FAKE` | `true` only with `LEARNOPS_ENV=test`; anywhere else the service refuses to start |
 | `MODEL_NAME` | The model, for local and hosted. The fake keeps its fixed `fake-model` name. |
 | `MODEL_LOCAL_URL` | Local provider endpoint |
-| `MODEL_HOSTED_API_KEY` | Reserved for the real hosted transport (Q19). Nothing reads it yet. |
+| `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
+| `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
 
 No key or token is ever stored in the repository.
 
@@ -294,7 +298,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Item | Waiting for |
 |---|---|
 | Real request to the lab endpoint. `LocalProvider` needs an injected `LocalTransport`; none exists for the real endpoint. | Q19 (endpoint protocol) |
-| Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
+| Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
 | Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

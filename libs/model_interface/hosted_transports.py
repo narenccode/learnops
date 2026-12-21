@@ -1,11 +1,12 @@
 """The hosted transports: one hosted model API at a time, chosen by setting (PRD B5.2; guide, 21 Dec 2026).
 
     MODEL_PROVIDER=hosted
-    MODEL_HOSTED_VENDOR=gemini | groq      which provider
+    MODEL_HOSTED_VENDOR=gemini | groq | mistral | openrouter      which provider
     MODEL_NAME=<that provider's model>
     MODEL_HOSTED_API_KEY=<key>             from the environment only, never the command line
 
-Each transport uses its provider's official SDK, imported only when that provider is chosen. The
+Each transport uses its provider's official SDK, imported only when that provider is chosen (OpenRouter
+has an OpenAI-compatible API and documents the `openai` SDK for it). The
 versioned prompt is the system instruction and the task's inputs are the user message (JSON);
 temperature is 0 and the answer is asked for as JSON matching the task's output schema. The interface
 still validates the answer itself and retries once (B5.2).
@@ -29,7 +30,7 @@ from .config import ConfigError
 from .providers.hosted import HostedTransport
 from .providers.transport import TransportError, TransportReply
 
-Vendor = Literal["gemini", "groq"]
+Vendor = Literal["gemini", "groq", "mistral", "openrouter"]
 VENDORS: Final[tuple[Vendor, ...]] = get_args(Vendor)
 VENDOR_VARIABLE: Final = "MODEL_HOSTED_VENDOR"
 KEY_VARIABLE: Final = "MODEL_HOSTED_API_KEY"
@@ -38,6 +39,8 @@ SEED: Final = 42  # the same input gives the same answer where the provider allo
 MAX_OUTPUT_TOKENS: Final = 4096
 # Gemini counts attempts: 1 is the first request only, never a retry.
 NO_RETRY: Final = 1
+# OpenRouter's OpenAI-compatible API (its documented base address; not a secret).
+OPENROUTER_BASE_URL: Final = "https://openrouter.ai/api/v1"
 
 
 class BadAnswerError(TransportError):
@@ -87,16 +90,14 @@ def _text(value: Any) -> str:
     return value
 
 
-class GroqTransport:
-    """Groq through its official SDK, `groq` (Apache-2.0)."""
-
-    vendor: Final = "groq"
+class _ChatCompletionsTransport:
+    """An OpenAI-style chat completions API: `client.chat.completions.create(...)`."""
 
     def __init__(self, client: Any) -> None:
         self._client = client
 
     def __repr__(self) -> str:
-        return "GroqTransport()"
+        return f"{type(self).__name__}()"  # never the client, which holds the key
 
     def complete(
         self,
@@ -119,6 +120,72 @@ class GroqTransport:
             response_format={"type": "json_object"},
             stream=False,
             timeout=timeout_s,
+        )
+        choices = getattr(answer, "choices", None) or [None]
+        message = getattr(choices[0], "message", None)
+        usage = getattr(answer, "usage", None)
+        return TransportReply(
+            text=_text(getattr(message, "content", None)),
+            input_tokens=_count(getattr(usage, "prompt_tokens", None)),
+            output_tokens=_count(getattr(usage, "completion_tokens", None)),
+        )
+
+
+class GroqTransport(_ChatCompletionsTransport):
+    """Groq through its official SDK, `groq` (Apache-2.0)."""
+
+    vendor: Final = "groq"
+
+
+class OpenRouterTransport(_ChatCompletionsTransport):
+    """OpenRouter through the `openai` SDK (Apache-2.0), pointed at OpenRouter's address."""
+
+    vendor: Final = "openrouter"
+
+
+class MistralTransport:
+    """Mistral through its official SDK, `mistralai` (Apache-2.0)."""
+
+    vendor: Final = "mistral"
+
+    def __init__(self, client: Any, no_retry: Any = None) -> None:
+        self._client = client
+        self._no_retry = (
+            no_retry  # tests pass a stand-in; else the SDK's RetryConfig("none")
+        )
+
+    def __repr__(self) -> str:
+        return "MistralTransport()"
+
+    def _retries(self) -> Any:
+        if self._no_retry is not None:
+            return self._no_retry
+        from mistralai.client.utils import RetryConfig  # only when Mistral is chosen
+
+        return RetryConfig("none", None, False)  # type: ignore[arg-type]
+
+    def complete(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        inputs: Mapping[str, Any],
+        output_schema: Mapping[str, Any],
+        timeout_s: float,
+    ) -> TransportReply:
+        answer = self._client.chat.complete(
+            model=model,
+            messages=[
+                {"role": "system", "content": _system(prompt, output_schema)},
+                {"role": "user", "content": _user(inputs)},
+            ],
+            temperature=TEMPERATURE,
+            random_seed=SEED,
+            max_tokens=MAX_OUTPUT_TOKENS,
+            response_format={"type": "json_object"},
+            stream=False,
+            retries=self._retries(),  # one call is one request
+            timeout_ms=max(1, int(timeout_s * 1000)),
         )
         choices = getattr(answer, "choices", None) or [None]
         message = getattr(choices[0], "message", None)
@@ -205,6 +272,19 @@ def _gemini_client(key: str) -> Any:
     )
 
 
+def _mistral_client(key: str) -> Any:
+    from mistralai.client import Mistral  # only when Mistral is the chosen provider
+    from mistralai.client.utils import RetryConfig
+
+    return Mistral(api_key=key, retry_config=RetryConfig("none", None, False))  # type: ignore[arg-type]
+
+
+def _openrouter_client(key: str) -> Any:
+    import openai  # only when OpenRouter is the chosen provider
+
+    return openai.OpenAI(api_key=key, base_url=OPENROUTER_BASE_URL, max_retries=0)
+
+
 def hosted_transport_from_env(env: Mapping[str, str]) -> tuple[Vendor, HostedTransport]:
     """The transport of the provider MODEL_HOSTED_VENDOR names, with the key from the environment.
 
@@ -215,4 +295,8 @@ def hosted_transport_from_env(env: Mapping[str, str]) -> tuple[Vendor, HostedTra
     key = _key_from_env(env)
     if vendor == "groq":
         return vendor, GroqTransport(_groq_client(key))
+    if vendor == "mistral":
+        return vendor, MistralTransport(_mistral_client(key))
+    if vendor == "openrouter":
+        return vendor, OpenRouterTransport(_openrouter_client(key))
     return vendor, GeminiTransport(_gemini_client(key))
