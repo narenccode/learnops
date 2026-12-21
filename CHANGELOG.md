@@ -31,10 +31,15 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - Validation of every stored version by the worker (B1 and the checker's rules).
 - Reading a Moodle backup back into a course package (library).
 - `sections-only` mode in the `.mbz` writer (library).
+- A page that shows the validation result of a package, and a page that imports a Moodle backup.
+- `studio build` (a stored version, with a build record), `studio import-mbz` and `studio record-restore`
+  (records the harness's restore result).
+- The Studio front-end checks in CI.
 
 ### Known limitations
 
-See `docs/releases/r2.md`: a changed order is not saved, restore results are not recorded in Studio, and validation results are not shown.
+See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
+autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 is not measured.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
