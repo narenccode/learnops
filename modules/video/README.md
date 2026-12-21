@@ -232,9 +232,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
 **Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
 fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
 latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
-(OPS-06). **Not a mislabel, but worth knowing:** when the chapter rules refused the first answer, the step ran the
-task a second time (`RUNS = 2` in `video/chapters/step.py`). Each run counts its own schema retries from 1, so the two
-rows seven minutes apart are both `attempt 1`; the log does not show that the second was a re-run by the step.
+(OPS-06). The summary step makes one model call, with no step-level re-run, so its run wrote one row (`attempt 1`).
 Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
