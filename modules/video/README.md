@@ -185,9 +185,17 @@ does not list it, and `video process` will call this step once the pipeline exis
   file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
   `.trash/` copy the command printed back to `chapters.json`.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
-cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
-`shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+**Call log.** A real run logs its model call to `shared.model_calls` (provider, model, time, tokens, cost; never the
+transcript or the answer), on a connection of its own, so it needs `VIDEO_DATABASE_URL`. Without the address, or
+with a database that is down, the command stops **before** the model is called, says so, and writes nothing (exit 2).
+`--dry-run` and `--check` call no model and connect to nothing. The pipeline passes `VIDEO_DATABASE_URL` to this step.
+The database account needs INSERT on `shared.model_calls` and SELECT on its `id` column, as for the speech step.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Summary step (FR-V-06)
 
@@ -214,8 +222,16 @@ summary of a lesson. It is a **temporary development command**: design section 6
 - **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
   stays.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
-no `shared.model_calls` logger yet.
+- **Call log.** The model call is logged to `shared.model_calls` (never the transcript or the answer) on a second
+  connection of its own, so the record stays if the audit transaction rolls back. A real run stops before the model
+  is called when that connection cannot be made (exit 2, nothing written). The database account needs INSERT on
+  `shared.model_calls` and SELECT on its `id` column.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
 
