@@ -109,9 +109,10 @@ model) and `MODEL_HOSTED_API_KEY`. `create_provider()` builds the chosen one
 (`hosted_transports.py`) and refuses to start when the vendor is missing or unknown, or the key is
 empty. Each uses its official SDK (`google-genai`, `groq`, `mistralai`; OpenRouter documents the `openai` SDK
 pointed at `https://openrouter.ai/api/v1`; all Apache-2.0), imported only when chosen,
-with the SDK's own retries off: one call is one request. The prompt is the system instruction, the
-inputs are the user message (JSON), temperature 0, and JSON matching the output schema is asked for;
-the interface still validates it and retries once.
+with the SDK's own retries off: one call is one request. OpenRouter requests also set
+`provider.allow_fallbacks=false`, so a provider failure is not routed to another provider. The
+prompt is the system instruction, the inputs are the user message (JSON), temperature 0, and JSON
+matching the output schema is asked for; the interface still validates it and retries once.
 
 - **No fallback.** A failure says which provider failed and to check it or change
   `MODEL_HOSTED_VENDOR`; the call is never sent to another provider.
