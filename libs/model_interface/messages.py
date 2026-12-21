@@ -80,10 +80,12 @@ BAD_PROVIDER_RESPONSE: Final = (
     "The provider '{provider}' returned something that is not a provider response. This is a bug "
     "in the provider code."
 )
-HOSTED_NOT_INTEGRATED: Final = (
-    "The hosted provider has no transport yet: the provider and SDK are not chosen (design Q19). "
-    "Pass a transport to create_provider() in tests."
+HOSTED_VENDOR_UNREACHABLE: Final = (
+    "The hosted provider '{vendor}' did not answer ({{detail}}). LearnOps never sends the call to "
+    "another provider. Check that provider's status, your key's limits and MODEL_NAME, or choose "
+    "another provider with MODEL_HOSTED_VENDOR, then try again."
 )
+UNKNOWN_HOSTED_VENDOR: Final = "{variable} is '{value}', which is not a supported hosted provider. Set it to one of: {allowed}."
 MISSING_SETTING: Final = (
     "{variable} is not set. Set it in the environment (see .env.example)."
 )

@@ -52,6 +52,10 @@ class TransportProvider(ABC):
     def model(self) -> str:
         return self._model
 
+    def _unreachable_message(self) -> str:
+        """The failure message, with a {detail} slot for the error's class name."""
+        return self.unreachable_message
+
     @abstractmethod
     def _deliver(self, request: ProviderRequest) -> TransportReply:
         """Call this provider's transport."""
@@ -74,5 +78,5 @@ class TransportProvider(ABC):
             # name is kept: its message and the chained original could hold a URL, the request or
             # learner content, so the chain is cut (from None).
             raise ProviderUnavailable(
-                self.unreachable_message.format(detail=type(error).__name__)
+                self._unreachable_message().format(detail=type(error).__name__)
             ) from None
