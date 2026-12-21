@@ -95,13 +95,27 @@ export interface Validation {
 
 export type ImportKind = "not_imported" | "protected" | "warning" | "problem";
 
-/** The answer of `POST /api/imports`. */
+/** The result of a finished import, in the answer of `GET /api/imports/{id}`. */
 export interface Imported {
-  package: Package;
+  package: { id: string; slug: string };
   ok: boolean;
   sections: number;
   activities: number;
   report: { kind: ImportKind; place: string; message: string }[];
+}
+
+/** The answer of `POST /api/imports` (202). */
+export interface ImportQueued {
+  id: string;
+  state: "queued";
+}
+
+/** The answer of `GET /api/imports/{id}`. */
+export interface ImportJob {
+  id: string;
+  state: "queued" | "running" | "done" | "failed";
+  messages: string[];
+  result: Imported | null;
 }
 
 export interface Package {

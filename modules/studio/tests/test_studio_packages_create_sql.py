@@ -388,7 +388,7 @@ class Account:
         return urlunsplit(parts._replace(netloc=f"{self.name}:{self.password}@{host}"))
 
 
-FLOW_OK = [201, 200, 200, 201, 200, 200]
+FLOW_OK = [201, 200, 200, 201, 200, 200, 202, 200]
 
 
 def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
@@ -410,7 +410,7 @@ def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
     )
     listed = client.get("/api/packages")
     if created.status_code != 201:
-        return [created.status_code, listed.status_code, 0, 0, 0, 0]
+        return [created.status_code, listed.status_code, 0, 0, 0, 0, 0, 0]
     package_id = created.json()["id"]
     exported = client.get(f"/api/packages/{package_id}/export")
     asked = client.post(
@@ -419,9 +419,22 @@ def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
         headers={**HEADERS, "Content-Type": "application/json"},
     )
     if asked.status_code != 201:
-        return [201, listed.status_code, exported.status_code, asked.status_code, 0, 0]
+        return [
+            201,
+            listed.status_code,
+            exported.status_code,
+            asked.status_code,
+            0,
+            0,
+            0,
+            0,
+        ]
     read = client.get(f"/api/builds/{asked.json()['id']}")
     builds = client.get(f"/api/packages/{package_id}/builds")
+    queued = client.post("/api/imports", content=b"a backup", headers=HEADERS)
+    import_read = 0
+    if queued.status_code == 202:
+        import_read = client.get(f"/api/imports/{queued.json()['id']}").status_code
     return [
         created.status_code,
         listed.status_code,
@@ -429,6 +442,8 @@ def flow_with(account: Account, tmp_path: Path, zip_bytes: bytes) -> list[int]:
         asked.status_code,
         read.status_code,
         builds.status_code,
+        queued.status_code,
+        import_read,
     ]
 
 
@@ -452,7 +467,9 @@ def test_the_create_flow_works_with_only_the_documented_grants(
         assert flow_with(account, tmp_path, archive.read_bytes()) == FLOW_OK
     assert count(db, "studio.package") == 1
     assert count(db, "studio.build") == 1
-    assert count(db, "shared.audit_log") == 2  # package.create and build.request
+    assert (
+        count(db, "shared.audit_log") == 3
+    )  # package.create, build.request, import.request
 
 
 @needs_database
