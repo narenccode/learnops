@@ -29,10 +29,11 @@ export const strings = {
   learnerLabel: (id: number) => `Moodle user ${id}`,
   noDraftTotal: "—",
   noDraftTotalLabel: "no total yet",
-  flags: (flagged: number, unavailable: number) => {
+  flags: (flagged: number, unavailable: number, similar = 0) => {
     const parts: string[] = [];
     if (flagged > 0) parts.push(`${flagged} flagged`);
     if (unavailable > 0) parts.push(`${unavailable} unavailable`);
+    if (similar > 0) parts.push(`${similar} similar to another`);
     return parts.length === 0 ? "none" : parts.join(", ");
   },
 
@@ -148,6 +149,22 @@ export const strings = {
     "Approve every submission whose drafts are all ready and undecided? Each approval is recorded with your name. Nothing is written to Moodle until you queue the write.",
   bulkDone: (approved: number, left: number) =>
     `Approved ${approved} submission${approved === 1 ? "" : "s"}; ${left} left for you to decide one by one.`,
+  bulkSimilar: (n: number) =>
+    `${n} of them ${n === 1 ? "has" : "have"} a similarity flag nobody has looked at yet: open ${n === 1 ? "it" : "them"} and acknowledge the flag first.`,
+
+  // Similarity flags (FR-G-04; PRD C3.11): a prompt to look, never a plagiarism decision.
+  similarityTitle: "Similar to another submission",
+  similarityIntro:
+    "LearnOps found this work close to another learner's. This is only a prompt to look: it is not a plagiarism decision, and it changes no score. Compare the two, then mark the flag as looked at.",
+  similarityKinds: { report: "Report text", code: "Code" } as Record<string, string>,
+  similarityScore: (score: number, threshold: number) =>
+    `${Math.round(score * 100)}% alike (flagged from ${Math.round(threshold * 100)}%)`,
+  similarityOther: (learner: number) => `Compare with Moodle user ${learner}`,
+  similarityAcknowledged: (at: string) => `Looked at ${at}`,
+  similarityAcknowledge: "I've looked at this",
+  similarityAcknowledgeLabel: (learner: number) =>
+    `Mark the similarity with Moodle user ${learner} as looked at`,
+  similarityDone: "Marked as looked at. The flag stays shown; nothing else changed.",
 
   // The status page (PRD UI-04; design §6.1): the course's jobs, which can be left and come back to.
   jobsTitle: "Status",
