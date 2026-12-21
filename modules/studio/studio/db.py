@@ -43,6 +43,7 @@ from studio.package_store import (
     save_version,
 )
 from studio.package_zip import Limits
+from studio.validations import read_validation
 
 # Parameters only: the issuer and the context id come from a session, but never go into the text.
 FIND_COURSE_LINK = (
@@ -123,6 +124,10 @@ class PostgresPackages:
     def find(self, package_id: uuid.UUID) -> Package | None:
         with self._open() as connection:
             return find_package(connection, package_id)
+
+    def validation_of(self, version_id: uuid.UUID) -> tuple[str, dict[str, Any] | None]:
+        with self._open() as connection:
+            return read_validation(connection, version_id)
 
     def of_course(self, course_link_id: uuid.UUID) -> list[Package]:
         with self._open() as connection:

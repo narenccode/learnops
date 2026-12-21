@@ -117,11 +117,12 @@ It is tested against a fake HTTP server only; the first run on the lab with a re
 **NOT VERIFIED** (decision 0032, gate 2). On the lab CPU a 30,000-token prompt takes tens of minutes, so
 `MODEL_TIMEOUT_S` has to be set well above its default of 120 there.
 
-**Hosted** has no transport yet. When the Q19 answers exist, add a class with the `complete()` of
-`HostedTransport` that returns a `TransportReply` and raises on failure, then pass it to
-`create_provider()` at service start. `run()` and application code don't change. A hosted transport must
-use the provider's official SDK (PRD B5.2), and needs a licence check and the spending cap (PRD A15.5)
-settled first.
+**Hosted** has no transport yet. Q19 was decided on 21 Dec 2026: free API keys for the demo, three or four
+providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add one, write a class with the
+`complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure, then pass it to
+`create_provider()` at service start. `run()` and application code don't change. A hosted transport must use the
+chosen provider's official SDK (PRD B5.2), with a licence check for each SDK; any paid use stays under the
+spending cap (PRD A15.5).
 
 ## Adding a task
 

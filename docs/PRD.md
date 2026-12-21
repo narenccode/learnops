@@ -690,7 +690,7 @@ result = model.run(
 ### B5.2 Providers
 
 - `local`: the lab LLM endpoint (default in the lab).
-- `hosted`: one hosted LLM API, through the provider's official SDK.
+- `hosted`: one hosted LLM API at a time, chosen from the supported providers (three or four popular ones) by `MODEL_PROVIDER` and `MODEL_NAME`, through that provider's official SDK. The vendor is a setting and the model is reported in `model_name`; operators can change both at any time. There is no automatic fallback: a failed provider gives a clear error that names the provider and the setting to change, and the call is never sent to another provider.
 - `fake`: a deterministic provider for automated tests that calls no model. The service refuses it unless an explicit test-only setting is on, and that setting is refused in the lab and in production.
 - Chosen by `MODEL_PROVIDER` and `MODEL_NAME`; keys from environment variables only.
 - Structured output is validated; on invalid output: one retry, then a clear error (never a silent partial result).
@@ -1047,9 +1047,11 @@ evidence, editable feedback; approve/reject buttons; similarity flags. Works on 
 exits 0), `http_ok:<field>` (URL from the submission returns HTTP 2xx within 10 s; run outside the
 sandbox), `word_count:<min>` (report). Unknown check names fail validation (CK-09 in M2).
 
-**Sandbox:** one container per submission; no network after the clone step; non-root; 2 CPU, 2 GB
-RAM, 10-minute limit; read-only base image; destroyed after the run; on a host with no other
-LearnOps service (SEC-04).
+**Sandbox:** two containers per submission, one after the other: a preparation container clones the
+repository and reaches only the approved git source, and learner code runs in an execution container
+created with no network; non-root; 2 CPU, 2 GB RAM; a 10-minute limit for the whole submission, clone
+included; read-only base image; both destroyed after the run; on a host with no other LearnOps service
+(SEC-04).
 
 Data: `grading.job`, `grading.submission_check`, `grading.draft` (per criterion), `grading.approval`,
 and the supporting tables of the grading design (marking-table snapshots, submission versions and

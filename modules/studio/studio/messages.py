@@ -37,6 +37,10 @@ CONFIG_BAD_PROTECTED = (
     "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
     "final-project,course-feedback, or remove it."
 )
+CONFIG_BAD_PROTECTED_SECTION = (
+    "{name} is '{value}', which is not a section number. Set it to the whole number (1 or more) of the "
+    "section your template keeps for its protected items, or remove it."
+)
 BUILD_MODE_NOT_AVAILABLE = (
     "The sections-only mode is not available yet, so this build was not made. "
     "Request a full build, or wait for the release that adds sections-only."
@@ -306,13 +310,13 @@ CONFIG_BAD_LIMIT = (
 
 # --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
 CLI_USAGE = (
-    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Usage: studio validate <package folder or zip> [--dry-run | --check], or "
+    "studio build <package folder or zip> --output <file.mbz> [--mode full] [--dry-run | --check]. "
     "Check the command and try again."
 )
-CLI_CONFIG_NOT_YET = (
-    "The --config option is not available in this version of studio validate. "
-    "Run the command without it."
-)
+CLI_CONFIG_UNREADABLE = "The config file {path} cannot be read. Give a small YAML file of option names and values. Keys: {keys}."
+CLI_CONFIG_UNKNOWN = "{path}: unknown key '{key}'. Use only these keys: {keys}."
+CLI_CONFIG_TYPE = "{path}: '{key}' needs {wanted}. Keys: {keys}."
 CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
 CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
 CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
@@ -339,13 +343,133 @@ CLI_RESULT_CLEAN = (
 CLI_RESULT_ONE = "Result: 1 B1 error found."
 CLI_RESULT_MANY = "Result: {count} B1 errors found."
 
+# `studio build` (FR-S-11): the package is built into one new file; nothing else is written.
+CLI_BUILD_MODE_NOT_YET = (
+    "The sections-only mode is not available in studio build yet. The library builds it, but this command "
+    "offers it only after the harness has shown that a file in this mode merges into the template. "
+    "Use --mode full."
+)
+CLI_BUILD_NEEDS_OUTPUT = (
+    "Say where to write the file with --output <file.mbz>, or add --dry-run or --check "
+    "to see what would be built without writing anything."
+)
+CLI_BUILD_BAD_SETTING = "A Studio setting is not valid: {reason} Correct it in your environment and try again."
+CLI_BUILD_OUTPUT_EXISTS = (
+    "There is already a file at {path}. studio build never replaces a file: "
+    "choose another name with --output, or delete that file first."
+)
+CLI_BUILD_OUTPUT_FOLDER = (
+    "The folder for {path} does not exist, so nothing was written. "
+    "Create the folder, or choose another --output."
+)
+CLI_BUILD_WRITE_FAILED = (
+    "The file at {path} could not be written ({reason}), and nothing was kept. "
+    "Check that you may write there and that the disk has room, then try again."
+)
+CLI_BUILD_NEEDS_STORE = (
+    "studio build keeps a record of every file it makes. Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT "
+    "to Studio's database and storage folder, or add --dry-run or --check."
+)
+CLI_BUILD_DATABASE_FAILED = (
+    "The database or the storage folder could not be used. Check the address, the folder and the account's "
+    "grants, then try again. A build record may have been made: look at the package's builds in Studio."
+)
+CLI_BUILD_NOT_STORED = (
+    "Result: not built. No package stored in Studio has exactly this content. Upload this package in "
+    "Studio, or download the stored one and build that."
+)
+CLI_BUILD_MANY_STORED = "Result: not built. {count} packages have this content: {ids}. Choose one with --package-id <id>."
+CLI_BUILD_STORED = "Stored version: {slug}, version {number}."
+CLI_BUILD_STORED_UNKNOWN = (
+    "Not checked: whether Studio stores this package, because no database is set."
+)
+CLI_BUILD_CURRENT = "A build of this version exists: {build}."
+CLI_BUILD_NO_CURRENT = "No build of this version exists yet."
+CLI_BUILD_RECORD = "Build record: {build}. To undo: studio build --undo {build}"
+CLI_BUILD_NOT_COPIED = (
+    "Build record: {build} is kept with its file. Download it from Studio, "
+    "or undo it with studio build --undo {build}."
+)
+CLI_BUILD_NEEDS_PACKAGE = (
+    "Name the package folder or zip to build, or use --undo <build id>."
+)
+CLI_BUILD_BAD_ID = (
+    "An id looks like 3f2b1c4d-0000-4000-8000-000000000000. Check it and try again."
+)
+CLI_BUILD_UNDO_ALONE = (
+    "--undo takes only the build id, with --dry-run or --check if you want."
+)
+CLI_BUILD_UNDONE = "Deleted build {build} and its file."
+CLI_BUILD_WOULD_UNDO = "Would delete build {build} and its file. Nothing was changed."
+CLI_BUILD_NO_UNDO = "Not deleted: there is no finished build {build} made by studio build. Builds asked for in Studio are kept."
+CLI_BUILD_DRY_RUN = "Dry run: nothing is written."
+CLI_BUILD_MODE = "Mode: {mode}"
+CLI_BUILD_SECTION = "  Section {number}: {title}"
+CLI_BUILD_ACTIVITY = "    {idnumber} ({kind})"
+CLI_BUILD_WOULD_WRITE = "Would write: {path}"
+CLI_BUILD_NO_OUTPUT_YET = "Would write: nothing yet, because no --output was given."
+CLI_BUILD_NOT_BUILT_ONE = "Result: not built. 1 problem found."
+CLI_BUILD_NOT_BUILT_MANY = "Result: not built. {count} problems found."
+CLI_BUILD_RESULT_WOULD_BUILD = (
+    "Result: the package would validate and build. Nothing was written."
+)
+CLI_BUILD_RESULT_BUILT = "Result: built {path} ({size} bytes, SHA-256 {sha})."
+CLI_BUILD_NOT_RESTORED = (
+    "Not checked: that Moodle restores this file. Only the harness shows that, "
+    "so restore it on a test site before anyone relies on it."
+)
+
+# -- studio import-mbz (FR-S-11, FR-S-08) --------------------------------------------------------
+CLI_IMPORT_DRY_RUN = "Dry run: nothing is written."
+CLI_IMPORT_COUNTS = (
+    "  {sections} sections and {activities} activities can be brought in."
+)
+CLI_IMPORT_ITEM = "  [{kind}] {place}: {message}"
+CLI_IMPORT_FILE = "  would write {path}"
+CLI_IMPORT_WRITTEN = "Written to {path}. To undo, delete that folder."
+CLI_IMPORT_CLEAN = "Result: the package has no problems."
+CLI_IMPORT_PROBLEMS = "Result: the package has problems. Fix the items marked [problem], then run studio validate."
+CLI_IMPORT_NEEDS_OUTPUT = "Name the new folder with --output, or use --dry-run or --check to only read the backup."
+CLI_IMPORT_OUTPUT_EXISTS = "{path} already exists, so nothing was written. Name a folder that does not exist yet."
+
 
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"
 BUILD_REASON = "{message} {hint}"
-BUILD_SECTIONS_ONLY = (
-    "The package is set to sections-only mode, which Studio cannot build yet. "
-    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+BUILD_MODE_MISMATCH = (
+    "The build was asked for in {asked} mode, but course.yaml says `mode: {package}`. "
+    "Set `mode` in course.yaml to {asked}, or ask for a {package} build."
+)
+BUILD_PROTECTED_SECTION_NOT_SET = (
+    "The sections-only mode needs the number of the section your template keeps for its protected "
+    "items, and none is set. Ask the LearnOps administrator to set STUDIO_PROTECTED_SECTION."
+)
+BUILD_PROTECTED_SECTION_TAKEN = (
+    "Section {number} is the section your template keeps for its protected items "
+    "(STUDIO_PROTECTED_SECTION), so a sections-only build must not write it. "
+    "Give the section another number in course.yaml."
+)
+BUILD_NOTE_UNLOCK_OUTSIDE_PACKAGE = (
+    "Section {number} waits for `{after}`, which is an activity of the template course and not in "
+    "this file. A backup cannot carry that rule, so the section is written without it. Set the "
+    "rule in Moodle after the merge."
+)
+# The second check of a sections-only build, made on the finished files (design section 4).
+BUILD_FOUND_IDNUMBER = (
+    "The finished file holds the protected idnumber `{idnumber}` in {place}, so it was not "
+    "written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_SECTION = (
+    "The finished file holds section {number}, which a sections-only build must not write "
+    "({place}), so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_COMPLETION = (
+    "The finished file holds course completion criteria, which a sections-only build must not "
+    "write, so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_BADGE = (
+    "The finished file holds a badge ({place}), which a sections-only build must not write, so "
+    "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
     "h5p activity `{idnumber}` is not supported until Release 5. "
@@ -567,3 +691,38 @@ REPORT_POINTS = (
     "whole number of points in Moodle and import again."
 )
 REPORT_PACKAGE_PROBLEM = "{message} {hint}"
+
+# -- studio record-restore (FR-S-09, design item 40) ---------------------------------------------
+RESTORE_NO_BUILD = (
+    "There is no build with this id. Check that the report is from a file Studio built."
+)
+RESTORE_NOT_GENERATED = (
+    "The build is {state}, so it has no file that could have been restored."
+)
+RESTORE_OTHER_FILE = (
+    "The file is not the one this build made (its SHA-256 differs). Download the build's file, restore "
+    "that one, and record its report."
+)
+RESTORE_OTHER_OUTCOME = "The build is already recorded as {outcome}. If that was wrong, run record-restore --undo first."
+CLI_RESTORE_BAD_REPORT = "{path} is not a restore report of the harness (build_id, moodle_version, outcome, message)."
+CLI_RESTORE_NEEDS_REPORT = (
+    "Give the harness's report file, or for --undo the build with --build-id <id>."
+)
+CLI_RESTORE_BUILD_ID_FOR_UNDO = "--build-id is only for --undo, without a report file. Run it again with one or the other."
+CLI_RESTORE_BAD_BUILD_ID = (
+    "--build-id is not a build id of Studio. Copy the id from the build's history."
+)
+CLI_RESTORE_NEEDS_FILE = (
+    "Name the restored file with --mbz, so that it can be checked against the build."
+)
+CLI_RESTORE_BAD_SETTING = "A setting is wrong: {reason}"
+CLI_RESTORE_NO_DATABASE = (
+    "Set STUDIO_DATABASE_URL to the database of Studio, then run it again."
+)
+CLI_RESTORE_DATABASE_FAILED = "The database could not be used, so nothing was recorded. Check the address and the account's grants."
+CLI_RESTORE_REFUSED = "Not recorded: {reason}"
+CLI_RESTORE_RECORDED = "Recorded: build {build} is now {outcome}."
+CLI_RESTORE_WOULD = (
+    "Would record: build {build} becomes {outcome}. Nothing was written."
+)
+CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
