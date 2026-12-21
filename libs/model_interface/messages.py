@@ -159,3 +159,22 @@ CALL_NOT_LOGGED: Final = (
     "result is not used (PRD B5.3). Check the database connection and that the shared migrations "
     "have run, then try again."
 )
+BUDGET_EXCEEDED: Final = (
+    "The hosted AI budget is used up: ${spent:.4f} of ${cap:.2f} (MODEL_BUDGET_USD) is spent. "
+    "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
+)
+NO_SPEND_SOURCE: Final = (
+    "No spend source is configured, so the hosted budget cannot be checked. Nothing was sent to "
+    "the model. Call configure_spend_source() when the service starts."
+)
+SPEND_SOURCE_NOT_CONFIGURED: Final = (
+    "run() was given a spend source that is not the configured one. Services use the source set "
+    "with configure_spend_source(); passing another is for test runs only. Nothing was sent."
+)
+IN_MEMORY_SPEND_TEST_ONLY: Final = (
+    "InMemorySpendSource is for test runs only: it does not read shared.model_calls."
+)
+USAGE_NOT_REPORTED: Final = (
+    "The hosted provider did not report token usage, so the cost of this call cannot be measured "
+    "and the budget cannot be guarded. Check that the provider reports usage, then try again."
+)

@@ -3786,3 +3786,28 @@ sections "Docker" and "Installing on a shared tools VM".
 Two things the run showed, now in the README and in `modules/grading/CLAUDE.md`: `GATEWAY_BASE_URL` must start with
 `https://` (without it `grading-web` restarts in a loop while the workers stay healthy), and `db_migrate up` applies every
 module's pending migrations, so on a shared database `--dry-run` comes first.
+
+## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
+
+A hosted call is refused before it is sent when the recorded hosted spend has reached `MODEL_BUDGET_USD`; a local or fake call is
+never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
+`MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
+optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
+`SECURITY DEFINER` function that sums the spend, the PostgreSQL spend source, the `grading_app` grant, and the Grading worker and
+`model-bench` using the guard. Until part 2 is merged, no service has a spend source and a hosted call is refused.
+Tests in `libs/model_interface/tests/test_budget.py`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The cap must be a number above 0 and is required with hosted; prices are 0 or more and both are required together | FR-M-03 | `test_a_budget_that_is_not_a_positive_number_is_refused`, `test_a_missing_budget_is_refused_and_names_the_setting`, `test_both_prices_are_required_together`, `test_a_price_that_is_not_a_non_negative_number_is_refused` |
+| The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
+| A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
+| At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
+| Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
+| A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
+| Outside a test run there is no default spend source and the in-memory one cannot be configured | FR-M-01 | `test_outside_a_test_run_there_is_no_default_spend_source`, `test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run` |
+
+**Verified on a laptop, 21 Dec 2026:** `libs/model_interface` 458 passed, 17 skipped (the skips are the tests that need the provider
+SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
+a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** the check uses the spend
+already recorded, so with several workers the spend can pass the cap by up to one call per worker; this is in the README.

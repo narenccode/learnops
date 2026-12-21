@@ -9,8 +9,10 @@ This class holds no API key and does not require one, so mock transports need no
 real transports take the key from the environment only (PRD B5.2) and refuse to start without it.
 When the provider is named (`vendor`), its failure message names it and the setting to change.
 
-Cost is what the transport reports; if it reports none, cost is None and never 0 (decision record
-0001 #1).
+Cost is what the transport reports; else the token counts times the prices per million tokens from
+MODEL_PRICE_INPUT_USD_PER_M and MODEL_PRICE_OUTPUT_USD_PER_M (an estimate, the bill is the provider's);
+if neither is known, cost is None and never 0 (decision record 0001 #1). run() refuses a hosted call
+with no cost, because the spend cap cannot be guarded on it.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from collections.abc import Mapping
 from typing import Any, Protocol
 
 from .. import messages
-from ..config import Provider
+from ..config import Prices, Provider
 from .base import ProviderRequest
 from .transport import DEFAULT_TIMEOUT_S, TransportProvider, TransportReply
 
@@ -46,10 +48,12 @@ class HostedProvider(TransportProvider):
         transport: HostedTransport,
         timeout_s: float = DEFAULT_TIMEOUT_S,
         vendor: str = "",
+        prices: Prices | None = None,
     ) -> None:
         super().__init__(model=model, timeout_s=timeout_s)
         self._wire = transport
         self._vendor = vendor
+        self._prices = prices
 
     @property
     def name(self) -> Provider:
@@ -70,4 +74,13 @@ class HostedProvider(TransportProvider):
         )
 
     def _cost(self, reply: TransportReply) -> float | None:
-        return reply.cost_estimate
+        """The cost the transport reports; else tokens times the configured prices; else None."""
+        if reply.cost_estimate is not None:
+            return reply.cost_estimate
+        if (
+            self._prices is not None
+            and reply.input_tokens is not None
+            and reply.output_tokens is not None
+        ):
+            return self._prices.cost(reply.input_tokens, reply.output_tokens)
+        return None

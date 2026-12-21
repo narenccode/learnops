@@ -11,14 +11,16 @@ the B5 contract are recorded with null usage, because the usage is not known (de
 #1), and then raised. If the logger itself fails, that error is raised too, so a call that could
 not be logged never returns a result.
 
-Provider failures are not retried here: transport retries, timeouts and the budget guard are
-design proposals (grading.md §4.2), not part of this skeleton.
+Provider failures are not retried here: transport retries are a design proposal (grading.md §4.2).
+A hosted call is refused with BudgetExceeded before it is sent when the recorded hosted spend has
+reached MODEL_BUDGET_USD (budget.py).
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import os
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -28,7 +30,9 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 
 from . import messages
+from .budget import SpendSource, check_budget, resolve_spend_source
 from .call_log import CallLogger, CallRecord, resolve_call_logger
+from .config import budget_from_env
 from .errors import (
     InvalidInput,
     InvalidMeta,
@@ -102,6 +106,7 @@ def run(
     provider: Provider | None = None,
     registry: TaskRegistry = DEFAULT_REGISTRY,
     logger: CallLogger | None = None,
+    spend_source: SpendSource | None = None,
 ) -> Result:
     """Run one registered task and return validated data with its meta, or raise a ModelError.
 
@@ -119,6 +124,12 @@ def run(
 
     chosen = resolve_provider(provider)
     call_logger = resolve_call_logger(logger)
+    # A hosted call is checked against MODEL_BUDGET_USD before each attempt (design §4.2); a local or
+    # fake call bills nothing and is never checked. Resolved before any call, so a missing setting or
+    # source refuses with nothing sent.
+    guarded = chosen.name == "hosted"
+    cap = budget_from_env(os.environ) if guarded else 0.0
+    spend = resolve_spend_source(spend_source) if guarded else None
     version = spec.prompt.prompt_version
     request = ProviderRequest(
         task=task,
@@ -128,6 +139,8 @@ def run(
         output_schema=spec.output_schema,
     )
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        if spend is not None:
+            check_budget(spend, cap)
         started = time.perf_counter()
         try:
             response = chosen.complete(request)
@@ -140,6 +153,14 @@ def run(
             call_logger.record(CallRecord(task, attempt, "provider_error", meta))
             raise
         latency_ms = _elapsed_ms(started)
+        if guarded and response.cost_estimate is None:
+            # The cap cannot be guarded on a cost that was not measured (design §4.2).
+            call_logger.record(
+                CallRecord(
+                    task, attempt, "provider_error", _meta(chosen, version, latency_ms)
+                )
+            )
+            raise ProviderUnavailable(messages.USAGE_NOT_REPORTED)
         meta = _meta(chosen, version, latency_ms, response)
         meta_problem = _problem(_meta_validator(), meta)
         if meta_problem is not None:

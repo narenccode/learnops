@@ -151,7 +151,7 @@ segment on a lesson of 8 topics).
 four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
 class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
 and application code don't change. A hosted transport must use the chosen provider's official SDK (PRD B5.2),
-with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5).
+with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5), see "The spending cap" below.
 
 ## Adding a task
 
@@ -260,6 +260,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
 | `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
 | `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
+| `MODEL_BUDGET_USD` | With `hosted`: the spending cap in US dollars (the guide sets it, PRD A15.5); required, above 0. A hosted call is refused before it is sent when the recorded hosted spend has reached it |
+| `MODEL_PRICE_INPUT_USD_PER_M`, `MODEL_PRICE_OUTPUT_USD_PER_M` | With `hosted`: the chosen model's price per million input and output tokens, from the provider's price page, 0 or more; set both or neither. Without them a hosted call has no cost and is refused |
 
 No key or token is ever stored in the repository.
 
@@ -306,7 +308,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   Model records have `kind="model"` (the default), so existing code is unchanged. For
   `shared.model_calls` this means a `kind` column, with the token and `prompt_version` columns
   empty for speech rows (the table is Module 3's, grading design §5.3).
-- Not built yet: the budget guard, and splitting long audio (checked in the lab with a 90-minute file). **A real call
+- Not built yet: splitting long audio (checked in the lab with a 90-minute file). **A real call
   still needs a call logger:** outside a test run `transcribe()` refuses when none is configured, and the PostgreSQL
   logger is not built (Q36).
 
@@ -317,5 +319,22 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Real recordings and real transcripts through the local transport (the 21 Dec 2026 lab run used made-up text only). | The peer's confirmation of decisions 0031 and 0032 |
 | Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
-| Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
+| Transport retries | Design proposal only (`docs/design/grading.md` §4.2) |
+| The spend source that reads `shared.model_calls` (a `SECURITY DEFINER` function, the application role stays insert-only) | The next change; until it is merged, a service has no source to configure and a hosted call is refused |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |
+
+## The spending cap (design §4.2; PRD A15.5, FR-M-03)
+
+- **What it does.** Before each attempt of a hosted call, `run()` asks the configured `SpendSource` for the hosted
+  cost recorded so far. If it has reached `MODEL_BUDGET_USD`, the call is refused with `BudgetExceeded` and **nothing is
+  sent**. Local and fake calls are never checked.
+- **Cost of a hosted call** is what the transport reports; if it reports none, the token counts times
+  `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`. It is an **estimate**: the provider's bill decides. A hosted
+  call with no cost (no usage reported, no prices) is refused after it was sent, as a `provider_error` with unknown usage,
+  because the cap cannot be guarded on a cost that was not measured. Unknown is never written as 0.
+- **It can overshoot.** The check uses the spend already recorded; the next call's cost is not known before it is sent. With
+  several workers, spend can pass the cap by up to one call per worker running at that moment.
+- **Where the spend comes from.** A service calls `configure_spend_source(...)` once, at start, like the call logger. Outside a
+  test run there is no default: with none configured a hosted call is refused with `SpendSourceMissing`. `InMemorySpendSource`
+  is for tests and is refused outside a test run. The source that reads `shared.model_calls` is the next change.
+- **Undo.** Nothing is stored by this change. To go back, use the local provider; the settings above are ignored with it.

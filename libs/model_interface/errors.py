@@ -53,3 +53,11 @@ class CallLoggerMissing(ModelError):
 
 class AudioNotReadable(ModelError):
     """The audio file does not exist, is not a file, or cannot be read; nothing was sent."""
+
+
+class BudgetExceeded(ModelError):
+    """The hosted spend has reached MODEL_BUDGET_USD; nothing was sent (design §4.2)."""
+
+
+class SpendSourceMissing(ModelError):
+    """No spend source is configured outside a test run; nothing was sent to the model."""
