@@ -7,13 +7,17 @@ course content. The command reads the package and writes at most one new file, t
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 import pytest
 from test_backup_build import NOW, make_package
 from test_studio_cli import MODULE, PLANTED, REPO, SAMPLE, digest, zipped
 
-from studio import cli, messages
+from studio import cli, cli_builds, messages
 from studio.backup import build_mbz
 
 
@@ -23,6 +27,38 @@ def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "_now", lambda: NOW)
     monkeypatch.delenv("STUDIO_BUILD_TIMEZONE", raising=False)
     monkeypatch.delenv("STUDIO_PROTECTED_IDNUMBERS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def fake_record(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """These tests are about the file the command writes. The record needs PostgreSQL and is tested in
+    test_studio_build_record_sql.py; here the store holds whatever the library built."""
+    built: list[bytes] = []
+    version = cli_builds.StoredVersion(uuid4(), uuid4(), "sample", 1, "p.zip", "0" * 64)
+
+    def build(*arguments: Any, **options: Any) -> bytes:
+        built.append(build_mbz(*arguments, **options))
+        return built[-1]
+
+    class Store:
+        def get_file(self, key: str, destination: Path) -> None:
+            destination.write_bytes(built[-1])
+
+    @contextmanager
+    def studio_store(settings: object) -> Iterator[tuple[None, Store]]:
+        yield None, Store()
+
+    monkeypatch.setenv("STUDIO_DATABASE_URL", "postgresql://unused@127.0.0.1/unused")
+    monkeypatch.setenv("STUDIO_STORAGE_ROOT", str(tmp_path / "store"))
+    monkeypatch.setattr(cli, "build_mbz", build)
+    monkeypatch.setattr(cli, "_studio_store", studio_store)
+    monkeypatch.setattr(cli_builds, "find_versions", lambda *a: [version])
+    monkeypatch.setattr(cli_builds, "current_build", lambda *a: None)
+    monkeypatch.setattr(
+        cli_builds,
+        "build_and_record",
+        lambda *a, **k: cli_builds.Outcome(uuid4(), "b.mbz", "0" * 64, []),
+    )
 
 
 def run(capsys: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, str, str]:
@@ -390,7 +426,8 @@ def test_protected_idnumbers_from_the_environment_are_applied(
 
 
 def test_python_m_studio_build_runs_as_a_process(tmp_path: Path) -> None:
-    target = tmp_path / "process.mbz"
+    """A check, so that the process needs no database."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("STUDIO_")}
     result = subprocess.run(
         [
             sys.executable,
@@ -398,12 +435,11 @@ def test_python_m_studio_build_runs_as_a_process(tmp_path: Path) -> None:
             "studio",
             "build",
             str(SAMPLE),
-            "--output",
-            str(target),
+            "--check",
         ],
         cwd=MODULE,
         env={
-            **os.environ,
+            **env,
             "PYTHONPATH": os.pathsep.join([str(MODULE), str(REPO / "libs")]),
         },
         capture_output=True,
@@ -413,4 +449,4 @@ def test_python_m_studio_build_runs_as_a_process(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert target.stat().st_size > 0
+    assert messages.CLI_BUILD_STORED_UNKNOWN in result.stdout
