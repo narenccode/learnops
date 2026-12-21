@@ -149,6 +149,45 @@ export const strings = {
   bulkDone: (approved: number, left: number) =>
     `Approved ${approved} submission${approved === 1 ? "" : "s"}; ${left} left for you to decide one by one.`,
 
+  // The assignment confirmation page (FR-G-01; design §4.1, §6.1; guide, #186).
+  navAssignments: "Assignments",
+  assignmentsTitle: "Assignments",
+  assignmentsIntro:
+    "Moodle does not tell LearnOps which planned assignment (B1) each Moodle assignment is. Confirm it once for each one you want graded: until then its submissions are not fetched.",
+  assignmentsEmpty:
+    "No assignments yet. Fetch the course's submissions first, on the Status page; the list comes from that fetch.",
+  // What the last fetch found (grading/fetch.py AssignmentStatus): only "to_grade" can be graded.
+  assignmentStatuses: {
+    to_grade: "Ready to grade",
+    team_submission: "Team submissions: not graded here",
+    not_points: "Not graded in points: not graded here",
+    no_grade: "No grade set in Moodle",
+    description_hidden: "Description hidden from learners: not graded here",
+    workflow_off: "Marking workflow is off in Moodle: turn it on to grade here",
+    description_not_html: "Description is not HTML: the marking table cannot be read",
+    table_missing: "No marking table in the description",
+    table_invalid: "The marking table could not be read",
+    grade_scale_mismatch: "The marking table's points differ from the maximum grade",
+  } as Record<string, string>,
+  assignmentMaxGrade: (points: number) => `Out of ${points}`,
+  assignmentCriteria: (n: number | null) =>
+    n === null ? "No marking table" : `${n} criteri${n === 1 ? "on" : "a"}`,
+  assignmentSeen: (at: string) => `Last seen by a fetch ${at}`,
+  assignmentConfirmed: (idnumber: string, at: string) => `Confirmed as ${idnumber} (${at})`,
+  assignmentNotConfirmed: "Not confirmed: not graded yet",
+  assignmentIdLabel: (name: string) => `B1 assignment id for ${name}`,
+  assignmentIdHint:
+    "The id from the course plan, for example demo-project: lower-case letters and digits, joined by single hyphens.",
+  assignmentIdBad:
+    "That is not a B1 assignment id. Use lower-case letters and digits separated by single hyphens, at most 100 characters.",
+  assignmentConfirmStart: "Confirm…",
+  assignmentConfirmText: (name: string, idnumber: string) =>
+    `Confirm that "${name}" is the B1 assignment ${idnumber}? This is done once: only an administrator can undo it.`,
+  assignmentConfirm: "Yes, confirm",
+  assignmentCancel: "Cancel",
+  assignmentDone: (name: string, idnumber: string) =>
+    `Confirmed: "${name}" is ${idnumber}. Its submissions are fetched from the next fetch.`,
+
   // The status page (PRD UI-04; design §6.1): the course's jobs, which can be left and come back to.
   jobsTitle: "Status",
   jobsIntro:

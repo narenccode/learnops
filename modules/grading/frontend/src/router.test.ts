@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { pageHref, parse } from "./router";
+import { ASSIGNMENTS_HREF, pageHref, parse } from "./router";
 
 describe("parse", () => {
   it("opens the submissions on an empty address and on #/submissions", () => {
     expect(parse("")).toEqual({ page: "submissions", number: 1 });
     expect(parse("#/submissions/")).toEqual({ page: "submissions", number: 1 });
+  });
+
+  it("opens the assignments page", () => {
+    expect(parse(ASSIGNMENTS_HREF)).toEqual({ page: "assignments" });
   });
 
   it("reads a page number", () => {

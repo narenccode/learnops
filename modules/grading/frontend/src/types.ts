@@ -120,3 +120,18 @@ export interface FetchQueued {
   status: string;
   new: boolean; // false: a fetch of the course was already queued or running
 }
+
+// The confirmation page (assignment_route.py): the course's assignments as the last fetch saw them.
+export interface CourseAssignment {
+  cmid: number;
+  name: string;
+  status: string;
+  max_grade: number;
+  criteria: number | null; // the marking table's criteria, if the assignment has one
+  seen_at: string;
+  confirmed: { b1_idnumber: string; confirmed_at: string } | null;
+}
+
+export interface AssignmentList {
+  assignments: CourseAssignment[];
+}
