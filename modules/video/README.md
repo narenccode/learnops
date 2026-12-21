@@ -743,6 +743,8 @@ after the third the recording is **given up on** and left alone, and its part-wr
   in one `video.job` row of kind `bbb_poll`.
 - **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
   read from that row by `GET /bbb-poll` (any signed-in mentor or administrator; one time for the whole site, no course data).
+  Seen on the lab on 21 Dec 2026 through the gateway, signed in as a mentor: the list says nothing has been checked yet and
+  `GET /bbb-poll` answers `{"last_poll":null}`. The state with a time was not seen: it needs a finished poll (waits for the BBB fix).
 
 **As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
 default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and
