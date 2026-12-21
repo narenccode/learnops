@@ -811,6 +811,13 @@ Content-Length) or that takes over 4 hours counts as a failed try. A failed down
 **3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
 after the third the recording is **given up on** and left alone, and its part-written file is deleted.
 
+- **The video format's address is a player page (seen on the lab, 21 December 2026).** On the lab's BigBlueButton
+  (3.0) the `<url>` of the `video` format is a web page with a player; the file (`video-0.m4v`) is named inside it,
+  relative to the page. The intake therefore reads the page, takes the first `<video>` or `<source>` address that ends in
+  `.mp4`, `.m4v` or `.webm`, and downloads that file, from the same server only. An address that already ends in a
+  video file is used as it is. A download whose answer is a web page (`text/*`) is refused and counts as a failed try,
+  so a page is never saved as `main.mp4`. **NOT VERIFIED** with another BigBlueButton version or with a page that
+  adds the file by script.
 - **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
   lab. Cohort falls back to `all`.
 - A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
