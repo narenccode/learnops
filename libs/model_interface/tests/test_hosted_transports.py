@@ -346,21 +346,19 @@ def test_openrouter_disables_provider_fallbacks_in_its_chat_request() -> None:
     groq, openrouter = FakeGroq(), FakeGroq()
     GroqTransport(groq).complete(**CALL)  # type: ignore[arg-type]
     reply = OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
-    assert openrouter.sent.pop("extra_body") == {
-        "provider": {"allow_fallbacks": False}
-    }
+    assert openrouter.sent.pop("extra_body") == {"provider": {"allow_fallbacks": False}}
     assert openrouter.sent == groq.sent and reply.text == '{"score": 4}'
     assert repr(OpenRouterTransport(openrouter)) == "OpenRouterTransport()"
 
 
-def test_a_failed_openrouter_request_is_sent_once_with_provider_fallbacks_disabled() -> None:
+def test_a_failed_openrouter_request_is_sent_once_with_provider_fallbacks_disabled() -> (
+    None
+):
     openrouter = FakeGroq(error=RuntimeError("provider unavailable"))
     with pytest.raises(RuntimeError, match="provider unavailable"):
         OpenRouterTransport(openrouter).complete(**CALL)  # type: ignore[arg-type]
     assert openrouter.calls == 1
-    assert openrouter.sent["extra_body"] == {
-        "provider": {"allow_fallbacks": False}
-    }
+    assert openrouter.sent["extra_body"] == {"provider": {"allow_fallbacks": False}}
 
 
 def test_the_real_mistral_client_is_built_with_retries_off() -> None:
