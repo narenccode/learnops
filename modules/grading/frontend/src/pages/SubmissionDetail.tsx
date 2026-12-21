@@ -2,12 +2,14 @@ import { useState, type ReactNode } from "react";
 
 import { ApiError, getJson, postJson } from "../api";
 import { when } from "../format";
+import { submissionHref } from "../router";
 import { strings } from "../strings";
 import type {
   CheckResult,
   Criterion,
   EvidenceItem,
   Preview,
+  SimilarityFlag,
   SubmissionDetail as Detail,
 } from "../types";
 import { Decide } from "./Decide";
@@ -81,6 +83,9 @@ function Body({
         <p className="attention">{strings.detailDraftUnavailable}</p>
       )}
       {!open && <p className="hint">{strings.pastReview}</p>}
+      {(detail.similarity ?? []).length > 0 && (
+        <Similarity flags={detail.similarity ?? []} path={path} onSaved={onSaved} />
+      )}
       {decidable && <ApproveAll detail={detail} path={path} onSaved={onSaved} />}
       <section aria-labelledby="criteria-title">
         <h3 id="criteria-title">{strings.criteriaTitle}</h3>
@@ -291,5 +296,87 @@ function ApproveAll({
       </button>
       {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
     </div>
+  );
+}
+
+/** The version's similarity flags (FR-G-04): each with the other submission to compare and, until a
+ * mentor has looked, the button that records it. A flag is never a decision (PRD C3.11); acknowledging
+ * it changes no score and the flag stays shown. */
+function Similarity({
+  flags,
+  path,
+  onSaved,
+}: {
+  flags: SimilarityFlag[];
+  path: string;
+  onSaved: (message: string) => void;
+}) {
+  // The flag route sits under the course, beside the submissions: <course>/flags/<flag>/acknowledge.
+  const course = path.slice(0, path.indexOf("/submissions/"));
+  return (
+    <section aria-labelledby="similarity-title" className="similarity">
+      <h3 id="similarity-title">{strings.similarityTitle}</h3>
+      <p className="hint">{strings.similarityIntro}</p>
+      <ul>
+        {flags.map((flag) => (
+          <FlagItem key={flag.flag} flag={flag} course={course} onSaved={onSaved} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FlagItem({
+  flag,
+  course,
+  onSaved,
+}: {
+  flag: SimilarityFlag;
+  course: string;
+  onSaved: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
+
+  async function acknowledge() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await postJson(`${course}/flags/${encodeURIComponent(flag.flag)}/acknowledge`);
+      onSaved(strings.similarityDone);
+    } catch (error) {
+      setFailure(
+        error instanceof ApiError
+          ? { message: error.message, hint: error.hint }
+          : { message: strings.somethingWentWrong, hint: "" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const open = flag.acknowledged_at === null;
+  return (
+    <li className={open ? "attention" : undefined}>
+      {strings.similarityKinds[flag.kind] ?? flag.kind}
+      {": "}
+      {strings.similarityScore(flag.score, flag.threshold)}
+      {" · "}
+      <a href={submissionHref(flag.other_version)}>{strings.similarityOther(flag.other_learner)}</a>
+      <br />
+      {open ? (
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={strings.similarityAcknowledgeLabel(flag.other_learner)}
+          onClick={() => void acknowledge()}
+        >
+          {busy ? strings.saving : strings.similarityAcknowledge}
+        </button>
+      ) : (
+        <small>{strings.similarityAcknowledged(when(flag.acknowledged_at ?? ""))}</small>
+      )}
+      {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
+    </li>
   );
 }

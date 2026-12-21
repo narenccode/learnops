@@ -17,6 +17,8 @@ export interface SubmissionRow {
   draft_total: number | null; // null until every criterion has a drafted score
   flagged: number;
   unavailable: number;
+  // Similarity flags no mentor has acknowledged yet (FR-G-04). Optional: an older service leaves it out.
+  similar?: number;
 }
 
 export interface SubmissionPage {
@@ -92,6 +94,20 @@ export interface SubmissionDetail {
   // What the write would send, from each criterion's decision, or its draft before one; null until
   // every criterion has a score (and none is rejected). Added to the service with this page.
   preview?: Preview | null;
+  // The version's similarity flags, either side of the pair, highest score first (FR-G-04).
+  similarity?: SimilarityFlag[];
+}
+
+// A similarity flag (review_route.py): an indicator for the mentor to look at, never a decision (C3.11).
+export interface SimilarityFlag {
+  flag: string;
+  kind: string; // report or code
+  score: number;
+  threshold: number;
+  other_version: string;
+  other_learner: number;
+  other_state: string;
+  acknowledged_at: string | null;
 }
 
 // The status page (jobs_route.py): one job, never its payload, requester or lease owner.

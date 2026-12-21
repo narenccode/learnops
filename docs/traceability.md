@@ -2802,6 +2802,7 @@ the index are two layers for the same outcome.
 |---|---|---|---|
 | FR-G-05 (bulk approve for unchanged drafts), FR-G-07: a clean version gets one unchanged `approve` event per criterion, by the mentor, and becomes `approved`; audited with ids only | `test_a_clean_version_is_approved_with_one_unchanged_event_per_criterion`, `test_approve_unchanged_approves_only_clean_undecided_versions` | — | Apply |
 | Guide's pilot rule (26 Nov 2026): a flagged or unavailable criterion, or one already decided, blocks bulk approve | `test_a_flagged_or_unavailable_criterion_blocks_approve_all`, `test_one_criterion_decided_by_hand_blocks_approve_all`, `test_approve_unchanged_approves_only_clean_undecided_versions` | — | Apply |
+| FR-G-04, FR-G-05: a similarity flag no mentor has acknowledged, on either side of the pair, keeps the version out of bulk approve (`similarity_not_acknowledged`; skipped as `similar`); once acknowledged it no longer blocks (decided by owner and peer, 21 Dec 2026) | `test_an_unacknowledged_similarity_flag_blocks_approve_all_on_either_side`, `test_an_acknowledged_flag_no_longer_blocks_approve_all`, `test_approve_unchanged_skips_versions_with_an_unacknowledged_flag` (`modules/grading/tests/test_web_approve_route_postgres.py`) | — | Apply |
 | PRD C3.7 (retries and concurrent actions create no duplicate approval), design §6.1: a redraft after the page was opened, a second approve, and two mentors at once approve a version once | `test_a_discarded_newer_draft_set_does_not_hide_the_one_the_page_showed`, `test_a_newer_draft_than_the_page_showed_is_refused`, `test_a_version_already_decided_is_not_approved_twice`, `test_two_mentors_at_once_approve_a_version_once` | — | Analyse |
 | FR-G-08, design §5.4: a stale, queued or written version is never approved | `test_a_stale_or_written_version_is_refused` | — | Apply |
 | SEC-09, SEC-02: the CSRF check, course access, and a draft set refused without repeating it | `test_approve_all_needs_the_csrf_check_course_access_and_a_draft_set`, `test_approve_unchanged_needs_the_csrf_check` | — | Apply |
@@ -3100,6 +3101,8 @@ panel, build and keyboard move are later pull requests.
 |---|---|---|
 | The page has a title, a main area and a link to skip to it; its text comes from one strings file, including the title and the no-JavaScript message | UI-03, UI-07 | `frontend/src/App.test.tsx`, `frontend/src/htmlStrings.test.ts` |
 | The skip link moves keyboard focus to the content without changing the address, which names the page | UI-03 | `the skip link moves focus to the content and keeps the page's address` (`frontend/src/App.test.tsx`) |
+| A new address makes a new page, so another package's address shows that package | UI-05 | `going straight to another package's address shows that package, not the first` (`frontend/src/App.test.tsx`) |
+| One plain style for every page: header, cards, buttons and messages; text colours at least 4.5:1 | UI-01, UI-02, UI-03 | checked by hand, 21 December 2026: seven pages at 375, 683, 911, 1093 and 1366 px wide, contrast calculated (`frontend/src/styles.css`) |
 | The package list shows each package with its version and saved time (UTC), a labelled Open link, an empty-course message and the service's refusal as an alert | FR-S-02, UI-03, UI-05 | `frontend/src/App.test.tsx` |
 | A package page offers the zip only when it has a version; addresses name only a real id, anything else is "missing" | FR-S-02, SEC-05 | `frontend/src/App.test.tsx`, `frontend/src/router.test.ts` |
 | A change sends the session's CSRF token; the session address is relative so a path prefix is kept | SEC-09 | `frontend/src/api.test.ts` |
@@ -3607,8 +3610,8 @@ Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: A
 Design §3.1, §6.1, §6.4; PRD C3.11 (flags only, never a decision). Tests in
 `modules/grading/tests/test_web_flag_route.py` (fakes), `test_web_flag_route_postgres.py`,
 `test_web_review_route_postgres.py` and `test_grading_app_role_postgres.py` (PostgreSQL 16; skipped unless
-`TEST_DATABASE_URL` names an empty database). **Not here yet:** the matched files and line ranges of a flag,
-and its page.
+`TEST_DATABASE_URL` names an empty database). **Not here yet:** the matched files and line ranges of a flag.
+Its page: see "the review pages, part 4" below.
 
 | Requirement | Test | Notes | Level |
 |---|---|---|---|
@@ -3616,6 +3619,20 @@ and its page.
 | FR-G-04, design §6.1, §6.4, OPS-06: an acknowledgement is recorded once with its audit entry, or not at all; another course's flag is 404 | `test_a_flag_is_acknowledged_once`, `test_another_courses_flag_is_not_found`, `test_without_its_audit_entry_nothing_is_acknowledged`, `test_a_refused_acknowledgement_says_why`, `test_an_acknowledgement_says_which_flag_and_when`, `test_the_audit_entry_holds_who_where_and_the_flag_only` | Undo in the module README (an administrator) | Apply |
 | SEC-02, SEC-09, UI-05: a bad flag id, a missing CSRF token, another site or another course is refused with a message; no database is a 503 | `test_a_flag_id_that_cannot_exist_is_not_found`, `test_an_acknowledgement_not_from_the_tools_page_is_refused`, `test_another_course_is_not_found_and_nothing_is_acknowledged`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks` | | Apply |
 | Design §5.3: the application role may set only who and when on a flag, never its score or pair | `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_role_is_refused`, `test_a_mentor_acknowledges_a_flag_as_the_role` | | Apply |
+## Grading: the review pages, part 4, similarity flags (`modules/grading/frontend`), Release 4
+
+FR-G-04 in part, FR-G-05 in part, FR-G-07 in part, design §6.1, PRD C3.11 (a flag is never a decision), SEC-09,
+UI-05. Tests run with vitest against the fake service (`dev/fakeApi.ts`, made-up data). The `similar` bulk-approve
+skip is shown once the service sends it.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The list counts open flags under "Needs attention", not acknowledged ones | FR-G-04, C3.4 | `similarity.test.tsx`: `counts open flags under Needs attention, and not acknowledged ones` |
+| A submission lists each flag with kind, score, threshold and a link to the other one, and says it is no plagiarism decision | FR-G-04, C3.11 | `similarity.test.tsx`: `lists each flag with its kind, score and the other submission, and says it is no decision` |
+| Only an open flag has the button; acknowledging sends the CSRF token and changes nothing else | FR-G-04, SEC-09 | `similarity.test.tsx`: `offers the button only for a flag nobody has looked at`, `acknowledges with the CSRF token, then shows the flag as looked at` |
+| A flag already acknowledged elsewhere shows the service's message | UI-05 | `similarity.test.tsx`: `shows the service's message when the flag was already acknowledged` |
+| Bulk approval says how many were left for an open similarity flag | FR-G-07 | `decide.test.tsx`: `approves the clean submissions and says how many are left` |
+
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
 | Requirement | Test (`modules/studio/tests/test_studio_build_record_sql.py`) | Demo step | Bloom |
