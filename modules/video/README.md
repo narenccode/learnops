@@ -191,8 +191,11 @@ with a database that is down, the command stops **before** the model is called, 
 `--dry-run` and `--check` call no model and connect to nothing. The pipeline passes `VIDEO_DATABASE_URL` to this step.
 The database account needs INSERT on `shared.model_calls` and SELECT on its `id` column, as for the speech step.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider and a fake connection only; the call log row was
-not written on the lab. The real local transport is a separate pull request (decision 0032).
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Summary step (FR-V-06)
 
@@ -224,8 +227,11 @@ summary of a lesson. It is a **temporary development command**: design section 6
   is called when that connection cannot be made (exit 2, nothing written). The database account needs INSERT on
   `shared.model_calls` and SELECT on its `id` column.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider and a fake connection only; the call log row was
-not written on the lab. The real local transport is a separate pull request (decision 0032).
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
 
