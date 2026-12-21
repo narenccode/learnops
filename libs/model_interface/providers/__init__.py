@@ -25,8 +25,13 @@ import os
 
 from .. import messages
 from ..call_log import is_test_run
-from ..config import PROVIDERS, ConfigError, fake_provider_allowed, provider_from_env
-from ..errors import ProviderUnavailable
+from ..config import (
+    PROVIDERS,
+    ConfigError,
+    fake_provider_allowed,
+    model_timeout_from_env,
+    provider_from_env,
+)
 from .base import Provider, ProviderRequest, ProviderResponse
 from .fake import FakeProvider
 from .hosted import HostedProvider, HostedTransport
@@ -90,12 +95,13 @@ def create_provider(
     """The provider named by MODEL_PROVIDER, after the fake-provider rule.
 
     Only the selected provider's transport is used. Without a hosted transport, the one named by
-    MODEL_HOSTED_VENDOR is built with the key from MODEL_HOSTED_API_KEY. A local transport is
-    still required.
+    MODEL_HOSTED_VENDOR is built with the key from MODEL_HOSTED_API_KEY. `local` uses the real
+    llama-server transport (decision 0032) unless a test passes its own.
     """
     selected = provider_from_env(os.environ, "MODEL_PROVIDER")
     if selected == "fake":
         return FakeProvider()
+    timeout_s = model_timeout_from_env(os.environ)  # one total time for every provider
     if selected == "hosted":
         vendor = ""
         if hosted_transport is None:
@@ -106,14 +112,19 @@ def create_provider(
         return HostedProvider(
             model=os.environ.get("MODEL_NAME", ""),
             transport=hosted_transport,
+            timeout_s=timeout_s,
             vendor=vendor,
         )
     if local_transport is None:
-        raise ProviderUnavailable(messages.LOCAL_NOT_INTEGRATED)
+        # Imported here: the transport module imports this package's TransportError.
+        from ..model_transport import LlamaServerTransport
+
+        local_transport = LlamaServerTransport()
     return LocalProvider(
         url=os.environ.get("MODEL_LOCAL_URL", ""),
         model=os.environ.get("MODEL_NAME", ""),
         transport=local_transport,
+        timeout_s=timeout_s,
     )
 
 
