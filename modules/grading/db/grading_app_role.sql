@@ -79,8 +79,11 @@ GRANT UPDATE (status, attempts, lease_owner, lease_expires_at, started_at, finis
 GRANT SELECT, INSERT ON grading.worker_heartbeat TO grading_app;
 GRANT UPDATE (last_seen) ON grading.worker_heartbeat TO grading_app;
 
--- Read only: the confirmation page that writes it is not built yet (it adds its own grant).
-GRANT SELECT ON grading.assignment_key TO grading_app;
+-- The mentor's one-time confirmation: added, never changed or deleted (an administrator undoes it).
+GRANT SELECT, INSERT ON grading.assignment_key TO grading_app;
+-- The fetch replaces a course's saved assignment list; the confirmation page reads it.
+GRANT SELECT, INSERT, DELETE ON grading.course_assignment TO grading_app;
+GRANT UPDATE (name, status, max_grade, criteria, seen_at) ON grading.course_assignment TO grading_app;
 
 -- Written once by the fetch, the checks and the draft worker; only a version's state changes.
 GRANT SELECT, INSERT ON grading.marking_table_snapshot TO grading_app;
@@ -88,6 +91,8 @@ GRANT SELECT, INSERT ON grading.submission_version TO grading_app;
 GRANT UPDATE (state) ON grading.submission_version TO grading_app;
 GRANT SELECT, INSERT ON grading.check_run TO grading_app;
 GRANT SELECT, INSERT ON grading.draft_set TO grading_app;
+-- A mentor's redraft marks the shown draft set discarded (web/redraft_route.py); never its drafts.
+GRANT UPDATE (status, reason_code) ON grading.draft_set TO grading_app;
 GRANT SELECT, INSERT ON grading.draft TO grading_app;
 
 -- The retention command deletes expired excerpts and old check results (PRD C3.5, Q34).
@@ -95,6 +100,9 @@ GRANT SELECT, INSERT, DELETE ON grading.submission_excerpt TO grading_app;
 GRANT SELECT, INSERT, DELETE ON grading.submission_check TO grading_app;
 -- The fetch stores a report's fingerprint (hashes and line numbers only); retention deletes old ones.
 GRANT SELECT, INSERT, DELETE ON grading.similarity_fingerprint TO grading_app;
+-- The similarity worker stores each flagged pair once; retention deletes old flags. No UPDATE: a mentor's
+-- acknowledgement comes with its route, which adds that column grant.
+GRANT SELECT, INSERT, DELETE ON grading.similarity_flag TO grading_app;
 
 -- Append-only: approvals are events, never changed or deleted (design §5.2; triggers refuse it too).
 GRANT SELECT, INSERT ON grading.approval TO grading_app;
@@ -102,7 +110,6 @@ GRANT SELECT, INSERT ON grading.write_attempt TO grading_app;
 GRANT UPDATE (status, error_code, finished_at) ON grading.write_attempt TO grading_app;
 
 -- No grant yet: no code uses these tables. The pull request that first reads or writes one adds its line here.
--- No grant yet: grading.similarity_flag
 
 -- Shared tables: read the course links; add to the audit log and the model call log, never read them.
 GRANT SELECT ON shared.course_link TO grading_app;

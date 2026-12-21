@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from contracts.marking_table import KNOWN_CHECKS
+from grading.fetch import AssignmentStatus
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 FILE_NAME = re.compile(r"(?P<version>\d{4})_[a-z0-9_]+\.(?P<direction>up|down)\.sql")
@@ -49,6 +51,17 @@ COLUMNS: dict[str, set[str]] = {
         "b1_idnumber",
         "confirmed_by",
         "confirmed_at",
+    },
+    # Design §4.1, §5.2 (Q71): the course's assignments as the last fetch saw them.
+    "course_assignment": {
+        "site_id",
+        "moodle_course_id",
+        "cmid",
+        "name",
+        "status",
+        "max_grade",
+        "criteria",
+        "seen_at",
     },
     "marking_table_snapshot": {
         "id",
@@ -200,6 +213,8 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
     ("similarity_fingerprint", "kind"): {"code", "report"},
     ("similarity_fingerprint", "status"): {"ok", "not_checked"},
     ("similarity_flag", "kind"): {"code", "report"},
+    # The fetch's own statuses (grading/fetch.py), so the saved list can never hold another.
+    ("course_assignment", "status"): set(get_args(AssignmentStatus)),
 }
 TIME_COLUMNS = {
     (table, column)
@@ -442,6 +457,13 @@ def test_the_assignment_key_is_one_pair_per_cmid_and_per_idnumber() -> None:
     assert (
         "NOT NULL" in _column_types(_table_bodies()["assignment_key"])["confirmed_by"]
     )
+
+
+def test_the_saved_assignment_list_is_one_row_per_cmid_of_a_course() -> None:
+    body = _body("course_assignment")
+    assert "PRIMARY KEY (site_id, moodle_course_id, cmid)" in body
+    assert "CHECK (char_length(name) <= 255)" in body
+    assert "CHECK (criteria >= 0)" in body
 
 
 def test_a_snapshot_is_one_row_per_table_hash() -> None:

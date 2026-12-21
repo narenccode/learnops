@@ -27,6 +27,9 @@ from test_fetch_cli import ENV, FakeMoodle, submission
 from grading import messages, retention
 from grading.jobs.fetch_job import fetch_course
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
+from grading.web.assignment_route import confirm_pair
+from gateway_session import Principal
+from grading.web.course_access import CourseAccess, CourseLink
 from grading.worker import main as worker_main
 from model_interface.call_log import CallRecord
 from model_interface.postgres_log import PostgresCallLogger
@@ -69,12 +72,14 @@ CLEAN = (
     "grading.job",
     "grading.worker_heartbeat",
     "grading.submission_check",
+    "grading.similarity_flag",
     "grading.similarity_fingerprint",
     "grading.check_run",
     "grading.submission_excerpt",
     "grading.submission_version",
     "grading.marking_table_snapshot",
     "grading.assignment_key",
+    "grading.course_assignment",
     "shared.model_calls",
     "shared.audit_log",
 )
@@ -133,7 +138,8 @@ def app(db: Any) -> Iterator[Any]:
 TABLES = {
     "grading.job": {"SELECT", "INSERT"},
     "grading.worker_heartbeat": {"SELECT", "INSERT"},
-    "grading.assignment_key": {"SELECT"},
+    "grading.assignment_key": {"SELECT", "INSERT"},
+    "grading.course_assignment": {"SELECT", "INSERT", "DELETE"},
     "grading.marking_table_snapshot": {"SELECT", "INSERT"},
     "grading.submission_version": {"SELECT", "INSERT"},
     "grading.check_run": {"SELECT", "INSERT"},
@@ -142,6 +148,7 @@ TABLES = {
     "grading.submission_excerpt": {"SELECT", "INSERT", "DELETE"},
     "grading.submission_check": {"SELECT", "INSERT", "DELETE"},
     "grading.similarity_fingerprint": {"SELECT", "INSERT", "DELETE"},
+    "grading.similarity_flag": {"SELECT", "INSERT", "DELETE"},
     "grading.approval": {"SELECT", "INSERT"},
     "grading.write_attempt": {"SELECT", "INSERT"},
     "shared.course_link": {"SELECT"},
@@ -162,7 +169,15 @@ COLUMNS = {
         "requested_by",
     },  # fmt: skip
     ("grading.worker_heartbeat", "UPDATE"): {"last_seen"},
+    ("grading.course_assignment", "UPDATE"): {
+        "name",
+        "status",
+        "max_grade",
+        "criteria",
+        "seen_at",
+    },
     ("grading.submission_version", "UPDATE"): {"state"},
+    ("grading.draft_set", "UPDATE"): {"status", "reason_code"},
     ("grading.write_attempt", "UPDATE"): {"status", "error_code", "finished_at"},
     ("shared.model_calls", "SELECT"): {"id"},
 }
@@ -353,6 +368,21 @@ def test_a_fetch_stores_and_marks_a_resubmission_stale_as_the_role(
     assert states == [("0:1795610928", "stale"), ("1:1795700000", "fetched")]
 
 
+def test_a_fetch_saves_the_list_and_a_mentor_confirms_as_the_role(
+    db: Any, app: Any
+) -> None:
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    assert fetch_course(client, app, "moodle53", 6).not_confirmed == 1
+    (cmid,) = db.execute("SELECT cmid FROM grading.course_assignment").fetchone()
+    mentor = Principal(
+        "https://moodle.test", "mentor-sub-1", "mentor", "6", "Demo course"
+    )
+    access = CourseAccess(mentor, CourseLink("moodle53", 6, "DEMO"))
+    with app.transaction():
+        assert confirm_pair(app, access, cmid, "week-2-project") == "confirmed"
+    assert fetch_course(client, app, "moodle53", 6).stored == 1
+
+
 def test_retention_deletes_and_empties_as_the_role(db: Any, app: Any) -> None:
     test_a_fetch_stores_and_marks_a_resubmission_stale_as_the_role(db, app)
     db.execute(
@@ -426,13 +456,19 @@ REFUSED = [
     "UPDATE grading.job SET idempotency_key = idempotency_key WHERE false",
     "UPDATE grading.approval SET id = id WHERE false",
     "DELETE FROM grading.approval WHERE false",
-    "INSERT INTO grading.assignment_key SELECT * FROM grading.assignment_key WHERE false",
+    "DELETE FROM grading.assignment_key WHERE false",
+    "UPDATE grading.course_assignment SET cmid = cmid WHERE false",
+    "UPDATE grading.course_assignment SET site_id = site_id WHERE false",
     "UPDATE grading.assignment_key SET cmid = cmid WHERE false",
     "SELECT id FROM grading.assignment_key FOR UPDATE",
     "UPDATE grading.submission_version SET learner_ref = learner_ref WHERE false",
     "DELETE FROM grading.submission_version WHERE false",
     "UPDATE grading.draft SET status = status WHERE false",
+    "UPDATE grading.draft_set SET prompt_version = prompt_version WHERE false",
+    "UPDATE grading.draft_set SET version_id = version_id WHERE false",
+    "DELETE FROM grading.draft_set WHERE false",
     "UPDATE grading.similarity_fingerprint SET kind = kind WHERE false",
+    "UPDATE grading.similarity_flag SET acknowledged_at = now() WHERE false",
     "UPDATE grading.write_attempt SET intended = intended WHERE false",
     "DELETE FROM grading.write_attempt WHERE false",
     "SELECT task FROM shared.model_calls",
@@ -461,7 +497,12 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "UPDATE grading.submission_version SET state = state WHERE false",
         "UPDATE grading.write_attempt SET status = status, error_code = error_code WHERE false",
         "SELECT id FROM grading.submission_version FOR UPDATE",
+        "UPDATE grading.draft_set SET status = status, reason_code = reason_code WHERE false",
         "DELETE FROM grading.submission_check WHERE false",
         "DELETE FROM grading.similarity_fingerprint WHERE false",
+        "INSERT INTO grading.assignment_key SELECT * FROM grading.assignment_key WHERE false",
+        "DELETE FROM grading.course_assignment WHERE false",
+        "UPDATE grading.course_assignment SET name = name, seen_at = seen_at WHERE false",
+        "DELETE FROM grading.similarity_flag WHERE false",
     ):
         app.execute(statement)
