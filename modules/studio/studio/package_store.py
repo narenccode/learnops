@@ -105,6 +105,24 @@ def version_key(package_id: UUID, number: int, content_hash: str) -> str:
 # -- writing -------------------------------------------------------------------------------
 
 
+def store_first_version(
+    store: MediaStore, folder: Path, limits: Limits
+) -> tuple[UUID, str, str]:
+    """Write `folder` to the storage as version 1 of a new package id: the id, the file's SHA-256 and its
+    key. No row refers to it yet; `forget_stored` removes it if none will."""
+    with tempfile.TemporaryDirectory() as temp:
+        archive, digest = _zip(folder, Path(temp), limits)
+        package_id = uuid4()
+        key = version_key(package_id, 1, digest)
+        _put(store, key, archive)
+    return package_id, digest, key
+
+
+def forget_stored(store: MediaStore, key: str) -> None:
+    """Delete a file that no row refers to; a failure to delete is not worth reporting."""
+    _forget(store, key)
+
+
 def create_package(
     connection: psycopg.Connection[Any],
     store: MediaStore,
@@ -121,39 +139,44 @@ def create_package(
     `before_commit(connection, package_id, 1)` runs in the transaction, after the inserts."""
     if not valid_slug(slug):
         raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD)
-    with tempfile.TemporaryDirectory() as temp:
-        archive, digest = _zip(folder, Path(temp), limits)
-        package_id = uuid4()
-        key = version_key(package_id, 1, digest)
-        _put(store, key, archive)
-        try:
-            with connection.transaction():
-                connection.execute(
-                    "INSERT INTO studio.package (id, course_link_id, slug) VALUES (%s, %s, %s)",
-                    (package_id, course_link_id, slug),
-                )
-                _insert_version(connection, package_id, 1, digest, key, author)
-                if before_commit is not None:
-                    before_commit(connection, package_id, 1)
-        except PackageStoreError:
-            # The hook refused before the commit: nothing was committed.
-            _forget(store, key)
-            raise
-        except pg_errors.UniqueViolation:
-            _forget(store, key)  # nothing was committed
-            raise PackageStoreError("slug_taken", messages.STORE_SLUG_TAKEN) from None
-        except pg_errors.ForeignKeyViolation:
-            _forget(store, key)
-            raise PackageStoreError("not_found", messages.STORE_NOT_FOUND) from None
-        except pg_errors.ProgramLimitExceeded:
-            # A name too long for the unique index (about 2.7 kB that does not compress). Nothing was
-            # committed, and it is the name that is wrong, not the database.
-            _forget(store, key)
-            raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
-        except psycopg.Error:
-            raise PackageStoreError(
-                "database_unavailable", messages.STORE_DATABASE_FAILED
-            ) from None
+    package_id, digest, key = store_first_version(store, folder, limits)
+    written = False  # the whole transaction body ran; only COMMIT is left
+    try:
+        with connection.transaction():
+            connection.execute(
+                "INSERT INTO studio.package (id, course_link_id, slug) VALUES (%s, %s, %s)",
+                (package_id, course_link_id, slug),
+            )
+            _insert_version(connection, package_id, 1, digest, key, author)
+            if before_commit is not None:
+                before_commit(connection, package_id, 1)
+            written = True
+    except PackageStoreError:
+        # The hook refused before the commit: nothing was committed.
+        _forget(store, key)
+        raise
+    except pg_errors.UniqueViolation:
+        _forget(store, key)  # nothing was committed
+        raise PackageStoreError("slug_taken", messages.STORE_SLUG_TAKEN) from None
+    except pg_errors.ForeignKeyViolation:
+        _forget(store, key)
+        raise PackageStoreError("not_found", messages.STORE_NOT_FOUND) from None
+    except pg_errors.ProgramLimitExceeded:
+        # A name too long for the unique index (about 2.7 kB that does not compress). Nothing was
+        # committed, and it is the name that is wrong, not the database.
+        _forget(store, key)
+        raise PackageStoreError("bad_slug", messages.STORE_SLUG_BAD) from None
+    except psycopg.Error:
+        if not written:
+            _forget(
+                store, key
+            )  # the transaction rolled back: no row refers to the file
+        # An error while COMMIT itself ran may have committed (the connection was lost after the
+        # server wrote it). Then the row exists and needs its file, so the file stays: an orphan
+        # file is harmless, a committed package without its file is not.
+        raise PackageStoreError(
+            "database_unavailable", messages.STORE_DATABASE_FAILED
+        ) from None
     try:
         package = get_package(connection, course_link_id, package_id)
     except PackageStoreError:
@@ -173,12 +196,19 @@ def save_version(
     *,
     base_number: int,
     limits: Limits = Limits(),
+    before_commit: Callable[[psycopg.Connection[Any], UUID, int], None] | None = None,
 ) -> Version:
     """The next version of a package, made from `folder`.
 
     `base_number` is the version the author opened. If someone saved since, nothing is stored
     (`version_conflict`). Content equal to the current version stores nothing and returns the
-    current version, so an autosave cannot pile up identical versions."""
+    current version, so an autosave cannot pile up identical versions.
+
+    `before_commit(connection, package_id, number)` runs in the transaction, after the new version is
+    inserted, and only for a new version: a save that changed nothing writes nothing, so it has no audit
+    entry either. If it raises, nothing is committed and the stored file is removed again."""
+    stored_key: str | None = None
+    written = False  # the whole transaction body ran; only COMMIT is left
     with tempfile.TemporaryDirectory() as temp:
         archive, digest = _zip(folder, Path(temp), limits)
         try:
@@ -211,6 +241,7 @@ def save_version(
                     number = current_number + 1
                     key = version_key(package_id, number, digest)
                     _put(store, key, archive)
+                    stored_key = key
                     _insert_version(
                         connection,
                         package_id,
@@ -220,13 +251,27 @@ def save_version(
                         author,
                         current=True,
                     )
+                    if before_commit is not None:
+                        before_commit(connection, package_id, number)
+                written = True
         except PackageStoreError:
+            if stored_key is not None:
+                _forget(store, stored_key)  # the hook refused: nothing was committed
             raise
         except pg_errors.UniqueViolation:
+            if stored_key is not None:
+                _forget(store, stored_key)  # nothing was committed
             raise PackageStoreError(
                 "version_conflict", messages.STORE_CONFLICT
             ) from None
         except psycopg.Error:
+            if stored_key is not None and not written:
+                _forget(
+                    store, stored_key
+                )  # the transaction rolled back: no row refers to the file
+            # An error while COMMIT itself ran may have committed (the connection was lost after the
+            # server wrote it). Then the version exists and needs its file, so the file stays: an orphan
+            # file is harmless, a committed version without its file is not.
             raise PackageStoreError(
                 "database_unavailable", messages.STORE_DATABASE_FAILED
             ) from None
@@ -332,6 +377,12 @@ def _database() -> Iterator[None]:
         ) from None
 
 
+def content_hash_of(folder: Path, limits: Limits = Limits()) -> str:
+    """The `content_hash` a version made from `folder` has. `ZipRefused` passes through."""
+    with tempfile.TemporaryDirectory() as temp:
+        return _zip(folder, Path(temp), limits)[1]
+
+
 def _zip(folder: Path, temp: Path, limits: Limits) -> tuple[Path, str]:
     """The folder as a zip in `temp`, and its SHA-256. `ZipRefused` passes through."""
     archive = temp / "package.zip"
@@ -362,16 +413,23 @@ def _get(store: MediaStore, key: str, destination: Path) -> None:
 
 
 def _get_checked(store: MediaStore, version: Version, destination: Path) -> None:
-    """Read a stored version and check it against the hash saved with it.
+    read_stored_zip(store, version.storage_path, version.content_hash, destination)
+
+
+def read_stored_zip(
+    store: MediaStore, storage_path: str, content_hash: str, destination: Path
+) -> None:
+    """Copy a stored version to `destination` and check it against the hash saved with it.
 
     A zip changed or damaged on disk is never handed out: it is removed from `destination` and the
-    error is `storage_failed`, so nothing downstream reads it as the mentor's upload."""
-    _get(store, version.storage_path, destination)
+    error is `storage_failed`, so nothing downstream reads it as the mentor's upload. The build worker
+    reads a version this way too, by the path and hash its job row carries."""
+    _get(store, storage_path, destination)
     digest = hashlib.sha256()
     with destination.open("rb") as handle:
         while chunk := handle.read(_CHUNK):
             digest.update(chunk)
-    if digest.hexdigest() != version.content_hash:
+    if digest.hexdigest() != content_hash:
         destination.unlink()
         raise PackageStoreError("storage_failed", messages.STORE_CONTENT_CHANGED)
 

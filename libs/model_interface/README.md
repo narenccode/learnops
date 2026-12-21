@@ -4,7 +4,9 @@ Every AI call in LearnOps goes through this library (root `CLAUDE.md` rule 6, PR
 calls a provider SDK directly.
 
 **Status: partial FR-M-01 skeleton.** It is safe to build and test against with the fake provider.
-It cannot call a real model yet. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
+The local transport has been exercised against the lab model with made-up text (21 Dec 2026, see
+[Real server integration](#real-server-integration-local-transport-verified-on-the-lab-with-made-up-text-hosted-pending)); real
+recordings and real transcripts, and the hosted providers against real APIs, are still unverified. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
 (see [Speech interface](#speech-interface-fr-m-02-skeleton)): the call, the provider rules and the logging exist and
 are mock-tested; no real speech service is called.
 
@@ -61,7 +63,7 @@ Provider protocol: name, model, complete()    providers/base.py
 
 | Provider | Responsible for | State |
 |---|---|---|
-| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | Mock-tested. **Real endpoint pending** |
+| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | The real transport is `model_transport.LlamaServerTransport` (below). Tested against a fake HTTP server; run against the lab model service on 21 Dec 2026 with made-up text (real transcripts not verified) |
 | `HostedProvider` | Passing the request to its transport. Cost is what the transport reports, `None` when it reports nothing, never 0 | Mock-tested. **Real API pending** |
 | `FakeProvider` | Deterministic answers and failures for tests | Test runs only |
 
@@ -98,20 +100,58 @@ or the reverse, and no call can miss the shared log.
 - **No fallback, ever.** If the selected provider can't be built or reached, the call fails. Local
   never falls back to hosted or fake, and nothing else is tried.
 - **Credentials.** A provider never holds one, so it can't reach a `repr()`, a log record or an
-  error. Mock transports need none, so no key is required to build `HostedProvider`. **The
-  requirement stays for the real thing:** a real hosted transport must take its key from the
-  environment only (PRD B5.2) and refuse to start without one. How it does so is pending Q19.
+  error. Mock transports need none, so no key is required to build `HostedProvider`. The real
+  hosted transports take the key from `MODEL_HOSTED_API_KEY` only and refuse to start without one;
+  the key lives only inside the provider's SDK client.
 
-## Real server integration: PENDING
+## Hosted providers (PRD B5.2; guide, 21 Dec 2026)
 
-Nothing here has talked to a real server. The lab isn't ready, so `local` and `hosted` are tested
-with mock transports only (`tests/mock_transport.py`). That proves the interface, not the servers.
+`MODEL_PROVIDER=hosted` with `MODEL_HOSTED_VENDOR=gemini`, `groq`, `mistral` or `openrouter`, `MODEL_NAME` (that provider's
+model) and `MODEL_HOSTED_API_KEY`. `create_provider()` builds the chosen one
+(`hosted_transports.py`) and refuses to start when the vendor is missing or unknown, or the key is
+empty. Each uses its official SDK (`google-genai`, `groq`, `mistralai`; OpenRouter documents the `openai` SDK
+pointed at `https://openrouter.ai/api/v1`; all Apache-2.0), imported only when chosen,
+with the SDK's own retries off: one call is one request. OpenRouter requests also set
+`provider.allow_fallbacks=false`, so a provider failure is not routed to another provider. The
+prompt is the system instruction, the inputs are the user message (JSON), temperature 0, and JSON
+matching the output schema is asked for; the interface still validates it and retries once.
 
-When the lab endpoint and the Q19 answers exist, add a class with the `complete()` of
-`LocalTransport` or `HostedTransport` that returns a `TransportReply` and raises on failure, then
-pass it to `create_provider()` at service start. `run()` and application code don't change. A hosted
-transport must use the provider's official SDK (PRD B5.2), and needs a licence check and the spending
-cap (PRD A15.5) settled first.
+- **No fallback.** A failure says which provider failed and to check it or change
+  `MODEL_HOSTED_VENDOR`; the call is never sent to another provider.
+- **Cost** is `null` (free keys bill nothing; never 0). Paid use only with the guide's capped key.
+- **Data:** only fictional test data (B8.4, t001; never B8.5). What each provider does with it is in
+  `docs/data-map.md`. Gemini's free tier lets Google use prompts and answers to improve its products;
+  for Groq, turn on zero data retention in the console; for Mistral, turn off "Anonymous improvement
+  data" (Admin panel, Privacy); for OpenRouter, turn on the training opt-out and zero data retention
+  routing in its privacy settings (separate settings for free and paid models).
+- **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
+- **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
+
+## Real server integration: local transport verified on the lab with made-up text; hosted PENDING
+
+**Local.** `model_transport.LlamaServerTransport` talks to the lab `llama-server` (decision 0032):
+one `POST <MODEL_LOCAL_URL>/v1/chat/completions`, not streaming. The versioned prompt is the system
+message and the task inputs are the user message (JSON); `temperature` 0, a fixed `seed`,
+`max_tokens` 4096 and the task's output schema as `response_format`. It sends no key, retries nothing and
+falls back to nothing: the interface owns the one retry, and the network boundary is the protection.
+`create_provider()` uses it when `MODEL_PROVIDER=local` and no transport is passed. Every failure
+(unreachable, timed out, an HTTP status, an answer of the wrong shape or over 16 MiB) is a
+`ProviderUnavailable` that names only the exception's class, never the address, prompt or answer.
+`MODEL_TIMEOUT_S` is enforced as a total deadline across connect, send and the whole answer.
+It is tested against a fake HTTP server, and it was run against the real lab model on 21 Dec 2026 with made-up text only
+(decision 0032, "Lab evidence"): `video.chapters` wrote a valid `chapters.json` (40 chapters, `--check` exit 0, 696 s) and
+`video.summary` a valid `summary.en.md` (201 s), with `MODEL_TIMEOUT_S=3600`. A first chapters call on a repetitive lesson
+took 991 s and the interface's own validation refused the draft twice (`chapters_overlap`), so nothing was saved. On the lab
+CPU a 30,000-token prompt takes 39 minutes, so `MODEL_TIMEOUT_S` has to be set to 3600 there (default 120).
+**Not measured:** real recordings and real transcripts; the quality of the chapters (the model split one chapter per
+segment on a lesson of 8 topics).
+
+**Hosted.** Gemini, Groq, Mistral and OpenRouter are built (above), tested with fake SDK clients only
+(`tests/test_hosted_transports.py`). Q19 was decided on 21 Dec 2026: free API keys for the demo, three or
+four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
+class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
+and application code don't change. A hosted transport must use the chosen provider's official SDK (PRD B5.2),
+with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5).
 
 ## Adding a task
 
@@ -176,6 +216,38 @@ PRD B5.3: every call logs `meta`, with no raw learner content.
 `InMemoryCallLogger` is for test runs only, and `configure_call_logger()` refuses it anywhere else:
 its records never reach `shared.model_calls`.
 
+**`PostgresCallLogger`** (`postgres_log.py`) is the logger a service configures. It writes one row per
+attempt to `shared.model_calls` (migration `libs/db_migrate/migrations/shared/0003_model_calls`):
+
+```python
+import os
+
+import psycopg
+import model_interface as model
+
+log_connection = psycopg.connect(os.environ["GRADING_DATABASE_URL"], autocommit=True)
+model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at service start
+```
+
+- **Columns:** `kind`, `task`, `attempt`, `outcome`, `provider`, `model`, `latency_ms`, `cost_estimate`,
+  `input_tokens`, `output_tokens`, `prompt_version`, `duration_s`, `created_at`. There is no column for a
+  prompt, inputs, model output, an audio path or transcript text, so none can be stored. Unknown usage
+  stays `NULL`.
+- **The table enforces the kinds:** a model row always has a `prompt_version` and no `duration_s`; a speech
+  row has no tokens and no `prompt_version`. Rows are never updated (a trigger refuses it); deleting stays
+  possible for the project retention.
+- **Give it its own autocommit connection,** so the record of a failed call is kept even when the caller's
+  transaction rolls back. It reads no environment and opens no connection itself.
+- **If a row cannot be written,** it raises `ModelError` with the error type only (no database text), and
+  the call's result is not returned.
+- **The row id comes back with the call:** `record()` returns the id of the row it wrote, and `run()`
+  and `transcribe()` put the id of the successful attempt's row on their result (`Result.call_id`,
+  `Transcript.call_id`), for a consumer that stores it with its result (grading's
+  `draft_set.model_call_id`). The logger keeps no state between calls, so concurrent calls through one
+  logger never see each other's id. With a logger that gives no ids (the in-memory test logger) it is
+  `None`. It is not part of the B5 meta or transcript document.
+- **Undo:** the down migration drops the table and every record in it; back it up first.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -184,8 +256,10 @@ its records never reach `shared.model_calls`.
 | `MODEL_PROVIDER` | `local`, `hosted`, or `fake` in test runs only |
 | `MODEL_ALLOW_FAKE` | `true` only with `LEARNOPS_ENV=test`; anywhere else the service refuses to start |
 | `MODEL_NAME` | The model, for local and hosted. The fake keeps its fixed `fake-model` name. |
-| `MODEL_LOCAL_URL` | Local provider endpoint |
-| `MODEL_HOSTED_API_KEY` | Reserved for the real hosted transport (Q19). Nothing reads it yet. |
+| `MODEL_LOCAL_URL` | Local provider endpoint: the address of the lab model service, for example `http://video-model:8080` (no path, key or query) |
+| `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
+| `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
+| `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
 
 No key or token is ever stored in the repository.
 
@@ -200,9 +274,20 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 ```
 
 - The provider is chosen by `SPEECH_PROVIDER`, under the same fake-provider rule as
-  `MODEL_PROVIDER`. `local` and `hosted` refuse with a clear error until a real speech service is
-  integrated (ADR 0002, PR #98: the speech service waits for lab facts); nothing is sent. `fake` is
-  for automated tests only. (Design Q19 is the model provider, not the speech service.)
+  `MODEL_PROVIDER`. `hosted` refuses with a clear error until a real hosted speech service is
+  integrated (ADR 0002, PR #98); nothing is sent. `fake` is for automated tests only.
+- **`local` is the lab whisper.cpp server** (decision 0031, `speech_transport.py`): one `POST <SPEECH_LOCAL_URL>/inference`
+  per call, a multipart upload with `response_format=verbose_json`, the language and word times. Standard library only. The
+  file is sent in 1 MiB chunks, never read whole, under the neutral name `audio.wav`. Settings: `SPEECH_LOCAL_URL`
+  (http or https, no user name or password), `SPEECH_MODEL` (the name stored in `meta.model`, for example `small.en`),
+  `SPEECH_TIMEOUT_S` (default 1800) and `SPEECH_CONNECT_TIMEOUT_S` (default 10). **`SPEECH_TIMEOUT_S` is the total time
+  of the whole call** (upload, inference and answer), enforced here with a monotonic deadline; it is not the server's own
+  600-second socket timeouts, which only limit how long one read or write may wait. An unreachable service, a timeout or
+  an HTTP error raises `ProviderUnavailable`; an answer that is not the expected shape raises `InvalidOutput`. There is no
+  fallback and no retry in the transport (the interface retries an invalid transcript once). No error holds the address,
+  the audio path or anything the service sent back. Tests use a fake HTTP server. **Checked against a real server on 19 December 2026**
+  (decision 0031, gate 2 results): a 17.6 s speech clip came back with the expected shape and the time unit is
+  seconds. **NOT VERIFIED:** a long real recording and the accuracy of the words. (Design Q19 is the model provider, not the speech service.)
 - Before any provider call, the language must be non-empty text and the audio file must exist and
   be readable on this host. The path is never echoed in an error.
 - The answer is checked against the B5 transcript schema and the time rule (a segment and a word end
@@ -212,7 +297,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   `duration_s` are not checked (guide's decisions, `docs/decisions/0001`, rows 10 and 11): sort by
   `start` yourself.
 - **Every attempt is logged** (PRD B5.3 "every call"; guide, issue #186, 23 Nov 2026) through the same
-  call logger as `run()`: one `CallRecord` with `kind="speech"` and `task="speech.transcribe"` per
+  call logger as `run()`: one `CallRecord` with `kind="speech"` and `task="speech_transcribe"` (the table accepts only letters, digits and `_`) per
   attempt, also a failed one. The record holds the transcript meta only (provider, model,
   `duration_s`, `latency_ms`, `cost_estimate`): no audio path, no transcript text, no token counts.
   A provider failure, or a reply whose meta breaks the contract, is logged with the unknown values
@@ -221,16 +306,16 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   Model records have `kind="model"` (the default), so existing code is unchanged. For
   `shared.model_calls` this means a `kind` column, with the token and `prompt_version` columns
   empty for speech rows (the table is Module 3's, grading design §5.3).
-- Not built yet: `SPEECH_TIMEOUT_S` and the budget, and how long audio is split (checked in the
-  lab with a 90-minute file).
+- Not built yet: the budget guard, and splitting long audio (checked in the lab with a 90-minute file). **A real call
+  still needs a call logger:** outside a test run `transcribe()` refuses when none is configured, and the PostgreSQL
+  logger is not built (Q36).
 
 ## Not implemented
 
 | Item | Waiting for |
 |---|---|
-| Real request to the lab endpoint. `LocalProvider` needs an injected `LocalTransport`; none exists for the real endpoint. | Q19 (endpoint protocol) |
-| Real hosted API call. `HostedProvider` needs an injected `HostedTransport`; none exists, so `MODEL_PROVIDER=hosted` raises `ProviderUnavailable`. | Q19 (provider, SDK, licence), spending-cap key |
-| PostgreSQL logger for `shared.model_calls` (model and speech records, with the `kind` column). **Until it exists, no lab or production service can make a logged model or speech call.** | Q36 (migration tool, shared schema) |
+| Real recordings and real transcripts through the local transport (the 21 Dec 2026 lab run used made-up text only). | The peer's confirmation of decisions 0031 and 0032 |
+| Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
-| Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
-| A real speech service behind `transcribe()` (local or hosted), `SPEECH_TIMEOUT_S`, splitting long audio | ADR 0002 (PR #98) and the lab |
+| Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
+| The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

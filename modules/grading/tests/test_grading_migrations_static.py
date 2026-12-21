@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from contracts.marking_table import KNOWN_CHECKS
+from grading.fetch import AssignmentStatus
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 FILE_NAME = re.compile(r"(?P<version>\d{4})_[a-z0-9_]+\.(?P<direction>up|down)\.sql")
@@ -49,6 +51,17 @@ COLUMNS: dict[str, set[str]] = {
         "b1_idnumber",
         "confirmed_by",
         "confirmed_at",
+    },
+    # Design §4.1, §5.2 (Q71): the course's assignments as the last fetch saw them.
+    "course_assignment": {
+        "site_id",
+        "moodle_course_id",
+        "cmid",
+        "name",
+        "status",
+        "max_grade",
+        "criteria",
+        "seen_at",
     },
     "marking_table_snapshot": {
         "id",
@@ -141,6 +154,28 @@ COLUMNS: dict[str, set[str]] = {
         "created_at",
         "finished_at",
     },
+    # Design §5.2 and §3.1: similarity fingerprints and flags (FR-G-04).
+    "similarity_fingerprint": {
+        "id",
+        "version_id",
+        "kind",
+        "method_version",
+        "fingerprint",
+        "status",
+        "created_at",
+    },
+    "similarity_flag": {
+        "id",
+        "version_a",
+        "version_b",
+        "score",
+        "threshold",
+        "kind",
+        "method_version",
+        "acknowledged_by",
+        "acknowledged_at",
+        "created_at",
+    },
 }
 STATE_LISTS: dict[tuple[str, str], set[str]] = {
     ("job", "status"): {"queued", "running", "done", "failed", "cancelled"},
@@ -175,6 +210,11 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
         "refused",
         "mismatch",
     },
+    ("similarity_fingerprint", "kind"): {"code", "report"},
+    ("similarity_fingerprint", "status"): {"ok", "not_checked"},
+    ("similarity_flag", "kind"): {"code", "report"},
+    # The fetch's own statuses (grading/fetch.py), so the saved list can never hold another.
+    ("course_assignment", "status"): set(get_args(AssignmentStatus)),
 }
 TIME_COLUMNS = {
     (table, column)
@@ -419,6 +459,13 @@ def test_the_assignment_key_is_one_pair_per_cmid_and_per_idnumber() -> None:
     )
 
 
+def test_the_saved_assignment_list_is_one_row_per_cmid_of_a_course() -> None:
+    body = _body("course_assignment")
+    assert "PRIMARY KEY (site_id, moodle_course_id, cmid)" in body
+    assert "CHECK (char_length(name) <= 255)" in body
+    assert "CHECK (criteria >= 0)" in body
+
+
 def test_a_snapshot_is_one_row_per_table_hash() -> None:
     body = _body("marking_table_snapshot")
     assert "UNIQUE (site_id, moodle_course_id, assignment_idnumber, table_hash)" in body
@@ -559,3 +606,26 @@ def test_a_write_attempt_is_once_per_key_and_ends_with_a_reason_when_not_written
         in body
     )
     assert "FOREIGN KEY (draft_set_id, version_id)" in body
+
+
+def test_a_fingerprint_is_one_per_method_and_empty_unless_ok() -> None:
+    body = _body("similarity_fingerprint")
+    assert "UNIQUE (version_id, kind, method_version)" in body
+    assert "CHECK ((status = 'ok') OR fingerprint = '{}'::jsonb)" in body
+    assert "CHECK (jsonb_typeof(fingerprint) = 'object')" in body
+    assert "REFERENCES grading.submission_version (id)" in body
+
+
+def test_a_flag_is_one_ordered_pair_that_reaches_its_threshold() -> None:
+    body = _body("similarity_flag")
+    assert "CHECK (version_a < version_b)" in body
+    assert "CHECK (score >= threshold)" in body
+    assert "CHECK (score >= 0 AND score <= 1)" in body
+    assert "CHECK (threshold > 0 AND threshold <= 1)" in body
+    assert "CHECK ((acknowledged_by IS NULL) = (acknowledged_at IS NULL))" in body
+    assert "UNIQUE (version_a, version_b, kind, method_version)" in body
+    sql = re.sub(r"\s+", " ", _all_up_sql())
+    assert (
+        "CREATE INDEX similarity_flag_version_b_idx ON grading.similarity_flag (version_b)"
+        in sql
+    )

@@ -7,13 +7,21 @@ stores their result:
   (`grading.assignment_key`; guide, #186). Moodle does not give the service account the
   assignment's idnumber, so without that row the tool cannot know which B1 assignment it is; the
   assignment is counted as not confirmed and nothing of it is read further.
+* Every assignment the fetch sees, confirmed or not, is saved in `grading.course_assignment`
+  (name, status, maximum grade, number of criteria), so the mentor's confirmation page can list
+  them without calling Moodle.
 * Its marking table is kept once per SHA-256 of its parsed form (`marking_table_snapshot`).
 * Each submission the plan marks "to_grade" becomes one `submission_version`, keyed by
   `<attempt number>:<time modified>`; the same version fetched again is left as it is (a job may
   run more than once), and a resubmission is a new row. `moodle_snapshot` holds the Moodle fields
   that identify the attempt, its marking state and which parts were found: never submission text.
-* Not yet: excerpts (their expiry needs GRADING_RETENTION_DAYS, design Q34), marking older
-  versions stale (FR-G-08), and queuing the check and draft jobs that follow.
+* A new version's report gets its similarity fingerprint (design §3.1): word shingles of the full
+  report text, computed here in memory; only hashes with line numbers are stored, never the text.
+  A report shorter than one shingle is stored as "not checked"; no report, no fingerprint.
+* A resubmission marks the learner's older versions `stale` (FR-G-08): they keep their drafts and
+  approvals, and nothing drafts, decides or writes on them again. A new version starts its own
+  checks (an http_check job, or a stored result when there is no demo link) and its draft follows.
+* Not yet: README excerpts from the sandbox.
 
 Moodle being unreachable, or the database dropping, asks for a retry; anything else Moodle refuses
 fails the job with a stable code. One transaction per assignment.
@@ -41,7 +49,12 @@ from moodle_ws import (
     load_site,
 )
 
+from ..excerpts import ExcerptSettings, excerpt, load_excerpt_settings
+from ..similarity.fingerprint import Method, report_fingerprint
+from ..similarity.settings import SimilaritySettings, load_similarity_settings
 from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
+from .draft_job import queue_draft
+from .similarity_job import queue_similarity
 from .queue import (
     Database,
     Job,
@@ -49,6 +62,7 @@ from .queue import (
     JobRequest,
     QueueSettings,
     load_queue_settings,
+    still_held,
 )
 from .runner import Failed, Handler, JobContext, Retry
 
@@ -56,6 +70,8 @@ from .runner import Failed, Handler, JobContext, Retry
 NO_DEMO_EVIDENCE: Final = "No demo link was read from the submission ({reason})."
 # Proposed: well above a course of a few hundred submissions, each a few Moodle calls.
 FETCH_MAX_RUN_S: Final = 600.0
+# Moodle's assignment name field holds at most 255 characters (course_assignment's check).
+NAME_MAX_CHARS: Final = 255
 # MoodleError subclass name -> the job's error code. Anything not listed is `moodle_error`.
 _MOODLE_CODES: Final = {
     "TokenInvalid": "moodle_token_invalid",
@@ -147,8 +163,11 @@ def fetch_course(
     course_id: int,
     keep_going: Callable[[], bool] = lambda: True,
     *,
+    lease_held: Callable[[], bool] | None = None,
     job: Job | None = None,
     queue_settings: QueueSettings | None = None,
+    excerpt_settings: ExcerptSettings | None = None,
+    similarity_settings: SimilaritySettings | None = None,
 ) -> FetchSummary:
     """Read the course and store its confirmed assignments. `keep_going` is asked between
     assignments, so a job that lost its lease stops early. `job` is the fetch job, named by the
@@ -160,6 +179,10 @@ def fetch_course(
     keys = _confirmed(database, site_id, course.id)
     first = plan_fetch(course, assignments, {})
     wanted = [a for a in first.assignments if a.status == "to_grade"]
+    if not remember_assignments(
+        database, site_id, course.id, first.assignments, held=lease_held or keep_going
+    ):
+        return FetchSummary(0, 0, sum(1 for a in wanted if a.cmid not in keys))
     ids = [a.assignment_id for a in wanted if a.cmid in keys]
     rows = get_submissions(client, ids) if ids else {}
     plan = plan_fetch(course, assignments, rows, file_reader(client))
@@ -178,9 +201,57 @@ def fetch_course(
             rows.get(assignment.assignment_id, ()),
             job,
             queue_settings or QueueSettings(),
+            excerpt_settings or ExcerptSettings(),
+            (similarity_settings or SimilaritySettings()).method,
         )
         stored, already = stored + new, already + old
     return FetchSummary(stored, already, sum(1 for a in wanted if a.cmid not in keys))
+
+
+def remember_assignments(
+    database: Database,
+    site_id: str,
+    course_id: int,
+    assignments: Sequence[AssignmentPlan],
+    *,
+    held: Callable[[], bool] = lambda: True,
+) -> bool:
+    """Replace the course's saved assignment list (`grading.course_assignment`) with what this
+    fetch saw, in one transaction: the confirmation page reads it, because the web service never
+    calls Moodle. Course structure only. An assignment gone from Moodle leaves the list; its
+    confirmed pair, if any, stays in `assignment_key`."""
+    with database.transaction():
+        if not held():
+            return False
+        database.execute(
+            "DELETE FROM grading.course_assignment WHERE site_id = %s AND "
+            "moodle_course_id = %s AND NOT (cmid = ANY(%s))",
+            (site_id, course_id, [a.cmid for a in assignments]),
+        )
+        for a in assignments:
+            table = a.marking_table
+            criteria = (
+                len(table.criteria)
+                if table is not None and table.kind == "table"
+                else None
+            )
+            database.execute(
+                "INSERT INTO grading.course_assignment (site_id, moodle_course_id, cmid, name, "
+                "status, max_grade, criteria) VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (site_id, moodle_course_id, cmid) DO UPDATE SET "
+                "name = EXCLUDED.name, status = EXCLUDED.status, "
+                "max_grade = EXCLUDED.max_grade, criteria = EXCLUDED.criteria, seen_at = now()",
+                (
+                    site_id,
+                    course_id,
+                    a.cmid,
+                    a.name[:NAME_MAX_CHARS],
+                    a.status,
+                    a.max_grade,
+                    criteria,
+                ),
+            )
+    return True
 
 
 def _confirmed(database: Database, site_id: str, course_id: int) -> dict[int, str]:
@@ -201,6 +272,8 @@ def _store(
     submissions: Sequence[Submission],
     job: Job | None,
     settings: QueueSettings,
+    kept: ExcerptSettings,
+    method: Method,
 ) -> tuple[int, int]:
     """(new versions, versions already stored) for one assignment, in one transaction. A new
     version's checks are started in the same transaction (`_start_checks`)."""
@@ -212,10 +285,16 @@ def _store(
     new = old = 0
     with database.transaction():
         # Serialize version changes for this confirmed assignment. Without this lock, two fetches
-        # that observe different attempts at once could each leave their version non-stale.
+        # that observe different attempts at once could each leave their version non-stale. An
+        # advisory lock, not FOR UPDATE on the assignment_key row: a row lock needs an UPDATE grant,
+        # and the application role may only read that table (grading_app_role.sql).
+        database.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"grading.versions:{site_id}:{course_id}:{idnumber}",),
+        )
         confirmed = database.execute(
             "SELECT id FROM grading.assignment_key WHERE site_id = %s AND "
-            "moodle_course_id = %s AND b1_idnumber = %s FOR UPDATE",
+            "moodle_course_id = %s AND b1_idnumber = %s",
             (site_id, course_id, idnumber),
         ).fetchone()
         if confirmed is None:
@@ -265,6 +344,8 @@ def _store(
                 old += 1
             else:
                 new += 1
+                _store_report_excerpt(database, inserted[0], plan, kept)
+                _store_report_fingerprint(database, inserted[0], plan, method)
                 latest = database.execute(
                     "SELECT id FROM grading.submission_version WHERE site_id = %s AND "
                     "moodle_course_id = %s AND assignment_idnumber = %s AND learner_ref = %s "
@@ -291,7 +372,57 @@ def _store(
                         table,
                         plan,
                     )
+        if new:
+            # The cohort changed: compare it again, once per run, with the versions it is about.
+            queue_similarity(
+                database,
+                settings,
+                job.run_id if job else uuid.uuid4(),
+                site_id,
+                course_id,
+                idnumber,
+                method.version,
+            )
     return new, old
+
+
+def _store_report_excerpt(
+    database: Database,
+    version_id: uuid.UUID,
+    plan: SubmissionPlan,
+    kept: ExcerptSettings,
+) -> None:
+    """The report's scrubbed, capped excerpt for a new version (PRD C3.5; design §9.5), deleted by
+    the retention job after `GRADING_RETENTION_DAYS`. Nothing is stored when no report was found."""
+    if plan.report_text is None:
+        return
+    cut = excerpt(plan.report_text, kept.report_max_chars)
+    database.execute(
+        "INSERT INTO grading.submission_excerpt (version_id, source, text, truncated, expires_at) "
+        "VALUES (%s, 'report', %s, %s, now() + make_interval(days => %s))",
+        (version_id, cut.text, cut.truncated, kept.retention_days),
+    )
+
+
+def _store_report_fingerprint(
+    database: Database,
+    version_id: uuid.UUID,
+    plan: SubmissionPlan,
+    method: Method,
+) -> None:
+    """The report's similarity fingerprint (design §3.1), from the full text held in memory: hashes
+    and line numbers only. A report too short to give one hash is "not checked", so the review view
+    never reads it as "no similarity". Deleted by the retention job after `GRADING_RETENTION_DAYS`."""
+    if plan.report_text is None:
+        return
+    found = report_fingerprint(plan.report_text, method)
+    status, value = ("ok", found.to_json()) if found.marks else ("not_checked", {})
+    database.execute(
+        "INSERT INTO grading.similarity_fingerprint (version_id, kind, method_version, "
+        "fingerprint, status) VALUES (%s, 'report', %s, %s::jsonb, %s) "
+        "ON CONFLICT (version_id, kind, method_version) DO NOTHING",
+        (version_id, method.version, json.dumps(value), status),
+    )
 
 
 def http_ok_checks(table: MarkingTable) -> list[tuple[str, str | None]]:
@@ -320,7 +451,10 @@ def _start_checks(
     stored now: `fail` when the learner gave none or two, `error` when the text could not be
     read. Neither counts as a pass. The sandboxed checks will join the same run."""
     checks = http_ok_checks(table)
+    run_id = job.run_id if job else uuid.uuid4()
     if not checks:
+        # Nothing to test here: the draft can start (its sandboxed criteria wait, checks_not_run).
+        queue_draft(database, settings, run_id, site_id, course_id, version_id, None)
         return
     run = database.execute(
         "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
@@ -343,10 +477,11 @@ def _start_checks(
                     NO_DEMO_EVIDENCE.format(reason=reason),
                 ),
             )
+        queue_draft(database, settings, run_id, site_id, course_id, version_id, run)
         return
     JobQueue(database, settings).enqueue(
         JobRequest(
-            run_id=job.run_id if job else uuid.uuid4(),
+            run_id=run_id,
             type="http_check",
             site_id=site_id,
             moodle_course_id=course_id,
@@ -387,8 +522,14 @@ def fetch_handler(
                 job.site_id,
                 job.moodle_course_id,
                 keep_going=lambda: not context.lease_lost.is_set(),
+                lease_held=lambda: (
+                    not context.lease_lost.is_set()
+                    and still_held(database, job, lock=True)
+                ),
                 job=job,
                 queue_settings=load_queue_settings(environ),
+                excerpt_settings=load_excerpt_settings(environ),
+                similarity_settings=load_similarity_settings(environ),
             )
         except MoodleUnreachable:
             raise Retry("moodle_unreachable") from None

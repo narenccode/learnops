@@ -505,8 +505,8 @@ def test_a_provider_that_disagrees_with_the_setting_is_refused(
     hosted = HostedProvider(model="m", transport=MockTransport())
     with pytest.raises(ConfigError, match="'hosted' but MODEL_PROVIDER is 'local'"):
         configure_provider(hosted)
-    with pytest.raises(ProviderUnavailable, match="Q19"):
-        get_provider()  # nothing was left configured, so it tries to build local and cannot
+    # nothing was left configured, so get_provider() builds its own local provider, not the hosted one
+    assert get_provider().name == "local"
 
 
 def test_a_second_provider_is_refused_and_the_first_stays(
@@ -553,7 +553,8 @@ def test_state_from_another_test_does_not_leak(
 ) -> None:
     """Whatever ran before, the shared provider starts empty (the autouse fixture resets it)."""
     monkeypatch.setenv("MODEL_PROVIDER", "hosted")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    monkeypatch.delenv("MODEL_HOSTED_VENDOR", raising=False)
+    with pytest.raises(ConfigError, match="MODEL_HOSTED_VENDOR"):
         get_provider()
 
 
@@ -578,9 +579,10 @@ def test_a_mock_hosted_provider_needs_no_credential(
 def test_no_hosted_provider_exists_without_a_transport(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Setting a key does not make a real hosted provider appear: that needs a transport (Q19)."""
+    """A key alone does not choose a provider: MODEL_HOSTED_VENDOR must name one (no default)."""
     monkeypatch.setenv("MODEL_PROVIDER", "hosted")
     monkeypatch.setenv("MODEL_NAME", "m")
     monkeypatch.setenv("MODEL_HOSTED_API_KEY", "placeholder")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    monkeypatch.delenv("MODEL_HOSTED_VENDOR", raising=False)
+    with pytest.raises(ConfigError, match="MODEL_HOSTED_VENDOR"):
         create_provider()

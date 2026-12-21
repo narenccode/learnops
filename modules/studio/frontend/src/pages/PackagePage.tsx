@@ -2,6 +2,7 @@ import { API, getJson } from "../api";
 import { fill, strings, when } from "../strings";
 import type { Package } from "../types";
 import { useLoad } from "./useLoad";
+import { ValidationResult } from "./ValidationResult";
 
 export function PackagePage({ id }: { id: string }) {
   const [state] = useLoad(
@@ -28,10 +29,13 @@ export function PackagePage({ id }: { id: string }) {
           </p>
           {state.data.current !== null && (
             <p className="actions">
+              <a href={`#/packages/${state.data.id}/outline`}>{strings.openOutline}</a>
+              <a href={`#/packages/${state.data.id}/builds`}>{strings.openBuilds}</a>
               <a href={`${API}api/packages/${state.data.id}/export`}>{strings.download}</a>
             </p>
           )}
           <p className="hint">{strings.outlineSoon}</p>
+          {state.data.current !== null && <ValidationResult packageId={id} />}
         </>
       )}
     </section>

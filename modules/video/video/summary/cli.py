@@ -32,6 +32,7 @@ from media_storage.base import (
     servable,
 )
 from media_storage.config import StorageConfigError, StorageSettings, create_store
+from video.model_calls import CallLogError, model_calls_logged
 from video.summary import messages, step
 
 CONFIG_TYPES: dict[str, type] = {"lesson": str, "dry-run": bool, "check": bool}
@@ -150,6 +151,7 @@ def _run(
     store: MediaStore | None,
     stamp: str,
     connect: Callable[[str], Any],
+    log_calls: bool | None,
 ) -> int:
     url = os.environ.get("VIDEO_DATABASE_URL", "").strip()
     if not url:
@@ -164,7 +166,10 @@ def _run(
             messages.DATABASE_FAILED.format(error=type(error).__name__)
         ) from None
     try:
-        trash = step.make_summary(store, lesson, stamp, database)
+        # The model call is logged to shared.model_calls (PRD B5.3) on a connection of its own, so the
+        # record stays if the audit transaction rolls back; without a logger no model is called.
+        with model_calls_logged(os.environ, connect, enabled=log_calls):
+            trash = step.make_summary(store, lesson, stamp, database)
     finally:
         database.close()
     replaced = messages.REPLACED.format(trash=trash) if trash else ""
@@ -184,6 +189,8 @@ def main(
     store: MediaStore | None = None,
     now: Callable[[], str] = _stamp,
     connect: Callable[[str], Any] = _connect,
+    log_calls: bool
+    | None = None,  # None: log, except in a test run (tests turn it on to check it)
 ) -> int:
     try:
         args = _parser().parse_args(list(argv))
@@ -198,13 +205,13 @@ def main(
             print(messages.SWITCHED_OFF)
             return 0
         if not (check or dry_run):
-            return _run(lesson, store, now(), connect)
+            return _run(lesson, store, now(), connect, log_calls)
         if store is None:
             store = create_store(StorageSettings.from_env(os.environ))
         if check:
             return _check(store, lesson)
         return _preview(store, lesson, now())
-    except (_Refused, step.StepError, StorageConfigError) as error:
+    except (_Refused, step.StepError, StorageConfigError, CallLogError) as error:
         print(str(error), file=sys.stderr)
     except StorageError:
         # The error's text can hold paths or bucket details, so it is not shown.

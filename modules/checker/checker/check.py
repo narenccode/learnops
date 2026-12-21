@@ -29,19 +29,22 @@ from contracts import (
     is_known_timezone,
     validate_course_model,
 )
+from course_rules import messages as rule_messages
+from course_rules import (
+    PackageInvalid,
+    Result,
+    State,
+    build_package_model,
+    parse_model,
+    run_rules,
+)
 
 from . import messages
-from .builders import (
-    BackupInvalid,
-    PackageInvalid,
-    build_mbz_model,
-    build_package_model,
-)
+from .builders import BackupInvalid, build_mbz_model
 from .builders.mbz import DEFAULT_MAX_ENTRIES, DEFAULT_MAX_UNPACKED_BYTES
 from .config import ConfigValue
 from .errors import UsageError
 from .report import Report, build_report, to_json, to_text
-from .rules import Result, State, parse_model, run_rules
 
 TIMEZONE_VARIABLE = "SITE_TIMEZONE"
 MAX_UNPACKED_VARIABLE = "CHECKER_MAX_UNPACKED_MB"
@@ -81,6 +84,18 @@ def package_report(folder: Path) -> Report:
     """The report of one package folder, dated today in the site time zone."""
     timezone = _timezone()
     return _check(folder, timezone, _run_date(None, timezone), None)
+
+
+def backup_report(path: Path) -> tuple[Report | None, str]:
+    """The report of a backup, dated today in the site time zone; no report and the reason if unreadable.
+
+    A time zone that is not set still stops the run: that is a setting, not the backup's fault."""
+    timezone = _timezone()
+    run_date = _run_date(None, timezone)
+    try:
+        return check_backup(path, run_date), ""
+    except UsageError as unreadable:
+        return None, str(unreadable)
 
 
 def _check(
@@ -237,7 +252,7 @@ def _timezone() -> str:
     if not value:
         raise UsageError(messages.ERR_NO_TIMEZONE.format(name=TIMEZONE_VARIABLE))
     if not is_known_timezone(value):
-        raise UsageError(messages.BUILD_TIMEZONE.format(value=value))
+        raise UsageError(rule_messages.BUILD_TIMEZONE.format(value=value))
     return value
 
 

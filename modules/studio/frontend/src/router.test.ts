@@ -15,3 +15,10 @@ test("only a real package id opens a package; anything else is missing", () => {
     expect(parse(bad)).toEqual({ page: "missing" });
   }
 });
+
+test("the outline of a package has its own address, and only for a real id", () => {
+  expect(parse(`#/packages/${id}/outline`)).toEqual({ page: "outline", id });
+  expect(parse(`#/packages/${id}/outline/`)).toEqual({ page: "outline", id });
+  expect(parse(`#/packages/${id}/outline/x`)).toEqual({ page: "missing" });
+  expect(parse("#/packages/nope/outline")).toEqual({ page: "missing" });
+});

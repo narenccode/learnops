@@ -18,12 +18,23 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_fetch_cli import BASE, ENV, FakeMoodle, submission
+from test_fetch_cli import (
+    BASE,
+    ENV,
+    FILE_PATH,
+    REPORT_TEXT,
+    FakeMoodle,
+    submission,
+    with_report_file,
+)
 
 from grading.cli import main as grading_main
+from grading.excerpts import EMAIL_REMOVED, ExcerptSettings
+from grading.similarity.fingerprint import Fingerprint, Method, report_fingerprint
+from grading.similarity.settings import SimilaritySettings
 from grading.jobs.fetch_job import fetch_course, fetch_handler
 from grading.jobs.queue import JobQueue, JobRequest, QueueSettings
-from grading.jobs.runner import Runner
+from grading.jobs.runner import JobContext, Runner
 from grading.worker import main as worker_main
 from moodle_ws import MoodleClient, MoodleUnreachable, load_site
 
@@ -63,6 +74,9 @@ def database() -> Iterator[Any]:
         yield conn
         for table in (
             "job",
+            "submission_excerpt",
+            "similarity_flag",
+            "similarity_fingerprint",
             "submission_version",
             "marking_table_snapshot",
             "assignment_key",
@@ -78,6 +92,9 @@ def database() -> Iterator[Any]:
 def db(database: Any) -> Any:
     for table in (
         "grading.job",
+        "grading.submission_excerpt",
+        "grading.similarity_flag",
+        "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
         "grading.assignment_key",
@@ -281,7 +298,9 @@ def run_worker(moodle: FakeMoodle, db: Any) -> str:
     deadline = time.monotonic() + 15
     status = ""
     while time.monotonic() < deadline:
-        status = db.execute("SELECT status FROM grading.job").fetchone()[0]
+        status = db.execute(
+            "SELECT status FROM grading.job WHERE type = 'fetch'"
+        ).fetchone()[0]
         if status != "running" and (status != "queued" or moodle.functions):
             break
         time.sleep(0.05)
@@ -444,3 +463,177 @@ def test_a_fetch_whose_query_hangs_is_tried_again_instead_of_holding_the_worker(
     assert finished, "the query hung: no statement timeout"
     assert len(raised) == 1 and isinstance(raised[0], Retry)
     assert raised[0].code == "database_unavailable"
+
+
+# --- the report excerpt (PRD C3.5 "What is kept"; design §9.4, §9.5; E6, SEC-07) ----------------
+
+
+def excerpts(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT v.learner_ref, e.source, e.text, e.truncated, "
+        "round(extract(epoch FROM e.expires_at - e.created_at) / 86400) "
+        "FROM grading.submission_excerpt e JOIN grading.submission_version v ON v.id = e.version_id "
+        "ORDER BY v.learner_ref"
+    ).fetchall()
+
+
+def test_a_new_version_keeps_its_report_excerpt_for_30_days(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())
+    assert excerpts(db) == [(21, "report", "a private reflection", False, 30)]
+    # The text is in the excerpt only: never in the version's snapshot.
+    assert "private" not in repr(versions(db))
+
+
+def test_a_report_file_is_kept_as_its_excerpt(db: Any) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    fetch(db, moodle)
+    assert excerpts(db) == [(21, "report", REPORT_TEXT, False, 30)]
+
+
+def test_the_excerpt_is_scrubbed_then_cut_and_marked_truncated(db: Any) -> None:
+    confirm(db)
+    row = submission(21)
+    long = "Write to asha@example.org. " + "word " * 40
+    row["plugins"][0]["editorfields"][0]["text"] = (
+        f"<p>Repository: https://example.org/r</p><p>Demo: https://example.org/d</p><p>Report: {long}</p>"
+    )
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle(rows=[row]))
+    fetch_course(client, db, "moodle53", 6, excerpt_settings=ExcerptSettings(7, 60))
+    ((_, _, text, truncated, days),) = excerpts(db)
+    assert text.startswith(f"Write to {EMAIL_REMOVED}.") and "example.org" not in text
+    assert (len(text), truncated, days) == (60, True, 7)
+
+
+def test_no_report_no_excerpt_and_a_known_version_adds_none(db: Any) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])  # Moodle cannot find the file
+    fetch(db, moodle)
+    assert excerpts(db) == []
+    # The fetch queued the version's draft (design §5.3): its job goes first.
+    db.execute("DELETE FROM grading.job WHERE version_id IS NOT NULL")
+    db.execute("DELETE FROM grading.submission_version")
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # the same version again: stored once, one excerpt
+    assert len(excerpts(db)) == 1
+
+
+def test_the_worker_reads_the_retention_setting(db: Any) -> None:
+    confirm(db)
+    handler = fetch_handler(connect, FakeMoodle, {**ENV, "GRADING_RETENTION_DAYS": "3"})
+    queue = JobQueue(db, QueueSettings())
+    queue.enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:all:t1")
+    )
+    job = queue.claim("test-worker", ["fetch"])
+    assert job is not None
+    handler(JobContext(job, threading.Event()))
+    assert [row[4] for row in excerpts(db)] == [3]
+
+
+def test_a_wrong_retention_setting_stops_the_worker_at_the_start(db: Any) -> None:
+    code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_RETENTION_DAYS": "0"})
+    assert code != 0 and "GRADING_RETENTION_DAYS" in err
+
+
+# --- report fingerprints (FR-G-04; design §3.1) -------------------------------------------------
+
+
+def fingerprints(db: Any) -> list[tuple[Any, ...]]:
+    return db.execute(
+        "SELECT v.learner_ref, f.kind, f.method_version, f.status, f.fingerprint "
+        "FROM grading.similarity_fingerprint f "
+        "JOIN grading.submission_version v ON v.id = f.version_id ORDER BY v.learner_ref"
+    ).fetchall()
+
+
+def test_a_report_is_fingerprinted_from_its_full_text_and_only_hashes_are_stored(
+    db: Any,
+) -> None:
+    confirm(db)
+    moodle = FakeMoodle(rows=[with_report_file(21)])
+    moodle.files[FILE_PATH] = REPORT_TEXT.encode()
+    fetch(db, moodle)
+    ((learner, kind, method, status, stored),) = fingerprints(db)
+    assert (learner, kind, method, status) == (21, "report", "winnow1-k7-w4", "ok")
+    assert Fingerprint.from_json(stored) == report_fingerprint(
+        REPORT_TEXT, Method(7, 4)
+    )
+    assert "queue" not in repr(stored) and "private" not in repr(
+        stored
+    )  # never the text
+
+
+def test_the_fingerprint_uses_the_whole_report_not_the_capped_excerpt(db: Any) -> None:
+    confirm(db)
+    long = " ".join(f"word{i}" for i in range(60))
+    moodle = FakeMoodle(rows=[with_report_file(21, size=len(long.encode()))])
+    moodle.files[FILE_PATH] = long.encode()
+    client = MoodleClient(load_site("moodle53", ENV), moodle)
+    fetch_course(client, db, "moodle53", 6, excerpt_settings=ExcerptSettings(30, 60))
+    ((_, _, _, _, stored),) = fingerprints(db)
+    assert Fingerprint.from_json(stored) == report_fingerprint(long, Method(7, 4))
+    assert excerpts(db)[0][3] is True  # the excerpt was cut; the fingerprint was not
+
+
+def test_a_report_too_short_for_one_shingle_is_not_checked(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())  # "a private reflection": three words, k is 7
+    assert [row[1:] for row in fingerprints(db)] == [
+        ("report", "winnow1-k7-w4", "not_checked", {})
+    ]
+
+
+def test_no_report_no_fingerprint_and_a_known_version_adds_none(db: Any) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle(rows=[with_report_file(21)]))  # Moodle cannot find the file
+    assert fingerprints(db) == []
+    db.execute("DELETE FROM grading.job WHERE version_id IS NOT NULL")
+    db.execute("DELETE FROM grading.submission_version")
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # the same version again: stored once, one fingerprint
+    assert len(fingerprints(db)) == 1
+
+
+def test_the_method_settings_name_the_stored_method_version(db: Any) -> None:
+    confirm(db)
+    client = MoodleClient(load_site("moodle53", ENV), FakeMoodle())
+    fetch_course(
+        client, db, "moodle53", 6, similarity_settings=SimilaritySettings(Method(3, 2))
+    )
+    assert [row[2:4] for row in fingerprints(db)] == [("winnow1-k3-w2", "ok")]
+
+
+def test_the_worker_reads_the_similarity_settings(db: Any) -> None:
+    confirm(db)
+    handler = fetch_handler(connect, FakeMoodle, {**ENV, "GRADING_SIMILARITY_K": "3"})
+    queue = JobQueue(db, QueueSettings())
+    queue.enqueue(
+        JobRequest(uuid.uuid4(), "fetch", "moodle53", 6, "fetch:moodle53:6:all:t1")
+    )
+    job = queue.claim("test-worker", ["fetch"])
+    assert job is not None
+    handler(JobContext(job, threading.Event()))
+    assert [row[2] for row in fingerprints(db)] == ["winnow1-k3-w4"]
+
+
+def test_a_wrong_similarity_setting_stops_the_worker_at_the_start(db: Any) -> None:
+    code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_SIMILARITY_K": "2"})
+    assert code != 0 and "GRADING_SIMILARITY_K" in err
+
+
+def test_a_new_version_queues_its_cohorts_similarity_once_and_a_refetch_none(
+    db: Any,
+) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # nothing new: the cohort did not change
+    rows = db.execute(
+        "SELECT idempotency_key, payload FROM grading.job WHERE type = 'similarity'"
+    ).fetchall()
+    assert len(rows) == 1
+    key, payload = rows[0]
+    assert key.startswith("similarity:moodle53:6:week-2-project:winnow1-k7-w4:")
+    assert payload == {"assignment": "week-2-project"}

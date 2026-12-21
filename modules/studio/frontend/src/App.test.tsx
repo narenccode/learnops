@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
@@ -31,6 +31,19 @@ test("the page has a title, a menu, a main area and a link to skip to it", () =>
   expect(screen.getByRole("link", { name: strings.skipToContent }).getAttribute("href")).toBe(
     "#content",
   );
+});
+
+test("the skip link moves focus to the content and keeps the page's address", () => {
+  window.location.hash = `#/packages/${id}`;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+  render(<App />);
+  const followed = fireEvent.click(screen.getByRole("link", { name: strings.skipToContent }));
+  expect(followed).toBe(false); // the browser must not change the address: the router would read it
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+  expect(window.location.hash).toBe(`#/packages/${id}`);
 });
 
 test("the list shows each package with its version and saved time, and a labelled Open link", async () => {
@@ -88,4 +101,31 @@ test("an unknown address says what to do next", () => {
   window.location.hash = "#/nope";
   render(<App />);
   expect(screen.getByText(strings.notFound)).toBeTruthy();
+});
+
+test("going straight to another package's address shows that package, not the first", async () => {
+  const other = "1c7f3f0e-4b1a-4c43-9d6e-2f6c2f0a9b22";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      json(url.includes(other) ? { ...item, id: other, slug: "second" } : item),
+    ),
+  );
+  window.location.hash = `#/packages/${id}`;
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: /intro-python/ })).toBeTruthy();
+  window.location.hash = `#/packages/${other}`;
+  expect(await screen.findByRole("heading", { name: /second/ })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /intro-python/ })).toBeNull();
+});
+
+test("following a link to another page moves focus to the content, not on the first load", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+  render(<App />);
+  expect(document.activeElement).not.toBe(screen.getByRole("main"));
+  window.location.hash = `#/packages/${id}`;
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });

@@ -47,9 +47,9 @@ LOCAL_UNREACHABLE: Final = (
     "The local model endpoint did not answer ({detail}). Check that the lab model service is "
     "running and MODEL_LOCAL_URL is right, then try again."
 )
-LOCAL_NOT_INTEGRATED: Final = (
-    "The local provider has no transport yet: the lab endpoint's protocol is not decided "
-    "(design Q19). Pass a transport to create_provider() in tests."
+LOCAL_BAD_URL: Final = (
+    "MODEL_LOCAL_URL is not usable: it must be an http or https address with no user name, password, "
+    "query or fragment. Set it in .env (see .env.example)."
 )
 HOSTED_UNREACHABLE: Final = (
     "The hosted model API did not answer ({detail}). Check the service status and the hosted "
@@ -80,17 +80,19 @@ BAD_PROVIDER_RESPONSE: Final = (
     "The provider '{provider}' returned something that is not a provider response. This is a bug "
     "in the provider code."
 )
-HOSTED_NOT_INTEGRATED: Final = (
-    "The hosted provider has no transport yet: the provider and SDK are not chosen (design Q19). "
-    "Pass a transport to create_provider() in tests."
+HOSTED_VENDOR_UNREACHABLE: Final = (
+    "The hosted provider '{vendor}' did not answer ({{detail}}). LearnOps never sends the call to "
+    "another provider. Check that provider's status, your key's limits and MODEL_NAME, or choose "
+    "another provider with MODEL_HOSTED_VENDOR, then try again."
 )
+UNKNOWN_HOSTED_VENDOR: Final = "{variable} is '{value}', which is not a supported hosted provider. Set it to one of: {allowed}."
 MISSING_SETTING: Final = (
     "{variable} is not set. Set it in the environment (see .env.example)."
 )
 NO_CALL_LOGGER: Final = (
     "No call logger is configured, so this call could not be logged (PRD B5.3). Nothing was sent "
-    "to the model. Call configure_call_logger() when the service starts. The PostgreSQL logger "
-    "for shared.model_calls is not built yet (design Q36)."
+    "to the model. Call configure_call_logger() when the service starts, with a "
+    "PostgresCallLogger for shared.model_calls."
 )
 FAKE_NOT_SELECTED: Final = (
     "The fake provider was requested but MODEL_PROVIDER is '{value}'. Set MODEL_PROVIDER=fake "
@@ -113,6 +115,36 @@ SPEECH_INVALID_OUTPUT: Final = (
     "transcript is returned. Check the speech provider."
 )
 SPEECH_TIMES_BACKWARDS: Final = "a segment or word ends before it starts"
+# The lab speech service (whisper.cpp server, decision 0031). No message holds the address, the audio path,
+# the audio, the transcript or any text the service sent back (PRD B5.3).
+SPEECH_LOCAL_SETTING_BAD: Final = (
+    "{variable} is not usable: {reason}. Nothing was sent to the speech service. Set it in .env "
+    "(see .env.example)."
+)
+SPEECH_LOCAL_URL_REASON: Final = (
+    "it must be an http or https address with a host, and no user name or password"
+)
+SPEECH_LOCAL_NUMBER_REASON: Final = "it must be a number of seconds above 0"
+SPEECH_LOCAL_UNREACHABLE: Final = (
+    "The lab speech service could not be reached. Nothing was transcribed. Check that it is running "
+    "and that SPEECH_LOCAL_URL names it."
+)
+SPEECH_LOCAL_TIMEOUT: Final = (
+    "The lab speech service did not answer within SPEECH_TIMEOUT_S seconds in total. Nothing was "
+    "transcribed. Raise the setting only after checking the service is not stuck."
+)
+SPEECH_LOCAL_HTTP_STATUS: Final = (
+    "The lab speech service refused or failed the request (HTTP {status}). Nothing was transcribed. "
+    "Check the service's own log."
+)
+SPEECH_LOCAL_ANSWER_TOO_BIG: Final = (
+    "The lab speech service sent an answer larger than {limit_mb} MB. It was not read. Nothing was "
+    "transcribed."
+)
+SPEECH_LOCAL_BAD_ANSWER: Final = (
+    "The lab speech service sent an answer that is not the expected verbose_json ({problem}). Nothing "
+    "was transcribed. Check the service version."
+)
 SPEECH_PROVIDER_PASSED: Final = (
     "A speech provider was passed to transcribe() outside a test run. Services use the provider "
     "named by SPEECH_PROVIDER; passing one is for automated tests only."
@@ -121,4 +153,9 @@ SPEECH_NO_TRANSPORT: Final = (
     "SPEECH_PROVIDER is '{provider}', but the {provider} speech service is not integrated yet "
     "(ADR 0002, PR #98: the speech service waits for lab facts). Nothing was sent. Use the fake "
     "provider in automated tests only."
+)
+CALL_NOT_LOGGED: Final = (
+    "The {kind} call of task '{task}' could not be written to shared.model_calls ({error}), so its "
+    "result is not used (PRD B5.3). Check the database connection and that the shared migrations "
+    "have run, then try again."
 )

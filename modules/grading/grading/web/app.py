@@ -7,6 +7,10 @@ Every refusal is `{code, message, hint}` (messages.ERRORS). Every route other th
 route that changes something also depends on `require_csrf`. `unguarded_routes` lists any route
 that breaks this, and a test keeps that list empty. The first course route is the fetch
 (`fetch_route.py`).
+
+The one exception is the built review pages at `/app/` (`GRADING_STATIC_DIR`): static files that
+hold no data and are the same for everyone, served by `libs/page_server` with its security headers.
+Every piece of data they show comes from the routes above, with the same checks.
 """
 
 from __future__ import annotations
@@ -22,16 +26,26 @@ from typing import Any, Final
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from starlette.routing import Mount
 from pydantic import BaseModel
 
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
+from page_server import Pages, content_security_policy
 
 from .. import __version__, messages
 from .auth import GatewaySessions
 from .config import WebSettings
 from .fetch_route import Fetches, PostgresFetches, add_fetch_route
 from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
+from .approve_route import Approvals, PostgresApprovals, add_approve_routes
+from .assignment_route import Assignments, PostgresAssignments, add_assignment_routes
+from .decision_route import Decisions, PostgresDecisions, add_decision_routes
+from .review_route import PostgresReviews, Reviews, add_review_read_routes
+from .redraft_route import PostgresRedrafts, Redrafts, add_redraft_route
+from .write_route import PostgresWrites, Writes, add_write_route
+from .flag_route import Flags, PostgresFlags, add_flag_route
+from .retry_route import PostgresRetries, Retries, add_retry_route
 from .course_access import (
     CourseAccess,
     CourseLinks,
@@ -49,6 +63,7 @@ REQUEST_ID_HEADER = "X-Request-Id"
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 # The only routes outside a course (design §6.1): no data of any course.
 OUTSIDE_A_COURSE: Final = frozenset({"/health", "/api/session"})
+PAGES_PATH: Final = "/app"
 COURSE_ROOT: Final = "/api/courses/{course}"
 CHANGING: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -61,10 +76,16 @@ class Course(BaseModel):
 
 
 class SessionView(BaseModel):
-    """What the browser may know: no name, email, `sub` or cookie."""
+    """What the browser may know: no name, email, `sub` or cookie.
+
+    `csrf_token` is the one value the page sends back in `X-LearnOps-CSRF` on every change
+    (SEC-09). It is derived from the session cookie, which the page's script cannot read, and is
+    exactly what `require_csrf` expects. A secret for as long as the session lives: never logged.
+    """
 
     role: str
     course: Course
+    csrf_token: str
 
 
 def create_app(
@@ -75,6 +96,14 @@ def create_app(
     course_links: CourseLinks | None = None,
     fetches: Fetches | None = None,
     jobs: Jobs | None = None,
+    reviews: Reviews | None = None,
+    approvals: Approvals | None = None,
+    decisions: Decisions | None = None,
+    writes: Writes | None = None,
+    redrafts: Redrafts | None = None,
+    assignments: Assignments | None = None,
+    flags: Flags | None = None,
+    retries: Retries | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -98,6 +127,36 @@ def create_app(
         )
     if jobs is None and settings.database_url:
         jobs = PostgresJobs(settings.database_url, settings.database_timeout_seconds)
+    if reviews is None and settings.database_url:
+        reviews = PostgresReviews(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if approvals is None and settings.database_url:
+        approvals = PostgresApprovals(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if decisions is None and settings.database_url:
+        decisions = PostgresDecisions(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if redrafts is None and settings.database_url:
+        redrafts = PostgresRedrafts(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
+    if writes is None and settings.database_url:
+        writes = PostgresWrites(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
+    if assignments is None and settings.database_url:
+        assignments = PostgresAssignments(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if flags is None and settings.database_url:
+        flags = PostgresFlags(settings.database_url, settings.database_timeout_seconds)
+    if retries is None and settings.database_url:
+        retries = PostgresRetries(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
         configure_logging(settings.log_level)
@@ -189,6 +248,14 @@ def create_app(
     app.state.require_csrf = require_csrf
     add_fetch_route(app, fetches)
     add_jobs_routes(app, jobs)
+    add_review_read_routes(app, reviews)
+    add_approve_routes(app, approvals)
+    add_decision_routes(app, decisions)
+    add_write_route(app, writes)
+    add_redraft_route(app, redrafts)
+    add_assignment_routes(app, assignments)
+    add_flag_route(app, flags)
+    add_retry_route(app, retries)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
@@ -209,15 +276,27 @@ def create_app(
         )
 
     @app.get("/api/session", response_model=SessionView)
-    def session_view(principal: Principal = Depends(require_principal)) -> JSONResponse:
+    def session_view(
+        request: Request, principal: Principal = Depends(require_principal)
+    ) -> JSONResponse:
         view = SessionView(
             role=principal.role,
             course=Course(id=principal.context_id, title=principal.context_title),
+            # require_principal has accepted this cookie, so it is present and well formed.
+            csrf_token=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
         )
         response = JSONResponse(view.model_dump())
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    if settings.static_dir is not None:
+        # Moodle may not frame them (frame-ancestors 'self'): the launch opens a new window,
+        # because the session cookie is SameSite=Lax.
+        app.mount(
+            PAGES_PATH,
+            Pages(directory=settings.static_dir, policy=content_security_policy()),
+            name="pages",
+        )
     return app
 
 
@@ -247,6 +326,16 @@ def unguarded_routes(app: FastAPI) -> list[str]:
     return bad
 
 
+def _is_the_pages(route: Any, prefix: str) -> bool:
+    """Only the page server mounted at exactly `/app` is let through: any other mount, or another
+    app at `/app`, is still reported."""
+    return (
+        isinstance(route, Mount)
+        and prefix + route.path == PAGES_PATH
+        and isinstance(route.app, Pages)
+    )
+
+
 def _walk(
     routes: Any,
     prefix: str,
@@ -269,6 +358,8 @@ def _walk(
                 csrf,
                 bad,
             )
+            continue
+        if _is_the_pages(route, prefix):
             continue
         if not isinstance(route, APIRoute):
             bad.append(f"{type(route).__name__} {prefix}{getattr(route, 'path', '')}")

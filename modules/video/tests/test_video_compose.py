@@ -129,3 +129,38 @@ def test_tusd_sends_the_session_and_page_headers_to_the_hooks_and_nothing_else()
     assert (
         "-disable-download" in command
     )  # tusd serves no file back; a second layer behind the proxy check
+
+
+def test_the_path_prefix_and_the_trusted_proxy_are_optional_settings() -> None:
+    # The service sits behind a proxy under a prefix on the lab; with nothing set it behaves as before:
+    # no prefix, and uvicorn's own default of trusting forwarded headers only from localhost.
+    env = services()["video-web"]["environment"]
+    assert isinstance(env, dict)
+    assert env["UVICORN_ROOT_PATH"] == "${VIDEO_ROOT_PATH:-}"
+    assert (
+        env["UVICORN_FORWARDED_ALLOW_IPS"] == "${VIDEO_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    )
+
+
+def test_forwarded_headers_are_never_trusted_from_every_address() -> None:
+    text = (REPO / "compose.yaml").read_text(encoding="utf-8")
+    assert "FORWARDED_ALLOW_IPS: *" not in text
+    assert (
+        "FORWARDED_ALLOW_IPS: '*'" not in text
+        and 'FORWARDED_ALLOW_IPS: "*"' not in text
+    )
+
+
+def test_the_upload_path_of_tusd_follows_the_prefix_setting() -> None:
+    # Behind a prefix (/video/uploads/) tusd must build its upload addresses with it; with nothing set the
+    # default stays /uploads/, as before.
+    command = services()["video-tusd"]["command"]
+    assert isinstance(command, list)
+    assert "-base-path=${VIDEO_TUSD_BASE_PATH:-/uploads/}" in command
+
+
+def test_the_web_service_is_given_the_media_base_url_from_the_environment() -> None:
+    # The snippet step and the page's content-security-policy read MEDIA_BASE_URL inside this container.
+    env = services()["video-web"]["environment"]
+    assert isinstance(env, dict)
+    assert env["MEDIA_BASE_URL"] == "${MEDIA_BASE_URL:-}"

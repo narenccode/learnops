@@ -104,7 +104,7 @@ def course_files(course: Course, now: int) -> dict[str, bytes]:
         ),
         "course/contentbank.xml": to_bytes(container("contents")),
     }
-    for section in [_section_zero(), *course.sections]:
+    for section in _written_sections(course):
         folder = f"sections/section_{section.id}"
         files[f"{folder}/section.xml"] = _section(section, now)
         files[f"{folder}/inforef.xml"] = to_bytes(container("inforef"))
@@ -112,6 +112,14 @@ def course_files(course: Course, now: int) -> dict[str, bytes]:
         for activity in section.activities:
             files.update(activity_files(activity, section, now))
     return files
+
+
+def _written_sections(course: Course) -> list[Section]:
+    """Section 0 and the package's sections; only the package's for `sections-only`, which is merged
+    into a course that has its own section 0 (PRD B1.4)."""
+    if course.sections_only:
+        return list(course.sections)
+    return [_section_zero(), *course.sections]
 
 
 def _section_zero() -> Section:
@@ -365,7 +373,7 @@ def _file_name(course: Course, now: int) -> str:
 
 def _moodle_backup(course: Course, now: int) -> bytes:
     name = _file_name(course, now)
-    sections = [_section_zero(), *course.sections]
+    sections = _written_sections(course)
     activities = [(s, a) for s in course.sections for a in s.activities]
     backup_id = hashlib.md5(f"{course.shortname}:{now}".encode()).hexdigest()  # noqa: S324
     site_hash = hashlib.md5(b"learnops-studio").hexdigest()  # noqa: S324 - a label, not security

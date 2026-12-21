@@ -4,9 +4,16 @@ Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not c
 
 - **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
   routes, and the commands for re-processing, retention and removal.
-- **Built but not connected:** upload file checks, lesson names and record, chapter title edits and the embed
-  snippet are code with no route or page that calls them.
-- **Missing:** the upload server and form, every web page, and approving a new version.
+- **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
+  the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
+  list, lesson page, review page, snippet button) and the Video smoke test.
+- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
+  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
+  recordings cannot be matched to courses until it exists.
+- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
+  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
+  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
+  **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
@@ -124,9 +131,25 @@ deleted. Exit codes: 0 done, 1 problems found by `--check`, 2 error. The command
 two `.trash/<lesson>/…<UTC>…` copies back over them (with the local store, a file move under `MEDIA_ROOT`).
 The `.trash/` copies are not removed automatically yet.
 
-**NOT VERIFIED** with a real ffmpeg or a real speech service: the tests use a fake runner and the fake
-speech provider. Outside a test run the command stops with the speech interface's clear error, because
-the local and hosted speech providers are not integrated yet and no `shared.model_calls` logger exists.
+**Real run (the worker, or the command by hand).** The `local` speech provider is the lab whisper.cpp server
+(decision 0031). The command needs `SPEECH_PROVIDER=local`, `SPEECH_LOCAL_URL`, `SPEECH_MODEL` and
+`VIDEO_DATABASE_URL`: every speech call is logged to `shared.model_calls` (provider, model, time, audio length,
+cost; never the audio or the words), so without the database address, or with a database that is down, the
+command stops **before** it takes out any sound and says so. The Compose worker passes the `SPEECH_*` settings
+(empty unless set) and the pipeline passes `VIDEO_DATABASE_URL` to this step. The hosted speech provider is not
+integrated.
+
+**Scratch folder.** The video copy and the 16 kHz WAV live only in a temporary folder that is deleted when the
+step ends, also when ffmpeg, the speech call or the write fails (tests with a fake runner and a fake provider).
+It is **not** removed when the process is killed (`SIGKILL`) or the machine stops: such a folder stays in the
+container's temporary space until the container is replaced.
+
+**Run for real on the lab on 19 Dec 2026**, on a generated 8 s tone video (test data, no speech), with the real ffmpeg
+and the real speech service: after a success and after a failure (speech service unreachable) the scratch folder was
+empty and the lesson folder held only the expected files (decision 0031, "Gate 2 results"). The run needs the
+database account to have INSERT on `shared.model_calls` and SELECT on its `id` column (the logger's `RETURNING id`),
+and the speech task name fix of PR 491. **NOT VERIFIED:** the accuracy of the words, a long lesson, and a process
+killed with SIGKILL (its scratch folder stays). The tests themselves still use a fake runner and the fake provider.
 
 ## Chapters step (part of FR-V-05)
 
@@ -142,7 +165,7 @@ does not list it, and `video process` will call this step once the pipeline exis
   transcript, stops the step before any model call.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
-  mentor's approval through the `.pending/` flow of design section 9, which is not built yet (C-09).
+  mentor's approval through the `.pending/` flow of design section 9 (`POST /lessons/{id}/approve`, C-09).
   `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
@@ -151,7 +174,7 @@ does not list it, and `video process` will call this step once the pipeline exis
   fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
   needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
 - **AI draft:** the file is a draft, not reviewed by a mentor (C-09). Mentor title editing and approval
-  are **not built yet**.
+  are on the review routes (`PATCH /lessons/{id}/chapters`, `POST /lessons/{id}/approve`).
 - `--dry-run` reads the transcript and says what would be sent and written; it calls no model.
   `--check` is read only: exit 0 when `chapters.json` is valid, 1 when it is missing or breaks a rule.
   `--config` is a YAML file with the keys `lesson`, `duration-s`, `dry-run` and `check`; the command
@@ -162,9 +185,17 @@ does not list it, and `video process` will call this step once the pipeline exis
   file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
   `.trash/` copy the command printed back to `chapters.json`.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
-cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
-`shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+**Call log.** A real run logs its model call to `shared.model_calls` (provider, model, time, tokens, cost; never the
+transcript or the answer), on a connection of its own, so it needs `VIDEO_DATABASE_URL`. Without the address, or
+with a database that is down, the command stops **before** the model is called, says so, and writes nothing (exit 2).
+`--dry-run` and `--check` call no model and connect to nothing. The pipeline passes `VIDEO_DATABASE_URL` to this step.
+The database account needs INSERT on `shared.model_calls` and SELECT on its `id` column, as for the speech step.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Summary step (FR-V-06)
 
@@ -186,13 +217,21 @@ summary of a lesson. It is a **temporary development command**: design section 6
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
-- **AI draft:** a mentor must check it (C-09). Approval is not built yet.
+- **AI draft:** a mentor must check it (C-09). Approval is `POST /lessons/{id}/approve` on the review routes.
 - `--config` is a YAML file with `lesson`, `dry-run` and `check`; the command line wins (decision 0020).
 - **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
   stays.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
-no `shared.model_calls` logger yet.
+- **Call log.** The model call is logged to `shared.model_calls` (never the transcript or the answer) on a second
+  connection of its own, so the record stays if the audit transaction rolls back. A real run stops before the model
+  is called when that connection cannot be made (exit 2, nothing written). The database account needs INSERT on
+  `shared.model_calls` and SELECT on its `id` column.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
 
@@ -207,7 +246,7 @@ files and writes `cues.json` (an empty list, if there is none) and then, **last*
   length. A lesson that already has `lesson.json` is refused.
 - The lesson folder must be `courses/<course>/<part>/<part>`; another `MEDIA_PATH_TEMPLATE` is not read yet.
 - `source` is left out (no uploader is known yet). `pipeline_version` is `1.0.0` (**PROPOSED**).
-- **Publishing is not approval:** AI files are still drafts; the approve step (C-09) is not built.
+- **Publishing is not approval:** AI files are still drafts until a mentor approves them (C-09, `POST /lessons/{id}/approve`).
 - **Undo:** delete `lesson.json`, and `cues.json` if the command says it wrote it.
 
 **NOT VERIFIED** with a real ffprobe or a real lesson: the tests use a fake runner.
@@ -301,8 +340,8 @@ second lesson with the same folder is refused. **`POST /lessons`** (JSON: `modul
 checked session, never from the form, and names the course folder from the course's short name in
 `shared.course_link`; a course with no name on file there is told to open Video once from Moodle as a teacher.
 It needs the sign-in check (a mentor or administrator, SEC-02) and the CSRF header and `Origin` (SEC-09); the
-answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **No page
-calls it yet.** **Undo:** delete the lesson row; no file is written.
+answer is `201` with `id`, `lesson` and `folder`, `409` for an existing lesson, `422` for a bad form. **The upload form
+calls it.** **Undo:** delete the lesson row; no file is written.
 
 ## Uploads (FR-V-01, part of FR-V-02)
 
@@ -338,6 +377,82 @@ location /uploads/ {
     proxy_pass http://127.0.0.1:8020;
 }
 ```
+
+**Behind a path prefix (the lab serves Video under `/video/`).** Set `VIDEO_ROOT_PATH=/video` (see "Serving") **and**
+`VIDEO_TUSD_BASE_PATH=/video/uploads/`, so that `/uploads-auth` strips the prefix before it looks the upload up and `tusd`
+builds its upload addresses with it (`-behind-proxy` supplies the host and `https`). The upload location is **not** stripped:
+`proxy_pass` has no path, so `tusd` sees the same address the browser used. The page already uses a relative address
+(`../uploads/`), so it needs no setting. The sibling of the page block in "Serving", in the same file:
+
+```
+location = /video-uploads-auth {
+    internal;
+    proxy_pass http://127.0.0.1:8010/uploads-auth;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;
+}
+location /video/uploads/ {
+    auth_request /video-uploads-auth;
+    client_max_body_size 100m;
+    proxy_request_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header Forwarded         "";
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+    proxy_pass http://127.0.0.1:8020;
+}
+```
+
+**The page also reads its login token from `<prefix>/lti/session`** (a relative link). Without a rule for it, that request falls
+into `location /video/` and reaches `video-web`, which has no such route, so every upload is refused. An exact-match rule wins
+over `location /video/`, so it disturbs nothing else. It goes to the gateway, with the same proxy headers as its default rule:
+
+```
+location = /video/lti/session {
+    proxy_pass http://<gateway address>/lti/session;
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header Forwarded         "";
+}
+```
+
+After the reload, `curl -sk -o /dev/null -w '%{http_code}' https://<host>/video/lti/session` prints `401` (the gateway answered,
+there is no login); `404` means the rule is missing.
+
+**Verified on the lab tools machine, 18 December 2026** (generated test files, lab Moodle launch as a mentor; the checks wrote
+their findings in issue 112):
+
+| Check | Result |
+|---|---|
+| Upload of a 123 MB file through nginx | the SHA-256 of the uploaded `main.mp4` equals the original; the page says "Uploaded. The lesson is queued" |
+| 700 MB upload, `docker compose restart video-tusd` at about half | the page asked to choose the same file again; it **resumed from where it stopped**, not from 0%; the two SHA-256 are equal |
+| About 3.7 GB upload | the two SHA-256 are equal |
+| Learner launch | refused with 403 `launch_role` (checked by Shraddha on the gateway) |
+| Smoke test (`python -m video.smoke`) through the prefix | health, create lesson, upload, transcode and status list **passed**; captions, chapters, slides and `lesson.json` **not run** (no speech service) |
+
+Two findings from these runs:
+
+- **The worker image must be rebuilt after this change.** The smoke test runs inside `video-worker`. An image built before
+  this change refused a base address that ends in `/video`. `docker compose build video-worker`
+  from the current checkout fixed it.
+- **The smoke test's cleanup is too early on a lab without a speech service.** It removes its lesson straight after the
+  transcode step, but the `transcribe` job is still waiting or being retried, so `video remove` refuses the lesson as busy.
+  After the lesson showed "Failed (Failed at: transcribe)", `python -m video.remove <lesson folder>` worked (the folder goes
+  to the trash for 30 days). A follow-up should make the cleanup wait or accept the failed state; it is not part of this change.
+
+**NOT VERIFIED:** an upload that is cut by something other than a `video-tusd` restart (for example a network drop or a
+restart of nginx), and uploads of files above 4 GB.
 
 `UPLOAD_CHUNK_MB` (default 90, at most 95) is the size of each part the browser sends, to stay under that 100 MB limit. The page
 asks the service for it (`GET /upload-settings`, any signed-in session, answer `{chunk_bytes, max_bytes}`) before every upload, so
@@ -382,9 +497,35 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   (MPL-2.0, a Vite dependency) is used **unmodified**, which the rule allows. Tests run in `happy-dom` (MIT), not `jsdom`: `jsdom` pulls in `mdn-data` (CC0-1.0, data
   only), which the check refuses unless the guide lists it. Add a package only after reading #366.
 - **Serving:** `video-web` serves the built files at `/app/` when `VIDEO_STATIC_DIR` names the folder (the
-  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`:** `/app` without the slash is redirected by the service to an
-  absolute address built from the request, which loses a path prefix (and may have the wrong scheme behind an HTTPS
-  proxy, because `uvicorn` is not told to trust forwarded headers). **NOT VERIFIED** behind a proxy.
+  Docker image sets it). All links in the pages are relative, so a path prefix in front of the service works. **The launch address must end in `/app/`.**
+  The service redirects `/app` to `/app/` itself. Behind a proxy that serves Video under a prefix and removes it (the
+  trailing slash in `proxy_pass`), set `VIDEO_ROOT_PATH` (e.g. `/video`) and `VIDEO_FORWARDED_ALLOW_IPS` (the address the proxy
+  reaches the container from; for nginx on the host, the Compose network's gateway address, which
+  `docker network inspect <network> --format '{{(index .IPAM.Config 0).Gateway}}'` prints; never `*`). Compose passes them to
+  `uvicorn` (`--root-path`, `--forwarded-allow-ips`), so the redirect keeps the prefix and the `https` scheme. Both are off by
+  default. The proxy must replace the client's `X-Forwarded-*` headers, never append. The block used on the lab, in its own
+  file `/etc/nginx/snippets/learnops-video.conf` (pages and launch only; the upload route is not in it):
+
+  ```
+  location /video/ {
+      proxy_pass http://127.0.0.1:8010/;
+      proxy_http_version 1.1;
+      proxy_set_header Host              $host;
+      proxy_set_header X-Forwarded-For   $remote_addr;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-Host  $host;
+      proxy_set_header X-Real-IP         $remote_addr;
+      proxy_set_header Forwarded         "";
+      proxy_read_timeout 300s;
+      proxy_send_timeout 300s;
+  }
+  ```
+
+  **Verified on the lab tools machine, 17 December 2026:** through nginx, `/video/health` and `/video/app/` answered 200 and
+  `/video/app` redirected to `https://<host>/video/app/` (without the two settings it redirected to `http://<host>/app/`).
+  A mentor launch from the lab Moodle through the gateway opened the Video app at `/video/app/` the same day (by hand; the
+  learner refusal was checked later, see "Behind a path prefix" under uploads). Uploads behind the prefix are handled in the
+  uploads section (`VIDEO_TUSD_BASE_PATH`, the `/video/lti/session` rule).
 - **Headers (SEC-05):** every page response has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
   and a Content-Security-Policy (own scripts and styles only; images and media from `MEDIA_BASE_URL` only when it is
   an https address; no plugins). `index.html` is never cached; hashed files under `assets/` are cached for a year.
@@ -450,7 +591,7 @@ service answers:
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
-Mentors and administrators only. These routes return data; the page that shows them is not built. The session
+Mentors and administrators only. These routes return data; the lesson list and lesson pages show them. The session
 client is tested against the real gateway app (`libs/gateway_session`); **NOT VERIFIED** with a Moodle launch or in a
 container. **Undo:** unset either variable to turn the routes off.
 
@@ -459,14 +600,14 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
-site. **Nothing calls it yet** (no route or copy button). **NOT VERIFIED** on Moodle 5.3.
+site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **NOT VERIFIED** in a real Moodle 5.3 Page.
 
 ## Chapter title edits (part of FR-V-05)
 
 `video.chapters.titles.edit_titles` replaces the titles in `chapters.json`, one per chapter; times never change.
 The old file is kept under `.trash/`, the audit entry (with the number of titles changed) is recorded in the
-same transaction, and a failed commit puts the old file back. **Nothing calls it yet:** the route and page need
-the sign-in check and the front end. Edits of one lesson run one at a time
+same transaction, and a failed commit puts the old file back. `PATCH /lessons/{id}/chapters` calls it (sign-in check
+and the review page). Edits of one lesson run one at a time
 (a database lock), so a failed edit cannot undo another one; the later one wins and each keeps its own backup.
 The chapters step does not take this lock. **Undo:** copy the
 backup from `.trash/<lesson>/` over `chapters.json`.
@@ -513,7 +654,7 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 an audit entry. If a re-processed version waits under `.pending/<folder>/`, it is moved into place first and
 the old files go to `.trash/replaced/<folder>/`; if anything fails they are moved back.
 `discard_pending` deletes the waiting version, and is refused while a run is queued or working. The backup from
-the swap before is kept until the new swap is committed. **Nothing calls them yet** (no route). The files move one at a
+the swap before is kept until the new swap is committed. `POST /lessons/{id}/approve` and `/discard-pending` call them. The files move one at a
 time, so a reader in that moment can see a mix, but `lesson.json` stays until the new one replaces it. If a
 failed swap cannot be put back, the message names the files. **Undo:** copy the old files back from `.trash/replaced/`.
 
@@ -571,6 +712,72 @@ The database dump and restore were **tried** on a throwaway PostgreSQL 16; the c
 folder with fake data. **NOT VERIFIED:** the media copy steps, the lab, the module's restricted account, and
 **restoring from S3**.
 
+## Speech service (lab candidate, decision 0031)
+
+`compose.yaml` has `video-speech`: the whisper.cpp HTTP server built from the pinned tag by `modules/video/docker/speech/Dockerfile`
+(no ffmpeg and no model inside). It is **off by default**. It was built and run on the lab, and the three gates of the decision (resources, audio handling, network) are recorded `VERIFIED` in decision 0031, **peer confirmation pending**; no B8.5 (real recording) audio is sent until the peer has confirmed all three. Until then only a generated test file is used.
+
+```
+docker compose --profile speech build video-speech     # downloads the source at the pinned commit; checks it
+docker compose --profile speech up -d video-speech
+docker compose --profile speech stop video-speech       # undo: nothing else changes; weights stay where they are
+```
+
+- **Weights are not in the image and not in Git.** Put `ggml-small.en.bin` in `VIDEO_SPEECH_MODELS_DIR` (readable by uid 10001), after
+  checking its SHA-256 and SHA-1 against the decision record. The folder is mounted read-only.
+- **No published port.** The service is only on the internal network `video-speech`, which only the Video worker shares. Set
+  `SPEECH_LOCAL_URL=http://video-speech:8080`. The server has no login, so never add `ports:` to it.
+- **Caps** (decision 0031, gate 1): `VIDEO_SPEECH_CPUS` (half the cores), `VIDEO_SPEECH_MEM` (`3g`, or `5g` for `medium.en`), 64 processes,
+  read-only root, no capabilities, not root.
+- **Transport:** `SPEECH_PROVIDER=local` now talks to this service through `libs/model_interface` (`speech_transport.py`; set
+  `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
+  clip confirms the real answer. The call logger (`PostgresCallLogger`, table `shared.model_calls`) is built and the captions step uses it; the chapters and summary steps do not log their calls yet.
+
+## Model service (lab candidate, decision 0032)
+
+`compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default**. The image was built on the lab on
+2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt the same day, and the rebuild passed, see below),
+and the service was started and exercised on the lab on 19 and 21 December with **made-up text only**: the 30,000-token call, both
+services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
+The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
+review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
+request), and no real transcript is sent until the peer has confirmed the gates.
+
+```
+docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
+python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
+python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct, 1 when not, 2 on an error
+docker compose --profile model up -d video-model
+docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
+```
+
+- **`--config FILE`** (OPS-05, decision 0020): a YAML file with the keys `folder`, `dry-run` and `check`; the command line wins. A bad file, an unknown key or a wrong type is exit 2. The file names, sizes and hashes of the weights stay fixed in the code by decision 0032. It needs PyYAML (already pinned) only when `--config` is used.
+- **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
+  from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
+  values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
+- **No published port.** The service is only on the internal network `video-model`, which only the Video worker shares. Set
+  `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
+  `ports:` to it.
+- **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
+  read-only root, no capabilities, not root. The 8 GiB was checked on the lab on 21 December 2026: a 30,000-token call peaked at
+  5.5 GiB, and a 48-minute soak with the settings below stayed at 4.9 GiB with no limit hit and no restart.
+- **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
+  not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
+  memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
+- **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+- **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
+  **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
+  rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
+  refused at run time (`--no-webui`).
+- **Gates (decision 0032):** the three gates are recorded `VERIFIED` on 21 December 2026 with made-up text, for the peer to confirm in
+  review. **Still NOT VERIFIED:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+  the worker, and the 97-minute timing. The restart on 21 December stays an open item in the decision. The transport and its
+  total-timeout setting are in the transport pull request.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```
@@ -612,6 +819,13 @@ With the feature off the service prints that and exits; Compose does not restart
 setting (the message names it) exits 2: Compose tries five times and then leaves it stopped, so `docker compose ps` shows
 `Exited (2)`; fix `.env` and start it again. **After a reboot of the host it does not start by itself** (unlike the
 services that use `unless-stopped`): run `docker compose --profile bbb up -d video-bbb-poll` again.
+
+**A lab server with its own certificate authority and a name DNS does not know.** The service then fails with a
+certificate error or "name not known". Add `modules/video/compose.lab-ca.yaml`, which mounts the authority's
+certificate (public half) and sets `SSL_CERT_FILE` for this service only, and maps the server's name to its address.
+Set `VIDEO_BBB_CA_FILE`, `VIDEO_BBB_HOST_NAME` and `VIDEO_BBB_HOST_IP` in `.env`, then add `-f compose.yaml -f
+modules/video/compose.lab-ca.yaml` before `--profile bbb` in each command above. Undo: leave the second `-f` out and
+recreate the service. A server with a public certificate and a DNS name needs none of this. **NOT VERIFIED on the lab yet.**
 It has no port and no health check, because it is a loop and not a server; `--check` and the logs are how you look
 at it. It stops between two polls, so `docker compose stop` waits up to 30 seconds and a download that is still
 running is cut off; the half-written file is found and retried on the next poll. **NOT VERIFIED:** the service has not
@@ -640,7 +854,7 @@ slides and `lesson.json`; the lesson is in the status list; the lesson it create
 (it stays in the trash for 30 days).
 
 Settings are `VIDEO_SMOKE_*` in `.env.example`, plus `VIDEO_DATABASE_URL` and the media settings for the removal.
-They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request; plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
+They come only from the environment, never the command line. `VIDEO_SMOKE_BASE_URL` must be https, because the session is sent with every request, and may end in the path prefix the proxy serves Video under (`https://tools.example/video`); plain http is accepted only for `localhost`, `127.0.0.1` and `[::1]`. The session value is the gateway session of a mentor
 launch; the CSRF token is worked out from it.
 
 The last line of stdout is one JSON object: `{"status": "pass|fail|not run", "steps": [{"name", "status", "detail"}]}`.
@@ -648,6 +862,9 @@ It holds no address, token or path. Exit codes: **0** pass, **1** fail (a requir
 out or the cleanup failed; the steps after it are `not run`), **2** not run (a setting or the session is missing or
 refused; every step is `not run`). A step that needs the speech service (captions, chapters, slides, `lesson.json`)
 is `not run`, and does not fail the test, until `VIDEO_SMOKE_CAPTIONS=true`.
+The cleanup removes the lesson with `video remove`, which refuses a lesson whose last job is still waiting or retrying. Without a speech
+service the `transcribe` job retries for minutes, so the cleanup tries again every `VIDEO_SMOKE_POLL_SECONDS` until the lesson can be
+removed, and fails only after `VIDEO_SMOKE_TIMEOUT_SECONDS` (found on the lab on 18 December 2026, when three tries were not enough).
 
 `--check` and `--dry-run` run no step: they print the same JSON with `not run` and exit 0 when the settings are
 complete, 2 when not. **Undo:** the test removes its own lesson; restore it within 30 days with

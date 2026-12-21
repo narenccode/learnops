@@ -15,6 +15,7 @@ import pytest
 from test_fetch_cli import ENV, FakeMoodle
 
 from contracts import Check, Criterion, MarkingTable
+from grading.jobs import fetch_job
 from grading.jobs.fetch_job import fetch_handler, table_hash, table_json, version_key
 from grading.jobs.queue import Job
 from grading.jobs.runner import Failed, JobContext, Retry
@@ -44,13 +45,22 @@ class NoKeys:
 
     def __init__(self) -> None:
         self.closed = False
+        self.listed: list[Any] = []  # what was saved in course_assignment
 
     def execute(self, query: str, params: Any = None) -> Any:
-        assert "assignment_key" in query
+        if "course_assignment" in query:  # the saved list, written for every fetch
+            self.listed.append(params)
+        elif "grading.job" in query:
+            assert "lease_expires_at > now()" in query and "FOR UPDATE" in query
+        else:
+            assert "assignment_key" in query
 
         class Rows:
             def fetchall(self) -> list[Any]:
                 return []
+
+            def fetchone(self) -> tuple[int] | None:
+                return (1,) if "grading.job" in query else None
 
         return Rows()
 
@@ -167,6 +177,15 @@ def test_a_database_that_cannot_be_reached_asks_for_a_retry() -> None:
     assert raised.value.code == "database_unavailable"
 
 
+def test_a_fetch_that_lost_its_lease_keeps_the_saved_assignment_list() -> None:
+    database = NoKeys()
+    database.listed.append(("previous-list",))
+    assert not fetch_job.remember_assignments(
+        database, "moodle53", 6, [], held=lambda: False
+    )
+    assert database.listed == [("previous-list",)]
+
+
 def test_with_no_confirmed_assignment_no_submission_is_read() -> None:
     moodle = FakeMoodle()
     handle(moodle)
@@ -229,6 +248,18 @@ def test_a_database_that_does_not_answer_is_named_by_its_error_class_only() -> N
     assert (
         code == 1 and "pw" not in err
     )  # --check: a database that does not answer is a problem
+
+
+def test_the_claimable_filter_follows_the_queue_for_each_kind() -> None:
+    # `JobQueue.claim` never reclaims a write job whose lease ran out (B4 R11): the dry run and
+    # --check of the write kind must not list it; other kinds are reclaimed (review on #468).
+    from grading.worker import claimable
+
+    assert "lease_expires_at" not in claimable("write")
+    assert "status = 'queued'" in claimable("write")
+    for kind in ("fetch", "http_check", "draft"):
+        assert "lease_expires_at < now()" in claimable(kind)
+    assert all(claimable(kind).count("%s") == 1 for kind in ("write", "fetch"))
 
 
 def test_a_bad_queue_setting_is_exit_2_with_its_name() -> None:

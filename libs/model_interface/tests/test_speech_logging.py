@@ -7,6 +7,8 @@ There is no token count or prompt_version for speech, and nothing in contracts/ 
 
 from __future__ import annotations
 
+import uuid
+
 from pathlib import Path
 from typing import Any
 
@@ -61,12 +63,12 @@ def logged() -> list[CallRecord]:
 
 def test_a_call_record_is_a_model_record_unless_it_says_otherwise() -> None:
     assert CallRecord("task", 1, "ok", {}).kind == "model"
-    assert CallRecord("speech.transcribe", 1, "ok", {}, kind="speech").kind == "speech"
+    assert CallRecord("speech_transcribe", 1, "ok", {}, kind="speech").kind == "speech"
 
 
 def test_the_in_memory_logger_keeps_the_kind() -> None:
     logger = InMemoryCallLogger()
-    logger.record(CallRecord("speech.transcribe", 1, "ok", {}, kind="speech"))
+    logger.record(CallRecord("speech_transcribe", 1, "ok", {}, kind="speech"))
     logger.record(CallRecord("echo", 1, "ok", {}))
     assert [r.kind for r in logger.records] == ["speech", "model"]
 
@@ -81,7 +83,7 @@ def test_one_successful_call_logs_one_speech_record(
     transcript = transcribe(audio, provider=FakeSpeechProvider())
     (record,) = logged()
     assert record.kind == "speech"
-    assert record.task == "speech.transcribe"
+    assert record.task == "speech_transcribe"
     assert (record.attempt, record.outcome) == (1, "ok")
     assert set(record.meta) == SPEECH_META_KEYS
     assert record.meta == transcript.meta
@@ -200,3 +202,33 @@ def test_logging_does_not_change_what_the_caller_gets(
 ) -> None:
     first: Any = transcribe(audio, provider=FakeSpeechProvider())
     assert first.as_dict()["meta"].keys() == SPEECH_META_KEYS
+
+
+def test_the_transcript_names_the_row_of_its_successful_attempt(
+    speech_fake: None,
+    audio: Path,
+) -> None:
+    ids: list[tuple[str, uuid.UUID]] = []
+
+    class NumberingLogger:
+        def record(self, record: CallRecord) -> uuid.UUID:
+            ids.append((record.outcome, uuid.uuid4()))
+            return ids[-1][1]
+
+    fake = FakeSpeechProvider(replies=[broken(drop_text), example_reply()])
+    transcript = transcribe(audio, provider=fake, logger=NumberingLogger())
+    assert [outcome for outcome, _ in ids] == ["invalid_output", "ok"]
+    assert transcript.call_id == ids[1][1]
+    assert (
+        "call_id" not in transcript.as_dict()
+    )  # not part of the B5 transcript document
+
+
+def test_task_name_fits_the_call_log_table() -> None:
+    """shared.model_calls refuses a task name outside this pattern (migration 0003); a name with a dot
+    passed every fake-backed test and failed only against a real database (lab run, 19 Dec 2026)."""
+    import re
+
+    from model_interface import speech
+
+    assert re.fullmatch(r"[a-z][a-z0-9_]{0,63}", speech.TASK)

@@ -1,7 +1,9 @@
-"""Studio build worker (skeleton).
+"""Studio build worker (PRD FR-S-06, OPS-10).
 
-It starts, answers GET /health, waits, and stops cleanly on SIGTERM or SIGINT. It takes NO jobs: the
-queue mechanism is an open decision (design section 12, item 12) and the build code does not exist yet.
+It starts, answers GET /health, and takes two kinds of job from PostgreSQL: validations of stored versions
+(`studio.validations`) and builds (`studio.builds`), one of each in turn; when the queue is empty it waits `STUDIO_WORKER_POLL_SECONDS`. It stops cleanly on SIGTERM
+or SIGINT. Without a database and package storage it takes no jobs and says so. It accepts no request
+other than /health, so it can run on another host than the web service (design section 3).
 
 Run: `python -m studio.worker`.
 
@@ -12,13 +14,16 @@ health check: Compose does not publish its port, so nothing outside the containe
 import logging
 import os
 import signal
+import socket
 import sys
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from studio import messages
+from studio import builds, import_queue, messages, validations
 from studio.config import Settings, load_or_exit
+from studio.db import writable_connection
 from studio.health import health_payload
 from studio.logs import configure_logging
 
@@ -52,11 +57,57 @@ def start_health_server(host: str, port: int) -> ThreadingHTTPServer:
     return server
 
 
+def make_work(settings: Settings) -> Callable[[], bool] | None:
+    """One poll of the queue as a function: True when it handled a job, False when there was none.
+
+    None when the database or the package storage is not set (`run_worker` says so once it has started).
+    Nothing connects until the first poll, and a
+    poll opens its own short connection, so a database that was away does not leave a dead one behind."""
+    if not (settings.database_url and settings.storage):
+        return None
+    from media_storage.config import create_store
+
+    store = create_store(settings.storage)
+    url = settings.database_url
+    worker_id = f"{socket.gethostname()}-{os.getpid()}"
+
+    def work() -> bool:
+        with writable_connection(
+            url, timeout_seconds=settings.database_timeout_seconds
+        ) as connection:
+            # One of each, so that neither queue can hold back the other.
+            checked = validations.process_one(
+                connection, store, settings, worker_id=worker_id
+            )
+            built = builds.process_one(connection, store, settings, worker_id=worker_id)
+            # Last: an import can take minutes, and reads the most.
+            imported = import_queue.process_one(
+                connection, store, settings, worker_id=worker_id
+            )
+            return checked or built or imported
+
+    return work
+
+
+def _poll(work: Callable[[], bool]) -> bool:
+    """One poll. A failure is logged by its class only (its text can hold the database address or a
+    password) and counts as "nothing to do", so a database that is down is tried again after the wait."""
+    try:
+        return work()
+    except Exception as error:  # noqa: BLE001 - one bad poll must not end the worker
+        log.error(
+            "build_poll_failed",
+            extra={"action": "build poll", "error_type": type(error).__name__},
+        )
+        return False
+
+
 def run_worker(
     settings: Settings,
     stop: threading.Event,
     health_host: str = "0.0.0.0",  # noqa: S104 - inside the container only; the port is not published
     health_port: int | None = None,
+    work: Callable[[], bool] | None = None,
 ) -> None:
     port = settings.worker_health_port if health_port is None else health_port
     try:
@@ -69,10 +120,15 @@ def run_worker(
         )
         raise SystemExit(2) from None
     log.info("worker_started", extra={"action": "worker start"})
+    if work is None:
+        # After the health port is open, so a port that is taken still ends with one line.
+        log.warning(messages.WORKER_NO_WORK, extra={"action": "worker start"})
     try:
-        # Skeleton: wake every poll interval and do nothing. The queue claim goes here later.
-        while not stop.wait(settings.worker_poll_seconds):
-            pass
+        while not stop.is_set():
+            if work is not None and _poll(work):
+                continue  # a job was handled: look for the next one at once
+            if stop.wait(settings.worker_poll_seconds):
+                break
     finally:
         server.shutdown()
         server.server_close()
@@ -94,7 +150,7 @@ def main(arguments: list[str] | None = None) -> None:
     stop = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
-    run_worker(settings, stop)
+    run_worker(settings, stop, work=make_work(settings))
 
 
 if __name__ == "__main__":

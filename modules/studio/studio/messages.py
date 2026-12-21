@@ -25,6 +25,38 @@ WORKER_HEALTH_PORT_UNAVAILABLE = (
     "The build worker could not open its health port {port}, so it did not start. "
     "Free that port or set STUDIO_WORKER_HEALTH_PORT to another one."
 )
+WORKER_NO_WORK = (
+    "The build worker has no database or no package storage set, so it takes no jobs. "
+    "Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT to let it build."
+)
+CONFIG_BAD_TIMEZONE = (
+    "{name} is '{value}', which is not a time zone name. "
+    "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
+)
+CONFIG_BAD_PROTECTED = (
+    "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
+    "final-project,course-feedback, or remove it."
+)
+CONFIG_BAD_PROTECTED_SECTION = (
+    "{name} is '{value}', which is not a section number. Set it to the whole number (1 or more) of the "
+    "section your template keeps for its protected items, or remove it."
+)
+BUILD_MODE_NOT_AVAILABLE = (
+    "The sections-only mode is not available yet, so this build was not made. "
+    "Request a full build, or wait for the release that adds sections-only."
+)
+BUILD_STORAGE_READ_FAILED = (
+    "The package could not be read from storage just now, so it was not built. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_STORAGE_WRITE_FAILED = (
+    "The backup file could not be stored just now, so the build failed and no file was kept. "
+    "Request the build again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_GAVE_UP = (
+    "The worker stopped {attempts} times before this build finished, so it was not tried again. "
+    "Request the build again, and tell the LearnOps administrator if it keeps failing."
+)
 
 CONFIG_BAD_URL = (
     "{name} is '{value}', which is not a web address. Set it to the address of the LTI gateway, "
@@ -107,7 +139,49 @@ ZIP_NO_COURSE = (
 ZIP_FOLDER_NO_COURSE = "The folder has no course.yaml, so it is not a course package. Choose the package folder."
 ZIP_TARGET_NOT_EMPTY = "The folder for the package already holds files, so nothing was unpacked. Choose an empty one."
 ZIP_INSIDE_FOLDER = "The zip cannot be written inside the folder it packs. Choose a place outside the package."
+ZIP_MEMBER_MISSING = (
+    "The package has no file {entry}. Add it to the package, or change the course.yaml entry "
+    "that names it."
+)
+ZIP_MEMBER_TOO_LARGE = (
+    "The file {entry} is larger than {limit}, so it is not shown in the preview. Split it into "
+    "smaller files."
+)
 
+# --- the outline and the preview of a stored package (preview_web.py, FR-S-05) ---------------------
+PREVIEW_SECTION_NOT_FOUND = (
+    "This package has no week {section}. Choose one of the weeks in the outline."
+)
+PREVIEW_COURSE_UNREADABLE = (
+    "The stored course.yaml cannot be read ({reason}). Open the package in the editor or run "
+    "studio validate on it, fix that, and save a new version."
+)
+PREVIEW_REASON_NOT_TEXT = "it is not text"
+PREVIEW_REASON_NOT_YAML = "it is not valid YAML"
+PREVIEW_REASON_SHAPE = "{where} is missing or has the wrong kind of value"
+# --- one activity's text, and a preview of text that is not saved (activity_web.py, FR-S-01, FR-S-05) ---
+ACTIVITY_NOT_FOUND = "This package has no activity {idnumber}. Choose one of the activities in the outline."
+ACTIVITY_AMBIGUOUS = (
+    "Two activities of this package have the idnumber {idnumber}, so Studio cannot tell which one to "
+    "open. Make every idnumber unique in course.yaml and save a new version."
+)
+RENDER_BAD_REQUEST = (
+    "The text to preview was not sent in the expected form, so nothing was shown. Reload the page and "
+    "try again; tell your administrator if it happens again."
+)
+RENDER_BUSY = (
+    "Studio is making other previews right now, so this one was not made. Wait a few seconds and "
+    "choose Preview again."
+)
+RENDER_TOO_LARGE = "The text is longer than {limit}, so it was not previewed. Split it into smaller pages."
+RENDER_LENGTH_REQUIRED = "The text did not say how large it is, so it was not read. Reload the page and try again."
+PREVIEW_BODY_HINT = (
+    "Fix the file named in course.yaml and save a new version; the other activities are shown "
+    "as they are."
+)
+PREVIEW_BODY_NOT_TEXT = (
+    "The file {entry} is not text in UTF-8, so it is not shown. Save it as UTF-8 text."
+)
 # --- the page renderer (page_html.py, FR-S-05) ----------------------------------------------------
 PAGE_TABLE_HIDDEN = (
     "The marking table cannot be shown, because HTML before it is not closed.",
@@ -192,6 +266,42 @@ UPLOAD_GATEWAY_URL_NOT_SET = (
     "Course Studio cannot check where a save comes from because GATEWAY_BASE_URL is not set. Ask "
     "the LearnOps administrator to set it to the address users open."
 )
+ACTIVITY_BAD_BASE = (
+    "The save did not say which version you opened. Reload the package in Course Studio, open the "
+    "activity again and save from there."
+)
+ACTIVITY_LENGTH_REQUIRED = (
+    "The text did not say how large it is, so it was not read and nothing was saved. Save it again "
+    "from Course Studio."
+)
+ACTIVITY_TEXT_TOO_LARGE = (
+    "The text is larger than {limit}. Split it over more than one activity, or remove what the "
+    "course does not need, and save again."
+)
+ACTIVITY_TEXT_NOT_UTF8 = (
+    "The text is not valid UTF-8 text, so nothing was saved. Save it again from Course Studio, or "
+    "remove any special characters that came from another program."
+)
+ACTIVITY_PROTECTED = (
+    "The activity {idnumber} is a protected item (the final project, the course feedback or an item "
+    "your site protects). Course Studio never changes it; change it in Moodle."
+)
+ACTIVITY_NO_BODY = (
+    "The activity {idnumber} has no text file in course.yaml, so there is nothing to save the text "
+    "into. Add a body file to the activity first."
+)
+ACTIVITY_BODY_SHARED = (
+    "The text file of the activity {idnumber} is also used by another activity, so saving here would "
+    "change both. Give each activity its own file in course.yaml and save a new version."
+)
+ACTIVITY_BODY_UNSAFE = (
+    "The text file named for the activity {idnumber} is not a file inside the package, so it was not "
+    "changed. Fix the path in course.yaml and save a new version."
+)
+ACTIVITY_BODY_MISSING = (
+    "The text file named for the activity {idnumber} is not in the package, so it was not changed. "
+    "Add the file or fix the path in course.yaml and save a new version."
+)
 CONFIG_BAD_LIMIT = (
     "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
     "{default}, or remove it to use {default}."
@@ -200,13 +310,13 @@ CONFIG_BAD_LIMIT = (
 
 # --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
 CLI_USAGE = (
-    "Usage: studio validate <package folder or zip> [--dry-run | --check]. "
+    "Usage: studio validate <package folder or zip> [--dry-run | --check], or "
+    "studio build <package folder or zip> --output <file.mbz> [--mode full] [--dry-run | --check]. "
     "Check the command and try again."
 )
-CLI_CONFIG_NOT_YET = (
-    "The --config option is not available in this version of studio validate. "
-    "Run the command without it."
-)
+CLI_CONFIG_UNREADABLE = "The config file {path} cannot be read. Give a small YAML file of option names and values. Keys: {keys}."
+CLI_CONFIG_UNKNOWN = "{path}: unknown key '{key}'. Use only these keys: {keys}."
+CLI_CONFIG_TYPE = "{path}: '{key}' needs {wanted}. Keys: {keys}."
 CLI_DRY_RUN_AND_CHECK = "Use --dry-run or --check, not both. Both only read the package, so either one is enough."
 CLI_NO_SUCH_PATH = "There is no folder or zip at {path}. Check the path and try again."
 CLI_UNREADABLE = "The package at {path} could not be read ({reason}). Check that you may open it and try again."
@@ -233,13 +343,133 @@ CLI_RESULT_CLEAN = (
 CLI_RESULT_ONE = "Result: 1 B1 error found."
 CLI_RESULT_MANY = "Result: {count} B1 errors found."
 
+# `studio build` (FR-S-11): the package is built into one new file; nothing else is written.
+CLI_BUILD_MODE_NOT_YET = (
+    "The sections-only mode is not available in studio build yet. The library builds it, but this command "
+    "offers it only after the harness has shown that a file in this mode merges into the template. "
+    "Use --mode full."
+)
+CLI_BUILD_NEEDS_OUTPUT = (
+    "Say where to write the file with --output <file.mbz>, or add --dry-run or --check "
+    "to see what would be built without writing anything."
+)
+CLI_BUILD_BAD_SETTING = "A Studio setting is not valid: {reason} Correct it in your environment and try again."
+CLI_BUILD_OUTPUT_EXISTS = (
+    "There is already a file at {path}. studio build never replaces a file: "
+    "choose another name with --output, or delete that file first."
+)
+CLI_BUILD_OUTPUT_FOLDER = (
+    "The folder for {path} does not exist, so nothing was written. "
+    "Create the folder, or choose another --output."
+)
+CLI_BUILD_WRITE_FAILED = (
+    "The file at {path} could not be written ({reason}), and nothing was kept. "
+    "Check that you may write there and that the disk has room, then try again."
+)
+CLI_BUILD_NEEDS_STORE = (
+    "studio build keeps a record of every file it makes. Set STUDIO_DATABASE_URL and STUDIO_STORAGE_ROOT "
+    "to Studio's database and storage folder, or add --dry-run or --check."
+)
+CLI_BUILD_DATABASE_FAILED = (
+    "The database or the storage folder could not be used. Check the address, the folder and the account's "
+    "grants, then try again. A build record may have been made: look at the package's builds in Studio."
+)
+CLI_BUILD_NOT_STORED = (
+    "Result: not built. No package stored in Studio has exactly this content. Upload this package in "
+    "Studio, or download the stored one and build that."
+)
+CLI_BUILD_MANY_STORED = "Result: not built. {count} packages have this content: {ids}. Choose one with --package-id <id>."
+CLI_BUILD_STORED = "Stored version: {slug}, version {number}."
+CLI_BUILD_STORED_UNKNOWN = (
+    "Not checked: whether Studio stores this package, because no database is set."
+)
+CLI_BUILD_CURRENT = "A build of this version exists: {build}."
+CLI_BUILD_NO_CURRENT = "No build of this version exists yet."
+CLI_BUILD_RECORD = "Build record: {build}. To undo: studio build --undo {build}"
+CLI_BUILD_NOT_COPIED = (
+    "Build record: {build} is kept with its file. Download it from Studio, "
+    "or undo it with studio build --undo {build}."
+)
+CLI_BUILD_NEEDS_PACKAGE = (
+    "Name the package folder or zip to build, or use --undo <build id>."
+)
+CLI_BUILD_BAD_ID = (
+    "An id looks like 3f2b1c4d-0000-4000-8000-000000000000. Check it and try again."
+)
+CLI_BUILD_UNDO_ALONE = (
+    "--undo takes only the build id, with --dry-run or --check if you want."
+)
+CLI_BUILD_UNDONE = "Deleted build {build} and its file."
+CLI_BUILD_WOULD_UNDO = "Would delete build {build} and its file. Nothing was changed."
+CLI_BUILD_NO_UNDO = "Not deleted: there is no finished build {build} made by studio build. Builds asked for in Studio are kept."
+CLI_BUILD_DRY_RUN = "Dry run: nothing is written."
+CLI_BUILD_MODE = "Mode: {mode}"
+CLI_BUILD_SECTION = "  Section {number}: {title}"
+CLI_BUILD_ACTIVITY = "    {idnumber} ({kind})"
+CLI_BUILD_WOULD_WRITE = "Would write: {path}"
+CLI_BUILD_NO_OUTPUT_YET = "Would write: nothing yet, because no --output was given."
+CLI_BUILD_NOT_BUILT_ONE = "Result: not built. 1 problem found."
+CLI_BUILD_NOT_BUILT_MANY = "Result: not built. {count} problems found."
+CLI_BUILD_RESULT_WOULD_BUILD = (
+    "Result: the package would validate and build. Nothing was written."
+)
+CLI_BUILD_RESULT_BUILT = "Result: built {path} ({size} bytes, SHA-256 {sha})."
+CLI_BUILD_NOT_RESTORED = (
+    "Not checked: that Moodle restores this file. Only the harness shows that, "
+    "so restore it on a test site before anyone relies on it."
+)
+
+# -- studio import-mbz (FR-S-11, FR-S-08) --------------------------------------------------------
+CLI_IMPORT_DRY_RUN = "Dry run: nothing is written."
+CLI_IMPORT_COUNTS = (
+    "  {sections} sections and {activities} activities can be brought in."
+)
+CLI_IMPORT_ITEM = "  [{kind}] {place}: {message}"
+CLI_IMPORT_FILE = "  would write {path}"
+CLI_IMPORT_WRITTEN = "Written to {path}. To undo, delete that folder."
+CLI_IMPORT_CLEAN = "Result: the package has no problems."
+CLI_IMPORT_PROBLEMS = "Result: the package has problems. Fix the items marked [problem], then run studio validate."
+CLI_IMPORT_NEEDS_OUTPUT = "Name the new folder with --output, or use --dry-run or --check to only read the backup."
+CLI_IMPORT_OUTPUT_EXISTS = "{path} already exists, so nothing was written. Name a folder that does not exist yet."
+
 
 # The `.mbz` writer (FR-S-06). Each message names the place and says what to do next.
 BUILD_NOT_BUILT = "The package was not built. {reasons}"
 BUILD_REASON = "{message} {hint}"
-BUILD_SECTIONS_ONLY = (
-    "The package is set to sections-only mode, which Studio cannot build yet. "
-    "Set `mode` to `full` in course.yaml, or wait for the sections-only build."
+BUILD_MODE_MISMATCH = (
+    "The build was asked for in {asked} mode, but course.yaml says `mode: {package}`. "
+    "Set `mode` in course.yaml to {asked}, or ask for a {package} build."
+)
+BUILD_PROTECTED_SECTION_NOT_SET = (
+    "The sections-only mode needs the number of the section your template keeps for its protected "
+    "items, and none is set. Ask the LearnOps administrator to set STUDIO_PROTECTED_SECTION."
+)
+BUILD_PROTECTED_SECTION_TAKEN = (
+    "Section {number} is the section your template keeps for its protected items "
+    "(STUDIO_PROTECTED_SECTION), so a sections-only build must not write it. "
+    "Give the section another number in course.yaml."
+)
+BUILD_NOTE_UNLOCK_OUTSIDE_PACKAGE = (
+    "Section {number} waits for `{after}`, which is an activity of the template course and not in "
+    "this file. A backup cannot carry that rule, so the section is written without it. Set the "
+    "rule in Moodle after the merge."
+)
+# The second check of a sections-only build, made on the finished files (design section 4).
+BUILD_FOUND_IDNUMBER = (
+    "The finished file holds the protected idnumber `{idnumber}` in {place}, so it was not "
+    "written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_SECTION = (
+    "The finished file holds section {number}, which a sections-only build must not write "
+    "({place}), so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_COMPLETION = (
+    "The finished file holds course completion criteria, which a sections-only build must not "
+    "write, so it was not written. This should not happen: tell the LearnOps administrator."
+)
+BUILD_FOUND_BADGE = (
+    "The finished file holds a badge ({place}), which a sections-only build must not write, so "
+    "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
     "h5p activity `{idnumber}` is not supported until Release 5. "
@@ -263,3 +493,245 @@ BUILD_BAD_DATE = (
     "Section {number} has the start date '{value}', which is not a day in the calendar. "
     "Write it as YYYY-MM-DD, for example 2026-12-19."
 )
+
+# -- the build routes (FR-S-09): asking for a build, reading it and downloading it ------------
+BUILDS_NOT_CONFIGURED = (
+    "Course Studio cannot build packages because STUDIO_DATABASE_URL or STUDIO_STORAGE_ROOT is not "
+    "set. Ask the LearnOps administrator to set both."
+)
+BUILD_BAD_MODE = (
+    'Say which build you want, for example {"mode": "full"}. The mode is "full"; '
+    '"sections-only" comes in a later release.'
+)
+BUILD_BAD_LIMIT = (
+    "The page size must be a whole number from 1 to 200. Leave it out to get the usual page, or ask "
+    "for a number in that range."
+)
+BUILD_BAD_CURSOR = (
+    "The place to continue from is not a build of this package. Ask for the list again from the "
+    "start, and use the next_before value of each page to read on."
+)
+BUILD_BODY_TOO_LARGE = "The request is larger than a build request can be, so nothing was queued. Send only the mode."
+BUILD_LENGTH_REQUIRED = "The request did not say how large it is, so nothing was queued. Send it again from Course Studio."
+BUILD_AUDIT_FAILED = (
+    "The build was not queued because the record of who asked for it could not be written. Nothing "
+    "was changed. Try again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_DATABASE_FAILED = (
+    "Course Studio could not reach its database just now, so the build was not queued or shown. Try "
+    "again in a minute, and tell the LearnOps administrator if it keeps happening."
+)
+BUILD_READBACK_FAILED = (
+    "The build was queued, but Course Studio could not show it just now. Open the build list in a "
+    "minute: it will be there."
+)
+BUILD_NOT_READY = (
+    "This build is not finished yet, so there is no file to download. Wait a minute and open the "
+    "build again."
+)
+BUILD_DOWNLOAD_FAILED = "This build failed, so there is no file to download. {reasons} Fix the package and build again."
+BUILD_DOWNLOAD_RESTORE_FAILED = (
+    "The restore test of this build failed, so the file is not handed out: {message} Fix the package "
+    "and build again."
+)
+BUILD_RESTORE_FAILED_NO_MESSAGE = "The harness gave no reason."
+BUILD_FILE_CHANGED = (
+    "The stored file of this build no longer matches what was written, so it was not sent. Tell the "
+    "LearnOps administrator, who can build it again from the stored package."
+)
+BUILD_FILE_UNREADABLE = (
+    "The file of this build could not be read from storage just now. Try again in a minute, and tell "
+    "the LearnOps administrator if it keeps happening."
+)
+
+# Validation of a stored version (FR-S-03), recorded by the worker.
+VALIDATION_GAVE_UP = (
+    "This version could not be checked after {attempts} tries. Save it again; if it fails again, "
+    "ask an administrator."
+)
+VALIDATION_STORAGE_READ_FAILED = (
+    "The stored version could not be read, so it was not checked. Save it again, or ask an "
+    "administrator."
+)
+
+IMPORT_GAVE_UP = (
+    "This backup could not be imported after {attempts} tries. Upload it again; if it fails again, "
+    "ask an administrator."
+)
+IMPORT_STORAGE_FAILED = (
+    "The package storage could not be used, so the backup was not imported. Upload it again, or ask an "
+    "administrator."
+)
+
+# --- Reverse import: a Moodle backup back to a package (FR-S-08) -------------------------------------
+REVERSE_NOT_OPENABLE = (
+    "The backup file {name} could not be opened. Check that the file is there and that it is a "
+    ".mbz file, then try again."
+)
+REVERSE_NOT_A_BACKUP = (
+    "{name} is not a Moodle backup that can be read: it is not a complete, compressed archive. Back "
+    "up the course again in Moodle and use the .mbz file it makes."
+)
+REVERSE_UNSAFE_MEMBER = (
+    "{name} holds an entry that is not allowed ({entry}), so nothing was read. Do not use this file. "
+    "Back up the course again in Moodle."
+)
+REVERSE_DUPLICATE_ENTRY = "{name} holds the entry {entry} twice, so nothing was read. Back up the course again in Moodle."
+REVERSE_TOO_MANY_ENTRIES = (
+    "{name} holds more than {limit} entries, so nothing was read. Back up the course without "
+    "files, or ask the LearnOps administrator for a larger limit."
+)
+REVERSE_TOO_LARGE = (
+    "{name} unpacks to more than {limit} MB, so it was stopped and nothing was read. Back up the "
+    "course without files, or ask the LearnOps administrator for a larger size limit."
+)
+REVERSE_XML_TOO_LARGE = (
+    "{entry} inside {name} is larger than {limit} MB for an .xml file, so nothing was read. Back up "
+    "the course again in Moodle; if it happens again, tell the LearnOps administrator."
+)
+REVERSE_MISSING_FILE = (
+    "{name} has no {entry}, so it is not a complete course backup. Back up the whole course again "
+    "in Moodle, with its activities."
+)
+REVERSE_BAD_XML = (
+    "{entry} in {name} could not be read as XML ({reason}). Back up the course again in Moodle; if "
+    "it happens again, send the file to the LearnOps administrator."
+)
+REVERSE_MISSING_FIELD = (
+    "{entry} in {name} has no {field}, so the course could not be read. Back up the course again "
+    "in Moodle."
+)
+REVERSE_UNKNOWN_TIMEZONE = (
+    "The time zone '{name}' is not one Studio knows, so nothing was read. Use a name such as "
+    "Europe/London or UTC."
+)
+REVERSE_NOTHING = (
+    "{name} holds nothing Studio can bring in: no section has a page, an assignment or a label "
+    "with an idnumber a package accepts. Nothing was imported. Check that the right course was "
+    "backed up."
+)
+
+# What the report says about one item. `place` names where; each message says what to do.
+REPORT_KIND = (
+    "A {kind} is not something Studio makes, so it was left out. Add it in Moodle after the "
+    "package is restored."
+)
+REPORT_WEB_LINK = (
+    "A web link was left out: a package has no place for its address. Add the link in Moodle after "
+    "the package is restored, or put it in the text of a page."
+)
+REPORT_NO_IDNUMBER = (
+    "It has no idnumber that a package accepts (lowercase letters and digits with single hyphens), "
+    "so it was left out. Give it an idnumber in Moodle and import again."
+)
+REPORT_DUPLICATE = (
+    "The idnumber `{idnumber}` is already used by an item before it, so this one was left out. "
+    "Give each its own idnumber in Moodle and import again."
+)
+REPORT_GENERAL_SECTION = (
+    "It is in the general section (section 0), which a package has no place for, so it was left "
+    "out. Move it into a week in Moodle and import again."
+)
+REPORT_SECTION_EMPTY = (
+    "Nothing in this section could be brought in, so the section was left out."
+)
+REPORT_SECTION_BLANK = (
+    "This section is empty, so it was left out. There is nothing to do."
+)
+REPORT_PROTECTED = (
+    "`{idnumber}` is a protected course item that the course template owns, so it was left out. It "
+    "stays in the Moodle course; there is nothing to do."
+)
+REPORT_SLUG = (
+    "Moodle stores no slug, so it was made from the short name: `{slug}`. Change it in course.yaml "
+    "if you want another one; it cannot change after the first build."
+)
+REPORT_HIDDEN = (
+    "It is hidden in Moodle. A package has no hidden items, so it was imported as learners see it. "
+    "Take it out of the package if it should stay hidden."
+)
+REPORT_MEDIA = (
+    "Its text refers to files kept in Moodle (pictures or downloads). The files were not imported, "
+    "so those links are broken in the package. Add the files to the package and fix the links."
+)
+REPORT_REMOVED = (
+    "When the course is built, the cleaning takes out: {removed}. Remove them from the text if they "
+    "are not wanted."
+)
+REPORT_CHANGED = (
+    "The text does not read back exactly as Moodle showed it. Open the preview and fix the text if "
+    "it is wrong."
+)
+REPORT_COMPLETION = (
+    'It is not set to complete when a learner submits, but a package can only say "submit" for an '
+    "assignment, so it was set. Change it in Moodle if that is wrong."
+)
+REPORT_ACTIVITY_RULE = (
+    "It has an access rule of its own, which a package cannot hold (only a section has one), so "
+    "the rule was not imported. Put the rule on the section instead. The rule was: {rule}"
+)
+REPORT_UNLOCK = (
+    'Its unlock rule is not one a package can say (only "complete the earlier task" and "from a '
+    'start date"), so the section was imported open. Check who may open it. The rule was: {rule}'
+)
+REPORT_UNLOCK_LEFT_OUT = (
+    "Its unlock rule waits for an item that was left out, so the section was imported open. Check "
+    "who may open it."
+)
+REPORT_SECTION_TITLE = (
+    "Section {number} has no name in Moodle, so it was called 'Section {number}'. Change the "
+    "title in course.yaml if you want another one."
+)
+REPORT_TIME_OF_DAY = (
+    "Its start time is {time}, but a package keeps only the date, so the time of day is dropped "
+    "and the date {date} is kept."
+)
+REPORT_TABLE_MISSING = (
+    "An assignment needs a marking table and this one has none. Add one in the package, or in "
+    "Moodle before you import again."
+)
+REPORT_TABLE_UNREADABLE = "The marking table cannot be read. {message} {hint}"
+REPORT_TABLE_CELL = (
+    "A cell of the marking table holds a '|' or a line break, which the table form of a package "
+    "cannot write, so the table stays as HTML. Rewrite the cell in Moodle and import again."
+)
+REPORT_POINTS = (
+    "Its maximum grade ({grade}) is not a whole number of points, which a package needs. Set a "
+    "whole number of points in Moodle and import again."
+)
+REPORT_PACKAGE_PROBLEM = "{message} {hint}"
+
+# -- studio record-restore (FR-S-09, design item 40) ---------------------------------------------
+RESTORE_NO_BUILD = (
+    "There is no build with this id. Check that the report is from a file Studio built."
+)
+RESTORE_NOT_GENERATED = (
+    "The build is {state}, so it has no file that could have been restored."
+)
+RESTORE_OTHER_FILE = (
+    "The file is not the one this build made (its SHA-256 differs). Download the build's file, restore "
+    "that one, and record its report."
+)
+RESTORE_OTHER_OUTCOME = "The build is already recorded as {outcome}. If that was wrong, run record-restore --undo first."
+CLI_RESTORE_BAD_REPORT = "{path} is not a restore report of the harness (build_id, moodle_version, outcome, message)."
+CLI_RESTORE_NEEDS_REPORT = (
+    "Give the harness's report file, or for --undo the build with --build-id <id>."
+)
+CLI_RESTORE_BUILD_ID_FOR_UNDO = "--build-id is only for --undo, without a report file. Run it again with one or the other."
+CLI_RESTORE_BAD_BUILD_ID = (
+    "--build-id is not a build id of Studio. Copy the id from the build's history."
+)
+CLI_RESTORE_NEEDS_FILE = (
+    "Name the restored file with --mbz, so that it can be checked against the build."
+)
+CLI_RESTORE_BAD_SETTING = "A setting is wrong: {reason}"
+CLI_RESTORE_NO_DATABASE = (
+    "Set STUDIO_DATABASE_URL to the database of Studio, then run it again."
+)
+CLI_RESTORE_DATABASE_FAILED = "The database could not be used, so nothing was recorded. Check the address and the account's grants."
+CLI_RESTORE_REFUSED = "Not recorded: {reason}"
+CLI_RESTORE_RECORDED = "Recorded: build {build} is now {outcome}."
+CLI_RESTORE_WOULD = (
+    "Would record: build {build} becomes {outcome}. Nothing was written."
+)
+CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
