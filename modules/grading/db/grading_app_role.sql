@@ -100,9 +100,10 @@ GRANT SELECT, INSERT, DELETE ON grading.submission_excerpt TO grading_app;
 GRANT SELECT, INSERT, DELETE ON grading.submission_check TO grading_app;
 -- The fetch stores a report's fingerprint (hashes and line numbers only); retention deletes old ones.
 GRANT SELECT, INSERT, DELETE ON grading.similarity_fingerprint TO grading_app;
--- The similarity worker stores each flagged pair once; retention deletes old flags. No UPDATE: a mentor's
--- acknowledgement comes with its route, which adds that column grant.
+-- The similarity worker stores each flagged pair once; retention deletes old flags.
 GRANT SELECT, INSERT, DELETE ON grading.similarity_flag TO grading_app;
+-- A mentor's acknowledgement (who and when), set once; the route never changes a score or a pair.
+GRANT UPDATE (acknowledged_by, acknowledged_at) ON grading.similarity_flag TO grading_app;
 
 -- Append-only: approvals are events, never changed or deleted (design §5.2; triggers refuse it too).
 GRANT SELECT, INSERT ON grading.approval TO grading_app;

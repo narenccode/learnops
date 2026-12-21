@@ -190,11 +190,11 @@ def test_the_list_shows_current_versions_with_their_draft_summary(db: Any) -> No
     body = response.json()
     assert listed(body, v) == {
         "version": str(v), "assignment": "week-2", "learner": 4101, "state": "drafted",
-        "draft": "ok", "draft_total": 9, "flagged": 1, "unavailable": 0,
+        "draft": "ok", "draft_total": 9, "flagged": 1, "unavailable": 0, "similar": 0,
     }  # fmt: skip
     assert listed(body, bare) == {
         "version": str(bare), "assignment": "week-2", "learner": 4102, "state": "fetched",
-        "draft": None, "draft_total": None, "flagged": 0, "unavailable": 0,
+        "draft": None, "draft_total": None, "flagged": 0, "unavailable": 0, "similar": 0,
     }  # fmt: skip
 
 

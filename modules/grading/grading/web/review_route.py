@@ -1,12 +1,14 @@
 """The review view's read routes (FR-G-05; design §6.1; PRD C3.4, SEC-02, OPS-06).
 
     GET /api/courses/{course}/submissions?page=N   the course's current versions, 50 a page
-    GET /api/courses/{course}/submissions/{v}      one version: criteria, drafts, checks, decisions
-                                                   and the preview of what would be written
+    GET /api/courses/{course}/submissions/{v}      one version: criteria, drafts, checks, decisions,
+                                                   similarity flags and the preview of what would
+                                                   be written
 
 Both have course access, so a mentor or administrator sees only the course they launched from; the
 site and course come from `shared.course_link`, never from the request, and another course's
-version is 404. Learners are shown by their Moodle user id: LearnOps stores no names. Evidence
+version is 404. A similarity flag shows the other learner of the pair, who is of the same course and
+assignment, and whether a mentor acknowledged it; never who did. Learners are shown by their Moodle user id: LearnOps stores no names. Evidence
 quotes and feedback are learner-originated or model-written text: they are returned as JSON data,
 and the page escapes them (§9.5). The preview is built by the write worker's own text function, so the
 mentor sees exactly what is written (§9.5, §10.1 step 6). Opening a submission is audited as `submission.view`, an access
@@ -60,7 +62,9 @@ SELECT v.id, v.assignment_idnumber, v.learner_ref, v.state, ds.status,
             THEN (SELECT sum(d.score) FROM grading.draft d WHERE d.draft_set_id = ds.id) END,
        (SELECT count(*) FROM grading.draft d WHERE d.draft_set_id = ds.id AND d.status = 'flagged'),
        (SELECT count(*) FROM grading.draft d WHERE d.draft_set_id = ds.id
-            AND d.status = 'unavailable')
+            AND d.status = 'unavailable'),
+       (SELECT count(*) FROM grading.similarity_flag f
+            WHERE (f.version_a = v.id OR f.version_b = v.id) AND f.acknowledged_at IS NULL)
 FROM grading.submission_version v
 LEFT JOIN LATERAL (
     SELECT s.id, s.status FROM grading.draft_set s
@@ -93,6 +97,14 @@ DRAFTS: Final = (
 CHECKS: Final = (
     "SELECT check_key, check_name, check_arg, result, reason_code, evidence, learner_originated "
     "FROM grading.submission_check WHERE check_run_id = %s ORDER BY check_key"
+)
+# The version's similarity flags from either side of the pair, with the other learner (§3.1). Flags
+# are indicators for the mentor, never a decision (PRD C3.11).
+SIMILAR: Final = (
+    "SELECT f.id, f.kind, f.score, f.threshold, o.id, o.learner_ref, o.state, f.acknowledged_at "
+    "FROM grading.similarity_flag f JOIN grading.submission_version o "
+    "ON o.id = CASE WHEN f.version_a = %(v)s THEN f.version_b ELSE f.version_a END "
+    "WHERE f.version_a = %(v)s OR f.version_b = %(v)s ORDER BY f.score DESC, f.id"
 )
 # Per criterion, the event no later event is based on (design §5.3).
 HEADS: Final = (
@@ -164,8 +176,20 @@ class PostgresReviews:
                     "draft_total": _number(total),
                     "flagged": int(flagged),
                     "unavailable": int(unavailable),
+                    # Similarity flags not yet acknowledged by a mentor (FR-G-04).
+                    "similar": int(similar),
                 }
-                for v_id, idnumber, learner, state, draft_status, total, flagged, unavailable in rows
+                for (
+                    v_id,
+                    idnumber,
+                    learner,
+                    state,
+                    draft_status,
+                    total,
+                    flagged,
+                    unavailable,
+                    similar,
+                ) in rows
             ],
         }
 
@@ -289,6 +313,21 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
             "created_at": draft_set[5],
         },
         "criteria": criteria,
+        "similarity": [
+            {
+                "flag": str(flag),
+                "kind": kind,
+                "score": score,
+                "threshold": threshold,
+                "other_version": str(other),
+                "other_learner": int(other_learner),
+                "other_state": other_state,
+                "acknowledged_at": acknowledged_at,
+            }
+            for flag, kind, score, threshold, other, other_learner, other_state, acknowledged_at in (
+                conn.execute(SIMILAR, {"v": version_id}).fetchall()
+            )
+        ],
     }
 
 
