@@ -56,3 +56,12 @@ AUDIT_UNAVAILABLE = (
     "Nothing was written: the audit entry could not be saved ({error}). Check VIDEO_DATABASE_URL and "
     "that the database is running."
 )
+
+CALL_LOG_NO_DATABASE = (
+    "VIDEO_DATABASE_URL is not set, so the model call could not be logged and nothing was sent. "
+    'Set it in the worker\'s environment (README, "Environment"), then try again.'
+)
+CALL_LOG_DATABASE_DOWN = (
+    "The database for the model call log could not be reached ({error}), so nothing was sent. "
+    "Check that the database is running and VIDEO_DATABASE_URL is right, then try again."
+)

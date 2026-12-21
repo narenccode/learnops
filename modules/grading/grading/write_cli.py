@@ -37,7 +37,8 @@ from moodle_ws import MoodleClient, MoodleTransport, find_course, load_site
 from . import messages
 from .config import ConfigValue
 from .errors import UsageError
-from .jobs.queue import Database, JobQueue, JobRequest, load_queue_settings
+from .jobs.queue import Database, JobQueue, load_queue_settings
+from .jobs.write_queue import candidates, queue_write
 from .jobs.write_job import (
     NotWritable,
     Plan,
@@ -65,20 +66,6 @@ class Assessed:
     job_id: uuid.UUID | None = None
     # An earlier write attempt's status and error code, for a version already queued.
     attempt: tuple[str, str | None] | None = None
-
-
-def candidates(
-    database: Database, site_id: str, course_id: int
-) -> list[tuple[uuid.UUID, int]]:
-    """The course's versions that are not stale and have a usable draft set."""
-    rows = database.execute(
-        "SELECT v.id, v.learner_ref FROM grading.submission_version v "
-        "WHERE v.site_id = %s AND v.moodle_course_id = %s AND v.state <> 'stale' "
-        "AND EXISTS (SELECT 1 FROM grading.draft_set d WHERE d.version_id = v.id "
-        "AND d.status = 'ok') ORDER BY v.learner_ref, v.created_at",
-        (site_id, course_id),
-    ).fetchall()
-    return [(row[0], int(row[1])) for row in rows]
 
 
 def assess(
@@ -247,26 +234,18 @@ def _queue(
     for item in results:
         if item.result != "ready" or item.plan is None:
             continue
-        approved = item.plan.approved
         with database.transaction():
-            job = queue.enqueue(
-                JobRequest(
-                    run_id=run_id,
-                    type="write",
-                    site_id=site,
-                    moodle_course_id=course_id,
-                    idempotency_key=approved.key,  # the attempt's key: one job per approval
-                    version_id=approved.version_id,
-                    requested_by=REQUESTED_BY,
-                )
+            job_id = queue_write(
+                queue,
+                database,
+                run_id,
+                item.plan.approved,
+                site,
+                course_id,
+                REQUESTED_BY,
             )
-            if job.run_id == run_id:  # queued now, not an earlier job with the same key
-                database.execute(
-                    "UPDATE grading.submission_version SET state = 'write_queued' "
-                    "WHERE id = %s AND state <> 'stale'",
-                    (approved.version_id,),
-                )
-                queued.append(job.id)
+        if job_id is not None:  # queued now, not an earlier job with the same key
+            queued.append(job_id)
     if queued:
         with database.transaction():
             record(

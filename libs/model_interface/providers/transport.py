@@ -15,11 +15,13 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Final
 
 from .. import messages
-from ..config import ConfigError, Provider
+from ..config import DEFAULT_MODEL_TIMEOUT_S, ConfigError, Provider
 from ..errors import ProviderUnavailable
 from .base import ProviderRequest, ProviderResponse
 
-DEFAULT_TIMEOUT_S: Final = 120.0  # starting value from design §6.3; tune in the lab
+DEFAULT_TIMEOUT_S: Final = (
+    DEFAULT_MODEL_TIMEOUT_S  # MODEL_TIMEOUT_S overrides it (config.py)
+)
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,10 @@ class TransportProvider(ABC):
     def model(self) -> str:
         return self._model
 
+    def _unreachable_message(self) -> str:
+        """The failure message, with a {detail} slot for the error's class name."""
+        return self.unreachable_message
+
     @abstractmethod
     def _deliver(self, request: ProviderRequest) -> TransportReply:
         """Call this provider's transport."""
@@ -74,5 +80,5 @@ class TransportProvider(ABC):
             # name is kept: its message and the chained original could hold a URL, the request or
             # learner content, so the chain is cut (from None).
             raise ProviderUnavailable(
-                self.unreachable_message.format(detail=type(error).__name__)
+                self._unreachable_message().format(detail=type(error).__name__)
             ) from None

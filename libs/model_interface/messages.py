@@ -47,9 +47,9 @@ LOCAL_UNREACHABLE: Final = (
     "The local model endpoint did not answer ({detail}). Check that the lab model service is "
     "running and MODEL_LOCAL_URL is right, then try again."
 )
-LOCAL_NOT_INTEGRATED: Final = (
-    "The local provider has no transport yet: the lab endpoint's protocol is not decided "
-    "(design Q19). Pass a transport to create_provider() in tests."
+LOCAL_BAD_URL: Final = (
+    "MODEL_LOCAL_URL is not usable: it must be an http or https address with no user name, password, "
+    "query or fragment. Set it in .env (see .env.example)."
 )
 HOSTED_UNREACHABLE: Final = (
     "The hosted model API did not answer ({detail}). Check the service status and the hosted "
@@ -80,10 +80,12 @@ BAD_PROVIDER_RESPONSE: Final = (
     "The provider '{provider}' returned something that is not a provider response. This is a bug "
     "in the provider code."
 )
-HOSTED_NOT_INTEGRATED: Final = (
-    "The hosted provider has no transport yet: the provider and SDK are not chosen (design Q19). "
-    "Pass a transport to create_provider() in tests."
+HOSTED_VENDOR_UNREACHABLE: Final = (
+    "The hosted provider '{vendor}' did not answer ({{detail}}). LearnOps never sends the call to "
+    "another provider. Check that provider's status, your key's limits and MODEL_NAME, or choose "
+    "another provider with MODEL_HOSTED_VENDOR, then try again."
 )
+UNKNOWN_HOSTED_VENDOR: Final = "{variable} is '{value}', which is not a supported hosted provider. Set it to one of: {allowed}."
 MISSING_SETTING: Final = (
     "{variable} is not set. Set it in the environment (see .env.example)."
 )

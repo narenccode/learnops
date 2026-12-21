@@ -39,8 +39,13 @@ from .config import WebSettings
 from .fetch_route import Fetches, PostgresFetches, add_fetch_route
 from .jobs_route import Jobs, PostgresJobs, add_jobs_routes
 from .approve_route import Approvals, PostgresApprovals, add_approve_routes
+from .assignment_route import Assignments, PostgresAssignments, add_assignment_routes
 from .decision_route import Decisions, PostgresDecisions, add_decision_routes
 from .review_route import PostgresReviews, Reviews, add_review_read_routes
+from .redraft_route import PostgresRedrafts, Redrafts, add_redraft_route
+from .write_route import PostgresWrites, Writes, add_write_route
+from .flag_route import Flags, PostgresFlags, add_flag_route
+from .retry_route import PostgresRetries, Retries, add_retry_route
 from .course_access import (
     CourseAccess,
     CourseLinks,
@@ -94,6 +99,11 @@ def create_app(
     reviews: Reviews | None = None,
     approvals: Approvals | None = None,
     decisions: Decisions | None = None,
+    writes: Writes | None = None,
+    redrafts: Redrafts | None = None,
+    assignments: Assignments | None = None,
+    flags: Flags | None = None,
+    retries: Retries | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
     them from the settings."""
@@ -128,6 +138,24 @@ def create_app(
     if decisions is None and settings.database_url:
         decisions = PostgresDecisions(
             settings.database_url, settings.database_timeout_seconds
+        )
+    if redrafts is None and settings.database_url:
+        redrafts = PostgresRedrafts(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
+    if writes is None and settings.database_url:
+        writes = PostgresWrites(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
+        )
+    if assignments is None and settings.database_url:
+        assignments = PostgresAssignments(
+            settings.database_url, settings.database_timeout_seconds
+        )
+    if flags is None and settings.database_url:
+        flags = PostgresFlags(settings.database_url, settings.database_timeout_seconds)
+    if retries is None and settings.database_url:
+        retries = PostgresRetries(
+            settings.database_url, settings.database_timeout_seconds, settings.queue
         )
     base_url = settings.gateway_base_url
     if not logging.getLogger(LOGGER_NAME).handlers:
@@ -223,6 +251,11 @@ def create_app(
     add_review_read_routes(app, reviews)
     add_approve_routes(app, approvals)
     add_decision_routes(app, decisions)
+    add_write_route(app, writes)
+    add_redraft_route(app, redrafts)
+    add_assignment_routes(app, assignments)
+    add_flag_route(app, flags)
+    add_retry_route(app, retries)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

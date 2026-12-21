@@ -45,11 +45,11 @@ const titles = () =>
 
 test("the outline lists each week with its activities, kind and points, and says when a week is empty", async () => {
   const fetchFn = open();
-  expect(await screen.findByRole("heading", { name: "Week 1: Start" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Section 1: Start" })).toBeTruthy();
   expect(fetchFn.mock.calls[0]?.[0]).toBe(`../api/packages/${id}/outline`);
   expect(titles()).toEqual(["Item 1", "Item 2", "Item 3"]);
   expect(screen.getByText(/assign, a3, 10 points/)).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Week 2: Empty week" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Section 2: Empty week" })).toBeTruthy();
   expect(screen.getByText(strings.weekEmpty)).toBeTruthy();
 });
 
@@ -81,7 +81,7 @@ test("the package page links to its outline only when it has a version", async (
 
 test("Up and Down buttons, named by the item, move it with the keyboard and announce the new place", async () => {
   open();
-  await screen.findByRole("heading", { name: "Week 1: Start" });
+  await screen.findByRole("heading", { name: "Section 1: Start" });
   const down = screen.getByRole("button", { name: fill(strings.moveDown, { title: "Item 1" }) });
   down.focus();
   fireEvent.click(down);
@@ -100,7 +100,7 @@ test("Up and Down buttons, named by the item, move it with the keyboard and anno
 
 test("the first item cannot go up and the last cannot go down; at the end focus moves to the other button", async () => {
   open();
-  await screen.findByRole("heading", { name: "Week 1: Start" });
+  await screen.findByRole("heading", { name: "Section 1: Start" });
   const items = screen.getAllByRole("listitem");
   const up = (i: number) =>
     within(items[i] as HTMLElement).getByRole("button", { name: /up$/ }) as HTMLButtonElement;
@@ -119,12 +119,14 @@ test("the first item cannot go up and the last cannot go down; at the end focus 
 
 test("the first order can be put back, and nothing is sent to the server", async () => {
   const fetchFn = open();
-  await screen.findByRole("heading", { name: "Week 1: Start" });
+  await screen.findByRole("heading", { name: "Section 1: Start" });
   fireEvent.click(screen.getByRole("button", { name: fill(strings.moveUp, { title: "Item 3" }) }));
   expect(titles()).toEqual(["Item 1", "Item 3", "Item 2"]);
   fireEvent.click(screen.getByRole("button", { name: strings.resetOrder }));
   expect(titles()).toEqual(["Item 1", "Item 2", "Item 3"]);
   expect(screen.queryByText(strings.orderNotSaved)).toBeNull();
   expect(screen.getByText(strings.orderReset)).toBeTruthy();
+  // The button is gone, so focus goes to the message that says what happened (UI-03).
+  expect(document.activeElement).toBe(screen.getByText(strings.orderReset));
   expect(fetchFn).toHaveBeenCalledTimes(1); // only the read of the outline
 });

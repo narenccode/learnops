@@ -19,6 +19,7 @@ ALLOWED_FIELDS = (
     "user",
     "course",
     "build_id",
+    "import_id",
     "action",
     "status",
     "duration_ms",

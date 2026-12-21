@@ -8,6 +8,7 @@ LEARNOPS_ENV counts as "not test", so a forgotten variable can never let fake th
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Final, Literal, get_args
 
@@ -19,6 +20,10 @@ ENVIRONMENTS: Final = ("test", "lab", "production")
 ENV_VARIABLE: Final = "LEARNOPS_ENV"
 ALLOW_FAKE_VARIABLE: Final = "MODEL_ALLOW_FAKE"
 TEST_ENVIRONMENT: Final = "test"
+TIMEOUT_VARIABLE: Final = "MODEL_TIMEOUT_S"
+DEFAULT_MODEL_TIMEOUT_S: Final = (
+    120.0  # starting value from design §6.3; the lab value is set in .env
+)
 
 # User-facing messages (PRD UI-05): what happened, then what to do next.
 UNKNOWN_PROVIDER: Final = (
@@ -29,6 +34,10 @@ BAD_FLAG: Final = "MODEL_ALLOW_FAKE is '{value}'. Set it to 'true' or 'false'."
 FAKE_FLAG_OUTSIDE_TESTS: Final = (
     "MODEL_ALLOW_FAKE is on but LEARNOPS_ENV is '{env}'. The fake provider is for automated "
     "tests only: remove MODEL_ALLOW_FAKE here, or set LEARNOPS_ENV=test in a test run."
+)
+BAD_TIMEOUT: Final = (
+    "MODEL_TIMEOUT_S is '{value}', which is not usable: it must be a number of seconds above 0. "
+    "Set it in .env (see .env.example)."
 )
 FAKE_NOT_ALLOWED: Final = (
     "{variable} is 'fake', but the fake provider is turned off. Use 'local' or 'hosted', or, "
@@ -75,3 +84,22 @@ def provider_from_env(env: Mapping[str, str], variable: ProviderVariable) -> Pro
             variable=variable, value=value, allowed=", ".join(PROVIDERS)
         )
     )
+
+
+def model_timeout_from_env(env: Mapping[str, str]) -> float:
+    """The total time one model call may take, from MODEL_TIMEOUT_S (seconds), for every provider.
+
+    Total means connect, send, the model's work and the answer together; it is not a socket timeout.
+    Unset means the interface's default. A value that is not a finite number above 0 is refused, so a
+    service stops at start instead of failing its first call.
+    """
+    raw = env.get(TIMEOUT_VARIABLE, "").strip()
+    if not raw:
+        return DEFAULT_MODEL_TIMEOUT_S
+    try:
+        seconds = float(raw)
+    except ValueError:
+        raise ConfigError(BAD_TIMEOUT.format(value=raw[:40])) from None
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ConfigError(BAD_TIMEOUT.format(value=raw[:40]))
+    return seconds

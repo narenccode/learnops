@@ -185,9 +185,17 @@ does not list it, and `video process` will call this step once the pipeline exis
   file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
   `.trash/` copy the command printed back to `chapters.json`.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
-cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
-`shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+**Call log.** A real run logs its model call to `shared.model_calls` (provider, model, time, tokens, cost; never the
+transcript or the answer), on a connection of its own, so it needs `VIDEO_DATABASE_URL`. Without the address, or
+with a database that is down, the command stops **before** the model is called, says so, and writes nothing (exit 2).
+`--dry-run` and `--check` call no model and connect to nothing. The pipeline passes `VIDEO_DATABASE_URL` to this step.
+The database account needs INSERT on `shared.model_calls` and SELECT on its `id` column, as for the speech step.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Summary step (FR-V-06)
 
@@ -214,8 +222,16 @@ summary of a lesson. It is a **temporary development command**: design section 6
 - **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
   stays.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
-no `shared.model_calls` logger yet.
+- **Call log.** The model call is logged to `shared.model_calls` (never the transcript or the answer) on a second
+  connection of its own, so the record stays if the audit transaction rolls back. A real run stops before the model
+  is called when that connection cannot be made (exit 2, nothing written). The database account needs INSERT on
+  `shared.model_calls` and SELECT on its `id` column.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not yet right:** when the interface retries, both attempts were logged as `attempt 1` (two rows seven minutes
+apart), so the log does not show which was the retry. Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
 
@@ -727,6 +743,51 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
 - **Transport:** `SPEECH_PROVIDER=local` now talks to this service through `libs/model_interface` (`speech_transport.py`; set
   `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
   clip confirms the real answer. The call logger (`PostgresCallLogger`, table `shared.model_calls`) is built and the captions step uses it; the chapters and summary steps do not log their calls yet.
+
+## Model service (lab candidate, decision 0032)
+
+`compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default**. The image was built on the lab on
+2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt the same day, and the rebuild passed, see below),
+and the service was started and exercised on the lab on 19 and 21 December with **made-up text only**: the 30,000-token call, both
+services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
+The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
+review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
+request), and no real transcript is sent until the peer has confirmed the gates.
+
+```
+docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
+python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
+python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct, 1 when not, 2 on an error
+docker compose --profile model up -d video-model
+docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
+```
+
+- **`--config FILE`** (OPS-05, decision 0020): a YAML file with the keys `folder`, `dry-run` and `check`; the command line wins. A bad file, an unknown key or a wrong type is exit 2. The file names, sizes and hashes of the weights stay fixed in the code by decision 0032. It needs PyYAML (already pinned) only when `--config` is used.
+- **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
+  from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
+  values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
+- **No published port.** The service is only on the internal network `video-model`, which only the Video worker shares. Set
+  `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
+  `ports:` to it.
+- **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
+  read-only root, no capabilities, not root. The 8 GiB was checked on the lab on 21 December 2026: a 30,000-token call peaked at
+  5.5 GiB, and a 48-minute soak with the settings below stayed at 4.9 GiB with no limit hit and no restart.
+- **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
+  not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
+  memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
+- **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+- **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
+  **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
+  rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
+  refused at run time (`--no-webui`).
+- **Gates (decision 0032):** the three gates are recorded `VERIFIED` on 21 December 2026 with made-up text, for the peer to confirm in
+  review. **Still NOT VERIFIED:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+  the worker, and the 97-minute timing. The restart on 21 December stays an open item in the decision. The transport and its
+  total-timeout setting are in the transport pull request.
 
 ## BigBlueButton intake (FR-V-09, part)
 
