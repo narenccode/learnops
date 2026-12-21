@@ -3746,3 +3746,23 @@ Bloom level: Analyse.
 | An upload left by a stopped worker or a storage fault is removed by a later poll | FR-S-08, OPS-10, SEC-05 | `test_a_later_worker_removes_the_upload_of_a_finished_import`, `test_a_later_worker_removes_the_upload_of_an_import_that_was_given_up`, `test_an_upload_the_storage_cannot_delete_is_tried_again` |
 | A lost reply while queuing keeps the upload of a committed job; a rolled-back one leaves none | FR-S-08, SEC-05 | `test_a_queued_import_keeps_its_upload_when_the_commit_reply_is_lost`, `test_an_import_that_was_not_queued_leaves_no_upload` |
 | The worker's account needs each documented grant and cannot create a package by itself | SEC-09 | `test_studio_build_grants_sql.py` |
+
+## Grading: the review pages are built into the image (`modules/grading/Dockerfile`), FR-G-05, OPS-01, Release 4
+
+Until now the image held no front end, so `grading-web` answered nothing at `/app/` (`GRADING_STATIC_DIR` was empty). The
+Dockerfile now has a Node stage (`node:22-slim`) that builds `modules/grading/frontend` from its lock file with
+`npm ci --ignore-scripts`; only the built files are copied into the final image (`/srv/grading-pages`, set as
+`GRADING_STATIC_DIR`), which has no Node. Same pattern as Video's image. No contract and no dependency changed.
+Tests in `modules/grading/tests/test_grading_dockerfile.py`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The pages are built in a Node stage from the lock file without install scripts, copied to `/srv/grading-pages`, and `GRADING_STATIC_DIR` points there | FR-G-05, OPS-01 | `test_the_review_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
+| The image that runs is the Python one: the Node stage is only a build stage | OPS-01 | `test_the_node_stage_is_not_the_one_the_image_runs` |
+| The Python base is still the Bookworm image the lab network accepts | OPS-01 | `test_the_python_base_is_the_bookworm_one_the_lab_network_accepts` |
+
+**Verified on a laptop, 21 Dec 2026** (not the lab): the frontend builds and its 66 tests pass in `node:22-slim`; the image
+builds, runs as `learnops`, holds `index.html` and `assets/`, and has no Node; a container from it answers `GET /app/` 200
+with the content security policy and `nosniff`, serves a built asset (200), and still answers `/api/session` without a login
+with 401. **NOT VERIFIED:** on the tools host, behind the gateway at `/grading/app/`, from a Moodle launch, and the
+`npm ci` download from the tools host's network. Phone and keyboard use of the pages is not checked here.

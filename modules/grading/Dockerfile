@@ -1,7 +1,14 @@
 # Grading: one image for the web service and the workers (compose.yaml picks the command).
 # Build from the repository root:  docker build -f modules/grading/Dockerfile .
-# The review pages are not on main yet, so there is no Node stage: GRADING_STATIC_DIR stays empty and /app/
-# is not served. The pull request that adds the pages adds their build stage here.
+# The review pages (FR-G-05) are built in their own stage, so the final image holds only the built files, not Node.
+FROM node:22-slim AS pages
+WORKDIR /pages
+COPY modules/grading/frontend/package.json modules/grading/frontend/package-lock.json ./
+# Exactly what the lock file says, and no install scripts of any package.
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY modules/grading/frontend ./
+RUN npm run build
+
 # `-bookworm` on purpose, as in Video: the plain `python:3.12-slim` has OpenSSL 3.5, whose larger TLS start was
 # dropped on the lab network (handshake timeouts); OpenSSL 3.0 worked.
 FROM python:3.12-slim-bookworm
@@ -26,6 +33,9 @@ COPY libs/audit_log ./audit_log
 COPY libs/gateway_session ./gateway_session
 COPY libs/lti ./lti
 COPY libs/page_server ./page_server
+# The built review pages, which grading-web serves at /app/ (GRADING_STATIC_DIR).
+COPY --from=pages /pages/dist /srv/grading-pages
+ENV GRADING_STATIC_DIR=/srv/grading-pages
 
 # Not root: the services need no privileges.
 RUN useradd --system --no-create-home --user-group learnops

@@ -66,9 +66,28 @@ def test_everything_is_copied_before_the_user_is_dropped() -> None:
 
 def test_the_python_base_is_the_bookworm_one_the_lab_network_accepts() -> None:
     bases = [
-        line.split()[1] for line in DOCKERFILE.splitlines() if line.startswith("FROM ")
+        line.split()[1]
+        for line in DOCKERFILE.splitlines()
+        if line.startswith("FROM python")
     ]
     assert bases == ["python:3.12-slim-bookworm"]
+
+
+def test_the_review_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts() -> (
+    None
+):
+    """FR-G-05: without this stage `/app/` served nothing, because GRADING_STATIC_DIR stayed empty."""
+    assert "FROM node:22-slim AS pages" in DOCKERFILE
+    assert "npm ci --ignore-scripts" in DOCKERFILE
+    assert "COPY --from=pages /pages/dist /srv/grading-pages" in DOCKERFILE
+    assert "GRADING_STATIC_DIR=/srv/grading-pages" in DOCKERFILE
+
+
+def test_the_node_stage_is_not_the_one_the_image_runs() -> None:
+    """The final image holds the built files, not Node: the last FROM is the Python one."""
+    froms = [line for line in DOCKERFILE.splitlines() if line.startswith("FROM ")]
+    assert froms[-1] == "FROM python:3.12-slim-bookworm"
+    assert "FROM node:22-slim AS pages" in froms
 
 
 def test_the_web_service_is_the_default_command_on_its_own_port() -> None:
