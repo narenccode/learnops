@@ -3619,6 +3619,7 @@ Its page: see "the review pages, part 4" below.
 | FR-G-04, design §6.1, §6.4, OPS-06: an acknowledgement is recorded once with its audit entry, or not at all; another course's flag is 404 | `test_a_flag_is_acknowledged_once`, `test_another_courses_flag_is_not_found`, `test_without_its_audit_entry_nothing_is_acknowledged`, `test_a_refused_acknowledgement_says_why`, `test_an_acknowledgement_says_which_flag_and_when`, `test_the_audit_entry_holds_who_where_and_the_flag_only` | Undo in the module README (an administrator) | Apply |
 | SEC-02, SEC-09, UI-05: a bad flag id, a missing CSRF token, another site or another course is refused with a message; no database is a 503 | `test_a_flag_id_that_cannot_exist_is_not_found`, `test_an_acknowledgement_not_from_the_tools_page_is_refused`, `test_another_course_is_not_found_and_nothing_is_acknowledged`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks` | | Apply |
 | Design §5.3: the application role may set only who and when on a flag, never its score or pair | `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_role_is_refused`, `test_a_mentor_acknowledges_a_flag_as_the_role` | | Apply |
+
 ## Grading: the review pages, part 4, similarity flags (`modules/grading/frontend`), Release 4
 
 FR-G-04 in part, FR-G-05 in part, FR-G-07 in part, design §6.1, PRD C3.11 (a flag is never a decision), SEC-09,
@@ -3632,6 +3633,20 @@ skip is shown once the service sends it.
 | Only an open flag has the button; acknowledging sends the CSRF token and changes nothing else | FR-G-04, SEC-09 | `similarity.test.tsx`: `offers the button only for a flag nobody has looked at`, `acknowledges with the CSRF token, then shows the flag as looked at` |
 | A flag already acknowledged elsewhere shows the service's message | UI-05 | `similarity.test.tsx`: `shows the service's message when the flag was already acknowledged` |
 | Bulk approval says how many were left for an open similarity flag | FR-G-07 | `decide.test.tsx`: `approves the clean submissions and says how many are left` |
+
+## Grading: the review pages, part 5, assignment confirmation (`modules/grading/frontend`), Release 4
+
+FR-G-01 in part (a mentor confirms once which B1 assignment each Moodle assignment is; guide, #186), design §4.1,
+§6.1, SEC-09, UI-05. Tests run with vitest against the fake service (`dev/fakeApi.ts`, made-up data). The B1 id is
+typed: the list of the course's B1 assignments comes from Studio, which has no route for it yet.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The page is in the menu and lists each assignment with its status, maximum grade, criteria and confirmation | FR-G-01 | `assignments.test.tsx`: `is in the menu and lists each assignment with its status, grade and confirmation` |
+| A badly formed id is refused on the page and nothing is sent | FR-G-01, B1.2 rule 6, UI-05 | `assignments.test.tsx`: `checks the id's form before asking, and sends nothing for a bad one` |
+| Confirming asks first; cancelling sends nothing | FR-G-01 | `assignments.test.tsx`: `asks first, and cancelling sends nothing` |
+| Confirming sends the id with the CSRF token and shows it confirmed | FR-G-01, SEC-09 | `assignments.test.tsx`: `confirms with the CSRF token, then shows the assignment as confirmed` |
+| An id already given to another assignment shows the service's message | UI-05 | `assignments.test.tsx`: `shows the service's message when the id is already used by another assignment` |
 
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 

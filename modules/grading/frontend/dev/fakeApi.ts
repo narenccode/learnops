@@ -5,6 +5,7 @@
 import { loadEnv, type Plugin } from "vite";
 
 import type {
+  CourseAssignment,
   Criterion,
   Decision,
   Job,
@@ -92,6 +93,26 @@ const REFUSALS: Record<string, [number, string, string]> = {
     "This similarity flag was already acknowledged.",
     "Nothing more is needed. Reload the submission to see who acknowledged it and when.",
   ],
+  assignment_not_found: [
+    404,
+    "This assignment is not in the course's list, so nothing was confirmed.",
+    "Fetch the course again to refresh the list, then confirm from the updated page.",
+  ],
+  assignment_already_confirmed: [
+    409,
+    "This assignment is already confirmed. A confirmation is made once, so nothing was changed.",
+    "Reload the page to see the confirmed match. To correct it, ask an administrator to undo it.",
+  ],
+  idnumber_already_confirmed: [
+    409,
+    "That B1 assignment is already confirmed for another assignment of this course. Nothing was changed.",
+    "Choose a different B1 assignment, or ask an administrator to undo the other confirmation.",
+  ],
+  bad_idnumber: [
+    400,
+    "The B1 assignment id could not be read, so nothing was confirmed. It must be lower-case letters and digits separated by single hyphens, at most 100 characters.",
+    "Choose the B1 assignment from the list and confirm again.",
+  ],
   job_not_found: [
     404,
     "This job was not found for the current course.",
@@ -152,6 +173,40 @@ function fakeFlags(): FakeFlag[] {
       a: 12,
       b: 16,
       acknowledged_at: null,
+    },
+  ];
+}
+
+/** Made-up assignments of the course as a fetch saw them: one confirmed, one to confirm, one that
+ * cannot be graded here. */
+function fakeAssignments(): CourseAssignment[] {
+  return [
+    {
+      cmid: 101,
+      name: "Demo project",
+      status: "to_grade",
+      max_grade: 20,
+      criteria: 3,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: { b1_idnumber: "demo-project", confirmed_at: "2026-12-18T12:00:00Z" },
+    },
+    {
+      cmid: 102,
+      name: "Demo report",
+      status: "to_grade",
+      max_grade: 10,
+      criteria: 2,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: null,
+    },
+    {
+      cmid: 103,
+      name: "Team poster",
+      status: "team_submission",
+      max_grade: 10,
+      criteria: null,
+      seen_at: "2026-12-19T09:00:00Z",
+      confirmed: null,
     },
   ];
 }
@@ -349,6 +404,7 @@ export class FakeService {
   private readonly decisions = new Map<string, Map<string, Decision>>();
   private readonly jobs: Job[] = fakeJobs();
   private readonly flags: FakeFlag[] = fakeFlags();
+  private readonly assignments: CourseAssignment[] = fakeAssignments();
   private events = 0;
 
   constructor(
@@ -573,6 +629,25 @@ export class FakeService {
       if (found.acknowledged_at !== null) return refused("flag_already_acknowledged");
       found.acknowledged_at = "2026-12-19T10:00:00Z";
       return { status: 200, body: { flag: found.flag, acknowledged_at: found.acknowledged_at } };
+    }
+    if (method === "GET" && pathname === `${base}/assignments`) {
+      return { status: 200, body: { assignments: this.assignments } };
+    }
+    const confirm = new RegExp(`^${base}/assignments/([^/]+)/confirm$`).exec(pathname);
+    if (method === "POST" && confirm !== null) {
+      const found = this.assignments.find((a) => String(a.cmid) === confirm[1]);
+      if (found === undefined) return refused("assignment_not_found");
+      const body = JSON.parse(raw === "" ? "{}" : raw) as { b1_idnumber?: unknown };
+      const id = body.b1_idnumber;
+      if (typeof id !== "string" || id.length > 100 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
+        return refused("bad_idnumber");
+      }
+      if (found.confirmed !== null) return refused("assignment_already_confirmed");
+      if (this.assignments.some((a) => a.confirmed?.b1_idnumber === id)) {
+        return refused("idnumber_already_confirmed");
+      }
+      found.confirmed = { b1_idnumber: id, confirmed_at: "2026-12-19T10:00:00Z" };
+      return { status: 200, body: { cmid: found.cmid, b1_idnumber: id, status: "confirmed" } };
     }
     const jobs = this.handleJobs(method, pathname.slice(base.length), searchParams);
     if (jobs !== null) return jobs;
