@@ -2,6 +2,7 @@ import { API, getJson } from "../api";
 import { fill, strings, when } from "../strings";
 import type { Package } from "../types";
 import { useLoad } from "./useLoad";
+import { ValidationResult } from "./ValidationResult";
 
 export function PackagePage({ id }: { id: string }) {
   const [state] = useLoad(
@@ -34,6 +35,7 @@ export function PackagePage({ id }: { id: string }) {
             </p>
           )}
           <p className="hint">{strings.outlineSoon}</p>
+          {state.data.current !== null && <ValidationResult packageId={id} />}
         </>
       )}
     </section>
