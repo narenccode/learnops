@@ -255,6 +255,23 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "The page did not say which draft it showed, so nothing was approved.",
         "Reload the submission and approve again.",
     ),
+    "write_attempt_not_found": (
+        "This write attempt was not found for the current course.",
+        "Open the status page of the course you launched the grading assistant from.",
+    ),
+    "write_attempt_superseded": (
+        "A newer write attempt exists for this submission, so this one was not sent again.",
+        "Reload the status page and look at the newest attempt.",
+    ),
+    "write_not_retryable": (
+        "This write cannot be sent again: it was written, Moodle already holds the intended values, "
+        "or it differs from what was intended.",
+        "Check this learner in Moodle's grading screen, and confirm or correct the grade there.",
+    ),
+    "write_approvals_changed": (
+        "The approved marks changed after this write attempt, so it was not sent again.",
+        "Send the grades again with Write grades; the new approvals are written as a new attempt.",
+    ),
     "version_stale": (
         "The learner submitted again, so this version is out of date. Nothing was approved.",
         "Open the newest version from the submission list.",
