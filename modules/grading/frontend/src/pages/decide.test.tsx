@@ -256,9 +256,11 @@ describe("approving unchanged drafts in bulk", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: strings.bulkStart }));
     fireEvent.click(screen.getByRole("button", { name: strings.bulkConfirm }));
-    // Of 120 made-up rows, 29 are clean (every 4th from 4); the others are left or past review.
-    const status = await screen.findByText(/^Approved 29 submissions;/);
-    expect(status.textContent).toMatch(/left for you to decide one by one\.$/);
+    // Of 120 made-up rows, 29 are clean (every 4th from 4); users 9012 and 9016 share an open
+    // similarity flag, so 27 are approved. The open flag is checked first, so 9001 (open flag, also
+    // undrafted) is counted with them: 3 left for similarity.
+    const status = await screen.findByText(/^Approved 27 submissions;/);
+    expect(status.textContent).toContain(strings.bulkSimilar(3));
     expect(posts()[0]?.path).toBe("/api/courses/6/approve-unchanged");
     expect(posts()[0]?.headers["x-learnops-csrf"]).toBe(FAKE_CSRF);
     // The list loads again and shows the new state of a clean row (Moodle user 9004).

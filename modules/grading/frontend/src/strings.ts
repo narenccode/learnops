@@ -29,10 +29,11 @@ export const strings = {
   learnerLabel: (id: number) => `Moodle user ${id}`,
   noDraftTotal: "—",
   noDraftTotalLabel: "no total yet",
-  flags: (flagged: number, unavailable: number) => {
+  flags: (flagged: number, unavailable: number, similar = 0) => {
     const parts: string[] = [];
     if (flagged > 0) parts.push(`${flagged} flagged`);
     if (unavailable > 0) parts.push(`${unavailable} unavailable`);
+    if (similar > 0) parts.push(`${similar} similar to another`);
     return parts.length === 0 ? "none" : parts.join(", ");
   },
 
@@ -148,6 +149,61 @@ export const strings = {
     "Approve every submission whose drafts are all ready and undecided? Each approval is recorded with your name. Nothing is written to Moodle until you queue the write.",
   bulkDone: (approved: number, left: number) =>
     `Approved ${approved} submission${approved === 1 ? "" : "s"}; ${left} left for you to decide one by one.`,
+  bulkSimilar: (n: number) =>
+    `${n} of them ${n === 1 ? "has" : "have"} a similarity flag nobody has looked at yet: open ${n === 1 ? "it" : "them"} and acknowledge the flag first.`,
+
+  // Similarity flags (FR-G-04; PRD C3.11): a prompt to look, never a plagiarism decision.
+  similarityTitle: "Similar to another submission",
+  similarityIntro:
+    "LearnOps found this work close to another learner's. This is only a prompt to look: it is not a plagiarism decision, and it changes no score. Compare the two, then mark the flag as looked at.",
+  similarityKinds: { report: "Report text", code: "Code" } as Record<string, string>,
+  similarityScore: (score: number, threshold: number) =>
+    `${Math.round(score * 100)}% alike (flagged from ${Math.round(threshold * 100)}%)`,
+  similarityOther: (learner: number) => `Compare with Moodle user ${learner}`,
+  similarityAcknowledged: (at: string) => `Looked at ${at}`,
+  similarityAcknowledge: "I've looked at this",
+  similarityAcknowledgeLabel: (learner: number) =>
+    `Mark the similarity with Moodle user ${learner} as looked at`,
+  similarityDone: "Marked as looked at. The flag stays shown; nothing else changed.",
+
+  // The assignment confirmation page (FR-G-01; design §4.1, §6.1; guide, #186).
+  navAssignments: "Assignments",
+  assignmentsTitle: "Assignments",
+  assignmentsIntro:
+    "Moodle does not tell LearnOps which planned assignment (B1) each Moodle assignment is. Confirm it once for each one you want graded: until then its submissions are not fetched.",
+  assignmentsEmpty:
+    "No assignments yet. Fetch the course's submissions first, on the Status page; the list comes from that fetch.",
+  // What the last fetch found (grading/fetch.py AssignmentStatus): only "to_grade" can be graded.
+  assignmentStatuses: {
+    to_grade: "Ready to grade",
+    team_submission: "Team submissions: not graded here",
+    not_points: "Not graded in points: not graded here",
+    no_grade: "No grade set in Moodle",
+    description_hidden: "Description hidden from learners: not graded here",
+    workflow_off: "Marking workflow is off in Moodle: turn it on to grade here",
+    description_not_html: "Description is not HTML: the marking table cannot be read",
+    table_missing: "No marking table in the description",
+    table_invalid: "The marking table could not be read",
+    grade_scale_mismatch: "The marking table's points differ from the maximum grade",
+  } as Record<string, string>,
+  assignmentMaxGrade: (points: number) => `Out of ${points}`,
+  assignmentCriteria: (n: number | null) =>
+    n === null ? "No marking table" : `${n} criteri${n === 1 ? "on" : "a"}`,
+  assignmentSeen: (at: string) => `Last seen by a fetch ${at}`,
+  assignmentConfirmed: (idnumber: string, at: string) => `Confirmed as ${idnumber} (${at})`,
+  assignmentNotConfirmed: "Not confirmed: not graded yet",
+  assignmentIdLabel: (name: string) => `B1 assignment id for ${name}`,
+  assignmentIdHint:
+    "The id from the course plan, for example demo-project: lower-case letters and digits, joined by single hyphens.",
+  assignmentIdBad:
+    "That is not a B1 assignment id. Use lower-case letters and digits separated by single hyphens, at most 100 characters.",
+  assignmentConfirmStart: "Confirm…",
+  assignmentConfirmText: (name: string, idnumber: string) =>
+    `Confirm that "${name}" is the B1 assignment ${idnumber}? This is done once: only an administrator can undo it.`,
+  assignmentConfirm: "Yes, confirm",
+  assignmentCancel: "Cancel",
+  assignmentDone: (name: string, idnumber: string) =>
+    `Confirmed: "${name}" is ${idnumber}. Its submissions are fetched from the next fetch.`,
 
   // The status page (PRD UI-04; design §6.1): the course's jobs, which can be left and come back to.
   jobsTitle: "Status",

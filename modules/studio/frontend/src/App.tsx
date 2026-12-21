@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
 import { BuildsPage } from "./pages/BuildsPage";
 import { ItemFormPage } from "./pages/ItemFormPage";
@@ -23,6 +23,13 @@ const PAGE_NAMES: Record<Route["page"], string> = {
 export function App() {
   const route = useRoute();
   const content = useRef<HTMLElement>(null);
+  // The link that was followed is gone with the old page: start the keyboard at the new one (UI-03).
+  const address = JSON.stringify(route);
+  const shown = useRef(address);
+  useEffect(() => {
+    if (shown.current !== address) content.current?.focus();
+    shown.current = address;
+  }, [address]);
   useEffect(() => {
     document.title = `${PAGE_NAMES[route.page]}, ${strings.appName}`;
   }, [route.page]);
@@ -48,13 +55,16 @@ export function App() {
         </nav>
       </header>
       <main id="content" className="page-main" ref={content} tabIndex={-1}>
-        {route.page === "packages" && <PackageList />}
-        {route.page === "package" && <PackagePage id={route.id} />}
-        {route.page === "outline" && <OutlinePage id={route.id} />}
-        {route.page === "builds" && <BuildsPage id={route.id} />}
-        {route.page === "week" && <WeekPreviewPage id={route.id} week={route.week} />}
-        {route.page === "activity" && <ItemFormPage id={route.id} idnumber={route.idnumber} />}
-        {route.page === "missing" && <p>{strings.notFound}</p>}
+        {/* A page loads its data once, so a new address must make a new page, not reuse the last one. */}
+        <Fragment key={address}>
+          {route.page === "packages" && <PackageList />}
+          {route.page === "package" && <PackagePage id={route.id} />}
+          {route.page === "outline" && <OutlinePage id={route.id} />}
+          {route.page === "builds" && <BuildsPage id={route.id} />}
+          {route.page === "week" && <WeekPreviewPage id={route.id} week={route.week} />}
+          {route.page === "activity" && <ItemFormPage id={route.id} idnumber={route.idnumber} />}
+          {route.page === "missing" && <p>{strings.notFound}</p>}
+        </Fragment>
       </main>
     </>
   );

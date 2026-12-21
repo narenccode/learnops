@@ -618,14 +618,17 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
   both need the CSRF check. A version is approved in bulk only when it is clean: not stale, not queued or
   written; its latest draft set that is not discarded (the one the review view shows) is usable with a draft for every criterion; every draft is `ok` (none
-  flagged or unavailable: the guide's pilot rule, 26 Nov 2026); and no criterion is decided yet. Then one
+  flagged or unavailable: the guide's pilot rule, 26 Nov 2026); no criterion is decided yet; and no similarity
+  flag on the version, on either side of the pair, waits for a mentor's acknowledgement (decided by owner and
+  peer, 21 Dec 2026: the mentor looks at a flag before anything is approved in bulk). Then one
   `approve` event per criterion keeps the drafted score and feedback (before and after are the same), the
   version becomes `approved`, and one audit entry (`approval.approve_all` or `approval.approve_unchanged`,
   ids and the criteria count) is written, all in one transaction. The version row is locked and the
   approval table's unique index refuses a second first decision, so two mentors at once approve once.
   `approve-all` names the draft set the page showed: after a redraft it is refused with `draft_changed`;
-  otherwise `needs_review`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
-  why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason.
+  otherwise `needs_review`, `similarity_not_acknowledged`, `already_decided`, `version_stale`, `not_reviewable` or `no_usable_draft` say
+  why. `approve-unchanged` returns how many it approved, their ids, and how many it skipped, by reason
+  (`similar` for an unacknowledged similarity flag).
   **Undo:** events are never deleted; a mentor revokes a decision (below).
 - **`POST /api/courses/{course}/submissions/{version}/criteria/{key}/approve`**, **`/edit`**, **`/reject`**
   and **`/revoke`** (FR-G-05, FR-G-07; design §5.3, §6.1; `web/decision_route.py`): one criterion, with the
