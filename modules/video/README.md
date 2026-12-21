@@ -588,6 +588,7 @@ service answers:
 
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `GET /bbb-poll`: `{"last_poll": <UTC time or null>}`, when the BigBlueButton poller last finished a poll without error.
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
@@ -779,7 +780,7 @@ docker compose --profile model stop video-model        # undo: nothing else chan
   not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
   memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
 - **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
-  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM.
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM; the Compose file passes it to `video-worker` (empty means the default of 120 s).
 - **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
   **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
   rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
@@ -812,7 +813,10 @@ after the third the recording is **given up on** and left alone, and its part-wr
   every recording is left until something does.
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
-- **Not built:** showing the last poll on the status page.
+- **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
+  read from that row by `GET /bbb-poll` (any signed-in mentor or administrator; one time for the whole site, no course data).
+  Seen on the lab on 21 Dec 2026 through the gateway, signed in as a mentor: the list says nothing has been checked yet and
+  `GET /bbb-poll` answers `{"last_poll":null}`. The state with a time was not seen: it needs a finished poll (waits for the BBB fix).
 
 **As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
 default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and

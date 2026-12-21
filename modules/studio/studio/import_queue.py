@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -104,6 +105,19 @@ class Job:
     upload_path: str
 
 
+@dataclass(frozen=True)
+class ImportJob:
+    """An import as a mentor may see it: never the upload's key or the worker that holds it."""
+
+    id: UUID
+    course_link_id: UUID
+    state: str  # queued, running, done or failed
+    messages: tuple[str, ...]  # why it failed
+    package_id: UUID | None
+    slug: str | None  # the made package's
+    summary: dict[str, Any] | None  # ok, sections, activities and report, once done
+
+
 def write_package(result: ImportResult, folder: Path, slug: str) -> str:
     """Write the imported files, with `slug` as the package's own when one was asked for; the slug."""
     files = dict(result.files)
@@ -129,8 +143,12 @@ def request_import(
     author: Author,
     *,
     context_id: str,
+    before_commit: Callable[[psycopg.Connection[Any], UUID], None] | None = None,
 ) -> UUID:
-    """Keep the uploaded `archive` and queue its import; the job's id."""
+    """Keep the uploaded `archive` and queue its import; the job's id.
+
+    `before_commit(connection, job_id)` runs in the transaction after the insert; if it raises a
+    `PackageStoreError`, nothing is queued."""
     job_id = uuid4()
     key = f"imports/{job_id}/upload.mbz"
     try:
@@ -144,7 +162,12 @@ def request_import(
     try:
         with connection.transaction():
             connection.execute(_INSERT, values)
+            if before_commit is not None:
+                before_commit(connection, job_id)
             written = True
+    except PackageStoreError:
+        forget_stored(store, key)  # the hook refused before the commit
+        raise
     except psycopg.Error:
         if not written:
             forget_stored(store, key)  # rolled back: no row needs the file
@@ -154,6 +177,36 @@ def request_import(
             "database_unavailable", messages.STORE_DATABASE_FAILED
         ) from None
     return job_id
+
+
+_FIND = """
+SELECT j.id, j.course_link_id, j.state, j.result, j.package_id, p.slug
+  FROM studio.import_job j
+  LEFT JOIN studio.package p ON p.id = j.package_id
+ WHERE j.id = %s
+"""
+
+
+def find_import(connection: psycopg.Connection[Any], job_id: UUID) -> ImportJob | None:
+    """The import with this id, or None. The caller checks that its course may be reached."""
+    try:
+        row = connection.execute(_FIND, (job_id,)).fetchone()
+    except psycopg.Error:
+        raise PackageStoreError(
+            "database_unavailable", messages.STORE_DATABASE_FAILED
+        ) from None
+    if row is None:
+        return None
+    state, result = row[2], row[3]
+    return ImportJob(
+        id=row[0],
+        course_link_id=row[1],
+        state=state,
+        messages=tuple(result["messages"]) if state == "failed" else (),
+        package_id=row[4],
+        slug=row[5],
+        summary=result if state == "done" else None,
+    )
 
 
 def claim_next(

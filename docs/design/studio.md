@@ -88,7 +88,7 @@ flowchart LR
 - **Model interface:** not used in Release 2. R5 only, through `libs/model_interface` (C-10).
 - **Media store:** not written by Studio. Studio stores only relative paths and slugs where a package references media (C-08).
 
-**Exception to OPS-10: importing a backup (guide, issue 112, 20 December 2026).** For Release 2, `POST /api/imports` reads the size-limited backup inside the request. The upload, unpacked-size and entry-count limits stay; a representative large backup is measured before the route is called verified (measurements in the module README), and if it proves too slow or resource-intensive the import moves to a worker.
+**Importing a backup (PRD OPS-10).** `POST /api/imports` stores the upload and queues it; the worker reads it and makes the package, and `GET /api/imports/{id}` gives the job's state and report. The guide's decision of 20 December 2026 ([issue 112](https://github.com/narenccode/learnops/issues/112#issuecomment-7877257782)) let Release 2 read the backup inside the request, on condition: "If it proves too slow or resource-intensive, move it to a worker." Measured at the limits it took up to 130 s and 727 MB (`docs/releases/r2.md`), so the condition is met and the exception has ended. How the move is made is a design choice, decided by owner and peer ([issue 112, 21 December](https://github.com/narenccode/learnops/issues/112#issuecomment-7895838715)).
 
 **Worker on a separate host (PRD OPS-10, EXT-04; guide's answer of 10 December, §12 item 29):** OPS-10 requires that workers can run on a different host from the web service "by configuration alone". The design meets this by letting the two sides share only two things, both reached through configuration:
 1. **The PostgreSQL database** (`STUDIO_DATABASE_URL`). The worker connects to it over the network, claims queued builds there, and writes the result back. The worker accepts no inbound requests: it only polls the database and reads and writes storage. The one exception is `GET /health` (OPS-03), which answers on the worker's own health port.
@@ -156,6 +156,7 @@ Tables in schema `studio`. PRD §C1.5 names three tables and their main fields; 
 | `GET /api/builds/{id}` | status and result (UI-04 progress) | Mentor (own), Administrator |
 | `GET /api/builds/{id}/download` | `.mbz` download (FR-S-09) | Mentor (own), Administrator |
 | `POST /api/imports` | upload `.mbz` for reverse import (FR-S-08) | Mentor (own), Administrator |
+| `GET /api/imports/{id}` | state and report of an import | Mentor (own), Administrator |
 
 Rules: Learner role is refused at launch (EXT-07; the check is not removed). A mentor receives 403 for packages of courses where they are not Instructor. State-changing requests carry CSRF protection (SEC-09). Errors follow §10.
 

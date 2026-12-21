@@ -3064,6 +3064,7 @@ No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
 | Two polls at once never take the same lesson number or recording | FR-V-09 | `test_two_polls_at_once_take_different_lesson_numbers`, `test_the_same_recording_is_created_once`, `test_two_polls_download_one_recording_once` |
 | A video the server cuts short, or a download over 4 hours, is a failed try, never a lesson | FR-V-09, C4.8 | `test_a_video_cut_short_is_an_error_not_a_lesson`, `test_a_whole_video_or_one_with_no_usable_length_is_accepted`, `test_a_download_that_takes_too_long_is_stopped`, `test_a_chunked_answer_cut_short_is_a_failed_try_not_a_crash` |
 | A download that keeps failing is given up on after 3 tries, with its part-written file deleted; `--check` lists those and lessons left `uploading` over a day | FR-V-09, C4.8 | `test_a_download_that_always_fails_is_given_up_after_three_tries`, `test_check_lists_what_was_given_up_and_what_is_stuck`, `test_three_failed_downloads_give_the_recording_up`, `test_a_reset_recording_is_tried_again_and_a_queued_one_closes_its_row`, `test_a_lesson_left_uploading_for_a_day_is_listed_unless_given_up` |
+| The status page shows the last successful poll (`GET /bbb-poll`, a time or null, mentors and administrators only, not cached) | FR-V-09, C4.8 | `tests/status/test_status_bbb_poll.py`, `test_the_last_bbb_poll_is_the_one_row_the_poller_keeps` (skips without `TEST_DATABASE_URL`), front end `pages/bbbPoll.test.tsx` (**not run locally**; CI runs it) |
 | Polls on a timer, waits longer while unreachable, and keeps the last successful poll | FR-V-09, C4.8 | `test_watching_backs_off_while_unreachable_and_recovers`, `test_the_last_successful_poll_is_recorded_and_shown`, `test_one_row_holds_the_last_successful_poll`, `test_watching_refuses_a_dry_run_or_a_bad_interval` |
 
 ## Video: smoke test (OPS-01), Release 3
@@ -3218,7 +3219,7 @@ the service yet (the model transport is a later pull request). Gates 1 to 3 of t
 | CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0032 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only` |
 | No web page, no slots, no metrics, no login flag; context 32,768, one request, threads follow the cap; the server's own memory prompt cache is off (`--cache-ram 0`, because its default is as big as the cap and the kernel killed the server for memory on 21 December) | decision 0032 | `test_the_server_has_no_web_page_slots_or_metrics_and_no_login_flag`, `test_the_context_parallelism_and_threads_follow_decision_0032`, `test_the_servers_memory_prompt_cache_is_off` |
 | Built from the pinned commit, which is checked; server only, no web app, no model, not root | decision 0032; C-11 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_builds_only_the_server_has_no_model_and_is_not_root`, `test_the_health_check_uses_bash_and_the_image_installs_it` |
-| The worker is on the model network and passes `MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL` (empty unless set) | decision 0032 | `test_the_worker_is_on_the_model_network_and_passes_the_model_settings` |
+| The worker is on the model network and passes `MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL`, `MODEL_TIMEOUT_S` (empty unless set) | decision 0032 | `test_the_worker_is_on_the_model_network_and_passes_the_model_settings` |
 | Both weight files kept only with the right size and SHA-256; a bad download is deleted; a good file is not fetched again; pinned revision and publisher address | decision 0032 | `test_the_two_weight_files_and_their_checks_are_those_of_the_decision`, `test_a_wrong_size_is_refused_before_hashing`, `test_a_wrong_hash_is_refused`, `test_a_bad_download_is_deleted_not_kept`, `test_a_good_download_is_kept_and_an_existing_good_file_is_not_fetched_again`, `test_the_download_address_is_the_publishers_repository_at_the_pinned_revision` |
 | `fetch_weights.py` takes `--config FILE` (YAML keys `folder`, `dry-run`, `check`); the command line wins; an unknown key, a wrong type, a repeated key, a missing or unreadable file, no folder, or `--dry-run` with `--check` is exit 2 and changes nothing; a folder that is a file is exit 2 | OPS-05, decision 0020 | `test_the_folder_and_the_mode_can_come_from_a_config_file`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_is_exit_2_and_changes_nothing`, `test_a_missing_config_file_is_exit_2`, `test_no_folder_from_either_source_is_exit_2`, `test_dry_run_and_check_together_are_refused_from_any_source`, `test_a_folder_that_is_a_file_is_exit_2_not_a_traceback` |
 
@@ -3386,12 +3387,14 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 
 | Behaviour | Requirement | Test (`modules/studio/tests/test_studio_imports_web.py`) |
 |---|---|---|
-| A backup becomes a stored package of the launch course, with the whole report | FR-S-08 | `test_a_backup_becomes_a_package_of_the_launch_course_with_its_report`, `test_a_slug_in_the_address_names_the_package_and_its_course_yaml` |
-| Learners, a missing session, CSRF token or Origin are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_imported` |
-| A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
+| A backup is queued for the launch course, under the name asked for; the request makes no package | FR-S-08, OPS-10 | `test_a_backup_is_queued_for_the_launch_course`, `test_a_slug_in_the_address_is_queued_with_the_backup` |
+| The job is read while it waits, with its package and report once done, or why it failed | FR-S-08, UI-04, UI-05 | `test_a_waiting_import_is_read`, `test_a_finished_import_shows_its_package_and_report`, `test_a_failed_import_says_why` |
+| Learners, a missing session, CSRF token or Origin, and another course's import are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_queued_or_read`, `test_an_import_of_another_course_is_refused` |
+| An upload over the limit is refused; a bad name is refused before the body is read | SEC-05 | `test_an_upload_over_the_limit_is_refused`, `test_a_bad_slug_is_refused_before_the_body_is_read` |
 | The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
 
-Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet. OPS-10: the import runs in the request by the guide's exception (issue 112, 20 December); not verified for a real large course.
+Demo step: upload the `.mbz` of the B8.2 sample, watch it wait and finish, and read the report. Bloom level: Apply.
+OPS-10: the backup is read by the worker; not verified with a real large course or a second host.
 
 ## Grading serves its review pages (`/app/`), SEC-05, UI-04
 
@@ -3665,7 +3668,8 @@ Bloom level: Apply.
 | Requirement | Test (`modules/studio/frontend/src/pages/import.test.tsx`) | Demo step | Bloom |
 |---|---|---|---|
 | FR-S-08 (part): a `.mbz` is uploaded with the CSRF token, the report is shown with a link to the package, a name is optional, the list is read again | `the backup is sent with the CSRF token and the report is shown with a link`, `a name, when given, is sent as the slug`, `the list above is read again, and the report stays` | On the package list, import a `.mbz` of the B8.2 sample | Apply |
-| UI-05: a refusal shows the server's message and keeps the name; nothing is sent without a file | `a refusal shows what the server said and keeps the name`, `nothing is sent without a file` | Import a second time under the same name | Understand |
+| UI-05: a refused upload or a failed import shows the server's message and keeps the name; nothing is sent without a file | `a failed import says why and keeps the name`, `a refused upload shows what the server said`, `nothing is sent without a file` | Import a second time under the same name |
+| UI-04: the page shows that it waits, reads the job again until it ends, and stops after five failed readings | `a waiting import is read again until it is done, and then no more`, `a reading that fails is tried again, and after five the page says so` | Import with the worker stopped, then start it |
 
 ## Course Studio: studio import-mbz (FR-S-11, FR-S-08)
 
@@ -3731,8 +3735,7 @@ typed: the list of the course's B1 assignments comes from Studio, which has no r
 
 ## Course Studio: the backup import queue (FR-S-08, OPS-10), Release 2
 
-The queue and the worker step only; `POST /api/imports` still reads the backup inside the request until the next
-change. Demo step: queue an import of the B8.2 backup, run the worker, show the package and that the upload is gone.
+The queue and the worker step; the route and page are in the section on importing over the web. Demo step: queue an import of the B8.2 backup, run the worker, show the package and that the upload is gone.
 Bloom level: Analyse.
 
 | What is checked | Requirement | Test (`modules/studio/tests/`) |
