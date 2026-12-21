@@ -1,14 +1,13 @@
 """Hosted provider: one hosted model API at a time (PRD B5.2), behind an injectable transport.
 
-Which of the supported providers is used is a setting (PRD B5.2, guide 21 Dec 2026); none is built
-yet, so this module does not guess one. A
-HostedTransport does the actual request through the provider's official SDK; none is implemented
-yet, and tests inject a fake transport. The transport takes no URL, because how a hosted API is
-addressed depends on that SDK.
+Which of the supported providers is used is a setting (PRD B5.2, guide 21 Dec 2026):
+hosted_transports.py builds the chosen provider's transport, which does the request through that
+provider's official SDK; tests inject a fake transport. The transport takes no URL, because how a
+hosted API is addressed depends on that SDK.
 
 This class holds no API key and does not require one, so mock transports need no credential. The
-requirement itself stays: the real transport must take its key from the environment only (PRD
-B5.2) and must refuse to start without it. How it does so is pending Q19.
+real transports take the key from the environment only (PRD B5.2) and refuse to start without it.
+When the provider is named (`vendor`), its failure message names it and the setting to change.
 
 Cost is what the transport reports; if it reports none, cost is None and never 0 (decision record
 0001 #1).
@@ -46,13 +45,20 @@ class HostedProvider(TransportProvider):
         model: str,
         transport: HostedTransport,
         timeout_s: float = DEFAULT_TIMEOUT_S,
+        vendor: str = "",
     ) -> None:
         super().__init__(model=model, timeout_s=timeout_s)
         self._wire = transport
+        self._vendor = vendor
 
     @property
     def name(self) -> Provider:
         return "hosted"
+
+    def _unreachable_message(self) -> str:
+        if self._vendor:
+            return messages.HOSTED_VENDOR_UNREACHABLE.format(vendor=self._vendor)
+        return self.unreachable_message
 
     def _deliver(self, request: ProviderRequest) -> TransportReply:
         return self._wire.complete(
