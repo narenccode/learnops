@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { getJson } from "../api";
 import { move } from "../reorder";
@@ -40,6 +40,7 @@ function Weeks({ packageId, sections }: { packageId: string; sections: SectionOu
   const [orders, setOrders] = useState<Orders>(first);
   const [said, setSaid] = useState("");
   const [focus, setFocus] = useState<{ id: string; down: boolean } | null>(null);
+  const message = useRef<HTMLParagraphElement>(null);
   const changed = sections.some(
     (s) => orders[s.number]?.join("\n") !== first[s.number]?.join("\n"),
   );
@@ -75,7 +76,7 @@ function Weeks({ packageId, sections }: { packageId: string; sections: SectionOu
 
   return (
     <>
-      <p role="status" aria-live="polite" className="hint">
+      <p role="status" aria-live="polite" className="hint" ref={message} tabIndex={-1}>
         {said}
       </p>
       {changed && (
@@ -87,6 +88,7 @@ function Weeks({ packageId, sections }: { packageId: string; sections: SectionOu
               setOrders(first);
               setSaid(strings.orderReset);
               setFocus(null);
+              message.current?.focus(); // this button is about to go (UI-03)
             }}
           >
             {strings.resetOrder}

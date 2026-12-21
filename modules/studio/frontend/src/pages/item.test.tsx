@@ -106,6 +106,17 @@ test("save sends the text as plain text with the version it was opened at and th
   expect(headers.get("Content-Type")).toMatch(/^text\/plain/);
 });
 
+test("focus comes back to Save after saving, which disables it", async () => {
+  open(body());
+  const field = await box();
+  type(field, "Changed.");
+  const button = screen.getByRole("button", { name: strings.save });
+  button.focus();
+  save();
+  loseFocus(); // a browser drops focus from a disabled button; jsdom does not
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
+
 test("after a real change the next save builds on the new version; no change keeps the same one", async () => {
   let next = saved(4);
   const fetchFn = open(body(), { put: () => json(next) });
@@ -360,3 +371,9 @@ test("a slow older preview answer does not replace the newer one", async () => {
     (screen.getByTitle(strings.tabPreview) as HTMLIFrameElement).getAttribute("srcdoc"),
   ).toContain("NEW");
 });
+
+function loseFocus() {
+  const other = document.body.appendChild(document.createElement("button"));
+  other.focus();
+  other.remove();
+}

@@ -132,3 +132,22 @@ test("a history that cannot be read says so", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("The database is not reachable.");
   expect(screen.queryByText(strings.buildsEmpty)).toBeNull();
 });
+
+test("focus comes back to Build after the request, which disables it", async () => {
+  const queued = build(1, { state: "queued", restore_state: "pending", downloadable: false });
+  open((_url, init) =>
+    init?.method === "POST" ? json(queued, 201) : json({ builds: [], next_before: null }),
+  );
+  await screen.findByText(strings.buildsEmpty);
+  const button = screen.getByRole("button", { name: strings.buildNow });
+  button.focus();
+  fireEvent.click(button);
+  loseFocus(); // a browser drops focus from a disabled button; jsdom does not
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
+
+function loseFocus() {
+  const other = document.body.appendChild(document.createElement("button"));
+  other.focus();
+  other.remove();
+}
