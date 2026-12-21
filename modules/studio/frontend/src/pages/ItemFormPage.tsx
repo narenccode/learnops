@@ -148,6 +148,7 @@ function Form({ item }: { item: ActivityBody }) {
           <p className="actions">
             <button
               type="button"
+              className="primary"
               onClick={() => void save()}
               disabled={busy || tooLong || conflicted}
             >
