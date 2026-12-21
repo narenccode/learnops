@@ -7,6 +7,9 @@ stores their result:
   (`grading.assignment_key`; guide, #186). Moodle does not give the service account the
   assignment's idnumber, so without that row the tool cannot know which B1 assignment it is; the
   assignment is counted as not confirmed and nothing of it is read further.
+* Every assignment the fetch sees, confirmed or not, is saved in `grading.course_assignment`
+  (name, status, maximum grade, number of criteria), so the mentor's confirmation page can list
+  them without calling Moodle.
 * Its marking table is kept once per SHA-256 of its parsed form (`marking_table_snapshot`).
 * Each submission the plan marks "to_grade" becomes one `submission_version`, keyed by
   `<attempt number>:<time modified>`; the same version fetched again is left as it is (a job may
@@ -51,6 +54,7 @@ from ..similarity.fingerprint import Method, report_fingerprint
 from ..similarity.settings import SimilaritySettings, load_similarity_settings
 from ..fetch import AssignmentPlan, SubmissionPlan, file_reader, plan_fetch
 from .draft_job import queue_draft
+from .similarity_job import queue_similarity
 from .queue import (
     Database,
     Job,
@@ -58,6 +62,7 @@ from .queue import (
     JobRequest,
     QueueSettings,
     load_queue_settings,
+    still_held,
 )
 from .runner import Failed, Handler, JobContext, Retry
 
@@ -65,6 +70,8 @@ from .runner import Failed, Handler, JobContext, Retry
 NO_DEMO_EVIDENCE: Final = "No demo link was read from the submission ({reason})."
 # Proposed: well above a course of a few hundred submissions, each a few Moodle calls.
 FETCH_MAX_RUN_S: Final = 600.0
+# Moodle's assignment name field holds at most 255 characters (course_assignment's check).
+NAME_MAX_CHARS: Final = 255
 # MoodleError subclass name -> the job's error code. Anything not listed is `moodle_error`.
 _MOODLE_CODES: Final = {
     "TokenInvalid": "moodle_token_invalid",
@@ -156,6 +163,7 @@ def fetch_course(
     course_id: int,
     keep_going: Callable[[], bool] = lambda: True,
     *,
+    lease_held: Callable[[], bool] | None = None,
     job: Job | None = None,
     queue_settings: QueueSettings | None = None,
     excerpt_settings: ExcerptSettings | None = None,
@@ -171,6 +179,10 @@ def fetch_course(
     keys = _confirmed(database, site_id, course.id)
     first = plan_fetch(course, assignments, {})
     wanted = [a for a in first.assignments if a.status == "to_grade"]
+    if not remember_assignments(
+        database, site_id, course.id, first.assignments, held=lease_held or keep_going
+    ):
+        return FetchSummary(0, 0, sum(1 for a in wanted if a.cmid not in keys))
     ids = [a.assignment_id for a in wanted if a.cmid in keys]
     rows = get_submissions(client, ids) if ids else {}
     plan = plan_fetch(course, assignments, rows, file_reader(client))
@@ -194,6 +206,52 @@ def fetch_course(
         )
         stored, already = stored + new, already + old
     return FetchSummary(stored, already, sum(1 for a in wanted if a.cmid not in keys))
+
+
+def remember_assignments(
+    database: Database,
+    site_id: str,
+    course_id: int,
+    assignments: Sequence[AssignmentPlan],
+    *,
+    held: Callable[[], bool] = lambda: True,
+) -> bool:
+    """Replace the course's saved assignment list (`grading.course_assignment`) with what this
+    fetch saw, in one transaction: the confirmation page reads it, because the web service never
+    calls Moodle. Course structure only. An assignment gone from Moodle leaves the list; its
+    confirmed pair, if any, stays in `assignment_key`."""
+    with database.transaction():
+        if not held():
+            return False
+        database.execute(
+            "DELETE FROM grading.course_assignment WHERE site_id = %s AND "
+            "moodle_course_id = %s AND NOT (cmid = ANY(%s))",
+            (site_id, course_id, [a.cmid for a in assignments]),
+        )
+        for a in assignments:
+            table = a.marking_table
+            criteria = (
+                len(table.criteria)
+                if table is not None and table.kind == "table"
+                else None
+            )
+            database.execute(
+                "INSERT INTO grading.course_assignment (site_id, moodle_course_id, cmid, name, "
+                "status, max_grade, criteria) VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (site_id, moodle_course_id, cmid) DO UPDATE SET "
+                "name = EXCLUDED.name, status = EXCLUDED.status, "
+                "max_grade = EXCLUDED.max_grade, criteria = EXCLUDED.criteria, seen_at = now()",
+                (
+                    site_id,
+                    course_id,
+                    a.cmid,
+                    a.name[:NAME_MAX_CHARS],
+                    a.status,
+                    a.max_grade,
+                    criteria,
+                ),
+            )
+    return True
 
 
 def _confirmed(database: Database, site_id: str, course_id: int) -> dict[int, str]:
@@ -314,6 +372,17 @@ def _store(
                         table,
                         plan,
                     )
+        if new:
+            # The cohort changed: compare it again, once per run, with the versions it is about.
+            queue_similarity(
+                database,
+                settings,
+                job.run_id if job else uuid.uuid4(),
+                site_id,
+                course_id,
+                idnumber,
+                method.version,
+            )
     return new, old
 
 
@@ -453,6 +522,10 @@ def fetch_handler(
                 job.site_id,
                 job.moodle_course_id,
                 keep_going=lambda: not context.lease_lost.is_set(),
+                lease_held=lambda: (
+                    not context.lease_lost.is_set()
+                    and still_held(database, job, lock=True)
+                ),
                 job=job,
                 queue_settings=load_queue_settings(environ),
                 excerpt_settings=load_excerpt_settings(environ),

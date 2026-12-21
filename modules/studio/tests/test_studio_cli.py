@@ -270,17 +270,73 @@ def test_an_unknown_option_exits_2_and_is_never_repeated(
     assert messages.CLI_USAGE in captured.err
 
 
-def test_config_is_not_offered_yet_and_the_file_is_not_read(
+def _config(tmp_path: Path, text: str) -> str:
+    path = tmp_path / "studio.yaml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_the_config_file_turns_options_on(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    code = None
-    try:
-        code = cli.main(["validate", str(SAMPLE), "--config", str(tmp_path / "x.yaml")])
-    except SystemExit as stop:
-        code = stop.code
+    """Decision 0020: the keys of the file are the option names."""
+    plain = cli.main(["validate", str(SAMPLE)]), capsys.readouterr().out
+    said = cli.main(["validate", str(SAMPLE), "--dry-run"]), capsys.readouterr().out
+    from_file = cli.main(
+        ["validate", str(SAMPLE), "--config", _config(tmp_path, "dry-run: true")]
+    )
+    assert (from_file, capsys.readouterr().out) == said != plain
+
+
+def test_an_empty_config_file_changes_nothing(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    assert cli.main(["validate", str(SAMPLE), "--config", _config(tmp_path, "")]) == 0
+
+
+def test_dry_run_and_check_together_from_any_source_are_refused(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    config = _config(tmp_path, "check: true")
+    assert cli.main(["validate", str(SAMPLE), "--dry-run", "--config", config]) == 2
+    assert capsys.readouterr().err.strip() == messages.CLI_DRY_RUN_AND_CHECK
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("dryrun: true", "dryrun"),
+        ("check: perhaps", "check"),
+        ("- check", "studio.yaml"),
+        ("check: [", "studio.yaml"),
+        ("#" * 70_000, "studio.yaml"),
+    ],
+    ids=["unknown key", "wrong type", "not a mapping", "broken YAML", "too long"],
+)
+def test_a_bad_config_file_exits_2_and_says_what_to_write(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, text: str, said: str
+) -> None:
+    code = cli.main(["validate", str(SAMPLE), "--config", _config(tmp_path, text)])
     err = capsys.readouterr().err
     assert code == 2
-    assert err.strip() == messages.CLI_CONFIG_NOT_YET
+    assert said in err
+    assert "dry-run, check" in err
+
+
+def test_a_missing_config_file_exits_2(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    code = cli.main(["validate", str(SAMPLE), "--config", str(tmp_path / "none.yaml")])
+    assert code == 2
+    assert "none.yaml" in capsys.readouterr().err
+
+
+def test_record_restore_takes_its_options_from_the_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    config = _config(tmp_path, "undo: true\nbuild-id: not-a-build\n")
+    assert cli.main(["record-restore", "--config", config]) == 2
+    assert capsys.readouterr().err.strip() == messages.CLI_RESTORE_BAD_BUILD_ID
 
 
 def test_no_package_given_exits_2(capsys: pytest.CaptureFixture[str]) -> None:

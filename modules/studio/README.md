@@ -5,12 +5,11 @@ with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.
 
 **Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
 package routes (list, open and export a package, create one from a zip, and save one activity's text), the stored packages and versions behind
-them (PostgreSQL and a storage folder), the command `studio validate`, JSON logging and configuration. A library that
+them (PostgreSQL and a storage folder), the commands `studio validate` and `studio build`, JSON logging and configuration. A library that
 turns a page body into HTML exists, and the preview route calls it. One route saves the text of one activity as a new
-version. It has **no editor of its own, no validation on save and no route or command that asks for a build**. The build
-worker takes a queued build and stores its `.mbz` (below), but until a build route exists a build has to be queued by
-hand. Nothing here proves that a `.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch
-from a live Moodle.
+version. It has **no editor of its own and no validation on save**. The build routes queue a build and the build worker
+stores its `.mbz` (below); `studio build` does the same from the command line, for a stored version. Nothing here proves that a
+`.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch from a live Moodle.
 
 ## Course package zips (FR-S-02)
 
@@ -215,9 +214,8 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   `<slug>-v<n>.mbz` when the harness has said it restores, and `<slug>-v<n>-not-restore-tested.mbz` until it has.
   A build whose restore the harness **failed** is not handed out: 409 `restore_failed` with the harness's message.
   A build that is queued or running is 409 `build_not_ready`; one that failed is 409 `build_failed` with the
-  reasons the worker wrote. Design section 5 proposes that a failed restore stays downloadable for diagnosis; this
-  version refuses it, so that nobody restores a file the harness rejected. **This is waiting for the guide's
-  decision (design section 12 item 42):** until he answers, the design text and this behaviour differ on purpose.
+  reasons the worker wrote. The file is refused so that nobody restores one the harness rejected; it stays in
+  storage, so an administrator can diagnose it (decided by the guide, design section 12 item 42).
 - **The file is checked on the way out.** Its SHA-256 is compared with the one the worker saved; a file that no
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.
@@ -294,12 +292,84 @@ Checks a course package against B1 and prints each error with what to do next. R
   that need the course rules library, so "no B1 errors" is never read as "the course is good".
 - **Course text is escaped** (control, direction and invisible characters), so a title cannot rewrite the screen.
 - **Setting:** `STUDIO_PROTECTED_IDNUMBERS` (comma-separated) adds site idnumbers to `final-project` and `course-feedback`.
-- **`--config` is not offered yet.** Design and PRD OPS-05 ask for it, but the reader (decision 0020) lives inside
-  `modules/checker` and shared code belongs in `libs/`. **OPS-05 is therefore not met for this command.** It comes when the
-  reader is shared.
-- Only `validate` exists. `build` and `import-mbz` come with their own pull requests.
+- **`--config <file>`** (OPS-05, decision 0020): a small YAML file whose keys are the option names, for example
+  `check: true`. A flag on the command line beats the file. `validate` reads `dry-run` and `check`; `build` and `import-mbz` also `output` (`build` also `package-id` and `undo`); `record-restore`
+  reads `dry-run`, `check`, `undo`, `mbz` and `build-id` (paths are relative to the current folder). An unknown key or
+  a wrong type exits `2`. No secrets go in the file: the database address stays in the environment.
+- `import-mbz` is described below (FR-S-08).
 
 **Undo:** nothing to undo; the command only reads.
+
+## The command line: `studio build` (FR-S-11, part)
+
+```bash
+python -m studio build <package folder or zip> --output <file.mbz> [--mode full] [--dry-run | --check]
+```
+
+Checks the package against B1, finds the version Studio stores with exactly that content, builds its Moodle backup in
+`full` mode with the worker's code, keeps a **build record** and writes **one new file**, the one named with `--output`.
+Run it from `modules/studio` with `PYTHONPATH=.:../../libs`.
+
+- **The record** (FR-S-09, FR-S-11; the guide's decision of 20 December 2026,
+  [#473](https://github.com/narenccode/learnops/pull/473#issuecomment-7889361673)): the same row as a build asked for in
+  Studio, with the version, the package hash, the file's SHA-256 and an audit entry. It is in the package's build history,
+  can be downloaded there, and `record-restore` can record its restore.
+- **Upload first.** Content that no stored version has is not built (exit 1). When several packages have it, name one
+  with `--package-id`.
+
+- **Exit codes (OPS-05):** `0` built (or, with `--dry-run` or `--check`, would build), `1` the package has B1 errors or cannot
+  be built (nothing is written) or is not stored, `2` the command was wrong or the file could not be written.
+- **Never replaces a file.** An `--output` that already exists is refused, as is one in a folder that does not exist; the file is
+  made with "create only", so a file made by someone else a moment earlier is not replaced either. A write that fails (a full
+  disk) removes the half-written file. A zip is unpacked into a temporary folder that is removed afterwards.
+- **`--dry-run`** prints the sections and activities that would be written and the output path, and writes nothing.
+  **`--check`** says whether the package would validate and build, and writes nothing. With the database set, both also
+  name the stored version and its current build. Both build in memory, so they refuse
+  what a real run would refuse, an existing `--output` included. Using both is refused.
+- **Settings** (environment, as for the worker): `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT` (needed to write),
+  `STUDIO_BUILD_TIMEZONE` (the zone a week's `start_date` is a midnight in)
+  and `STUDIO_PROTECTED_IDNUMBERS`. A bad value exits `2` naming the variable. The time in the file is the clock's.
+- **Not offered yet:**
+  - **`--mode sections-only`** is refused with a message (the library builds it only after FR-S-07 merges, and this command
+    opens it only after the harness has shown that a file in that mode merges into the template).
+- **A built file is not a restored file.** The output always says "Not checked" for the restore; only the harness shows that
+  Moodle accepts it (design row 16).
+
+**Undo:** `studio build --undo <build id>` deletes the record and the stored file of a build this command made, with an
+audit entry; then delete the file you wrote with `--output`. A build asked for in Studio is never deleted (FR-S-09), nor
+is one that is queued or running. `--dry-run` or `--check` with `--undo` writes nothing.
+
+The account of `STUDIO_DATABASE_URL` for this command cannot write to `studio.build`. Migration
+`0004_cli_build_access` gives it a view, `studio.cli_build`, to write through, and a function,
+`studio.delete_cli_build`, to delete with. Both reach only builds made by this command, so the database itself refuses a
+change to a mentor's build. It needs:
+
+```sql
+GRANT USAGE ON SCHEMA studio TO studio_builder;
+GRANT USAGE ON SCHEMA shared TO studio_builder;
+GRANT SELECT ON studio.package TO studio_builder;
+GRANT SELECT ON studio.package_version TO studio_builder;
+GRANT SELECT ON studio.build TO studio_builder;
+GRANT SELECT ON studio.cli_build TO studio_builder;
+GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.cli_build TO studio_builder;
+GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_path, mbz_sha256, result, finished_at)
+    ON studio.cli_build TO studio_builder;
+GRANT EXECUTE ON FUNCTION studio.delete_cli_build(uuid) TO studio_builder;
+GRANT INSERT ON shared.audit_log TO studio_builder;
+```
+
+## The command line: `studio import-mbz` (FR-S-11, FR-S-08)
+
+`python -m studio import-mbz course.mbz --output my-course` (run as for `studio validate`) reads a Moodle backup, writes
+the course package into a new folder and prints every item it left out or changed (what is read is described under
+"Reading a `.mbz` back into a package").
+
+- `--dry-run` prints the files it would write and the report; `--check` prints the report. Neither writes anything.
+- **Exit codes:** 0 no problems; 1 the package has problems (it is still written, to be corrected); 2 the command could
+  not run (no file, not a backup, the folder exists).
+- **Undo:** delete the folder named with `--output`. It never writes into a folder that exists.
+- Settings: `STUDIO_BUILD_TIMEZONE`, `STUDIO_PROTECTED_IDNUMBERS`, `STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`.
+- `--config <file>`: as above; the keys are `dry-run`, `check` and `output`.
 
 ## Page HTML (FR-S-05, library only)
 
@@ -367,8 +437,8 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` is a later
-slices over it, so no environment variable is read yet (`Limits` carries the two limits; the defaults are 200 MB
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` (above) writes it to
+a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
 - **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the
@@ -474,8 +544,8 @@ GRANT INSERT ON shared.audit_log TO studio_recorder;
 **Not done, and not verified.**
 - **A build that takes longer than `STUDIO_WORKER_LEASE_SECONDS` can be taken a second time.** The lease is renewed
   once before `build_mbz`, not while it runs. After 3 takes the build is `failed`. Set the lease longer than one build.
-- A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` is a
-  separate pull request.
+- A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` makes one too,
+  for a stored version.
 - `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
 - No build was restored in Moodle, and no worker ran on a second host.
 
@@ -509,7 +579,9 @@ slug made from the course's short name is used.
   | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
   | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
 
-  Not verified: a real large course, the route as a whole, or several imports at once. No page uploads a backup yet.
+  Not verified: a real large course, the route as a whole, or several imports at once.
+- **Page:** "Import a Moodle backup" on the package list sends the file, shows the counts and every item of `report`, links
+  to the new package and reads the list again.
 
 ## Validation of stored versions (FR-S-03, part)
 
@@ -522,15 +594,19 @@ and 36: validation is queued, not run in the request).
   `idnumber`, message and fix hint. The checker's rules run only on a package that passes B1 (`rules_ran`); `ok` is true
   when there is no error and no finding. Without a template course, some rules (for example CK-07) are `not checked`. `failed` means it could not
   be checked (the stored file is missing or changed, or 3 workers stopped on it), with a sentence in `messages`.
+- **Reading it.** `GET /api/packages/{id}/validation` answers `{"version", "state", "result"}` for the current version
+  (`result` is null until there is one), for the same people as the package routes.
+- **Page.** The package page shows the result: problems by activity with what to do, and what was not checked (folded,
+  with its count). It asks again while the state is `queued` or `running`.
 - **Worker.** Each poll takes one validation and one build. A version is held for `STUDIO_WORKER_LEASE_SECONDS`,
   renewed every third of that while the validation runs, so a long one is not taken by another worker; the lease of a
   worker that stopped runs out. A finished row names no worker.
 - **Upgrade.** Migration `0003_version_validation` queues the versions that are already stored. The worker's account needs
   the new `UPDATE` grant listed above.
-- **Not done.** No route returns the result yet and no page shows it, so FR-S-03 is not complete.
+- **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0003_version_validation` first: versions stay, their results are lost. Stop the worker before
-it, and go back to the earlier code.
+**Undo.** `down studio` undoes `0004_cli_build_access` first (no row changes), then `0003_version_validation`: versions stay,
+their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
 
@@ -740,8 +816,9 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0003_version_validation`: it removes the
-validation columns and keeps every row. The next one undoes `0002_build_lease`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0004_cli_build_access`: it removes the
+view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the
+validation columns and keeps every row. The one after undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
 table: the two checks that a running build has an owner and a lease and that a generated one has its hash are added
 `NOT VALID`, so rows from before the rollback, which lost those columns, are kept as they are and only new or changed rows
@@ -750,12 +827,13 @@ are checked. What to do with those rows: a `running` row has no lease any more, 
 restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
 named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
 runs both.
-The third one undoes `0001`, which **deletes every
+The fourth one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash
 pg_dump --file=learnops-backup.sql "$DATABASE_URL"
 PYTHONPATH=libs python -m db_migrate down studio --dry-run
+PYTHONPATH=libs python -m db_migrate down studio   # 0004: the command's view and function
 PYTHONPATH=libs python -m db_migrate down studio   # 0003: the validation columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0002: the queue's columns
 PYTHONPATH=libs python -m db_migrate down studio   # 0001: every Studio table

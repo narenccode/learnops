@@ -10,6 +10,7 @@ from grading import excerpts
 from grading.excerpts import load_excerpt_settings
 from grading.jobs import queue
 from grading.jobs.queue import load_queue_settings
+from grading.similarity import settings as similarity
 from grading.web.config import WebSettings
 from grading.worker import KINDS
 from moodle_ws.http_transport import load_limits
@@ -21,14 +22,15 @@ WORKERS = {
     "http_check": "grading-worker-http-check",
     "write": "grading-worker-write",
     "draft": "grading-worker-draft",
+    "similarity": "grading-worker-similarity",
 }
 
 # A number setting refuses an empty value (test_job_queue_settings.py), so Compose passes the code's default.
 NUMBER_DEFAULTS = {
     name: default
-    for table in (queue._SETTINGS, excerpts._SETTINGS)
+    for table in (queue._SETTINGS, excerpts._SETTINGS, similarity._WHOLE)
     for name, (default, _low, _high) in table.items()
-}
+} | dict(similarity._THRESHOLDS)
 
 
 def services(path: str = "compose.yaml") -> dict[str, dict[str, Any]]:
@@ -82,7 +84,7 @@ def test_the_web_health_check_asks_the_port_the_service_listens_on() -> None:
 def test_the_draft_worker_is_off_unless_its_profile_is_asked_for() -> None:
     found = services()
     assert found[WORKERS["draft"]]["profiles"] == ["model"]
-    for name in [WEB, WORKERS["fetch"], WORKERS["http_check"], WORKERS["write"]]:
+    for name in [WEB, *(n for k, n in WORKERS.items() if k != "draft")]:
         assert "profiles" not in found[name], name
 
 
@@ -94,14 +96,14 @@ def test_every_service_has_the_database_and_restarts() -> None:
 
 
 def test_moodle_settings_go_only_to_the_workers_that_call_moodle() -> None:
-    for name in [WEB, WORKERS["http_check"], WORKERS["draft"]]:
+    for name in [WEB, WORKERS["http_check"], WORKERS["draft"], WORKERS["similarity"]]:
         assert not any(k.startswith("MOODLE") for k in env(name)), name
     for name in [WORKERS["fetch"], WORKERS["write"]]:
         assert {"MOODLE53_URL", "MOODLE53_WS_TOKEN"} <= set(env(name)), name
 
 
 def test_model_settings_go_only_to_the_draft_worker() -> None:
-    for name in [WEB, WORKERS["fetch"], WORKERS["http_check"], WORKERS["write"]]:
+    for name in [WEB, *(n for k, n in WORKERS.items() if k != "draft")]:
         assert not any(k.startswith("MODEL") for k in env(name)), name
     assert "MODEL_PROVIDER" in env(WORKERS["draft"])
 
@@ -164,3 +166,11 @@ def test_the_lab_ca_add_on_touches_only_the_workers_that_call_moodle() -> None:
         (volume,) = service["volumes"]
         assert volume.startswith("${GRADING_MOODLE_CA_FILE:?")
         assert volume.endswith(":/lab-ca.crt:ro")
+
+
+def test_the_fetch_and_similarity_workers_fingerprint_with_the_same_method() -> None:
+    method = {"GRADING_SIMILARITY_K", "GRADING_SIMILARITY_WINDOW"}
+    fetch, compare = env(WORKERS["fetch"]), env(WORKERS["similarity"])
+    assert method <= set(fetch) and method <= set(compare)
+    assert {k: fetch[k] for k in method} == {k: compare[k] for k in method}
+    assert set(similarity._WHOLE) | set(similarity._THRESHOLDS) <= set(compare)
