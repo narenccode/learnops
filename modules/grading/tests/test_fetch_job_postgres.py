@@ -74,6 +74,8 @@ def database() -> Iterator[Any]:
         yield conn
         for table in (
             "job",
+            "submission_excerpt",
+            "similarity_flag",
             "similarity_fingerprint",
             "submission_version",
             "marking_table_snapshot",
@@ -91,6 +93,7 @@ def db(database: Any) -> Any:
     for table in (
         "grading.job",
         "grading.submission_excerpt",
+        "grading.similarity_flag",
         "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
@@ -619,3 +622,18 @@ def test_the_worker_reads_the_similarity_settings(db: Any) -> None:
 def test_a_wrong_similarity_setting_stops_the_worker_at_the_start(db: Any) -> None:
     code, _, err = run_worker_cli(env={**DB_ENV, "GRADING_SIMILARITY_K": "2"})
     assert code != 0 and "GRADING_SIMILARITY_K" in err
+
+
+def test_a_new_version_queues_its_cohorts_similarity_once_and_a_refetch_none(
+    db: Any,
+) -> None:
+    confirm(db)
+    fetch(db, FakeMoodle())
+    fetch(db, FakeMoodle())  # nothing new: the cohort did not change
+    rows = db.execute(
+        "SELECT idempotency_key, payload FROM grading.job WHERE type = 'similarity'"
+    ).fetchall()
+    assert len(rows) == 1
+    key, payload = rows[0]
+    assert key.startswith("similarity:moodle53:6:week-2-project:winnow1-k7-w4:")
+    assert payload == {"assignment": "week-2-project"}

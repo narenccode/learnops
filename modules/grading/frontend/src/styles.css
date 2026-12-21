@@ -1,0 +1,224 @@
+/* Plain layout in a Bootstrap-compatible style, so the adopting site can restyle it (UI-01). One column
+   that reflows from 1366 px down to a 375 px phone with no horizontal scrolling: below 40rem the table's
+   rows become cards (UI-02). Dark text on white, contrast at least 4.5:1, and a visible focus ring (UI-03). */
+:root {
+  color: #1f2430;
+  background: #ffffff;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.page-header,
+.page-main {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.course {
+  margin: 0.25rem 0 0;
+  color: #4a5160;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  background: #ffffff;
+  padding: 0.5rem 1rem;
+}
+
+:focus-visible {
+  outline: 3px solid #0b5fff;
+  outline-offset: 2px;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  align-items: center;
+}
+
+nav a {
+  min-height: 2.75rem; /* a touch target of 44 px (UI-02) */
+  display: inline-flex;
+  align-items: center;
+}
+
+nav a[aria-current="page"] {
+  font-weight: bold;
+  text-decoration: none;
+  border-bottom: 3px solid #0b5fff;
+}
+
+.hint,
+small {
+  color: #4a5160;
+}
+
+.problem {
+  color: #8a1c1c;
+}
+
+.problem-box {
+  border: 2px solid #8a1c1c;
+  padding: 0 0.75rem;
+  max-width: 45rem;
+}
+
+.attention {
+  color: #8a1c1c;
+  font-weight: 600;
+}
+
+table.cards {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.cards th,
+table.cards td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #c9ced8;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+table.cards tbody th {
+  font-weight: 600;
+}
+
+/* A phone or a narrow window: each row becomes a card, each value with its column's name. */
+@media (max-width: 40rem) {
+  table.cards thead {
+    position: absolute;
+    left: -999px;
+  }
+
+  table.cards,
+  table.cards tbody,
+  table.cards tr,
+  table.cards th,
+  table.cards td {
+    display: block;
+    width: 100%;
+  }
+
+  table.cards tr {
+    border: 1px solid #c9ced8;
+    margin-bottom: 0.75rem;
+    padding: 0.25rem 0;
+  }
+
+  table.cards th,
+  table.cards td {
+    border-bottom: none;
+    padding: 0.25rem 0.75rem;
+  }
+
+  table.cards tbody td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.facts dt {
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.feedback {
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.flags,
+.evidence,
+.checks {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.pass {
+  color: #11643a;
+  font-weight: 600;
+}
+
+/* Text from the learner's work: set apart and labelled, so it reads as data (design §9.5). */
+.learner-text {
+  margin: 0.25rem 0;
+  border-left: 4px solid #5f6673;
+  background: #f3f4f7;
+  padding: 0.25rem 0.75rem;
+}
+
+.learner-text figcaption {
+  font-size: 0.875rem;
+  color: #4a5160;
+}
+
+.learner-text blockquote {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evidence-text,
+.preview-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  margin: 0.25rem 0;
+}
+
+.preview {
+  border: 2px solid #1f2430;
+  padding: 0 1rem 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.preview .total {
+  font-weight: 700;
+}
