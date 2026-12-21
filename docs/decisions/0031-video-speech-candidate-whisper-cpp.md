@@ -1,7 +1,7 @@
 # 0031. Video: the lab speech candidate (whisper.cpp server)
 
 **Date:** 2026-12-18
-**Status:** **Proposed.** Nothing is installed or downloaded yet. **Decided by the owner (Nagashree) and the peer reviewer (Harshitha).** The guide wrote on 18 December 2026 that he does not need to approve this record ([comment on issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)); it becomes `Accepted` when the peer approves this pull request. The three gates below still stay closed until their evidence is in this file.
+**Status:** **Accepted** (the peer approved and merged the pull request of this decision, #464, on 2026-12-19). The service is installed and running on the lab (`tools` VM) and was run on made-up and generated test data only; the evidence is in the sections below and in pull requests #487 and #495. All three gates are recorded `VERIFIED`, and the peer confirmed them on 2026-12-21 on condition that this status line is corrected (this change). **Decided by the owner (Nagashree) and the peer reviewer (Harshitha).** The guide wrote on 18 December 2026 that he does not need to approve this record ([comment on issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-7836673523)). B8.5 audio may go to this service only as the other rules of this record say (approved team recordings, audio only, kept out of the repository).
 **Scope:** the lab, and approved B8.5 test recordings only. This is an evaluation candidate, not a production-ready recording
 workflow, and nothing here says otherwise.
 
