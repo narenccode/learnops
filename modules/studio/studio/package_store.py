@@ -363,6 +363,12 @@ def _database() -> Iterator[None]:
         ) from None
 
 
+def content_hash_of(folder: Path, limits: Limits = Limits()) -> str:
+    """The `content_hash` a version made from `folder` has. `ZipRefused` passes through."""
+    with tempfile.TemporaryDirectory() as temp:
+        return _zip(folder, Path(temp), limits)[1]
+
+
 def _zip(folder: Path, temp: Path, limits: Limits) -> tuple[Path, str]:
     """The folder as a zip in `temp`, and its SHA-256. `ZipRefused` passes through."""
     archive = temp / "package.zip"
