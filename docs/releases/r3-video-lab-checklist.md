@@ -1,6 +1,6 @@
 # Release 3 Video: lab checklist (PRD C4.7)
 
-**Owner:** Student 4. **Status:** not run. Every row of the result tables below is **NOT RUN** until someone fills it in.
+**Owner:** Student 4. **Status:** partly run on 21 Dec 2026 (checks 0 in part and 4, made-up clip). The other rows are **NOT RUN** until someone fills them in.
 **Purpose:** one place that says what to do on the lab, in what order, what a pass looks like and what to write down,
 so a lab visit takes minutes. It does not show that anything works. It names no address, host, user name,
 password, key or token (PRD C-06): write `<tools host>`, `<media server>`, `<lab Moodle>` and so on, and keep the real
@@ -117,11 +117,11 @@ Use test recordings only (testdata B8.5, decision 0004). Never a real learner's 
 
 | Check | Date | Who | Machine | Recording | Result |
 |---|---|---|---|---|---|
-| 0 Versions and services | | | | | NOT RUN |
+| 0 Versions and services | 21 Dec 2026 | Student 4 | `<tools host>` | none | **PARTLY RUN:** ffmpeg and ffprobe are the pinned n8.1.3 LGPL build (decision 0026): no `--enable-gpl`, no `--enable-nonfree`, H.264 encoder `libopenh264`. Services healthy (worker, model, speech, web, tusd, upload hooks, gateway, database). Not recorded: Docker and Compose versions, the migrations step. |
 | 1 700 MB upload, one interruption | | | | | NOT RUN |
 | 2 90 min within 30 min | | | | | NOT RUN |
 | 3 Caption word error rate | | | | | NOT RUN |
-| 4 `lesson.json` valid, relative paths | | | | | NOT RUN |
+| 4 `lesson.json` valid, relative paths | 21 Dec 2026 | Student 4 | `<tools host>` | made-up 20 s clip (test pattern and tone, 1280x720 H.264/AAC) | **PASS on the made-up lesson:** `video.transcode` wrote `720p.mp4` (stream copy) and `poster.jpg`; `video.manifest` wrote `lesson.json` (exit 0) and `--check` exited 0 ("valid and every file it names exists"); no `http` and no absolute path in the file. **Not real:** `captions.en.vtt` and `transcript.en.json` were made by hand (not speech output); `chapters.json` came from the real local model. `video.slides --check` and the camera/screen-track case were not run on the lab (unit tests only). |
 | 5 BigBlueButton recording | | | | | NOT RUN |
 | 6 Snippet plays in a Moodle Page | | | | | NOT RUN |
 
