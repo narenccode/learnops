@@ -3505,6 +3505,75 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 |---|---|---|---|
 | SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
 
+
+## Grading: the review pages, part 1, the submissions list (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (the list), PRD C3.4, UI-01 to UI-07, EXT-07. Tests run with vitest against the same fake service
+`npm run dev` uses (`dev/fakeApi.ts`, made-up data). **Not served yet** by `grading.web`, and not run against the lab.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The list shows the launch's course and 50 submissions a page, with learner id, assignment, draft total, attention and state | FR-G-05, C3.4 | `App.test.tsx`: `shows the course and the first 50 submissions, with their states` |
+| An assignment idnumber with markup is printed as text, never as HTML | design §9.5, SEC-05 | `App.test.tsx`: `prints an assignment idnumber with markup as text` |
+| Flagged and unavailable criteria, an unavailable draft and a missing total are marked | C3.4 | `App.test.tsx`: `marks what needs attention and a draft that is unavailable` |
+| Pages link forward and back; the last page has no next link | C3.4 | `App.test.tsx`: `links the next page, and page 3 links back but not on`; `router.test.ts` |
+| No submissions yet says what to do; an unknown state is shown by its name | UI-05 | `App.test.tsx`: `says what to do when there are no submissions yet`, `shows a state it does not know by its name` |
+| A learner sees only the service's refusal and hint, no menu and no table | EXT-07, UI-05 | `App.test.tsx`: `shows a learner only the service's refusal` |
+| A refusal keeps the service's code, message and hint; a 401, a proxy page or a network failure get the page's own sentence | UI-05 | `api.test.ts` |
+| The page title and the no-JavaScript message come from the strings file | UI-07 | `htmlStrings.test.ts` |
+
+Demo step: `npm run dev`, open the list, go to page 3, narrow the window to a phone and see each submission as a card;
+`GRADING_FAKE_ROLE=learner npm run dev` shows the refusal. Checked by hand in a browser at 1366, 683 and 375 px: no
+horizontal scrolling (UI-02). Bloom level: Apply.
+
+
+## Grading: the review pages, part 2, the submission detail (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (per-submission detail), PRD C3.4, design §6.1 and §9.5, UI-02, UI-05, UI-07. Tests run with vitest
+against the fake service (`dev/fakeApi.ts`, made-up data). **Not served yet**, and the service does not return
+`preview` yet (it comes with the review read routes).
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| A list row links to its submission | FR-G-05 | `detail.test.tsx`: `is opened from the list` |
+| Each criterion shows its draft score, status, flags, feedback and the mentor's decision; an undrafted one says so | FR-G-05, C3.4 | `detail.test.tsx`: `shows each criterion with its draft score, status, feedback and decision` |
+| Learner text (quotes, check evidence) is printed as text, never as HTML, and marked as from the learner's work | design §9.5, SEC-05 | `detail.test.tsx`: `prints learner text as text, marked as from the learner's work` |
+| Each check shows its result; only learner evidence is marked | design §9.5 | `detail.test.tsx`: `shows each check with its result, and marks only learner evidence` |
+| The exact total and text the write would send are shown; before every criterion is scored the page says so; LearnOps never releases a grade | design §6.1, §9.5, C-09 | `detail.test.tsx`: `shows the exact total and text the write would send`, `explains that nothing is written until every criterion is scored` |
+| Another course's submission shows the service's refusal and what to do | SEC-02, UI-05 | `detail.test.tsx`: `shows the service's refusal for a submission of another course` |
+| The detail address takes only a uuid | design §6.1 | `router.test.ts`: `the detail address` |
+
+Demo step: `npm run dev`, open the list, open Moodle user 9002 (every criterion scored: the preview shows the total and
+text) and Moodle user 9001 (one criterion not drafted: no preview yet). Checked by hand in a browser at 1366, 683 and
+375 px: no horizontal scrolling, one card per criterion on the phone (UI-02). Bloom level: Apply.
+
+
+## Grading: the review pages, part 3, decisions (`modules/grading/frontend`), Release 4
+
+FR-G-05 in part (approve, edit, reject per criterion), FR-G-07 in part (approve all, approve unchanged), design §6.1,
+SEC-09, UI-03, UI-05, UI-07. Tests run with vitest against the fake service (`dev/fakeApi.ts`, made-up data, decisions
+kept in memory). **Not served yet**; the service does not yet return `csrf_token` from `/api/session`, and the
+per-criterion routes of design §6.1 are not built (approve-all and approve-unchanged are, on the review branch).
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| Approve sends the CSRF token and `based_on_event_id` (none at first), and the page shows the recorded decision | FR-G-05, SEC-09 | `decide.test.tsx`: `approves with the CSRF token and the decision it replaces, then shows it` |
+| Deciding again names the earlier decision | design §6.1 | `decide.test.tsx`: `names the earlier decision when deciding again` |
+| A criterion with no draft score cannot be approved as drafted | FR-G-05 | `decide.test.tsx`: `cannot approve a criterion with no draft score` |
+| Edit sends score and feedback; the preview follows the decision | FR-G-05, design §9.5 | `decide.test.tsx`: `edits the score and feedback, and the preview follows` |
+| The edit is checked before sending; each field names its problem (aria-invalid, aria-describedby) | UI-03, UI-05 | `decide.test.tsx`: `checks the edit before sending, naming each field's problem` |
+| On a 409 the typed text stays and the message says how to continue | design §6.1, UI-05 | `decide.test.tsx`: `keeps the typed text when the service refuses, and says why` |
+| Focus moves into the edit form and back to Edit when it closes | UI-07 | `decide.test.tsx`: `moves focus into the form, and back to Edit when it closes` |
+| No decisions past review | design §5.4 | `decide.test.tsx`: `offers no decisions once the submission is past review` |
+| Without a CSRF token the page says it cannot save and sends nothing | SEC-09, UI-05 | `decide.test.tsx`: `says so when the session has no CSRF token, and sends nothing` |
+| Approve all is offered only for a clean submission and names the draft set shown | FR-G-07 | `decide.test.tsx`: `is offered only when every draft is ready and nothing is decided`, `names the draft set shown and approves every criterion` |
+| Approve unchanged asks first; cancel sends nothing and returns focus; the answer says how many are left; the list shows the new states | FR-G-07, UI-07 | `decide.test.tsx`: `asks first, and cancelling sends nothing`, `approves the clean submissions and says how many are left` |
+
+Demo step: `npm run dev`; open Moodle user 9001, edit "Design choices explained" by keyboard (the preview shows the new
+total); open Moodle user 9004 and approve all; on the list, approve unchanged drafts. Checked by hand in a browser at
+1366, 683 and 375 px with the edit form and the confirmation open: no horizontal scrolling, 44 px buttons (UI-02).
+Bloom level: Apply.
+
 ## Course Studio: the page that shows the validation of a version (FR-S-03)
 
 | Requirement | Test (`modules/studio/frontend/src/pages/validation.test.tsx`) | Demo step | Bloom |
@@ -3530,6 +3599,21 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
 
+
+## Similarity flags in the review view, and their acknowledgement (`web/flag_route.py`), FR-G-04 (part)
+
+Design §3.1, §6.1, §6.4; PRD C3.11 (flags only, never a decision). Tests in
+`modules/grading/tests/test_web_flag_route.py` (fakes), `test_web_flag_route_postgres.py`,
+`test_web_review_route_postgres.py` and `test_grading_app_role_postgres.py` (PostgreSQL 16; skipped unless
+`TEST_DATABASE_URL` names an empty database). **Not here yet:** the matched files and line ranges of a flag,
+and its page.
+
+| Requirement | Test | Notes | Level |
+|---|---|---|---|
+| FR-G-04, design §3.1, PRD C3.4: both versions of a pair show the flag, with the other learner and score, and count it in the list until a mentor acknowledges it; who acknowledged is never returned | `test_both_learners_see_the_flag_until_a_mentor_acknowledges_it`, `test_the_list_shows_current_versions_with_their_draft_summary` | | Apply |
+| FR-G-04, design §6.1, §6.4, OPS-06: an acknowledgement is recorded once with its audit entry, or not at all; another course's flag is 404 | `test_a_flag_is_acknowledged_once`, `test_another_courses_flag_is_not_found`, `test_without_its_audit_entry_nothing_is_acknowledged`, `test_a_refused_acknowledgement_says_why`, `test_an_acknowledgement_says_which_flag_and_when`, `test_the_audit_entry_holds_who_where_and_the_flag_only` | Undo in the module README (an administrator) | Apply |
+| SEC-02, SEC-09, UI-05: a bad flag id, a missing CSRF token, another site or another course is refused with a message; no database is a 503 | `test_a_flag_id_that_cannot_exist_is_not_found`, `test_an_acknowledgement_not_from_the_tools_page_is_refused`, `test_another_course_is_not_found_and_nothing_is_acknowledged`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks` | | Apply |
+| Design §5.3: the application role may set only who and when on a flag, never its score or pair | `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_role_is_refused`, `test_a_mentor_acknowledges_a_flag_as_the_role` | | Apply |
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
 | Requirement | Test (`modules/studio/tests/test_studio_build_record_sql.py`) | Demo step | Bloom |

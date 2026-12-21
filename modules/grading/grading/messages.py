@@ -239,6 +239,14 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "A new draft is possible only while it is drafted, in review or approved, before its marks "
         "are sent to Moodle. Reload the page to see its state.",
     ),
+    "flag_not_found": (
+        "This similarity flag was not found for the current course.",
+        "Open the submission again from the course you launched the grading assistant from.",
+    ),
+    "flag_already_acknowledged": (
+        "This similarity flag was already acknowledged.",
+        "Nothing more is needed. Reload the submission to see who acknowledged it and when.",
+    ),
     "submission_not_found": (
         "This submission was not found for the current course.",
         "Go back to the submission list of the course you opened the grading assistant from.",

@@ -245,7 +245,7 @@ nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python
 `grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
 Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` (retention)
 and `course_assignment` (each fetch replaces a course's list) can be deleted from; `approval` is insert-only; updates are allowed column by column (a job's status
-and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a saved
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a similarity flag's acknowledgement, a saved
 assignment's name, status, maximum grade, criteria and `seen_at`); `assignment_key` is insert-only (a
 confirmation is made once; an administrator undoes it); `shared.course_link` is read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
@@ -599,8 +599,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
   course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
   version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
-  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), and how many criteria are flagged
-  or unavailable. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
+  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), how many criteria are flagged
+  or unavailable, and `similar`: how many similarity flags of the version no mentor has acknowledged yet. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
 - **`GET /api/courses/{course}/submissions/{version}`**: per criterion, its name, points and full-marks text;
   the draft (score, status, flags, evidence with quotes, feedback); its check results; and the current
   decision (the latest approval event: id, action, score, feedback), whose id a decision sends back as
@@ -610,6 +610,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
+  **`similarity`**: the version's similarity flags from either side of the pair (FR-G-04, design §3.1): flag
+  id, kind, score, threshold, the other version, its learner's Moodle user id and state, and when a mentor
+  acknowledged it (never who). A flag is an indicator to look at, never a plagiarism decision (PRD C3.11).
   Both are read-only (the view writes only its audit entry) and not cached.
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
@@ -674,6 +677,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   **Undo** (an administrator, with the database owner's account; the application role never deletes a pair):
   `DELETE FROM grading.assignment_key WHERE site_id = 'moodle53' AND moodle_course_id = <id> AND cmid = <cmid>;`.
   Versions already fetched keep the `idnumber` they were stored with.
+- **`POST /api/courses/{course}/flags/{flag}/acknowledge`** (FR-G-04; design §3.1, §6.1; `web/flag_route.py`):
+  with the CSRF check, records that a mentor looked at a similarity flag: who (the LTI `sub`) and when, once,
+  with one `flag.acknowledge` audit entry (ids only) in the same transaction. Nothing else changes: the flag
+  stays shown, and no draft, decision or grade moves. Bulk approve is not changed by it. Refused, with nothing
+  changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
+  **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
+  `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
@@ -796,6 +806,51 @@ docker compose logs grading-worker-fetch
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
+
+## Review pages (`frontend/`; FR-G-05 in part, design §6.1; PRD C3.4, UI-01 to UI-07)
+
+React and TypeScript, built with Vite to static files, the same setup and pinned versions as Video's pages. This first
+part is **the submissions list**, read only: learner (Moodle user id; LearnOps stores no names), assignment, draft total,
+what needs attention (flagged or unavailable criteria), and state, 50 a page. The course comes from the launch's session
+(`/api/session`), never from the address. A learner sees only the service's refusal (EXT-07). Every text is in
+`src/strings.ts` (UI-07); a refusal shows the service's message and hint (UI-05). Learner or model text is printed as
+text, never as HTML (§9.5). Below 40rem each row is a card, so nothing scrolls sideways at 375 px, 683 px or 1366 px
+(UI-02, checked in a browser at the three sizes).
+
+**The submission detail** (`#/submissions/<version>`, opened from the list): per criterion the draft score
+and status, its flags in plain words, the draft feedback, the evidence (a quote from the learner's work is set apart and
+labelled as such, design §9.5), each check with its result, and the mentor's decision if there is one. At the bottom,
+the exact total and feedback text the write would send, and that LearnOps never releases a grade. That preview is a
+field the service adds with this page (`preview: {total, points_total, text}`, null until every criterion has a score
+and none is rejected; built from the write's own composition, design §9.5); until then the page says when it appears.
+
+**Decisions** (FR-G-05, FR-G-07): per criterion Approve, Edit (score and feedback, checked before sending, feedback at
+most 10000 characters), Reject and Withdraw approval (revoke), each sent with the decision it replaces
+(`based_on_event_id`) and the draft set shown (`draft_set`, design §6.1), so a decision someone else made meanwhile, or a
+newer draft, is refused (409 `edit_conflict`, `draft_changed`) and the typed text stays in the form. The buttons follow
+the service's rules: an approved criterion offers Withdraw instead of Approve, a rejected one does not offer Reject
+again, and a submission whose draft set is not usable offers no decisions. "Approve all criteria as drafted" appears when every
+draft is ready and nothing is decided, and names the draft set shown. On the list, "Approve unchanged drafts" asks first,
+then says how many were approved and how many are left. Past review (queued, written, out of date) the buttons are gone.
+Every change is a POST with the session's CSRF token in `X-LearnOps-CSRF` (SEC-09): the page reads it from
+`/api/session` as `csrf_token`; without it the page says it cannot save and sends nothing.
+
+**Status page** (`#/jobs`; PRD UI-04, design §6.1): "Fetch submissions from Moodle" queues a fetch (or says one is
+already waiting); the course's 50 newest jobs with their status, attempts, start time, the worker's last heartbeat, the
+reason of a failure and a link to the submission; Cancel for a job that is still waiting; Refresh. Everything comes from
+the service, so the page can be left and opened again.
+
+```
+cd modules/grading/frontend
+npm ci --ignore-scripts      # from the lock file
+npm run dev                  # http://localhost:5173, against a fake service with made-up data (dev/fakeApi.ts)
+GRADING_FAKE_ROLE=learner npm run dev   # the refusal a learner sees
+npm test; npm run lint; npm run typecheck; npm run build   # what CI runs (with format:check and audit)
+```
+
+The build goes to `frontend/dist/`, relative links throughout, meant to be served at `<prefix>/app/` with the service's
+routes at `<prefix>/api/`. The routes it calls are in the service on `main` (read, preview, bulk approve, decisions,
+`csrf_token`, job list). **Not yet:** serving the build from `grading.web` (after `libs/page_server`). Undo: the pages change nothing; delete `frontend/`.
 
 ## Tests
 

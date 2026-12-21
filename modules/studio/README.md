@@ -754,8 +754,9 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
 - **Strings** are all in `src/strings.ts` (UI-07), including the page title and the message for a browser
   without JavaScript.
-- **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the Node step in
-  `.github/workflows/ci.yml` still names Video's folder; a Studio step needs the guide's approval of that file.
+- **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the `checks` job runs
+  `npm ci`, the vulnerability scan, format check, lint, type check, tests and build for these pages, as it does for
+  Video's.
 - **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
   browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
   reader (UI-03), the load time.
