@@ -3609,8 +3609,8 @@ Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: A
 Design §3.1, §6.1, §6.4; PRD C3.11 (flags only, never a decision). Tests in
 `modules/grading/tests/test_web_flag_route.py` (fakes), `test_web_flag_route_postgres.py`,
 `test_web_review_route_postgres.py` and `test_grading_app_role_postgres.py` (PostgreSQL 16; skipped unless
-`TEST_DATABASE_URL` names an empty database). **Not here yet:** the matched files and line ranges of a flag,
-and its page.
+`TEST_DATABASE_URL` names an empty database). **Not here yet:** the matched files and line ranges of a flag.
+Its page: see "the review pages, part 4" below.
 
 | Requirement | Test | Notes | Level |
 |---|---|---|---|
@@ -3618,6 +3618,21 @@ and its page.
 | FR-G-04, design §6.1, §6.4, OPS-06: an acknowledgement is recorded once with its audit entry, or not at all; another course's flag is 404 | `test_a_flag_is_acknowledged_once`, `test_another_courses_flag_is_not_found`, `test_without_its_audit_entry_nothing_is_acknowledged`, `test_a_refused_acknowledgement_says_why`, `test_an_acknowledgement_says_which_flag_and_when`, `test_the_audit_entry_holds_who_where_and_the_flag_only` | Undo in the module README (an administrator) | Apply |
 | SEC-02, SEC-09, UI-05: a bad flag id, a missing CSRF token, another site or another course is refused with a message; no database is a 503 | `test_a_flag_id_that_cannot_exist_is_not_found`, `test_an_acknowledgement_not_from_the_tools_page_is_refused`, `test_another_course_is_not_found_and_nothing_is_acknowledged`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks` | | Apply |
 | Design §5.3: the application role may set only who and when on a flag, never its score or pair | `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_role_is_refused`, `test_a_mentor_acknowledges_a_flag_as_the_role` | | Apply |
+
+## Grading: the review pages, part 4, similarity flags (`modules/grading/frontend`), Release 4
+
+FR-G-04 in part, FR-G-05 in part, FR-G-07 in part, design §6.1, PRD C3.11 (a flag is never a decision), SEC-09,
+UI-05. Tests run with vitest against the fake service (`dev/fakeApi.ts`, made-up data). The `similar` bulk-approve
+skip is shown once the service sends it.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The list counts open flags under "Needs attention", not acknowledged ones | FR-G-04, C3.4 | `similarity.test.tsx`: `counts open flags under Needs attention, and not acknowledged ones` |
+| A submission lists each flag with kind, score, threshold and a link to the other one, and says it is no plagiarism decision | FR-G-04, C3.11 | `similarity.test.tsx`: `lists each flag with its kind, score and the other submission, and says it is no decision` |
+| Only an open flag has the button; acknowledging sends the CSRF token and changes nothing else | FR-G-04, SEC-09 | `similarity.test.tsx`: `offers the button only for a flag nobody has looked at`, `acknowledges with the CSRF token, then shows the flag as looked at` |
+| A flag already acknowledged elsewhere shows the service's message | UI-05 | `similarity.test.tsx`: `shows the service's message when the flag was already acknowledged` |
+| Bulk approval says how many were left for an open similarity flag | FR-G-07 | `decide.test.tsx`: `approves the clean submissions and says how many are left` |
+
 ## Grading: the review pages, part 5, assignment confirmation (`modules/grading/frontend`), Release 4
 
 FR-G-01 in part (a mentor confirms once which B1 assignment each Moodle assignment is; guide, #186), design §4.1,

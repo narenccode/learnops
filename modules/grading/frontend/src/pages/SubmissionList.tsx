@@ -62,7 +62,8 @@ function Table({ data }: { data: SubmissionPage }) {
 }
 
 function Row({ row }: { row: SubmissionRow }) {
-  const attention = row.flagged + row.unavailable > 0;
+  const similar = row.similar ?? 0;
+  const attention = row.flagged + row.unavailable + similar > 0;
   return (
     <tr>
       {/* data-label names the column on a phone, where each row is shown as a card (UI-02). */}
@@ -80,7 +81,7 @@ function Row({ row }: { row: SubmissionRow }) {
         )}
       </td>
       <td data-label={strings.columnFlags} className={attention ? "attention" : undefined}>
-        {strings.flags(row.flagged, row.unavailable)}
+        {strings.flags(row.flagged, row.unavailable, similar)}
       </td>
       <td data-label={strings.columnState}>
         {strings.states[row.state] ?? row.state}
@@ -128,7 +129,11 @@ function ApproveUnchanged({ course, onDone }: { course: string; onDone: () => vo
         `courses/${encodeURIComponent(course)}/approve-unchanged`,
       );
       const left = Object.values(answer.skipped).reduce((sum, n) => sum + n, 0);
-      setDone(strings.bulkDone(answer.approved, left));
+      const similar = answer.skipped.similar ?? 0;
+      setDone(
+        strings.bulkDone(answer.approved, left) +
+          (similar > 0 ? ` ${strings.bulkSimilar(similar)}` : ""),
+      );
       setAsking(false);
       onDone();
     } catch (error) {

@@ -83,6 +83,16 @@ const REFUSALS: Record<string, [number, string, string]> = {
     "This submission was not found for the current course.",
     "Go back to the submission list of the course you opened the grading assistant from.",
   ],
+  flag_not_found: [
+    404,
+    "This similarity flag was not found for the current course.",
+    "Open the submission again from the course you launched the grading assistant from.",
+  ],
+  flag_already_acknowledged: [
+    409,
+    "This similarity flag was already acknowledged.",
+    "Nothing more is needed. Reload the submission to see who acknowledged it and when.",
+  ],
   assignment_not_found: [
     404,
     "This assignment is not in the course's list, so nothing was confirmed.",
@@ -121,6 +131,51 @@ function refused(code: string): FakeAnswer {
 }
 
 const APPROVED = ["approve", "edit"];
+
+interface FakeFlag {
+  flag: string;
+  kind: string;
+  score: number;
+  threshold: number;
+  a: number; // row indexes of the pair
+  b: number;
+  acknowledged_at: string | null;
+}
+
+/** Made-up similarity flags (FR-G-04): user 9001 has one open and one already looked at; users 9012 and
+ * 9016 are both clean, so bulk approval leaves them out until the flag is acknowledged. */
+function fakeFlags(): FakeFlag[] {
+  const flag = (n: number) => `22222222-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  return [
+    {
+      flag: flag(1),
+      kind: "report",
+      score: 0.91,
+      threshold: 0.8,
+      a: 1,
+      b: 3,
+      acknowledged_at: null,
+    },
+    {
+      flag: flag(2),
+      kind: "code",
+      score: 0.86,
+      threshold: 0.85,
+      a: 5,
+      b: 1,
+      acknowledged_at: "2026-12-19T09:30:00Z",
+    },
+    {
+      flag: flag(3),
+      kind: "report",
+      score: 0.88,
+      threshold: 0.8,
+      a: 12,
+      b: 16,
+      acknowledged_at: null,
+    },
+  ];
+}
 
 /** Made-up assignments of the course as a fetch saw them: one confirmed, one to confirm, one that
  * cannot be graded here. */
@@ -348,6 +403,7 @@ export class FakeService {
   private readonly rows: SubmissionRow[];
   private readonly decisions = new Map<string, Map<string, Decision>>();
   private readonly jobs: Job[] = fakeJobs();
+  private readonly flags: FakeFlag[] = fakeFlags();
   private readonly assignments: CourseAssignment[] = fakeAssignments();
   private events = 0;
 
@@ -380,7 +436,29 @@ export class FakeService {
       draft_set: draftSet,
       criteria,
       preview: preview(criteria),
+      similarity: this.flags
+        .filter((f) => f.a === index || f.b === index)
+        .sort((x, y) => y.score - x.score)
+        .map((f) => {
+          const other = this.rows[f.a === index ? f.b : f.a];
+          return {
+            flag: f.flag,
+            kind: f.kind,
+            score: f.score,
+            threshold: f.threshold,
+            other_version: other?.version ?? "",
+            other_learner: other?.learner ?? 0,
+            other_state: other?.state ?? "",
+            acknowledged_at: f.acknowledged_at,
+          };
+        }),
     };
+  }
+
+  /** The row's similarity flags no mentor has acknowledged yet. */
+  private similar(index: number): number {
+    return this.flags.filter((f) => (f.a === index || f.b === index) && f.acknowledged_at === null)
+      .length;
   }
 
   /** One decision, by the service's rules (decision_route.py): the refusal code, or null when saved. */
@@ -427,6 +505,7 @@ export class FakeService {
     if (row.state === "stale") return "stale";
     if (PAST_REVIEW.includes(row.state)) return "past_review";
     if ((this.decisions.get(row.version)?.size ?? 0) > 0) return "already_decided";
+    if (this.similar(index) > 0) return "similar";
     const drafts = criteriaFor(index).map((c) => c.draft);
     if (drafts.some((d) => d === null || d.status === "unavailable")) return "unavailable";
     if (drafts.some((d) => d?.status === "flagged")) return "flagged";
@@ -522,7 +601,9 @@ export class FakeService {
           page,
           page_size: PAGE_SIZE,
           total: this.rows.length,
-          submissions: this.rows.slice(start, start + PAGE_SIZE),
+          submissions: this.rows
+            .slice(start, start + PAGE_SIZE)
+            .map((row, i) => ({ ...row, similar: this.similar(start + i) })),
         },
       };
     }
@@ -540,6 +621,14 @@ export class FakeService {
         }
       });
       return { status: 200, body: { approved: versions.length, versions, skipped } };
+    }
+    const ack = new RegExp(`^${base}/flags/([^/]+)/acknowledge$`).exec(pathname);
+    if (method === "POST" && ack !== null) {
+      const found = this.flags.find((f) => f.flag === ack[1]);
+      if (found === undefined) return refused("flag_not_found");
+      if (found.acknowledged_at !== null) return refused("flag_already_acknowledged");
+      found.acknowledged_at = "2026-12-19T10:00:00Z";
+      return { status: 200, body: { flag: found.flag, acknowledged_at: found.acknowledged_at } };
     }
     if (method === "GET" && pathname === `${base}/assignments`) {
       return { status: 200, body: { assignments: this.assignments } };
