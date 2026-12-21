@@ -720,10 +720,14 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
 ## Model service (lab candidate, decision 0032)
 
 `compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
-`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default** and **NOT VERIFIED**: the image
-was built once on the lab on 2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt on the lab the same day, and the rebuild passed, see below) but the service has not been started, and nothing calls it yet (the
-transport for the `local` model provider is a separate pull request). The three gates of the decision (resources, prompt and text handling, network) must be `VERIFIED` before any real
-transcript is sent; until then only a made-up transcript is used.
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default**. The image was built on the lab on
+2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt the same day, and the rebuild passed, see below),
+and the service was started and exercised on the lab on 19 and 21 December with **made-up text only**: the 30,000-token call, both
+services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
+The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
+review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
+request), and no real transcript is sent until the peer has confirmed the gates.
 
 ```
 docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
