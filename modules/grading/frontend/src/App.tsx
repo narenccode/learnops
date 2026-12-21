@@ -1,10 +1,46 @@
+import { readSession } from "./api";
+import { Problem } from "./pages/Problem";
+import { SubmissionList } from "./pages/SubmissionList";
+import { useLoad } from "./pages/useLoad";
+import { useRoute } from "./router";
 import { strings } from "./strings";
 
-// Placeholder for the first pull request of the review pages: the pages and the router arrive in the next one.
 export function App() {
+  const route = useRoute();
+  // The course comes from the session the Moodle launch made, never from the address (design §6.1). A
+  // learner is refused by the service ("not available in this version", EXT-07) and sees only that.
+  const session = useLoad(readSession, []);
   return (
-    <main id="content">
-      <h1>{strings.appName}</h1>
-    </main>
+    <>
+      <a className="skip-link" href="#content">
+        {strings.skipToContent}
+      </a>
+      <header className="page-header">
+        <h1>{strings.appName}</h1>
+        {session.status === "ready" && (
+          <>
+            {session.data.course.title !== null && (
+              <p className="course">{session.data.course.title}</p>
+            )}
+            <nav aria-label={strings.appName}>
+              <a
+                href="#/submissions"
+                aria-current={route.page === "submissions" ? "page" : undefined}
+              >
+                {strings.navSubmissions}
+              </a>
+            </nav>
+          </>
+        )}
+      </header>
+      <main id="content" className="page-main">
+        {session.status === "loading" && <p>{strings.loading}</p>}
+        {session.status === "failed" && <Problem message={session.message} hint={session.hint} />}
+        {session.status === "ready" && route.page === "submissions" && (
+          <SubmissionList course={session.data.course.id} page={route.number} />
+        )}
+        {session.status === "ready" && route.page === "missing" && <p>{strings.notFound}</p>}
+      </main>
+    </>
   );
 }
