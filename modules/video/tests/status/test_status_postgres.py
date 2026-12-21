@@ -227,3 +227,18 @@ def test_a_programming_error_in_the_store_factory_is_not_swallowed(db: Any) -> N
         PostgresLessons(lambda: psycopg.connect(URL, autocommit=True), buggy).get(
             MENTOR, lesson_id
         )
+
+
+def test_the_last_bbb_poll_is_the_one_row_the_poller_keeps(db: Any) -> None:
+    assert lessons().bbb_last_poll() is None
+    db.execute(
+        "INSERT INTO video.job (kind, state, max_attempts, finished_at) "
+        "VALUES ('bbb_poll', 'succeeded', 1, '2026-12-19T10:30:00+00:00')"
+    )
+    polled = lessons().bbb_last_poll()
+    assert polled is not None and polled.isoformat().startswith("2026-12-19T10:30:00")
+    db.execute(  # a failed or running poll row is not "the last successful poll"
+        "INSERT INTO video.job (kind, state, max_attempts, finished_at) "
+        "VALUES ('bbb_poll', 'failed', 1, '2026-12-20T00:00:00+00:00')"
+    )
+    assert lessons().bbb_last_poll() == polled

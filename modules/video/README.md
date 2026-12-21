@@ -588,6 +588,7 @@ service answers:
 
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `GET /bbb-poll`: `{"last_poll": <UTC time or null>}`, when the BigBlueButton poller last finished a poll without error.
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
@@ -801,7 +802,10 @@ after the third the recording is **given up on** and left alone, and its part-wr
   every recording is left until something does.
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
-- **Not built:** showing the last poll on the status page.
+- **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
+  read from that row by `GET /bbb-poll` (any signed-in mentor or administrator; one time for the whole site, no course data).
+  Seen on the lab on 21 Dec 2026 through the gateway, signed in as a mentor: the list says nothing has been checked yet and
+  `GET /bbb-poll` answers `{"last_poll":null}`. The state with a time was not seen: it needs a finished poll (waits for the BBB fix).
 
 **As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
 default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and
