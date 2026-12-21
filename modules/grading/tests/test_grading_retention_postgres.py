@@ -67,6 +67,7 @@ def db(database: Any) -> Any:
         "grading.job",
         "grading.submission_excerpt",
         "grading.draft_set",
+        "grading.similarity_flag",
         "grading.similarity_fingerprint",
         "grading.submission_version",
         "grading.marking_table_snapshot",
@@ -212,8 +213,8 @@ def test_expired_excerpts_and_old_check_results_are_deleted_and_the_rest_kept(
     code, out, err = run(db)
     assert (code, err) == (0, "")
     assert (
-        "Deleted 1 report excerpt(s), 1 check result(s) and 0 similarity fingerprint(s), and emptied"
-        in out
+        "Deleted 1 report excerpt(s), 1 check result(s), 0 similarity fingerprint(s) and 0 similarity "
+        "flag(s), and emptied" in out
     )
     assert (count(db, "submission_excerpt"), count(db, "submission_check")) == (1, 1)
     # The versions and their check runs (ids only) stay: they are under the project retention.
@@ -224,15 +225,47 @@ def test_old_similarity_fingerprints_are_deleted_and_fresh_ones_kept(db: Any) ->
     fingerprint(db, days_ago=31)
     fingerprint(db, days_ago=29)
     code, out, _ = run(db, "--dry-run")
-    assert code == 0 and "1 similarity fingerprint(s) are due" in out
+    assert (
+        code == 0
+        and "1 similarity fingerprint(s) and 0 similarity flag(s) are due" in out
+    )
     code, out, _ = run(db)
-    assert code == 0 and "1 similarity fingerprint(s), and emptied" in out
+    assert (
+        code == 0 and "1 similarity fingerprint(s) and 0 similarity flag(s), and" in out
+    )
     assert count(db, "similarity_fingerprint") == 1
     assert [row[1:4] for row in audit(db)] == [
         ("retention.deleted", "grading.similarity_fingerprint", 1)
     ]
     # The versions stay: they are under the project retention.
     assert count(db, "submission_version") == 2
+
+
+def flag(db: Any, days_ago: int) -> None:
+    first, second = sorted([version(db), version(db)])
+    db.execute(
+        "INSERT INTO grading.similarity_flag (version_a, version_b, score, threshold, kind, "
+        "method_version, created_at) VALUES (%s, %s, 0.9, 0.4, 'report', 'winnow1-k7-w4', "
+        "now() - make_interval(days => %s))",
+        (first, second, days_ago),
+    )
+
+
+def test_old_similarity_flags_are_deleted_and_fresh_ones_kept(db: Any) -> None:
+    flag(db, days_ago=31)
+    flag(db, days_ago=29)
+    code, out, _ = run(db, "--dry-run")
+    assert (
+        code == 0
+        and "0 similarity fingerprint(s) and 1 similarity flag(s) are due" in out
+    )
+    code, out, _ = run(db)
+    assert code == 0 and "1 similarity flag(s), and emptied" in out
+    assert count(db, "similarity_flag") == 1
+    assert [row[1:4] for row in audit(db)] == [
+        ("retention.deleted", "grading.similarity_flag", 1)
+    ]
+    assert count(db, "submission_version") == 4
 
 
 def test_each_deletion_is_audited_with_the_table_count_and_cutoff_only(db: Any) -> None:
@@ -286,6 +319,7 @@ def test_a_large_backlog_is_deleted_in_batches_each_audited(db: Any) -> None:
         "submission_excerpt": 0,
         "submission_check": 5,
         "similarity_fingerprint": 0,
+        "similarity_flag": 0,
         "job": 0,
     }
     assert [row[3] for row in audit(db)] == [2, 2, 1]
@@ -309,8 +343,8 @@ def test_dry_run_counts_what_is_due_and_deletes_nothing(db: Any) -> None:
     code, out, err = run(db, "--dry-run")
     assert (code, err) == (0, "")
     assert (
-        "Dry run: 1 report excerpt(s), 2 check result(s) and 0 similarity fingerprint(s) are due"
-        in out
+        "Dry run: 1 report excerpt(s), 2 check result(s), 0 similarity fingerprint(s) and 0 "
+        "similarity flag(s) are due" in out
     )
     assert "Nothing was changed" in out
     assert (

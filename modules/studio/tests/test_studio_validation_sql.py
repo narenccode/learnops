@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from media_storage.local import LocalStore
 
+from studio.validations import read_validation
 from studio import messages, validations
 from studio.config import Settings
 from studio.logs import configure_logging
@@ -264,3 +265,11 @@ def test_the_checker_rules_do_not_run_on_a_package_that_fails_b1(world: World) -
     world.run()
     result = world.state(made.current.id)[1]
     assert result["rules_ran"] is False and result["findings"] == []
+
+
+def test_the_recorded_result_can_be_read_back(world: World) -> None:
+    made = world.stored()
+    assert read_validation(world.db, made.current.id) == ("queued", None)
+    world.run()
+    state, result = read_validation(world.db, made.current.id)
+    assert state == "done" and result is not None and result["ok"] is True

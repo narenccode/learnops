@@ -70,7 +70,11 @@ def test_nothing_forbidden_is_granted() -> None:
         "grading.submission_excerpt",
         "grading.submission_check",
         "grading.similarity_fingerprint",
-    }  # retention only
+        "grading.course_assignment",
+        "grading.similarity_flag",
+    }  # retention, and the fetch replacing a course's saved assignment list
+    # A confirmation is added once and never changed or deleted by the role.
+    assert table_grants["grading.assignment_key"] == ["SELECT, INSERT"]
 
 
 def test_the_role_can_log_in_and_nothing_more() -> None:

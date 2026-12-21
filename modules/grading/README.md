@@ -192,9 +192,33 @@ local server with a certificate authority made for the test.
 ## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
 
 `grading/similarity/fingerprint.py` computes report fingerprints and the pair score. The fetch worker stores each
-new version's report fingerprint (below); a similarity worker that compares them and writes flags comes in a later
-pull request. It imports only the standard library, so the sandbox can copy it unchanged when code fingerprints
-are added.
+new version's report fingerprint (below), and the similarity worker compares them and writes flags. It imports
+only the standard library, so the sandbox can copy it unchanged when code fingerprints are added.
+
+### The similarity worker (FR-G-04; design §3.1, §5.3; Q49 and Q68, decided by the guide on 20 Dec 2026)
+
+```
+PYTHONPATH=../../libs python -m grading.worker similarity             # run until stopped
+PYTHONPATH=../../libs python -m grading.worker similarity --dry-run   # how many jobs it would claim
+PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings and its tables answer
+```
+
+- **When:** the fetch worker queues one `similarity` job for each assignment that gained a version, in the same
+  transaction (key `similarity:<site>:<course>:<assignment>:<method_version>:<run>`, so once per fetch run).
+- **The cohort** (Q68): the current version of each learner of that site, course and assignment; never a `stale`
+  version, and never two versions of one learner. Above `GRADING_SIMILARITY_MAX_COHORT` (200 by default, Q49)
+  the job fails with `cohort_too_large` and the cohort is "not checked".
+- **What it stores:** for each kind (report now; code once the sandbox stores code fingerprints), every pair of
+  `ok` fingerprints of the current method is scored: the larger of the two containment ratios. A pair at or above
+  that kind's threshold gets one `grading.similarity_flag` row (scores and ids only, the smaller version id first),
+  written with the lease checked. A pair already flagged keeps its row and the mentor's acknowledgement. A
+  version with no usable fingerprint is left out and shows "not checked", never "no similarity".
+- **Wording:** a flag is "similar to", an indicator for the mentor; never a finding (PRD §C3.11).
+- **Never:** reaches Moodle, a model or a sandbox; reads learner text (only hashes); logs anything but counts.
+- **Undo** (a test or lab database only): flags are only shown to mentors, so stopping the worker is enough; to
+  remove one course's flags, `DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM
+  grading.submission_version WHERE site_id = 'moodle53' AND moodle_course_id = <id>);`. The next fetch run that
+  adds a version compares again.
 
 - **Reports:** words, case-folded; spacing and punctuation do not count.
 - **Code:** not yet; code fingerprints come in the next pull request.
@@ -211,7 +235,7 @@ most 1. **Undo:** nothing is stored by this code; remove the settings to go back
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
-tables for what a fetch stores (`assignment_key`, `marking_table_snapshot`, `submission_version`,
+tables for what a fetch stores (`assignment_key`, `course_assignment`, `marking_table_snapshot`, `submission_version`,
 `submission_excerpt`) and for check results (`check_run`, `submission_check`; filled by the fetch and the http_check worker), drafts,
 the mentor's approval events and write attempts (`draft_set`, `draft`, `approval` (append-only), `write_attempt`;
 nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python -m db_migrate up`, undo `down grading`). See
@@ -219,10 +243,11 @@ nothing fills them yet), applied by the shared runner `libs/db_migrate` (`python
 
 **Application role** ([db/grading_app_role.sql](db/grading_app_role.sql), design §5.3): one login role,
 `grading_app`, for the web service, the workers and the commands, with only the privileges their code uses.
-Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` can be
-deleted from (retention); `approval` is insert-only; updates are allowed column by column (a job's status
-and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`); `assignment_key`
-and `shared.course_link` are read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
+Every Grading table is reached through it, but only `submission_excerpt` and `submission_check` (retention)
+and `course_assignment` (each fetch replaces a course's list) can be deleted from; `approval` is insert-only; updates are allowed column by column (a job's status
+and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a similarity flag's acknowledgement, a saved
+assignment's name, status, maximum grade, criteria and `seen_at`); `assignment_key` is insert-only (a
+confirmation is made once; an administrator undoes it); `shared.course_link` is read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
 insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
 TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
 model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
@@ -287,8 +312,14 @@ claims one due job of its handlers' types at a time and calls its handler.
 with the rules of `grading fetch` and stores, per assignment, in one transaction:
 - **Only assignments a mentor has confirmed** (`grading.assignment_key`: the `cmid` is a B1 assignment; guide,
   #186). Moodle does not give the service account the assignment's idnumber, so an unconfirmed assignment
-  is counted and nothing more of it is read. Nothing fills `assignment_key` yet: the confirmation page comes
-  later, so today a fetch stores nothing unless a row is added by hand on a test database.
+  is counted and nothing more of it is read. A mentor confirms each assignment once with
+  `POST /api/courses/{course}/assignments/{cmid}/confirm` (section "Web service"); the page that calls it
+  comes with the review pages.
+- **The course's assignment list** (`grading.course_assignment`), first and in its own transaction: every
+  assignment the fetch saw, confirmed or not, with its name, the fetch's status for it, its maximum grade and
+  its number of criteria. Course structure only. Each fetch replaces the course's list; an assignment gone
+  from Moodle leaves it, and its confirmation stays in `assignment_key`. The confirmation page reads this
+  list, because the web service never calls Moodle.
 - its marking table once per SHA-256 of the parsed table (`marking_table_snapshot`);
 - one `submission_version` per submitted, unreleased submission, keyed `<attempt number>:<time modified>`:
   the same version is stored once (a job may run more than once); a resubmission is a new row, and older
@@ -302,10 +333,13 @@ an unknown course or site) fails it with a stable code. Each new version also ke
 (below) and its report's similarity fingerprint: word shingles of the full report text, computed in memory, stored
 in `grading.similarity_fingerprint` as hashes with line numbers only (`kind` `report`, `method_version` from
 `GRADING_SIMILARITY_K` and `_WINDOW`); a report too short for one shingle is stored as `not_checked`, and no
-report stores nothing. A wrong similarity setting stops the worker at the start. Each new version's next job is
+report stores nothing. A new version also queues its cohort's similarity job (above). A wrong similarity
+setting stops the worker at the start. Each new version's next job is
 queued in the same transaction: an `http_check` job when its marking table has an `http_ok` check and the
 submission a demo link (the draft follows it); otherwise the `draft` job itself (a missing demo link is stored as
 the check's result first). **Undo** of what a fetch stored, for one course (a test or lab database only):
+`DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM grading.submission_version WHERE
+site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.similarity_fingerprint WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
 site_id = 'moodle53' AND moodle_course_id = <id>);` then
 `DELETE FROM grading.submission_excerpt WHERE version_id IN (SELECT id FROM grading.submission_version WHERE
@@ -357,15 +391,15 @@ PYTHONPATH=../../libs python -m grading.retention --check     # settings and dat
 - **What it deletes:** report excerpts whose `expires_at` has passed (each keeps the expiry it was stored with,
   so changing the setting later does not shorten or lengthen it), and check results with their evidence
   (`grading.submission_check`) older than `GRADING_RETENTION_DAYS`. The check runs stay: they hold ids only.
-  Similarity fingerprints (`grading.similarity_fingerprint`) older than the same period, as the data map says.
+  Similarity fingerprints (`grading.similarity_fingerprint`) and flags (`grading.similarity_flag`) older than the
+  same period, as the data map says.
 - **What it empties (Q72, decided by the guide):** the payload of a job that ended (`done`, `failed`,
   `cancelled`) before the cutoff: the learner's demo link or repository URL. `requested_by` (a mentor's
   pseudonymous id, or a command name) is cleared with it. The job row stays with its ids, type, site and
   course, status, attempts, error code and times, so `check_run.job_id` and the audit trail stay valid. A queued or running job is never touched, and a row a worker holds is left for the
   next run. Audited as `retention.payload_cleared`.
 - **What it never touches:** versions, drafts, approvals, write attempts and the job rows themselves. They keep the project
-  retention in the data map (the guide, Q34). Similarity flags are not written yet; their retention comes with
-  the similarity worker.
+  retention in the data map (the guide, Q34).
 - **How:** one cutoff for the whole run, read from the database clock; 1000 rows per transaction, each batch with
   its `shared.audit_log` entry (`system:grading-retention`, `retention.deleted`, the table, the count and the
   cutoff in UTC; never text). A run with nothing due writes no audit entry.
@@ -565,8 +599,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
 - **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
   course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
   version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
-  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), and how many criteria are flagged
-  or unavailable. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
+  draft set's status (a discarded set is never shown), its total (only when every criterion has a score), how many criteria are flagged
+  or unavailable, and `similar`: how many similarity flags of the version no mentor has acknowledged yet. A page that is not a whole number from 1 is refused with `bad_page`, without repeating it.
 - **`GET /api/courses/{course}/submissions/{version}`**: per criterion, its name, points and full-marks text;
   the draft (score, status, flags, evidence with quotes, feedback); its check results; and the current
   decision (the latest approval event: id, action, score, feedback), whose id a decision sends back as
@@ -576,6 +610,9 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   a draft set the write would not use (only an `ok` set is written). Opening it is audited as `submission.view` (ids only; an access event, design §6.4).
   Another course's or site's version is 404 `submission_not_found`. Evidence quotes and feedback are
   learner-originated or model-written: they are returned as JSON data and the page escapes them (§9.5).
+  **`similarity`**: the version's similarity flags from either side of the pair (FR-G-04, design §3.1): flag
+  id, kind, score, threshold, the other version, its learner's Moodle user id and state, and when a mentor
+  acknowledged it (never who). A flag is an indicator to look at, never a plagiarism decision (PRD C3.11).
   Both are read-only (the view writes only its audit entry) and not cached.
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
@@ -615,6 +652,38 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
   `grading write`: cancel the queued job (the cancel route above) and set the version back to `approved`.
+- **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
+  `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
+  `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
+  the review view shows is marked `discarded` (reason `redraft`; its drafts and approval events stay, in
+  history); a new check run copies that draft's check results with their original times; the version goes back
+  to `checked`; one `draft` job is queued for the new run; and one `redraft` audit entry (ids only) is written.
+  The demo link is not tested again (only the finished job's payload held it, and retention empties it): a
+  new fetch re-tests it. Answers 202 with the version, job and check run. Refused, with nothing changed:
+  `submission_not_found` (404) and `redraft_not_allowed` (409: another state, including a second click
+  before the new draft is done, or a write queued or done). **Undo:** nothing is deleted, so the history
+  needs none; to stop the new draft before it runs, cancel its job (`POST .../jobs/{id}/cancel`); the version
+  then waits without a shown draft set until the next redraft or fetch.
+- **`GET /api/courses/{course}/assignments`** and **`POST /api/courses/{course}/assignments/{cmid}/confirm`**
+  (FR-G-01; design §4.1, §6.1, Q71; `web/assignment_route.py`): the list is the course's assignments as the
+  last fetch saw them (`cmid`, name, status, maximum grade, number of criteria, when seen), each with its
+  confirmed B1 `idnumber` and when, or `null`; never who confirmed it. The confirmation, with the CSRF check,
+  takes `{"b1_idnumber": "..."}` in the B1 form (lower-case letters and digits separated by single hyphens,
+  at most 100 characters) and stores the pair and one `assignment.confirm` audit entry (ids only) together.
+  Refused, with nothing changed: `assignment_not_found` (404; not in the course's list), `bad_idnumber` (400),
+  `assignment_already_confirmed` and `idnumber_already_confirmed` (409; a confirmation is made once, and one
+  B1 assignment is never two Moodle assignments). The list of the course's B1 assignments comes to the page
+  from Studio's route, not through this service, so only the form of the `idnumber` is checked here.
+  **Undo** (an administrator, with the database owner's account; the application role never deletes a pair):
+  `DELETE FROM grading.assignment_key WHERE site_id = 'moodle53' AND moodle_course_id = <id> AND cmid = <cmid>;`.
+  Versions already fetched keep the `idnumber` they were stored with.
+- **`POST /api/courses/{course}/flags/{flag}/acknowledge`** (FR-G-04; design §3.1, §6.1; `web/flag_route.py`):
+  with the CSRF check, records that a mentor looked at a similarity flag: who (the LTI `sub`) and when, once,
+  with one `flag.acknowledge` audit entry (ids only) in the same transaction. Nothing else changes: the flag
+  stays shown, and no draft, decision or grade moves. Bulk approve is not changed by it. Refused, with nothing
+  changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
+  **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
+  `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
 - **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
@@ -705,7 +774,7 @@ worker; `compose.yaml` picks the command. From the repository root, with the set
 
 ```text
 docker compose build grading-web
-docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write
+docker compose up -d grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity
 docker compose ps                     # each shows healthy within about a minute
 docker compose logs grading-worker-fetch
 ```
@@ -716,13 +785,14 @@ docker compose logs grading-worker-fetch
 - **`grading-web`** listens on 8030 inside the container, published on `127.0.0.1:${GRADING_WEB_PORT}` only;
   the reverse proxy's `/grading/` route decides what is public. Its health check is `GET /health`.
 - **One worker per job kind**: fetch and write call Moodle and get the Moodle settings; http_check calls only
-  learners' demo links and gets none; draft is the only one with the model settings and is **off** unless
+  learners' demo links and gets none; similarity compares fingerprints in the database and gets none, but gets the
+  similarity settings (the fetch gets the same `GRADING_SIMILARITY_K` and `GRADING_SIMILARITY_WINDOW`); draft is the only one with the model settings and is **off** unless
   started with `docker compose --profile model up -d grading-worker-draft`, once the model is set up. A worker's
   health check is `python -m grading.worker_health <kind>`: healthy while this container's heartbeat is less than
   120 s old. It reads one row and never calls Moodle or the model (the full `--check` would call Moodle every
   30 s while jobs wait).
 - **Number settings** (`GRADING_JOB_LEASE_S`, `GRADING_JOB_MAX_ATTEMPTS`, `GRADING_RETENTION_DAYS`,
-  `GRADING_EXCERPT_MAX_CHARS_REPORT`) refuse an empty value, so Compose passes the code's defaults when `.env`
+  `GRADING_EXCERPT_MAX_CHARS_REPORT`, the `GRADING_SIMILARITY_*` settings) refuse an empty value, so Compose passes the code's defaults when `.env`
   leaves them out.
 - **A lab Moodle with a private CA** (the 5.3 lab): set `GRADING_MOODLE_CA_FILE` to the CA certificate on the
   host and add `-f modules/grading/compose.lab-ca.yaml` after `-f compose.yaml`. Only the fetch and write
@@ -732,7 +802,7 @@ docker compose logs grading-worker-fetch
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
   and a fetch health check in the same container failed; `docker compose config` accepted both files.
   **NOT VERIFIED:** on the tools host, behind the gateway, and the fetch and write workers against Moodle.
-- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write`
+- **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
   is removed with the SQL in the sections above.
