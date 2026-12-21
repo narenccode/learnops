@@ -15,7 +15,8 @@ Two time limits, kept apart on purpose:
 No retry, no fallback and no key here (the network boundary is the protection, decision 0032): a
 failure raises a TransportError whose class name is all that is kept. Its text never holds the address,
 the prompt, the inputs or anything the server sent back (the provider only shows the class name).
-Not checked against a long real call yet; the tests use a fake HTTP server.
+Run against the real lab model with made-up text on 21 Dec 2026 (chapters 696 s, a 30,000-token prompt 39 min,
+decision 0032); not checked with real transcripts. The tests use a fake HTTP server.
 """
 
 from __future__ import annotations

@@ -4,7 +4,9 @@ Every AI call in LearnOps goes through this library (root `CLAUDE.md` rule 6, PR
 calls a provider SDK directly.
 
 **Status: partial FR-M-01 skeleton.** It is safe to build and test against with the fake provider.
-It cannot call a real model yet. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
+The local transport has been exercised against the lab model with made-up text (21 Dec 2026, see
+[Real server integration](#real-server-integration-local-transport-verified-on-the-lab-with-made-up-text-hosted-pending)); real
+recordings and real transcripts, and the hosted providers against real APIs, are still unverified. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
 (see [Speech interface](#speech-interface-fr-m-02-skeleton)): the call, the provider rules and the logging exist and
 are mock-tested; no real speech service is called.
 
@@ -61,7 +63,7 @@ Provider protocol: name, model, complete()    providers/base.py
 
 | Provider | Responsible for | State |
 |---|---|---|
-| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | The real transport is `model_transport.LlamaServerTransport` (below). Tested against a fake HTTP server; **NOT VERIFIED** on the lab model service |
+| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | The real transport is `model_transport.LlamaServerTransport` (below). Tested against a fake HTTP server; run against the lab model service on 21 Dec 2026 with made-up text (real transcripts not verified) |
 | `HostedProvider` | Passing the request to its transport. Cost is what the transport reports, `None` when it reports nothing, never 0 | Mock-tested. **Real API pending** |
 | `FakeProvider` | Deterministic answers and failures for tests | Test runs only |
 
@@ -312,7 +314,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 
 | Item | Waiting for |
 |---|---|
-| A run of the real local transport against the lab model service and a lecture-sized prompt (a 30,000-token prompt takes tens of minutes on the lab CPU), and the lab value of `MODEL_TIMEOUT_S` | Lab gate 2 run (decision 0032) |
+| Real recordings and real transcripts through the local transport (the 21 Dec 2026 lab run used made-up text only). | The peer's confirmation of decisions 0031 and 0032 |
 | Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
 | Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
