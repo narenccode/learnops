@@ -113,7 +113,7 @@ export function BuildsPage({ id }: { id: string }) {
       <h2 id="builds-title">{strings.buildsTitle}</h2>
       <p className="hint">{strings.buildsHelp}</p>
       <p className="actions">
-        <button type="button" onClick={build} disabled={asking}>
+        <button type="button" className="primary" onClick={build} disabled={asking}>
           {strings.buildNow}
         </button>
       </p>
@@ -121,7 +121,7 @@ export function BuildsPage({ id }: { id: string }) {
       {builds === null && problem === "" && <p role="status">{strings.loading}</p>}
       {builds !== null && builds.length === 0 && <p>{strings.buildsEmpty}</p>}
       {builds !== null && builds.length > 0 && (
-        <ul aria-live="polite">
+        <ul className="builds" aria-live="polite">
           {builds.map((item) => (
             <BuildRow key={item.id} build={item} />
           ))}

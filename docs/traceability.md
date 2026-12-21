@@ -3102,6 +3102,7 @@ panel, build and keyboard move are later pull requests.
 | The page has a title, a main area and a link to skip to it; its text comes from one strings file, including the title and the no-JavaScript message | UI-03, UI-07 | `frontend/src/App.test.tsx`, `frontend/src/htmlStrings.test.ts` |
 | The skip link moves keyboard focus to the content without changing the address, which names the page | UI-03 | `the skip link moves focus to the content and keeps the page's address` (`frontend/src/App.test.tsx`) |
 | A new address makes a new page, so another package's address shows that package | UI-05 | `going straight to another package's address shows that package, not the first` (`frontend/src/App.test.tsx`) |
+| One plain style for every page: header, cards, buttons and messages; text colours at least 4.5:1 | UI-01, UI-02, UI-03 | checked by hand, 21 December 2026: seven pages at 375, 683, 911, 1093 and 1366 px wide, contrast calculated (`frontend/src/styles.css`) |
 | The package list shows each package with its version and saved time (UTC), a labelled Open link, an empty-course message and the service's refusal as an alert | FR-S-02, UI-03, UI-05 | `frontend/src/App.test.tsx` |
 | A package page offers the zip only when it has a version; addresses name only a real id, anything else is "missing" | FR-S-02, SEC-05 | `frontend/src/App.test.tsx`, `frontend/src/router.test.ts` |
 | A change sends the session's CSRF token; the session address is relative so a path prefix is kept | SEC-09 | `frontend/src/api.test.ts` |
