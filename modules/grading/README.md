@@ -700,7 +700,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
   **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
   `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
-- **Not yet:** no pages. The Compose service is `grading-web` (section "Docker"). Settings: the queue's
+- The pages are in section "Review pages" and are built into the image (section "Docker"). The Compose service is `grading-web`. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
 
