@@ -690,7 +690,7 @@ result = model.run(
 ### B5.2 Providers
 
 - `local`: the lab LLM endpoint (default in the lab).
-- `hosted`: one hosted LLM API, through the provider's official SDK.
+- `hosted`: one hosted LLM API at a time, chosen from the supported providers (three or four popular ones) by `MODEL_PROVIDER` and `MODEL_NAME`, through that provider's official SDK. The vendor is a setting and the model is reported in `model_name`; operators can change both at any time. There is no automatic fallback: a failed provider gives a clear error that names the provider and the setting to change, and the call is never sent to another provider.
 - `fake`: a deterministic provider for automated tests that calls no model. The service refuses it unless an explicit test-only setting is on, and that setting is refused in the lab and in production.
 - Chosen by `MODEL_PROVIDER` and `MODEL_NAME`; keys from environment variables only.
 - Structured output is validated; on invalid output: one retry, then a clear error (never a silent partial result).

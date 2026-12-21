@@ -107,11 +107,12 @@ or the reverse, and no call can miss the shared log.
 Nothing here has talked to a real server. The lab isn't ready, so `local` and `hosted` are tested
 with mock transports only (`tests/mock_transport.py`). That proves the interface, not the servers.
 
-When the lab endpoint and the Q19 answers exist, add a class with the `complete()` of
+Q19 was decided on 21 Dec 2026: free API keys for the demo, three or four providers chosen by settings,
+one at a time, no automatic fallback (PRD B5.2). When the lab endpoint exists, add a class with the `complete()` of
 `LocalTransport` or `HostedTransport` that returns a `TransportReply` and raises on failure, then
 pass it to `create_provider()` at service start. `run()` and application code don't change. A hosted
-transport must use the provider's official SDK (PRD B5.2), and needs a licence check and the spending
-cap (PRD A15.5) settled first.
+transport must use the chosen provider's official SDK (PRD B5.2), with a licence check for each SDK; any
+paid use stays under the spending cap (PRD A15.5).
 
 ## Adding a task
 
