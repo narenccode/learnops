@@ -59,5 +59,9 @@ class BudgetExceeded(ModelError):
     """The hosted spend has reached MODEL_BUDGET_USD; nothing was sent (design §4.2)."""
 
 
+class CostCeilingUnknown(ModelError):
+    """A hosted call has no known worst-case cost (no prices are set); nothing was sent to the model."""
+
+
 class SpendSourceMissing(ModelError):
     """No spend source is configured outside a test run; nothing was sent to the model."""

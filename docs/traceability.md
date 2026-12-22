@@ -3790,7 +3790,7 @@ module's pending migrations, so on a shared database `--dry-run` comes first.
 ## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
 
 A hosted call is refused before it is sent when the recorded hosted spend, the calls already running in the process and the most
-this call can cost (its ceiling: input bytes and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
+this call can cost (its ceiling: the bytes of the text the transports send, a framing allowance and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
 never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
 `MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
 optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
@@ -3804,7 +3804,8 @@ Tests in `libs/model_interface/tests/test_budget.py`.
 | The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
 | A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
 | At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
-| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is input bytes plus the output limit; with no prices only the recorded spend is checked | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_input_bytes_and_the_most_the_model_may_write`, `test_without_prices_only_the_recorded_spend_is_checked` |
+| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is the sent text plus the framing allowance plus the output limit; the estimate covers every text a Groq-style and a Gemini request sends | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_the_sent_text_plus_the_framing_allowance_and_the_output_limit`, `test_the_estimate_covers_every_text_a_groq_style_request_sends`, `test_the_estimate_covers_every_text_a_gemini_request_sends`, `test_the_estimate_counts_non_ascii_text_by_its_utf8_bytes` |
+| With no prices a hosted call is refused before it is sent, never treated as a zero ceiling | A15.5, design §4.2 | `test_a_hosted_call_with_no_prices_is_refused_before_it_is_sent` |
 | Calls at the same time in one process hold their ceiling until logged; a hold is dropped when a call ends or fails | A15.5 | `test_a_running_call_holds_its_worst_case_against_the_cap`, `test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail`, `test_the_reservation_is_dropped_when_the_call_ends_either_way` |
 | Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
 | A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
@@ -3814,4 +3815,5 @@ Tests in `libs/model_interface/tests/test_budget.py`.
 SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
 a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** calls running in other
 processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
-running a call; a reservation in the database is a later change. This is in the README.
+running a call; a reservation in the database is a later change. The 1024-token framing allowance is an allowance, not a measurement
+(a provider that adds more hidden input than that is not covered; the real usage is recorded after each call). Both are in the README.

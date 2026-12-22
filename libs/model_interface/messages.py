@@ -168,6 +168,11 @@ BUDGET_WOULD_BE_PASSED: Final = (
     "already running, and this call could cost up to ${ceiling:.4f}, against ${cap:.2f} (MODEL_BUDGET_USD). "
     "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
 )
+NO_COST_CEILING: Final = (
+    "The most this hosted call can cost is not known, because no prices are set, so the budget cannot "
+    "be guarded. Nothing was sent to the model. Set MODEL_PRICE_INPUT_USD_PER_M and "
+    "MODEL_PRICE_OUTPUT_USD_PER_M from the provider's price page (see .env.example)."
+)
 NO_SPEND_SOURCE: Final = (
     "No spend source is configured, so the hosted budget cannot be checked. Nothing was sent to "
     "the model. Call configure_spend_source() when the service starts."

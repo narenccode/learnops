@@ -109,7 +109,9 @@ def test_a_hosted_failure_is_logged_through_the_shared_logger(
     registry: TaskRegistry,
 ) -> None:
     provider = HostedProvider(
-        model="m", transport=MockTransport(error=TransportError("down"))
+        model="m",
+        transport=MockTransport(error=TransportError("down")),
+        prices=TEST_PRICES,
     )
     logger = InMemoryCallLogger()
     with pytest.raises(ProviderUnavailable):

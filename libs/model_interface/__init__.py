@@ -31,6 +31,7 @@ from .errors import (
     PromptError,
     ProviderUnavailable,
     SchemaMismatch,
+    CostCeilingUnknown,
     SpendSourceMissing,
     UnregisteredTask,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "Result",
     "SchemaMismatch",
     "SpendSource",
+    "CostCeilingUnknown",
     "SpendSourceMissing",
     "TaskRegistry",
     "TaskSpec",

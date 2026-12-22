@@ -23,7 +23,7 @@ import json
 import os
 import time
 from collections.abc import Mapping
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Final
 from uuid import UUID
@@ -35,6 +35,7 @@ from .budget import SpendSource, reserved, resolve_spend_source
 from .call_log import CallLogger, CallRecord, resolve_call_logger
 from .config import budget_from_env
 from .errors import (
+    CostCeilingUnknown,
     InvalidInput,
     InvalidMeta,
     InvalidOutput,
@@ -142,10 +143,13 @@ def run(
     )
     for attempt in range(1, MAX_ATTEMPTS + 1):
         # The worst case of this attempt is held against the cap until it is logged (design §4.2).
-        ceiling = ceiling_of(request) if ceiling_of is not None else None
-        hold = (
-            reserved(spend, cap, ceiling or 0.0) if spend is not None else nullcontext()
-        )
+        hold: AbstractContextManager[None] = nullcontext()
+        if spend is not None:
+            ceiling = ceiling_of(request) if ceiling_of is not None else None
+            if ceiling is None:
+                # An unknown worst case is never treated as 0: nothing is sent (review on #586).
+                raise CostCeilingUnknown(messages.NO_COST_CEILING)
+            hold = reserved(spend, cap, ceiling)
         with hold:
             started = time.perf_counter()
             try:

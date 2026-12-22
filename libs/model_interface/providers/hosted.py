@@ -17,12 +17,12 @@ with no cost, because the spend cap cannot be guarded on it.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from typing import Any, Protocol
 
 from .. import messages
 from ..config import MAX_OUTPUT_TOKENS, Prices, Provider
+from ..request_text import FRAMING_ALLOWANCE_TOKENS, input_bytes
 from .base import ProviderRequest
 from .transport import DEFAULT_TIMEOUT_S, TransportProvider, TransportReply
 
@@ -79,16 +79,13 @@ class HostedProvider(TransportProvider):
     def max_cost_usd(self, request: ProviderRequest) -> float | None:
         """The most one call can cost, before it is sent (the spend guard, design §4.2), or None with no prices.
 
-        Input: the request's UTF-8 bytes, since a token is never shorter than one byte, so the real count
-        is lower (a safe overestimate). Output: the most the transport lets the model write."""
+        Input: the UTF-8 bytes of the text the transports send (request_text.input_bytes), counted as one
+        token per byte because a token is never shorter than a byte, plus an allowance for the provider's
+        own message framing. Output: the most the transport lets the model write."""
         if self._prices is None:
             return None
-        text = json.dumps(
-            [request.prompt, request.output_schema, request.inputs],
-            ensure_ascii=False,
-            sort_keys=True,
-        )
-        return self._prices.cost(len(text.encode("utf-8")), self._max_output)
+        sent = input_bytes(request.prompt, request.inputs, request.output_schema)
+        return self._prices.cost(sent + FRAMING_ALLOWANCE_TOKENS, self._max_output)
 
     def _cost(self, reply: TransportReply) -> float | None:
         """The cost the transport reports; else tokens times the configured prices; else None."""

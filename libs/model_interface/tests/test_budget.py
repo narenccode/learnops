@@ -25,6 +25,7 @@ from model_interface.call_log import InMemoryCallLogger
 from model_interface.config import ConfigError, Prices, budget_from_env, prices_from_env
 from model_interface.errors import (
     BudgetExceeded,
+    CostCeilingUnknown,
     ProviderUnavailable,
     SpendSourceMissing,
 )
@@ -307,13 +308,18 @@ def costly() -> HostedProvider:
     return HostedProvider(model="a-model", transport=transport, prices=prices)
 
 
-def test_the_ceiling_is_input_bytes_and_the_most_the_model_may_write() -> None:
+def test_the_ceiling_is_the_sent_text_plus_the_framing_allowance_and_the_output_limit() -> (
+    None
+):
     from model_interface.config import MAX_OUTPUT_TOKENS
+    from model_interface.providers.base import ProviderRequest
+    from model_interface.request_text import FRAMING_ALLOWANCE_TOKENS, input_bytes
 
     provider = hosted()
-    value = ceiling_of(provider)
-    assert value > PRICES.cost(0, MAX_OUTPUT_TOKENS)  # the output part alone
-    assert value < PRICES.cost(10_000, MAX_OUTPUT_TOKENS)  # and a small input
+    request = ProviderRequest("example_echo", "p", "v1", INPUTS, ECHO_OUTPUT)
+    sent = input_bytes("p", INPUTS, ECHO_OUTPUT)
+    expected = PRICES.cost(sent + FRAMING_ALLOWANCE_TOKENS, MAX_OUTPUT_TOKENS)
+    assert provider.max_cost_usd(request) == pytest.approx(expected)
     assert hosted(prices=None).max_cost_usd is not None
     assert hosted(prices=None).max_cost_usd(None) is None  # type: ignore[arg-type]
 
@@ -347,18 +353,20 @@ def test_a_call_whose_worst_case_just_fits_is_sent(
     }
 
 
-def test_without_prices_only_the_recorded_spend_is_checked(
+def test_a_hosted_call_with_no_prices_is_refused_before_it_is_sent(
     registry: TaskRegistry, test_env: None
 ) -> None:
-    # A transport that reports its own cost needs no price table; with none there is no ceiling.
+    """An unknown worst case is never treated as 0, even when the transport would report a cost."""
     provider = hosted(
         TransportReply('{"echo": "ok"}', 10, 10, cost_estimate=0.001), prices=None
     )
-    assert call(registry, provider, InMemorySpendSource(spent=9.999)).data == {
-        "echo": "ok"
-    }
-    with pytest.raises(BudgetExceeded):
-        call(registry, provider, InMemorySpendSource(spent=10.0))
+    logger = InMemoryCallLogger()
+    with pytest.raises(CostCeilingUnknown) as caught:
+        call(registry, provider, InMemorySpendSource(), logger)
+    assert provider._wire.calls == []  # type: ignore[attr-defined]  # nothing was sent
+    assert "MODEL_PRICE_INPUT_USD_PER_M" in str(caught.value)
+    assert "Nothing was sent" in str(caught.value)
+    assert logger.records == []
 
 
 def test_a_running_call_holds_its_worst_case_against_the_cap(test_env: None) -> None:
