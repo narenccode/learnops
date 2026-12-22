@@ -1,19 +1,19 @@
 # Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21 and 22 December 2026;
+the results and every open point are in `docs/releases/r3.md`.
 
-- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
-  routes, and the commands for re-processing, retention and removal.
-- **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
-  the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
-  list, lesson page, review page, snippet button) and the Video smoke test.
-- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
-  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
-  recordings cannot be matched to courses until it exists.
-- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
-  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
-  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
-  **NOT VERIFIED:** everything on the lab host except what a section says was run there.
+- **Built and connected:** the processing steps with their job queue and worker (transcode, captions, chapters, summary,
+  slides, lesson file), the lab speech and model services, the upload service (`tusd`, its hooks and the proxy check),
+  `POST /lessons`, the status and review routes (chapter titles, snippet, approve, discard, process again, retry), the
+  pages that call them (upload form, lesson list, lesson page, review page, snippet button), retention on a timer,
+  `video remove` and restore, and the Video smoke test (`python -m video.smoke`).
+- **Built, tried on the lab only in part:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A
+  recording is matched to a course through `shared.course_link`; the gateway now writes that row after a verified
+  mentor launch (#592). The one lab check of the intake used a hand-made row and a one-minute test meeting, so it has not
+  been repeated with a row the gateway wrote.
+- **Still missing:** emptying the replaced-files folders under `.trash/` (FR-V-15), and a learner player that shows the
+  chapters, slides and summary (Release 6). **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
@@ -163,6 +163,14 @@ does not list it, and `video process` will call this step once the pipeline exis
   `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
+- **Long lessons are condensed.** The segments are sent as they are while their estimated size (characters
+  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 20000, which keeps a lesson inside the lab model's
+  32,768-token window). A longer transcript is cut into equal time blocks and each block keeps only its first
+  30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
+  the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. For the 90-minute
+  timing test the setting is lowered (about 4000) so the call fits the time budget; the results say so.
+  `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
   mentor's approval through the `.pending/` flow of design section 9 (`POST /lessons/{id}/approve`, C-09).
@@ -216,6 +224,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
   course context id is empty.
 - It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- **Long lessons are condensed**, as for chapters: while the segments' estimated size fits `VIDEO_SUMMARY_INPUT_BUDGET` (empty means 20000) they are sent as they are; a longer transcript is cut into equal time blocks that keep their first 30 words. The summary is then based on the start of each block. `--dry-run` says when the input was condensed. Not run on a real long lesson yet.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
@@ -360,6 +369,13 @@ Resumable chunked uploads use the tus protocol. Three pieces work together; **no
   ports and must never be published:** the finish and stop calls carry no session.
 - **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
   `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
+
+**Virus scanning (SEC-05 assumption).** Uploads are **not** scanned for viruses or other malware. The tool assumes that
+a mentor or administrator uploads only a recording they made or are allowed to use, and that the machine that made it is
+clean. What it does check: the size limit, the extension, the first bytes (a real video container) and, in the transcode
+step, that ffprobe and ffmpeg can read the whole file; a file that fails is not published. A file stays under `tus/` and
+`raw/`, outside any web root, and is never served as it was uploaded. A site that needs a scan adds one in front of
+the media folder (for example ClamAV on the upload folder); the tool has no setting for it.
 
 The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
 
@@ -570,7 +586,7 @@ snippet in Moodle 5.3.
 
 `GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
 re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
-under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+under `slides/`) `captions_preview` (the first five cues' text) and `summary` (the AI summary draft as plain text, empty when there is none; the page shows it as text, never as Markdown or HTML, so a mentor can check it before approving). They are read from the lesson's served
 folder, never from `.pending/`. A missing or invalid file, or a media store that cannot be opened (a wrong or missing
 setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
 A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
@@ -603,7 +619,7 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
-site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **NOT VERIFIED** in a real Moodle 5.3 Page.
+site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **Checked by hand on the lab, 22 December 2026:** pasted into a Page of the lab Moodle (source view), the video plays and the captions show and toggle. Moodle's Video.js player took over the tag and drew a `width="100%"` video at about 125 px, so the snippet uses `width="720"` with `style="max-width:100%"`; pasted into a Page on the lab, that version shows at a normal size. The media address answered 403 until the lab's home folder could be passed through by nginx (a lab setting, not code). **NOT VERIFIED:** Moodle 5.3 itself, narrow screens, and a learner's view.
 
 ## Chapter title edits (part of FR-V-05)
 
@@ -822,8 +838,10 @@ after the third the recording is **given up on** and left alone, and its part-wr
   adds the file by script.
 - **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
   lab. Cohort falls back to `all`.
-- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
-  every recording is left until something does.
+- A recording is matched to a course through `shared.course_link`. The gateway writes that row after a verified
+  mentor launch from the course (#592, decision 0015 item 5), so a course gets its row the first time a mentor opens
+  Video from it. A recording of a course with no row is left until there is one. The intake has not yet been checked
+  with a row the gateway wrote (see `docs/releases/r3.md`).
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
 - **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),

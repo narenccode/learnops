@@ -21,12 +21,12 @@ The key lives only inside the SDK client: never in a repr(), a log record or an 
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping
 from typing import Any, Final, Literal, get_args
 
 from . import messages
-from .config import ConfigError
+from .config import MAX_OUTPUT_TOKENS, ConfigError
+from .request_text import system_text, user_text
 from .providers.hosted import HostedTransport
 from .providers.transport import TransportError, TransportReply
 
@@ -36,7 +36,6 @@ VENDOR_VARIABLE: Final = "MODEL_HOSTED_VENDOR"
 KEY_VARIABLE: Final = "MODEL_HOSTED_API_KEY"
 TEMPERATURE: Final = 0
 SEED: Final = 42  # the same input gives the same answer where the provider allows it
-MAX_OUTPUT_TOKENS: Final = 4096
 # Gemini counts attempts: 1 is the first request only, never a retry.
 NO_RETRY: Final = 1
 # OpenRouter's OpenAI-compatible API (its documented base address; not a secret).
@@ -67,14 +66,8 @@ def _key_from_env(env: Mapping[str, str]) -> str:
     return key
 
 
-def _system(prompt: str, output_schema: Mapping[str, Any]) -> str:
-    # The schema goes into the instruction too: a JSON mode alone does not say which JSON.
-    schema = json.dumps(dict(output_schema), ensure_ascii=False, sort_keys=True)
-    return f"{prompt}\n\nAnswer with one JSON object that matches this JSON Schema:\n{schema}"
-
-
-def _user(inputs: Mapping[str, Any]) -> str:
-    return json.dumps(dict(inputs), ensure_ascii=False, sort_keys=True)
+_system = system_text
+_user = user_text
 
 
 def _count(value: Any) -> int | None:

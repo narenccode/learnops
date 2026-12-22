@@ -1598,6 +1598,8 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 |---|---|---|
 | Chapters come from the transcript through the model interface and are written as `[{start, end, title}]` only; the output says it is an AI draft | FR-V-05, B5.1, B6.2, C-09 | `modules/video/tests/chapters/test_chapters_step.py`: `test_writes_valid_chapters_as_a_draft` |
 | Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. The call shape is **decided by owner and peer** (below) | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
+| A transcript whose estimated size is over `VIDEO_CHAPTERS_INPUT_BUDGET` (default 20000; empty means default; under 500 or not a whole number is refused in words) is sent as equal time blocks with their first 30 words, in order, without overlap, deterministic; one that fits is sent unchanged; `--dry-run` says "condensed"; the worker passes the variable | FR-V-05, G-7, UI-05 | `modules/video/tests/chapters/test_chapters_condense.py` (all tests), `test_video_compose_model.py` |
+| The same for the summary call: over `VIDEO_SUMMARY_INPUT_BUDGET` (default 20000) the transcript is condensed to time blocks; its own setting is not read by the chapters step; the worker passes each setting to its own step only; the dry-run says "condensed" | FR-V-06, G-7, UI-05 | `modules/video/tests/summary/test_summary_condense.py` (all tests), `test_video_compose_model.py` |
 | Segments are sorted by `start`, blank ones left out, no word timings sent | B5.4 | `test_segments_are_sorted_and_blank_ones_left_out_before_sending` |
 | An empty, missing or invalid transcript stops the step before any model call | FR-V-05, B5.4, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call`, `test_a_bad_transcript_stops_before_any_model_call`, `test_a_missing_transcript_is_an_error` |
 | Chapters that break the B6.2 rules, end past the video length or are an empty list: one more run, then a clear error; nothing written, old file kept | B5.2, B6.2 | `test_broken_chapter_rules_get_one_more_run`, `test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays`, `test_duration_option_is_the_limit_instead_of_the_transcript` |
@@ -2642,6 +2644,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | Dragging over a box marks it, and leaving or dropping clears the mark; the file chooser still works | UI-03, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
+| `/app` without the slash is redirected to `app/` (relative), so a path prefix and https set by the proxy are kept | OPS-01 | `test_studio_web.py` (`test_app_without_the_slash_redirects_to_a_relative_address`, `test_app_without_the_slash_is_not_redirected_when_no_pages_are_served`) |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
 | Page responses carry nosniff, a Content-Security-Policy (own scripts and styles; media only from an https `MEDIA_BASE_URL`), no-cache for the page and long caching for hashed files; by default no site may frame them | SEC-05 | `tests/test_video_pages.py` (`frame-ancestors` for an LTI launch inside Moodle is a question for the guide) |
 
@@ -2680,6 +2683,7 @@ Read only. The queries are tested with a fake repository and on PostgreSQL 16 (`
 | The detail has the review state, a waiting-version flag and chapters, slides and the first cues, read from the served folder only (never `.pending/`) | FR-V-10, C-09 | `tests/status/test_status_postgres.py::test_the_detail_has_the_review_state_a_waiting_flag_and_the_folders_chapters` (needs a database), `tests/status/test_status_extras.py` |
 | The detail gives the lesson's relative folder and the media server's address (`MEDIA_BASE_URL`, plain https only, else an empty text), so the page builds media addresses without a stored URL; the list does not carry them | FR-V-10, C-08 | `tests/status/test_status_media_base.py`, `test_the_detail_gives_the_lesson_folder_and_the_media_address` in `test_status_postgres.py`. **NOT VERIFIED** in a page or against a real media server |
 | An invalid or missing file is left out, not an error; a thumbnail outside `slides/` is never offered | FR-V-10, SEC-05 | `test_an_invalid_chapters_file_is_left_out_not_an_error`, `test_a_thumbnail_outside_slides_is_not_offered` |
+| The detail gives the summary draft (`summary.en.md`) as plain text, empty when missing, unreadable or larger than the step could write; the page shows it as text, with a neutral empty-state message when there is none (it does not say why) | FR-V-06, FR-V-10, C-09 | `test_the_summary_is_read_as_plain_text`, `test_a_summary_that_is_not_text_or_too_large_is_left_out` (in `tests/status/test_status_extras.py`); front end `lesson.test.tsx` (the two summary tests) |
 
 ## Video review routes (`modules/video/video/review/`), FR-V-05, FR-V-11, FR-V-13, C-09, Release 3
 
@@ -2991,7 +2995,7 @@ not in one transaction; the command's `requested_by` instead of the mentor) each
 Tests in `modules/grading/tests/test_web_retry_route.py` (no database) and
 `test_web_retry_route_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). Design §6.1, §10.1;
 PRD C3.8. Two deliberate breaks (a `mismatch` attempt allowed to retry; the worker reusing the first
-attempt's key) each failed a test. Not run in the lab; no Retry button on the pages yet.
+attempt's key) each failed a test. Not run in the lab. The button is in "the review pages, part 6".
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -3139,6 +3143,7 @@ panel, build and keyboard move are later pull requests.
 | A change sends the session's CSRF token; the session address is relative so a path prefix is kept | SEC-09 | `frontend/src/api.test.ts` |
 | Strict types, lint and format pass; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run format:check`, the licence check |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_studio_web.py` (`test_the_built_pages_are_served_at_app...`, `test_no_pages_are_served...`) |
+| `/app` without the slash is redirected to `app/` (relative), so a path prefix and https set by the proxy are kept | OPS-01 | `test_studio_web.py` (`test_app_without_the_slash_redirects_to_a_relative_address`, `test_app_without_the_slash_is_not_redirected_when_no_pages_are_served`) |
 | The pages are built in a Node stage from the lock file; Node is not in the final image | OPS-01 | `test_studio_dockerfile.py` |
 | The outline lists each week with its activities (kind, idnumber, points), says when a week or the package is empty, and shows the service's refusal as an alert; it has its own address, only for a real id | FR-S-05, UI-05 | `frontend/src/pages/outline.test.tsx`, `frontend/src/router.test.ts` |
 | The week preview shows each activity in a frame with no script and a title naming the item, lists the problems with what to fix (and the row), names what was removed, says when a week or an activity is empty, and shows the service's refusal as an alert; it opens only for a real id and a plain week number | FR-S-05, UI-03, UI-05, SEC-05 | `frontend/src/pages/preview.test.tsx` |
@@ -3343,8 +3348,9 @@ address with a user name or password, so that check and the pattern are two laye
 
 Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
 protected item to the backup and show each named in the report. Bloom level: Analyse. `POST /api/imports` is in the section on the upload route below; the command
-`studio import-mbz` is a later slice. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
-(restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
+`studio import-mbz` is a later slice. **NOT VERIFIED** at the time: that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+(restore, back up, import, compare); the harness in the lab shows that. *Since:* the real-export read was checked by hand
+on the lab on 19 and 21 December (`docs/releases/r2.md`, not accepted by the guide); the round trip is still not an automated check. Design item 14 (report and skip versus refuse an unsupported item) is still
 open with the guide: this slice reports and skips, which is the design's proposal.
 
 | What is checked | PRD | Test(s) |
@@ -3726,6 +3732,23 @@ typed: the list of the course's B1 assignments comes from Studio, which has no r
 | Confirming sends the id with the CSRF token and shows it confirmed | FR-G-01, SEC-09 | `assignments.test.tsx`: `confirms with the CSRF token, then shows the assignment as confirmed` |
 | An id already given to another assignment shows the service's message | UI-05 | `assignments.test.tsx`: `shows the service's message when the id is already used by another assignment` |
 
+## Grading: the review pages, part 6, the Retry button (`modules/grading/frontend`, `web/review_route.py`), Release 4
+
+FR-G-06, PRD C3.8, design §6.1, §10.1, SEC-09, UI-05. The submission detail gains `write` (the latest write
+attempt and whether it can be retried); the page shows it and the button, which posts the retry route of "the
+write retry". Vitest runs against the fake service (made-up data); PostgreSQL 16 tests (skipped without
+`TEST_DATABASE_URL`) cover the field. A deliberate break (the fake offering the button for a grade Moodle
+already holds) failed a test. Not run in the lab. There is still no page button for writing the grades
+(`POST /write`); it is not part of this change.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The detail shows the latest attempt, newest only, and null when none; `retryable` only for refused or unknown, not for a grade Moodle already holds, not when a retry is queued, written, mismatched or stale | FR-G-06, PRD C3.8 | `test_web_review_route_postgres.py`: `test_a_version_never_written_has_no_write`, `test_the_latest_attempt_is_shown_with_whether_it_can_be_retried`, `test_only_the_newest_attempt_is_shown` |
+| The page says what happened to the last write and offers the button for a refused or unknown one | FR-G-06, UI-05 | `retry.test.tsx`: `says what happened and offers the button for a refused write`, `offers it for a write that is not confirmed` |
+| No button when Moodle already holds the grade (the mentor confirms it there), or for a written grade; no panel when none was written | B4 R14, FR-G-06 | `retry.test.tsx`: `does not offer it when Moodle already holds the grade...`, `does not offer it for a written grade...` |
+| It asks first and sends nothing until confirmed; confirming posts with the CSRF token and shows the retry waiting | SEC-09, B4 R8, R11 | `retry.test.tsx`: `asks first and sends nothing until the mentor confirms`, `posts with the CSRF token, then shows the retry waiting and no button` |
+| The service's refusal is shown in its own words | UI-05 | `retry.test.tsx`: `shows the service's refusal in its own words when another tab already sent it` |
+
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
 | Requirement | Test (`modules/studio/tests/test_studio_build_record_sql.py`) | Demo step | Bloom |
@@ -3767,7 +3790,7 @@ with the content security policy and `nosniff`, serves a built asset (200), and 
 with 401. **NOT VERIFIED:** on the tools host, behind the gateway at `/grading/app/`, from a Moodle launch, and the
 `npm ci` download from the tools host's network. Phone and keyboard use of the pages is not checked here.
 
-## Grading: what the lab run on the tools VM verified (21 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
+## Grading: what the lab run on the tools VM verified (21 and 22 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
 
 No requirement is added or changed and no contract changes. This section records what was run on the Moodle 5.3 lab's tools
 VM with test data, so a reader can tell what is verified from what is not. Method and install steps: `modules/grading/README.md`,
@@ -3778,8 +3801,8 @@ sections "Docker" and "Installing on a shared tools VM".
 | OPS-01, OPS-10 | The five Grading services started from their own Compose project; the web service and the four workers reported healthy | Verified on the lab |
 | Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
 | OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
-| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
-| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | **Only the landing page was seen**, once, as a site administrator (its three links were shown, not followed). The Submissions list with data, the Status page and the Assignments page are **NOT VERIFIED** |
+| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once as an administrator on 21 Dec. On 22 Dec, the gateway log shows a `303` for the mentor launch from DEMO-GRADING (the gateway issued a redirect; that alone does not show the destination loaded, see the review-pages row) and a `403` for the learner launch, whose page showed `launch_role`. **Verified on the lab:** the session was read as `mentor` for the course, and the learner was refused |
+| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | On 22 Dec a mentor launch from DEMO-GRADING showed the Submissions, Status and Assignments pages **with no data** ("No submissions yet"; nobody pressed Fetch). The gateway's course-link writer made the row for the course (the hand-made rows were removed first). Pages **with data** are **NOT VERIFIED** |
 | FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
 | FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
 
@@ -3791,3 +3814,127 @@ module's pending migrations, so on a shared database `--dry-run` comes first.
 run left open) and the pages were served at `/grading/app/` behind the gateway, from a Moodle launch. Details and the open
 items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
 needs a fetch.
+
+## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
+
+A hosted call is refused before it is sent when the recorded hosted spend, the calls already running in the process and the most
+this call can cost (its ceiling: the bytes of the text the transports send, a framing allowance and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
+never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
+`MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
+optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
+`SECURITY DEFINER` function that sums the spend, the PostgreSQL spend source, the `grading_app` grant, and the Grading worker and
+`model-bench` using the guard. Until part 2 is merged, no service has a spend source and a hosted call is refused.
+Tests in `libs/model_interface/tests/test_budget.py`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The cap must be a number above 0 and is required with hosted; prices are 0 or more and both are required together | FR-M-03 | `test_a_budget_that_is_not_a_positive_number_is_refused`, `test_a_missing_budget_is_refused_and_names_the_setting`, `test_both_prices_are_required_together`, `test_a_price_that_is_not_a_non_negative_number_is_refused` |
+| The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
+| A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
+| At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
+| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is the sent text plus the framing allowance plus the output limit; the estimate covers every text a Groq-style and a Gemini request sends | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_the_sent_text_plus_the_framing_allowance_and_the_output_limit`, `test_the_estimate_covers_every_text_a_groq_style_request_sends`, `test_the_estimate_covers_every_text_a_gemini_request_sends`, `test_the_estimate_counts_non_ascii_text_by_its_utf8_bytes` |
+| With no prices a hosted call is refused before it is sent, never treated as a zero ceiling | A15.5, design §4.2 | `test_a_hosted_call_with_no_prices_is_refused_before_it_is_sent` |
+| Calls at the same time in one process hold their ceiling until logged; a hold is dropped when a call ends or fails | A15.5 | `test_a_running_call_holds_its_worst_case_against_the_cap`, `test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail`, `test_the_reservation_is_dropped_when_the_call_ends_either_way` |
+| An attempt sent with no usage, or ended by an error that may have come after the provider got it, stays charged at its ceiling; the next call is refused before it is sent; an operator clears it; attempts whose cost is logged are never held | A15.5, design §4.2 | `test_a_call_with_no_usage_blocks_the_next_one_before_it_is_sent`, `test_a_transport_error_after_the_request_may_have_been_sent_blocks_the_next_call`, `test_an_attempt_that_ends_without_its_cost_stays_charged_as_unreconciled`, `test_after_the_operator_clears_it_the_next_call_is_sent`, `test_attempts_whose_cost_is_logged_are_never_unreconciled`, `test_a_settled_attempt_drops_its_hold` |
+| Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
+| A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
+| Outside a test run there is no default spend source and the in-memory one cannot be configured | FR-M-01 | `test_outside_a_test_run_there_is_no_default_spend_source`, `test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run` |
+
+**Verified on a laptop, 21 Dec 2026:** `libs/model_interface` 458 passed, 17 skipped (the skips are the tests that need the provider
+SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
+a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** calls running in other
+processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
+running a call; a reservation in the database is a later change. The 1024-token framing allowance is an allowance, not a measurement
+(a provider that adds more hidden input than that is not covered; the real usage is recorded after each call). Both are in the README.
+**Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
+**Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
+on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
+paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+
+## LTI gateway: the `shared.course_link` writer (decision 0015 item 5, B3 ADR §13 and §14.2), Release 1
+
+| Requirement | Test (`libs/lti/gateway/tests/test_course_link.py`, `test_course_link_db.py`) | Demo step | Bloom |
+|---|---|---|---|
+| Decision 0015 item 5, B3 §13: a verified mentor or administrator launch writes one row; a learner never does; a context that is not a course id writes nothing | `test_a_mentor_launch_writes_the_link`, `test_an_administrator_launch_writes_the_link`, `test_a_learner_never_writes`, `test_a_context_that_is_not_a_course_id_is_skipped` | Launch from a course with no row as a mentor, then read `shared.course_link` | Apply |
+| B3 §14.2, B4: the course comes from Moodle; no answer or an unknown course writes nothing, and the launch still works | `test_a_course_moodle_does_not_show_writes_nothing`, `test_a_failed_lookup_writes_nothing_and_does_not_raise`, `test_a_database_failure_does_not_raise`, `test_a_writer_that_raises_does_not_stop_the_launch` | Launch with the Moodle address wrong: the tool still opens, the log says `lookup_failed` | Apply |
+| Decision 0015: a row is never updated or overwritten; another issuer for the same site and course is refused (SEC-02) | `test_an_existing_link_is_kept_and_moodle_is_not_asked`, `test_the_same_link_again_changes_nothing`, `test_another_issuer_for_the_same_site_and_course_is_a_conflict` (**skipped without a database**) | Launch twice: one row, same `created_at` | Analyze |
+| PRD A7 rule 3, A9 (optional features behind flags): off unless `LTI_COURSE_LINK_WRITER=true`; a half-set writer stops the gateway and no message repeats the token or the database address | `test_the_writer_is_off_unless_the_flag_is_true`, `test_a_missing_setting_stops_the_gateway_and_names_it`, `test_no_error_repeats_the_token_or_the_database_address` | Start the gateway with the flag on and the token missing | Apply |
+
+## Grading: the redirect from `/app` to `/app/` keeps the proxy's prefix (`GRADING_PUBLIC_PREFIX`), FR-G-05, FR-G-01, OPS-02, Release 4
+
+No requirement is added or changed and no contract changes. On the lab, nginx serves Grading at `/grading/` and removes that
+prefix before the request reaches `grading-web`. The framework's own redirect from `/app` to `/app/` used the shortened path,
+so a Moodle launch ended on `/app/` (404) instead of `/grading/app/`. New optional setting `GRADING_PUBLIC_PREFIX` (empty = none;
+`/grading` on the lab): `grading-web` answers `GET /app` with a 308 to `{prefix}/app/` itself. A prefix that does not start
+with `/`, ends with `/`, holds anything but path characters, or has a `.` or `..` part (a browser removes those, so the
+redirect would leave the prefix) stops the service at start, naming the setting. The route
+check lets through only this one redirect (marked in `create_app`); any other route at `/app` is still reported. `.env.example`
+and `modules/grading/README.md` ("Docker") document the setting. The lab's temporary nginx line for `/grading/app` can come out
+after this is merged and deployed.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| `GET /app` behind the prefix `/grading` answers 308 to `/grading/app/` | FR-G-05, FR-G-01 | `test_app_without_a_slash_keeps_the_public_prefix` |
+| With no prefix it answers 308 to `/app/` | FR-G-05 | `test_app_without_a_slash_and_no_prefix_redirects_to_app` |
+| A prefix without a leading `/`, with a trailing `/`, `/` alone, other characters, or a `.` or `..` part (`/.`, `/..`, `/grading/..`, `/a/../b`) stops the service at start, naming the setting | OPS-02, UI-05 | `test_a_bad_public_prefix_stops_the_service_at_start` |
+| A dot inside a name is allowed (`/a.b`, `/.well-known`, `/..a`) | OPS-02 | `test_a_prefix_with_dots_inside_a_name_is_allowed` |
+| An empty setting means no prefix | OPS-02 | `test_an_empty_public_prefix_means_none` |
+| The redirect does not open the route check, and another route at `/app` is still reported | SEC-01 | `test_the_redirect_route_does_not_open_the_route_check`, `test_another_route_at_app_is_still_reported` |
+
+**Verified:** these tests pass on a laptop (`modules/grading/tests/test_web_pages.py`). **Verified on the lab, 22 Dec 2026**, after
+the Compose fix below was deployed: `grading-web` answers `/app` with a 308 to `/grading/app/`, and `/grading/app` typed without
+the slash ended on `/grading/app/` with the temporary nginx line removed.
+
+## Grading: Compose passes `GRADING_PUBLIC_PREFIX` to `grading-web` (`compose.yaml`), FR-G-05, FR-G-01, OPS-01, Release 4
+
+No requirement is added or changed and no contract changes. PR #594 added the setting to the code, `.env.example` and the README, but
+not to `compose.yaml`. Compose gives a container only the variables listed under `environment`, so on the lab (22 Dec 2026) the
+value in `.env` never reached `grading-web` and `/grading/app` still redirected to `/app/` (404). `compose.yaml` now passes
+`GRADING_PUBLIC_PREFIX: ${GRADING_PUBLIC_PREFIX:-}` to `grading-web` only (an empty value means no prefix).
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| `grading-web` passes `GRADING_PUBLIC_PREFIX` through and no worker does | FR-G-05, OPS-01 | `test_the_web_service_gets_the_public_prefix_and_no_worker_does` |
+| Every value only passes a variable through; every variable is in `.env.example`; an empty value starts with the default | OPS-01 | the existing three tests in `test_grading_compose.py` |
+
+**Verified:** the compose tests pass on a laptop; the test failed before the change. **Verified on the lab, 22 Dec 2026:** after the
+change was pulled and `grading-web` recreated (with all three Compose files), the container showed `GRADING_PUBLIC_PREFIX=/grading`,
+and the redirect worked with the nginx line removed. The lab's Grading project starts from `compose.yaml`,
+`modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`; a plain `docker compose up` lost the DNS and CA settings.
+
+## FR-G-02 (part): sandbox clone helper (design 9.2.2 step 3, row 17)
+
+Tests in `modules/grading/tests/test_sandbox_clone_helper.py` (fictional repositories served on 127.0.0.1).
+**FR-G-02 is not complete:** no image, worker or checks. Lab checks still to do: redirect
+and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
+
+| Requirement | Tests |
+|---|---|
+| Only the latest commit is cloned | `test_clones_only_the_latest_commit` |
+| Only plain `https` URLs from a listed host (design 9.2.2 step 1) | `test_refuses_urls_that_are_not_plain_https`, `test_refuses_hosts_that_are_not_listed`, `test_accepts_a_listed_host`, `test_a_refused_url_creates_nothing` |
+| No redirect is followed; the certificate is verified; no user Git settings or proxy | `test_does_not_follow_redirects`, `test_an_unknown_certificate_is_refused`, `test_user_git_config_cannot_redirect_the_clone` |
+| Time and size caps; a failed clone leaves nothing | `test_a_slow_server_is_stopped`, `test_an_oversized_repository_is_refused_and_removed`, `test_a_missing_repository_fails`, `test_an_existing_target_is_left_alone` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` change nothing | `test_dry_run_and_check_create_nothing`, `test_dry_run_does_not_contact_the_server`, `test_dry_run_refuses_what_a_clone_would_refuse`, `test_check_fails_when_the_repository_cannot_be_reached_safely` |
+| A time or size limit that would switch a cap off is refused before any process starts | `test_limits_that_would_switch_the_time_cap_off_are_refused`, `test_a_size_limit_that_is_not_positive_is_refused`, `test_the_command_refuses_invalid_limits_before_starting_a_process` |
+| PRD OPS-05: `--config <file>`; the command line wins; a wrong file exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_an_error` |
+| Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
+| Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
+
+## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
+
+Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
+image, worker or stored results. The reasons `path_not_allowed` and `readme_unreadable` are not in the
+design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
+
+| Requirement | Tests |
+|---|---|
+| PRD B1.3 `readme_sections`: every shared README vector | `test_shared_readme_vectors` |
+| C3.5 `repo_file:<path>`: a file passes; a missing file or a folder fails | `test_repo_file_passes_only_for_a_file` |
+| No path leaves the cloned folder, also through symlinks (design 9.2.2 step 5) | `test_repo_file_refuses_paths_that_could_leave_the_folder`, `test_a_symlink_out_of_the_folder_is_refused`, `test_a_readme_that_links_outside_is_not_read` |
+| An unreadable or oversized README is an error, not a pass or fail | `test_a_readme_that_cannot_be_read_is_an_error` |
+| README excerpt, marked when cut (design 9.5) | `test_the_excerpt_says_when_it_is_cut`, `test_no_readme_means_no_excerpt` |
+| CLAUDE.md 2.9: `--dry-run` and `--check`; an excerpt limit must be above 0 | `test_dry_run_lists_the_checks_and_reads_nothing`, `test_check_says_whether_the_folder_can_be_read`, `test_an_excerpt_limit_that_is_not_positive_is_refused` |
+| PRD OPS-05: `--config <file>`; the command line wins; a wrong file exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_an_error` |
+| Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
+| PRD OPS-05 exit status: 0 all pass, 1 any fail or error, 2 wrong command; a folder that cannot be listed is an error | `test_the_exit_status_says_whether_every_check_passed`, `test_a_folder_that_cannot_be_listed_is_an_error`, `test_a_readme_that_cannot_be_examined_is_an_error`, `test_a_folder_that_cannot_be_examined_is_a_usage_error` |
+| Command output and exit codes | `test_the_command_prints_one_json_result`, `test_the_command_exits_2_when_the_folder_is_missing` |

@@ -114,6 +114,8 @@ export const strings = {
   slideAt: "Slide at {time}",
   captionsTitle: "Captions preview",
   captionsNone: "There are no captions yet.",
+  summaryTitle: "Summary (AI draft)",
+  summaryNone: "No summary draft is available yet.",
   snippetTitle: "Embed in a Moodle Page",
   snippetCopy: "Copy the embed snippet",
   snippetCopied: "Copied. Paste it into the HTML of a Moodle Page.",

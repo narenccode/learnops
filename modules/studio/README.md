@@ -474,9 +474,10 @@ unpacked and 5,000 entries).
 **Duplication, on purpose.** The checker has its own reader of backups. Studio does not import another module (module rule
 5), so this one is separate and smaller. Both belong in `libs/` after Release 2; that needs the checker's owner.
 
-**Not verified:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8 (package, build,
-restore, back up, import, compare). The tests build their backups with the Studio writer and change them by hand. Only the
-harness in the lab can show the rest.
+**Not verified by an automated check:** the round trip of module rule 8 (package, build, restore, back up, import,
+compare). The tests build their backups with the Studio writer and change them by hand. A real export of Moodle 5.3+
+(Build 20261030) was read back by hand on the lab on 19 and 21 December with the same structure, page and task text and
+marking tables (`docs/releases/r2.md`); the guide has not accepted that. Only the harness in the lab can show the rest.
 
 **Undo:** the function writes nothing, so there is nothing to undo.
 
@@ -766,9 +767,9 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   over, so it also allows the frame's one style block (by its hash), `style` attributes (a table cell's alignment)
   and images written as data. An image from another site is not loaded in a preview.
 - **Serving:** `studio-web` serves the built files at `/app/` when `STUDIO_STATIC_DIR` names the folder (the
-  Docker image sets it). All links are relative, so a path prefix in front of the service works. **The launch
-  address must end in `/app/`:** `/app` without the slash is redirected to an absolute address built from the
-  request, which loses a prefix.
+  Docker image sets it). All links are relative, so a path prefix in front of the service works. The launch
+  address should end in `/app/`; `/app` without the slash is answered with a relative redirect (308 to `app/`), so
+  a prefix and https set by the proxy in front are kept.
 - **Session:** the pages read `lti/session` of the gateway for the CSRF token and send it as `X-LearnOps-CSRF`
   on every change (SEC-09). Reads need no token.
 - **Docker:** a Node stage builds the pages from the lock file; the final image holds only the built files.
