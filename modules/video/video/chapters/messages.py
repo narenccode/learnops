@@ -59,9 +59,17 @@ BOTH_MODES = "Choose --dry-run or --check, not both. Nothing was done."
 BAD_DURATION = "--duration-s must be a number of seconds of at least 0, such as 3600.5. Nothing was done."
 
 DRY_RUN = (
-    "Dry run: {count} segments with speech would be sent to the model (task {task}); chapters "
+    "Dry run: {count} segments with speech would be sent to the model (task {task}){condensed}; chapters "
     "must end by {limit} s ({limit_source}). The result would be written to {target}{replace}. "
     "Nothing was sent or written."
+)
+DRY_RUN_CONDENSED = (
+    ", condensed from {full} segments to fit {budget} estimated tokens (first words of each block only; "
+    "set by {variable})"
+)
+BAD_INPUT_TOKENS = (
+    "{variable} is '{value}', which is not usable: it must be a whole number of tokens, {minimum} or more. "
+    "Set it to a whole number, or leave it empty to use {default}."
 )
 DRY_RUN_REPLACE = "; the current file would first be copied to {trash}"
 LIMIT_FROM_OPTION = "from --duration-s"

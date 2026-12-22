@@ -175,6 +175,12 @@ services:
       # Total time of one model call. Empty means the library default (120 s), far too short for the CPU lab model:
       # set 3600 on the VM (decision 0032, lab evidence of 21 Dec 2026).
       MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
+      # Most estimated tokens of transcript one chapters call may carry. Empty means 20000, which keeps any lesson inside the
+      # lab model's 32768-token window; a long lesson is then condensed (first words of each block). Lower it only to
+      # measure the 90-minute target (G-7); the notes say so when it is.
+      VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
+      # The same for the summary call (only used when FEATURE_SUMMARIES is on).
+      VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

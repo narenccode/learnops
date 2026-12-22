@@ -125,16 +125,31 @@ def _check(store: MediaStore, lesson: str) -> int:
 
 def _preview(store: MediaStore, lesson: str, stamp: str) -> int:
     step.refuse_published(store, lesson)
-    inputs = step.read_inputs(store, lesson)
+    segments = step.read_segments(store, lesson)
+    inputs = step.model_inputs(segments)
+    full = len(step.spoken_segments(segments))
     target = f"{lesson}/{step.SUMMARY_FILE}"
     replace = ""
     if store.exists(target):
         trash = step.free_trash_key(store, lesson, stamp)
         replace = messages.DRY_RUN_REPLACE.format(trash=trash)
     count = len(inputs["segments"])
+    condensed = (
+        messages.DRY_RUN_CONDENSED.format(
+            full=full,
+            budget=step.input_budget(),
+            variable=step.INPUT_TOKENS_VARIABLE,
+        )
+        if count < full
+        else ""
+    )
     print(
         messages.DRY_RUN.format(
-            count=count, task=step.TASK, target=target, replace=replace
+            count=count,
+            task=step.TASK,
+            target=target,
+            replace=replace,
+            condensed=condensed,
         )
     )
     return 0

@@ -151,6 +151,12 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
         else (transcript.duration_s, messages.LIMIT_FROM_TRANSCRIPT)
     )
     inputs = step.model_inputs(transcript.segments, limit)
+    full = len(step.spoken_segments(transcript.segments))
+    condensed = ""
+    if len(inputs["segments"]) < full:
+        condensed = messages.DRY_RUN_CONDENSED.format(
+            full=full, budget=step.input_budget(), variable=step.INPUT_TOKENS_VARIABLE
+        )
     target = f"{lesson}/{step.CHAPTERS_FILE}"
     replace = ""
     if store.exists(target):
@@ -160,6 +166,7 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
     print(
         messages.DRY_RUN.format(
             count=len(inputs["segments"]),
+            condensed=condensed,
             task=step.TASK,
             limit=limit,
             limit_source=source,
