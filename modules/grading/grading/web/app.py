@@ -24,7 +24,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
 from fastapi import Depends, FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from starlette.routing import Mount
 from pydantic import BaseModel
@@ -64,6 +64,7 @@ _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 # The only routes outside a course (design §6.1): no data of any course.
 OUTSIDE_A_COURSE: Final = frozenset({"/health", "/api/session"})
 PAGES_PATH: Final = "/app"
+PAGES_REDIRECT_MARK: Final = "is_the_pages_redirect"
 COURSE_ROOT: Final = "/api/courses/{course}"
 CHANGING: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -290,6 +291,15 @@ def create_app(
         return response
 
     if settings.static_dir is not None:
+        pages_with_slash = f"{settings.public_prefix}{PAGES_PATH}/"
+
+        @app.get(PAGES_PATH, include_in_schema=False)
+        def pages_slash() -> RedirectResponse:
+            # The framework's own redirect uses the path it sees, which a proxy has shortened.
+            return RedirectResponse(pages_with_slash, status_code=308)
+
+        setattr(pages_slash, PAGES_REDIRECT_MARK, True)
+
         # Moodle may not frame them (frame-ancestors 'self'): the launch opens a new window,
         # because the session cookie is SameSite=Lax.
         app.mount(
@@ -336,6 +346,17 @@ def _is_the_pages(route: Any, prefix: str) -> bool:
     )
 
 
+def _is_the_pages_redirect(route: Any, prefix: str) -> bool:
+    """Only the redirect from `/app` to `/app/` made in create_app is let through: it holds no
+    data. Any other route at `/app` is still reported."""
+    return (
+        isinstance(route, APIRoute)
+        and prefix + route.path == PAGES_PATH
+        and route.methods == {"GET"}
+        and getattr(route.endpoint, PAGES_REDIRECT_MARK, False) is True
+    )
+
+
 def _walk(
     routes: Any,
     prefix: str,
@@ -360,6 +381,8 @@ def _walk(
             )
             continue
         if _is_the_pages(route, prefix):
+            continue
+        if _is_the_pages_redirect(route, prefix):
             continue
         if not isinstance(route, APIRoute):
             bad.append(f"{type(route).__name__} {prefix}{getattr(route, 'path', '')}")

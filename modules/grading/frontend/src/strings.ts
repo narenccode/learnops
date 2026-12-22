@@ -153,6 +153,26 @@ export const strings = {
     `${n} of them ${n === 1 ? "has" : "have"} a similarity flag nobody has looked at yet: open ${n === 1 ? "it" : "them"} and acknowledge the flag first.`,
 
   // Similarity flags (FR-G-04; PRD C3.11): a prompt to look, never a plagiarism decision.
+  writeTitle: "Writing to Moodle",
+  writeStatuses: {
+    intent: "A write was started and has not finished.",
+    written: "The grade and the feedback were written to Moodle and read back.",
+    unknown:
+      "It is not known whether Moodle received the last write. Nothing is sent again unless you ask.",
+    mismatch: "Moodle holds different values from the ones sent. Check this learner in Moodle.",
+    conflict: "The learner's work or grade changed in Moodle. Check this learner in Moodle.",
+    refused: "The last write was refused, so nothing was changed in Moodle.",
+  } as Record<string, string>,
+  writeCode: (code: string) => `Reason: ${code}`,
+  writeAt: (at: string) => `Last attempt ${at}`,
+  writeQueued: "A new write is waiting to run. Reload this page in a minute.",
+  writeConfirmed:
+    "Moodle already holds the values that were sent. Open the learner in Moodle's grading screen and confirm them there.",
+  writeRetryStart: "Send this grade again",
+  writeRetryText:
+    "Send the approved marks to Moodle again? Every check runs again first, and nothing is released to the learner.",
+  writeRetryConfirm: "Yes, send it again",
+  writeRetryDone: "The grade is queued to be sent again. Reload this page to see what Moodle did.",
   similarityTitle: "Similar to another submission",
   similarityIntro:
     "LearnOps found this work close to another learner's. This is only a prompt to look: it is not a plagiarism decision, and it changes no score. Compare the two, then mark the flag as looked at.",

@@ -137,6 +137,38 @@ def test_the_built_pages_are_served_at_app_when_a_folder_is_set(tmp_path: Path) 
     assert client.post("/app/").status_code == 405
 
 
+def test_app_without_the_slash_redirects_to_a_relative_address(tmp_path: Path) -> None:
+    from urllib.parse import urljoin
+
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    (tmp_path / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"STUDIO_STATIC_DIR": str(tmp_path)})
+    response = TestClient(app).get("/app", follow_redirects=False)
+    assert response.status_code == 308
+    # Relative, so a prefix and https set by the proxy in front are kept (no host, no scheme, no leading slash).
+    assert response.headers["location"] == "app/"
+    assert (
+        urljoin("https://tools.example/studio/app", "app/")
+        == "https://tools.example/studio/app/"
+    )
+
+
+def test_app_without_the_slash_is_not_redirected_when_no_pages_are_served(
+    tmp_path: Path,
+) -> None:
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    app = FastAPI()
+    _serve_pages(app, {})
+    assert TestClient(app).get("/app", follow_redirects=False).status_code == 404
+
+
 def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> None:
     from fastapi import FastAPI
 

@@ -613,6 +613,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   **`similarity`**: the version's similarity flags from either side of the pair (FR-G-04, design §3.1): flag
   id, kind, score, threshold, the other version, its learner's Moodle user id and state, and when a mentor
   acknowledged it (never who). A flag is an indicator to look at, never a plagiarism decision (PRD C3.11).
+  **`write`**: the version's latest write attempt, or null when none was made: `attempt` id, `status`
+  (`intent`, `written`, `unknown`, `conflict`, `refused`, `mismatch`), `error_code`, `at` and `retryable`. It
+  is true only while the version is `refused` or `write_unknown`, the attempt ended refused or unknown, and
+  Moodle does not already hold the grade (`needs_mentor_confirmation`: the mentor confirms that one in Moodle);
+  false once a retry is queued. The page shows it under "Writing to Moodle", with **Send this grade again**
+  for a retryable one: it asks first, then posts the retry route above (CSRF) and shows the service's own
+  refusal if it says no. The page never calls Moodle.
   Both are read-only (the view writes only its audit entry) and not cached.
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
@@ -667,7 +674,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `write_attempt_not_found` (or another course's), 409 `write_attempt_superseded`, `write_not_retryable`
   (`written`, `mismatch`, `conflict`, or Moodle already holds it), `version_stale`, `write_approvals_changed`
   (send it with the write route instead). **Undo:** cancel the queued job before it runs; a sent grade is
-  undone in Moodle by hand. **Not yet:** a Retry button on the status page; not run in the lab.
+  undone in Moodle by hand. The submission page has the button (below); not run in the lab.
 - **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
   `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
   `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
@@ -816,7 +823,10 @@ docker compose logs grading-worker-fetch
 - **The review pages are in the image** (FR-G-05): a Node stage builds `frontend/` from its lock file
   (`npm ci --ignore-scripts`, then `npm run build`), and only the built files are copied into the final image, which
   has no Node. The image sets `GRADING_STATIC_DIR=/srv/grading-pages`, so `grading-web` serves them at `/app/` (behind
-  the gateway: `/grading/app/`). **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
+  the gateway: `/grading/app/`). Behind nginx's `location /grading/ { proxy_pass ...; }` set
+  `GRADING_PUBLIC_PREFIX=/grading` in the lab `.env` (Compose passes it to `grading-web` only; a variable missing from
+  `compose.yaml` never reaches the container): nginx removes the prefix, and the redirect from `/app` to `/app/` puts it back
+  (empty: no prefix; a `.` or `..` part is refused at start). Check: `/grading/app` answers 308 to `/grading/app/`. **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
   (a `docker run -e GRADING_STATIC_DIR=` or an `environment:` line in a Compose override) and restart `grading-web`.
 - **Checked on 20 Dec 2026 on a laptop**, not the lab: the image built; it runs as `learnops`; with a throwaway
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
@@ -829,9 +839,17 @@ docker compose logs grading-worker-fetch
   `http_check`, write and similarity workers started and reported healthy; `/health` said `status: ok`,
   `database: ok` and 4 recent workers; one launch from a Moodle 5.3 course (as a site administrator) reached
   `/api/session` through the gateway and nginx and returned the role and the course from the launch.
-  **NOT VERIFIED:** the review pages at `/grading/app/` on the VM (the image change is merged in #581; the VM has not
-  been rebuilt with it as of this note); a fetch through the worker against Moodle (the service token is set, no job has
-  run); the `http_check` and similarity jobs; the write worker; a learner launch and a mentor-only launch.
+  **NOT VERIFIED:** a fetch through the worker against Moodle (the service token is set, no job has run); the
+  `http_check` and similarity jobs; the write worker; a learner launch and a mentor-only launch.
+- **Review pages seen on the tools VM, 22 Dec 2026** (the lab, test data only). `grading-web` was rebuilt from `main` with
+  #581: the build's `npm ci` ran on the VM's network, the container was recreated and all five services were healthy, `/app/`
+  answered 200 and `/health` said `status: ok`, `database: ok`. After a launch from the Moodle 5.3 course "B4 test" (as a
+  site administrator), `/grading/app/` showed the "Grading assistant" page for that course: the Submissions, Status and
+  Assignments links, the "Approve unchanged drafts" panel and, below it, the message "This Moodle course is not linked to
+  LearnOps yet." The cause of that message is being confirmed with the LTI owner and is not recorded here.
+  Only this landing page was seen, once, as a site administrator; its links were shown, not followed.
+  **NOT VERIFIED:** the Submissions list with data (needs a fetch), the Status page and the Assignments page; keyboard
+  and phone use; a learner launch and a mentor-only launch.
 - **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored

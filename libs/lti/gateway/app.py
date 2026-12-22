@@ -11,6 +11,7 @@ Run it with:  uvicorn --app-dir libs --factory lti.gateway.app:app_from_env
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
@@ -30,6 +32,7 @@ from lti.gateway.config import (
     GatewayConfigError,
     config_from_env,
 )
+from lti.gateway.course_link import WAIT_SECONDS, CourseLinkRecorder, writer_from_env
 from lti.gateway.csrf import csrf_token
 from lti.gateway.jwks import load_keyset
 from lti.gateway.routing import Tool, parse_tool, role_allowed
@@ -77,6 +80,8 @@ def create_app(
     verifier: LaunchVerifier | None = None,
     store: SessionStore | None = None,
     clock: Callable[[], float] = time.time,
+    course_links: CourseLinkRecorder | None = None,
+    course_link_wait: float = WAIT_SECONDS,
 ) -> FastAPI:
     """Build the gateway. Without a verifier every login and launch is refused (503): the
     gateway never creates a session from an unverified launch.
@@ -181,6 +186,20 @@ def create_app(
             sub=result.sub,
             context_id=result.context.id,
         )
+        if course_links is not None:
+            # In a thread: the Moodle call and the database wait on the network. Whatever
+            # happens there, the launch goes on.
+            try:
+                # The thread cannot be cancelled, but each part of it has its own short limit; the
+                # launch stops waiting for it after `course_link_wait` seconds.
+                outcome = await asyncio.wait_for(
+                    run_in_threadpool(course_links.record, result), course_link_wait
+                )
+            except TimeoutError:
+                outcome = "timeout"
+            except Exception:
+                outcome = "error"
+            _log("course_link", outcome=str(outcome))
         response = RedirectResponse(config.destinations[tool], status_code=303)
         response.set_cookie(
             SESSION_COOKIE,
@@ -267,8 +286,11 @@ def _forget_state(response: Response) -> None:
 
 def app_from_env(env: Mapping[str, str] | None = None) -> FastAPI:
     """Entry point for uvicorn: the configured Moodle site, checked by `lti.launch` (SEC-01)."""
-    config = config_from_env(os.environ if env is None else env)
-    return create_app(config, verifier=validator_for(config))
+    source = os.environ if env is None else env
+    config = config_from_env(source)
+    return create_app(
+        config, verifier=validator_for(config), course_links=writer_from_env(source)
+    )
 
 
 def validator_for(config: GatewayConfig) -> LaunchValidator:
