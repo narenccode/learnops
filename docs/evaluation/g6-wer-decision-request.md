@@ -11,7 +11,7 @@ It does not repeat that method. Requirements: PRD G-6, C4.7 (third box), App-C 7
 | Data set: five B8.5 lectures, 2380 s, `checked` reference transcripts, consent lines (decision 0004) | COMPLETE |
 | Method `official-v1`: normalisation, tokenisation, micro-average, bootstrap interval, second figure (decision 0002, 7.3 and 7.7) | **Proposed text; not accepted** |
 | Scoring tool `libs/speech_eval` (word-level edit distance, per-lecture and pooled WER, refuses an `official` run without an approved normaliser) | Merged, with the test normaliser only |
-| Lab speech service (decision 0031, whisper.cpp, `ggml-small.en.bin` first) | Gates recorded VERIFIED on 19 Dec; the peer still has to confirm |
+| Lab speech service (decision 0031, whisper.cpp, `ggml-small.en.bin` first) | Gates VERIFIED and confirmed by the peer on 21 Dec 2026. On 22 Dec the 90-minute lesson's audio (joined B8.5 lectures) and one lecture went through it; no WER was computed |
 | `official-v1` in code, the bootstrap interval, the Whisper-normaliser second figure | **Not built.** One Video pull request after acceptance (7.7 names this gap) |
 
 ## Decisions asked for
@@ -29,8 +29,8 @@ It does not repeat that method. Requirements: PRD G-6, C4.7 (third box), App-C 7
 
 ## Conditions that stay as they are
 
-- The B8.5 audio goes only to the lab speech service, only after the peer has confirmed the gates of decision 0031, and the
-  copies are deleted when the last B8.5 measurement is recorded (decision 0011). No hosted provider.
+- The B8.5 audio goes only to the lab speech service, and the
+  copies are deleted when the last B8.5 measurement is recorded (decision 0011). No hosted provider. **Today the joined and short test videos are kept past the G-7 runs for the Thursday 24 Dec demo, to be deleted after it; the originals stay until this WER is recorded.**
 - A WER from a fake provider or from made-up text is never reported as G-6 evidence.
 - The report uses `docs/evaluation/g6-wer-report-template.md`, with no transcript text, audio or links to recordings.
 
