@@ -837,8 +837,9 @@ docker compose logs grading-worker-fetch
   site administrator), `/grading/app/` showed the "Grading assistant" page for that course: the Submissions, Status and
   Assignments links, the "Approve unchanged drafts" panel and, below it, the message "This Moodle course is not linked to
   LearnOps yet." The cause of that message is being confirmed with the LTI owner and is not recorded here.
-  **NOT VERIFIED:** the Status and Assignments pages; any page with data (needs a fetch); keyboard and phone use; a
-  learner launch and a mentor-only launch. Seen once, as a site administrator.
+  Only this landing page was seen, once, as a site administrator; its links were shown, not followed.
+  **NOT VERIFIED:** the Submissions list with data (needs a fetch), the Status page and the Assignments page; keyboard
+  and phone use; a learner launch and a mentor-only launch.
 - **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
