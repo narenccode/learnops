@@ -342,7 +342,15 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   pass the cap by up to one worst case each. His condition: measure the framing on the free-key run and record the figure here;
   **if it is larger than the allowance, raise `FRAMING_ALLOWANCE_TOKENS` before the paid run.** Measured framing: **not measured yet**.
 - **Calls at the same time** in one process each hold their ceiling from the check until the call is logged, so two calls cannot
-  both pass a check that their sum would fail. A call that ends, by answer or by error, drops its hold.
+  both pass a check that their sum would fail. An attempt whose cost is in the call log (an answer, or an answer that failed the
+  schema) drops its hold.
+- **An attempt whose cost was not recorded stays charged (review on #586).** A request that was sent and came back with no usage, or
+  failed with an error that may have come after the provider received it (a timeout, a dropped connection), may have been billed, but
+  `shared.model_calls` holds a null cost for it and the spend does not show it. Its **ceiling is kept as "unreconciled"** and added
+  to every later check in the same process, so the next call is refused before it is sent when the cap could be passed. **To clear it:**
+  compare the attempts logged with an unknown cost against the provider's bill, then call `clear_unreconciled()` (a restart also
+  forgets it; the PostgreSQL source of part 2 counts such attempts across processes and restarts). The rule is deliberately
+  strict: an error before the request left the machine is charged too, because the SDKs do not say which it was.
 - **Cost of a hosted call** is what the transport reports; if it reports none, the token counts times
   `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`. It is an **estimate**: the provider's bill decides. A hosted
   call whose answer reports no usage is refused after it was sent, as a `provider_error` with unknown usage,

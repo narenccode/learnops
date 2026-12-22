@@ -16,16 +16,19 @@ from model_interface.budget import (
     InMemorySpendSource,
     SpendSource,
     configure_spend_source,
+    clear_unreconciled,
     reserved,
     reset_reservations,
     reset_spend_source,
     resolve_spend_source,
+    unreconciled_usd,
 )
 from model_interface.call_log import InMemoryCallLogger
 from model_interface.config import ConfigError, Prices, budget_from_env, prices_from_env
 from model_interface.errors import (
     BudgetExceeded,
     CostCeilingUnknown,
+    InvalidOutput,
     ProviderUnavailable,
     SpendSourceMissing,
 )
@@ -380,19 +383,102 @@ def test_a_running_call_holds_its_worst_case_against_the_cap(test_env: None) -> 
             pass
 
 
-@pytest.mark.parametrize("fails", [False, True], ids=["finished", "failed"])
-def test_the_reservation_is_dropped_when_the_call_ends_either_way(
+def test_a_settled_attempt_drops_its_hold(test_env: None) -> None:
+    source = InMemorySpendSource()
+    with reserved(source, CAP, 9.0) as hold:
+        hold.settle()  # its cost is in the call log
+    assert unreconciled_usd() == 0.0
+    with reserved(source, CAP, 9.0):  # fits again: nothing is still held
+        pass
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["no-cost-recorded", "error"])
+def test_an_attempt_that_ends_without_its_cost_stays_charged_as_unreconciled(
     test_env: None, fails: bool
 ) -> None:
     source = InMemorySpendSource()
     try:
-        with reserved(source, CAP, 9.0):
+        with reserved(source, CAP, 6.0):
             if fails:
-                raise RuntimeError("the call failed")
+                raise RuntimeError("the request may have reached the provider")
     except RuntimeError:
         pass
-    with reserved(source, CAP, 9.0):  # fits again: nothing is still held
+    assert unreconciled_usd() == 6.0
+    with pytest.raises(BudgetExceeded) as caught:
+        with reserved(source, CAP, 6.0):
+            raise AssertionError("must not start")
+    assert "not recorded" in str(caught.value)
+    clear_unreconciled()
+    assert unreconciled_usd() == 0.0
+    with reserved(source, CAP, 6.0):  # an operator checked the bill and cleared it
         pass
+
+
+def dear(
+    reply: TransportReply | None = None, error: Exception | None = None
+) -> HostedProvider:
+    """A worst-case call costs about $6.1 against the $10 cap, so two cannot both be allowed."""
+    prices = Prices(input_usd_per_m=0.0, output_usd_per_m=1_500.0)
+    return HostedProvider(
+        model="a-model", transport=MockTransport(reply, error), prices=prices
+    )
+
+
+def test_a_call_with_no_usage_blocks_the_next_one_before_it_is_sent(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    """Review of #586: a sent request with no usage may have been billed; the spend does not show it."""
+    first = dear(TransportReply('{"echo": "ok"}'))  # no token counts: unknown cost
+    source = InMemorySpendSource()
+    with pytest.raises(ProviderUnavailable):
+        call(registry, first, source)
+    assert len(first._wire.calls) == 1  # type: ignore[attr-defined]
+    assert unreconciled_usd() > 6.0
+    second = dear(TransportReply('{"echo": "ok"}', 10, 10))
+    with pytest.raises(BudgetExceeded) as caught:
+        call(registry, second, source)
+    assert second._wire.calls == []  # type: ignore[attr-defined]  # refused before it was sent
+    assert "not recorded" in str(caught.value) and "provider's bill" in str(
+        caught.value
+    )
+
+
+def test_a_transport_error_after_the_request_may_have_been_sent_blocks_the_next_call(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    first = dear(error=TimeoutError("timed out waiting for the answer"))
+    source = InMemorySpendSource()
+    with pytest.raises(ProviderUnavailable):
+        call(registry, first, source)
+    second = dear(TransportReply('{"echo": "ok"}', 10, 10))
+    with pytest.raises(BudgetExceeded):
+        call(registry, second, source)
+    assert second._wire.calls == []  # type: ignore[attr-defined]
+
+
+def test_after_the_operator_clears_it_the_next_call_is_sent(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    source = InMemorySpendSource()
+    with pytest.raises(ProviderUnavailable):
+        call(registry, dear(TransportReply('{"echo": "ok"}')), source)
+    clear_unreconciled()
+    assert call(
+        registry, dear(TransportReply('{"echo": "ok"}', 10, 10)), source
+    ).data == {"echo": "ok"}
+
+
+def test_attempts_whose_cost_is_logged_are_never_unreconciled(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    source = InMemorySpendSource()
+    assert call(registry, dear(TransportReply('{"echo": "ok"}', 10, 10)), source).data
+    assert unreconciled_usd() == 0.0
+    with pytest.raises(
+        InvalidOutput
+    ):  # two answers that fail the schema, both logged with a cost
+        call(registry, dear(TransportReply("not json", 10, 10)), source)
+    assert unreconciled_usd() == 0.0
 
 
 def test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail(

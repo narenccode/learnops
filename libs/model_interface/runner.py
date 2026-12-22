@@ -34,7 +34,7 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 
 from . import messages
-from .budget import SpendSource, reserved, resolve_spend_source
+from .budget import Hold, SpendSource, reserved, resolve_spend_source
 from .call_log import CallLogger, CallRecord, resolve_call_logger
 from .config import budget_from_env
 from .errors import (
@@ -103,6 +103,13 @@ def _meta(
     }
 
 
+def _settle(held: Hold | None) -> None:
+    """The attempt's cost is now in the call log, so its hold can go. Any other way out of an attempt leaves
+    the hold charged as unreconciled (budget.py): it may have been billed with no cost on record."""
+    if held is not None:
+        held.settle()
+
+
 def run(
     task: str,
     inputs: Mapping[str, Any],
@@ -146,14 +153,14 @@ def run(
     )
     for attempt in range(1, MAX_ATTEMPTS + 1):
         # The worst case of this attempt is held against the cap until it is logged (design §4.2).
-        hold: AbstractContextManager[None] = nullcontext()
+        hold: AbstractContextManager[Hold | None] = nullcontext()
         if spend is not None:
             ceiling = ceiling_of(request) if ceiling_of is not None else None
             if ceiling is None:
                 # An unknown worst case is never treated as 0: nothing is sent (review on #586).
                 raise CostCeilingUnknown(messages.NO_COST_CEILING)
             hold = reserved(spend, cap, ceiling)
-        with hold:
+        with hold as held:
             started = time.perf_counter()
             try:
                 response = chosen.complete(request)
@@ -193,8 +200,10 @@ def run(
             data, problem = _parse_output(response.text, spec.output_schema)
             if problem is None:
                 call_id = call_logger.record(CallRecord(task, attempt, "ok", meta))
+                _settle(held)
                 return Result(data=data, meta=meta, call_id=call_id)
             call_logger.record(CallRecord(task, attempt, "invalid_output", meta))
+            _settle(held)
     raise InvalidOutput(
         messages.INVALID_OUTPUT.format(
             task=task, detail=problem, prompt_version=version

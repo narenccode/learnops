@@ -164,9 +164,10 @@ BUDGET_EXCEEDED: Final = (
     "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
 )
 BUDGET_WOULD_BE_PASSED: Final = (
-    "This hosted call could pass the AI budget: ${spent:.4f} is spent and ${in_flight:.4f} is reserved for calls "
-    "already running, and this call could cost up to ${ceiling:.4f}, against ${cap:.2f} (MODEL_BUDGET_USD). "
-    "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
+    "This hosted call could pass the AI budget: ${spent:.4f} is spent, ${in_flight:.4f} is reserved for calls "
+    "already running and ${unreconciled:.4f} is held for earlier attempts whose cost was not recorded, and this call "
+    "could cost up to ${ceiling:.4f}, against ${cap:.2f} (MODEL_BUDGET_USD). Nothing was sent. Check those attempts "
+    "against the provider's bill and clear them, ask the guide to raise the cap, or use the local provider."
 )
 NO_COST_CEILING: Final = (
     "The most this hosted call can cost is not known, because no prices are set, so the budget cannot "
