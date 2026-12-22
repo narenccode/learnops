@@ -65,11 +65,18 @@ class SessionView(BaseModel):
 def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
     """Serve the built pages at /app/ when `STUDIO_STATIC_DIR` names a folder that holds them (the Docker
     image does). The pages use relative links, so a path prefix in front of the service works; the launch
-    address must end in `/app/`. The files are the same for everyone: the data they load comes from the
+    address should end in `/app/` (`/app` is redirected there, keeping any prefix). The files are the same for everyone: the data they load comes from the
     routes above, which check the session."""
     raw = env.get("STUDIO_STATIC_DIR", "").strip()
     if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.responses import RedirectResponse
         from page_server import Pages
+
+        @app.get("/app", include_in_schema=False)
+        def pages_without_the_slash() -> RedirectResponse:
+            # A relative address, so a path prefix and https set by the proxy in front are kept: the mount's own
+            # redirect is built from the request and loses both (OPS-01).
+            return RedirectResponse("app/", status_code=308)
 
         app.mount("/app", Pages(directory=raw, policy=_pages_policy()), name="pages")
 

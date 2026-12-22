@@ -2642,6 +2642,7 @@ at the UI-02 sizes, a screen reader and the load time.
 | Dragging over a box marks it, and leaving or dropping clears the mark; the file chooser still works | UI-03, C4.4 | `frontend/src/pages/dropFiles.test.tsx` |
 | Strict types, lint and format pass in CI; packages come only from the lock file with no install scripts, and a critical vulnerability in a package fails the job | CLAUDE.md section 6, C-11 | the `Video pages` step of `ci.yml`, `test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_the_built_pages_are_served_at_app_when_a_folder_is_set`, `test_no_pages_are_served_without_a_folder_or_an_index` |
+| `/app` without the slash is redirected to `app/` (relative), so a path prefix and https set by the proxy are kept | OPS-01 | `test_studio_web.py` (`test_app_without_the_slash_redirects_to_a_relative_address`, `test_app_without_the_slash_is_not_redirected_when_no_pages_are_served`) |
 | Node is not in the final image | OPS-01 | `test_node_is_not_in_the_final_image` |
 | Page responses carry nosniff, a Content-Security-Policy (own scripts and styles; media only from an https `MEDIA_BASE_URL`), no-cache for the page and long caching for hashed files; by default no site may frame them | SEC-05 | `tests/test_video_pages.py` (`frame-ancestors` for an LTI launch inside Moodle is a question for the guide) |
 
@@ -3139,6 +3140,7 @@ panel, build and keyboard move are later pull requests.
 | A change sends the session's CSRF token; the session address is relative so a path prefix is kept | SEC-09 | `frontend/src/api.test.ts` |
 | Strict types, lint and format pass; packages come only from the lock file with no install scripts | CLAUDE.md section 6, C-11 | `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run format:check`, the licence check |
 | The service serves the built pages at `/app/` only when a folder with an index is set, and never a file outside it | SEC-05 | `test_studio_web.py` (`test_the_built_pages_are_served_at_app...`, `test_no_pages_are_served...`) |
+| `/app` without the slash is redirected to `app/` (relative), so a path prefix and https set by the proxy are kept | OPS-01 | `test_studio_web.py` (`test_app_without_the_slash_redirects_to_a_relative_address`, `test_app_without_the_slash_is_not_redirected_when_no_pages_are_served`) |
 | The pages are built in a Node stage from the lock file; Node is not in the final image | OPS-01 | `test_studio_dockerfile.py` |
 | The outline lists each week with its activities (kind, idnumber, points), says when a week or the package is empty, and shows the service's refusal as an alert; it has its own address, only for a real id | FR-S-05, UI-05 | `frontend/src/pages/outline.test.tsx`, `frontend/src/router.test.ts` |
 | The week preview shows each activity in a frame with no script and a title naming the item, lists the problems with what to fix (and the row), names what was removed, says when a week or an activity is empty, and shows the service's refusal as an alert; it opens only for a real id and a plain week number | FR-S-05, UI-03, UI-05, SEC-05 | `frontend/src/pages/preview.test.tsx` |
@@ -3809,39 +3811,14 @@ run left open) and the pages were served at `/grading/app/` behind the gateway, 
 items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
 needs a fetch.
 
-## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
+## LTI gateway: the `shared.course_link` writer (decision 0015 item 5, B3 ADR §13 and §14.2), Release 1
 
-A hosted call is refused before it is sent when the recorded hosted spend, the calls already running in the process and the most
-this call can cost (its ceiling: the bytes of the text the transports send, a framing allowance and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
-never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
-`MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
-optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
-`SECURITY DEFINER` function that sums the spend, the PostgreSQL spend source, the `grading_app` grant, and the Grading worker and
-`model-bench` using the guard. Until part 2 is merged, no service has a spend source and a hosted call is refused.
-Tests in `libs/model_interface/tests/test_budget.py`.
-
-| What is checked | Requirement | Test |
-|---|---|---|
-| The cap must be a number above 0 and is required with hosted; prices are 0 or more and both are required together | FR-M-03 | `test_a_budget_that_is_not_a_positive_number_is_refused`, `test_a_missing_budget_is_refused_and_names_the_setting`, `test_both_prices_are_required_together`, `test_a_price_that_is_not_a_non_negative_number_is_refused` |
-| The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
-| A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
-| At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
-| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is the sent text plus the framing allowance plus the output limit; the estimate covers every text a Groq-style and a Gemini request sends | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_the_sent_text_plus_the_framing_allowance_and_the_output_limit`, `test_the_estimate_covers_every_text_a_groq_style_request_sends`, `test_the_estimate_covers_every_text_a_gemini_request_sends`, `test_the_estimate_counts_non_ascii_text_by_its_utf8_bytes` |
-| With no prices a hosted call is refused before it is sent, never treated as a zero ceiling | A15.5, design §4.2 | `test_a_hosted_call_with_no_prices_is_refused_before_it_is_sent` |
-| Calls at the same time in one process hold their ceiling until logged; a hold is dropped when a call ends or fails | A15.5 | `test_a_running_call_holds_its_worst_case_against_the_cap`, `test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail`, `test_the_reservation_is_dropped_when_the_call_ends_either_way` |
-| Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
-| A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
-| Outside a test run there is no default spend source and the in-memory one cannot be configured | FR-M-01 | `test_outside_a_test_run_there_is_no_default_spend_source`, `test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run` |
-
-**Verified on a laptop, 21 Dec 2026:** `libs/model_interface` 458 passed, 17 skipped (the skips are the tests that need the provider
-SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
-a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** calls running in other
-processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
-running a call; a reservation in the database is a later change. The 1024-token framing allowance is an allowance, not a measurement
-(a provider that adds more hidden input than that is not covered; the real usage is recorded after each call). Both are in the README.
-**Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
-on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
-paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+| Requirement | Test (`libs/lti/gateway/tests/test_course_link.py`, `test_course_link_db.py`) | Demo step | Bloom |
+|---|---|---|---|
+| Decision 0015 item 5, B3 §13: a verified mentor or administrator launch writes one row; a learner never does; a context that is not a course id writes nothing | `test_a_mentor_launch_writes_the_link`, `test_an_administrator_launch_writes_the_link`, `test_a_learner_never_writes`, `test_a_context_that_is_not_a_course_id_is_skipped` | Launch from a course with no row as a mentor, then read `shared.course_link` | Apply |
+| B3 §14.2, B4: the course comes from Moodle; no answer or an unknown course writes nothing, and the launch still works | `test_a_course_moodle_does_not_show_writes_nothing`, `test_a_failed_lookup_writes_nothing_and_does_not_raise`, `test_a_database_failure_does_not_raise`, `test_a_writer_that_raises_does_not_stop_the_launch` | Launch with the Moodle address wrong: the tool still opens, the log says `lookup_failed` | Apply |
+| Decision 0015: a row is never updated or overwritten; another issuer for the same site and course is refused (SEC-02) | `test_an_existing_link_is_kept_and_moodle_is_not_asked`, `test_the_same_link_again_changes_nothing`, `test_another_issuer_for_the_same_site_and_course_is_a_conflict` (**skipped without a database**) | Launch twice: one row, same `created_at` | Analyze |
+| PRD A7 rule 3, A9 (optional features behind flags): off unless `LTI_COURSE_LINK_WRITER=true`; a half-set writer stops the gateway and no message repeats the token or the database address | `test_the_writer_is_off_unless_the_flag_is_true`, `test_a_missing_setting_stops_the_gateway_and_names_it`, `test_no_error_repeats_the_token_or_the_database_address` | Start the gateway with the flag on and the token missing | Apply |
 
 ## Grading: the redirect from `/app` to `/app/` keeps the proxy's prefix (`GRADING_PUBLIC_PREFIX`), FR-G-05, FR-G-01, OPS-02, Release 4
 
