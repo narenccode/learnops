@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from model_interface.budget import configure_spend_source
 from model_interface.call_log import (
     CallRecord,
     InMemoryCallLogger,
@@ -36,7 +37,15 @@ from model_interface.registry import TaskRegistry
 from model_interface.runner import run
 
 from .echo_task import ECHO_OUTPUT
-from .mock_transport import MockTransport
+from .mock_transport import TEST_PRICES, MockTransport
+
+
+class NothingSpent:
+    """A spend source for a service run: nothing has been spent. Not the in-memory test source."""
+
+    def hosted_spend_usd(self) -> float:
+        return 0.0
+
 
 INPUTS = {"text": "a learner's private answer"}
 URL = "http://ai.lab.invalid:11434"
@@ -56,7 +65,7 @@ class SharedLogger:
 def build(name: str, transport: MockTransport) -> Provider:
     if name == "local":
         return LocalProvider(url=URL, model="m", transport=transport)
-    return HostedProvider(model="m", transport=transport)
+    return HostedProvider(model="m", transport=transport, prices=TEST_PRICES)
 
 
 def become_service(
@@ -74,6 +83,7 @@ def become_service(
     configure_provider(build(selected, transport))
     logger = SharedLogger()
     configure_call_logger(logger)
+    configure_spend_source(NothingSpent())
     return logger
 
 
@@ -225,7 +235,9 @@ def test_a_failed_service_call_reaches_the_configured_logger(
 def test_invalid_output_in_a_service_reaches_the_configured_logger(
     registry: TaskRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    transport = MockTransport(TransportReply("not json"))
+    transport = MockTransport(
+        TransportReply("not json", input_tokens=10, output_tokens=5)
+    )
     logger = become_service(monkeypatch, "production", "local", transport)
     with pytest.raises(Exception, match="on both attempts"):
         service_call(registry)

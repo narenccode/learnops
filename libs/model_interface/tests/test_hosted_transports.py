@@ -27,6 +27,7 @@ from model_interface.hosted_transports import (
 )
 from model_interface.providers import HostedProvider, create_provider
 from model_interface.providers.base import ProviderRequest
+from model_interface.request_text import input_bytes
 
 SCHEMA = {"type": "object", "properties": {"score": {"type": "number"}}}
 INPUTS = {"answer": "Fictional test answer", "criterion": 1}
@@ -374,3 +375,35 @@ def test_the_real_openrouter_client_points_at_openrouter_with_retries_off() -> N
     client = hosted._openrouter_client(KEY)
     assert str(client.base_url).rstrip("/") == hosted.OPENROUTER_BASE_URL
     assert client.max_retries == 0
+
+
+# --- the spend guard prices what is really sent (review on #586) -------------------------------
+
+
+def _bytes(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def test_the_estimate_covers_every_text_a_groq_style_request_sends() -> None:
+    client = FakeGroq()
+    GroqTransport(client).complete(**CALL)  # type: ignore[arg-type]
+    sent = sum(_bytes(m["content"]) for m in client.sent["messages"])
+    assert sent <= input_bytes(CALL["prompt"], INPUTS, SCHEMA)  # type: ignore[arg-type]
+
+
+def test_the_estimate_covers_every_text_a_gemini_request_sends() -> None:
+    client = FakeGemini()
+    _gemini(client).complete(**CALL)  # type: ignore[arg-type]
+    config = client.sent["config"]
+    sent = (
+        _bytes(config["system_instruction"])
+        + _bytes(client.sent["contents"])
+        + _bytes(json.dumps(config["response_json_schema"], sort_keys=True))
+    )
+    assert sent <= input_bytes(CALL["prompt"], INPUTS, SCHEMA)  # type: ignore[arg-type]
+
+
+def test_the_estimate_counts_non_ascii_text_by_its_utf8_bytes() -> None:
+    plain = input_bytes("p", {"a": "x"}, SCHEMA)
+    accented = input_bytes("p", {"a": "é"}, SCHEMA)
+    assert accented == plain + 1  # one letter, two bytes

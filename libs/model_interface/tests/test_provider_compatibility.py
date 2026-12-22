@@ -38,7 +38,7 @@ from model_interface.registry import TaskRegistry
 from model_interface.runner import run
 
 from .echo_task import ECHO_INPUT, ECHO_OUTPUT
-from .mock_transport import MockTransport
+from .mock_transport import TEST_PRICES, MockTransport
 
 B5_SCHEMA = (
     Path(__file__).resolve().parents[3] / "contracts" / "model-interface.v1.schema.json"
@@ -61,7 +61,7 @@ NAMES = ["local", "hosted"]
 def provider_for(name: str, transport: MockTransport) -> Provider:
     if name == "local":
         return LocalProvider(url=URL, model="m", transport=transport)
-    return HostedProvider(model="m", transport=transport)
+    return HostedProvider(model="m", transport=transport, prices=TEST_PRICES)
 
 
 def call(
@@ -121,7 +121,9 @@ def test_fake_is_selected_in_a_test_run(
 def test_output_that_breaks_the_schema_is_rejected(
     registry: TaskRegistry, name: str
 ) -> None:
-    transport = MockTransport(TransportReply('{"echo": 5}'))
+    transport = MockTransport(
+        TransportReply('{"echo": 5}', input_tokens=10, output_tokens=5)
+    )
     with pytest.raises(InvalidOutput, match="on both attempts"):
         call(provider_for(name, transport), registry, InMemoryCallLogger())
 
@@ -138,7 +140,7 @@ def test_output_that_breaks_the_schema_is_rejected(
 def test_invalid_output_gets_one_retry_then_a_clear_error(
     registry: TaskRegistry, name: str, text: Any
 ) -> None:
-    transport = MockTransport(TransportReply(text))
+    transport = MockTransport(TransportReply(text, input_tokens=10, output_tokens=5))
     logger = InMemoryCallLogger()
     with pytest.raises(InvalidOutput):
         call(provider_for(name, transport), registry, logger)
@@ -165,7 +167,7 @@ def test_bytes_are_refused_even_when_they_hold_valid_json(
     any_object_registry: TaskRegistry, name: str, text: Any
 ) -> None:
     """json.loads would accept these, but the provider contract says text is a str."""
-    transport = MockTransport(TransportReply(text))
+    transport = MockTransport(TransportReply(text, input_tokens=10, output_tokens=5))
     logger = InMemoryCallLogger()
     with pytest.raises(InvalidOutput, match="output is not text"):
         run(
@@ -184,7 +186,9 @@ def test_bytes_are_refused_even_when_they_hold_valid_json(
 def test_nan_and_infinity_are_not_json(
     any_object_registry: TaskRegistry, name: str, value: str
 ) -> None:
-    transport = MockTransport(TransportReply('{"a": ' + value + "}"))
+    transport = MockTransport(
+        TransportReply('{"a": ' + value + "}", input_tokens=10, output_tokens=5)
+    )
     with pytest.raises(InvalidOutput, match="output is not JSON"):
         run(
             "any_object",
@@ -297,13 +301,20 @@ def test_every_outcome_reaches_the_shared_logger(
     logger = InMemoryCallLogger()
     call(provider_for(name, MockTransport()), registry, logger)
     with pytest.raises(InvalidOutput):
-        call(provider_for(name, MockTransport(TransportReply("x"))), registry, logger)
+        call(
+            provider_for(
+                name,
+                MockTransport(TransportReply("x", input_tokens=10, output_tokens=5)),
+            ),
+            registry,
+            logger,
+        )
     with pytest.raises(ProviderUnavailable):
         call(
             provider_for(name, MockTransport(error=TransportError())), registry, logger
         )
     with pytest.raises(InvalidMeta):
-        bad_usage = TransportReply(OK_TEXT, input_tokens=-1)
+        bad_usage = TransportReply(OK_TEXT, input_tokens=-1, output_tokens=5)
         call(provider_for(name, MockTransport(bad_usage)), registry, logger)
     assert [r.outcome for r in logger.records] == [
         "ok",
@@ -319,7 +330,9 @@ def test_no_attempt_logs_inputs_prompt_or_output(
     registry: TaskRegistry, name: str
 ) -> None:
     logger = InMemoryCallLogger()
-    reply = TransportReply('{"echo": "private model text"}')
+    reply = TransportReply(
+        '{"echo": "private model text"}', input_tokens=10, output_tokens=5
+    )
     call(provider_for(name, MockTransport(reply)), registry, logger)
     logged = repr(logger.records)
     assert "private answer" not in logged
