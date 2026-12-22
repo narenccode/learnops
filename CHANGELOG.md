@@ -35,11 +35,15 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
 - `studio build` (a stored version, with a build record), `studio import-mbz` and `studio record-restore`
   (records the harness's restore result).
 - The Studio front-end checks in CI.
+- Import of a Moodle backup runs in the worker through a queue, with `POST /api/imports` answering 202 and a page that polls.
+- Studio runs on the lab tools server behind the gateway; `/app` without the slash redirects to a relative `app/`, so a
+  path prefix and https are kept (#590).
 
 ### Known limitations
 
 See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
-autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 is not measured.
+autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 was measured once
+(about 2 minutes, by the checker owner, for a ready-made package).
 
 ## Release 0 (in preparation; not tagged or accepted)
 
