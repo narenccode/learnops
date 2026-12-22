@@ -3,43 +3,34 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
-## Release 3 (in preparation; not tagged) — Video
+## Release 3 (in preparation; not tagged or accepted) — Video
+
+Updated 22 December 2026 after the lab runs. Contents, measured results and every open point are in
+`docs/releases/r3.md`; only the guide freezes and tags (PRD D2).
 
 ### Added
 
-- Video pipeline steps: transcode, captions, chapters, summary, slide index and lesson file, run by a job queue.
-- `libs/media_storage`: local folder or S3-compatible bucket.
-- Upload file checks, lesson status and retry routes, re-processing, chapter title edits, the embed snippet,
-  and retention with remove and restore.
-- Lesson folder names and the lesson record; backup and restore steps.
+- Video pipeline steps run by a job queue and a worker: transcode (720p, poster), captions and transcript through
+  the speech interface, chapters and summary through the model interface, slide index, lesson file (`lesson.json`).
+- A lab speech service and a lab model service in Compose (decisions 0031 and 0032), with a call log and audit rows
+  that hold no text.
+- Resumable uploads (tusd, hooks, upload checks), the lesson list and lesson pages for mentors and administrators,
+  chapter title edits, re-processing with approve or discard of the waiting version, retry, and the embed snippet.
+- Storage: a local folder or an S3-compatible bucket (`libs/media_storage`); retention on a timer, `video remove`
+  and restore; backup and restore steps.
+- BigBlueButton intake (off by default): a poller that downloads the recording's video file.
+- `python -m video.smoke`, the ten-step smoke test.
 
 ### Known limitations
 
-See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the lab.
+See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
+only with the condensed chapters input that is still a draft pull request; caption word error rate is not measured;
+nothing writes the BigBlueButton course link, so a hand-made row is needed; learners do not see the AI summary,
+chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
 
-## Release 2 (in preparation; not tagged) — Course Studio
+### Upgrade steps
 
-### Added
-
-- Course packages: zip import and export, stored versions, and routes to list, read, export and create a package from an uploaded zip.
-- `studio validate`: checks a package against B1.
-- The marking table as HTML, and safe HTML for Page and Assignment bodies.
-- A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
-- The front-end setup: session, package list and package page, served at `/app/`.
-- The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
-- The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
-- Validation of every stored version by the worker (B1 and the checker's rules).
-- Reading a Moodle backup back into a course package (library).
-- `sections-only` mode in the `.mbz` writer (library).
-- A page that shows the validation result of a package, and a page that imports a Moodle backup.
-- `studio build` (a stored version, with a build record), `studio import-mbz` and `studio record-restore`
-  (records the harness's restore result).
-- The Studio front-end checks in CI.
-
-### Known limitations
-
-See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
-autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 is not measured.
+First release of this module: apply the migrations in `modules/video/migrations` in order.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
