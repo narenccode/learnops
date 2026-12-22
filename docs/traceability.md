@@ -3861,3 +3861,18 @@ value in `.env` never reached `grading-web` and `/grading/app` still redirected 
 
 **Verified:** the compose tests pass on a laptop; the test failed before the change. **NOT VERIFIED on the lab:** `/grading/app` without
 the slash, with the nginx line removed, after this is deployed.
+
+## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
+
+Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
+image, worker or stored results. The reasons `path_not_allowed` and `readme_unreadable` are not in the
+design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
+
+| Requirement | Tests |
+|---|---|
+| PRD B1.3 `readme_sections`: every shared README vector | `test_shared_readme_vectors` |
+| C3.5 `repo_file:<path>`: a file passes; a missing file or a folder fails | `test_repo_file_passes_only_for_a_file` |
+| No path leaves the cloned folder, also through symlinks (design 9.2.2 step 5) | `test_repo_file_refuses_paths_that_could_leave_the_folder`, `test_a_symlink_out_of_the_folder_is_refused`, `test_a_readme_that_links_outside_is_not_read` |
+| An unreadable or oversized README is an error, not a pass or fail | `test_a_readme_that_cannot_be_read_is_an_error` |
+| README excerpt, marked when cut (design 9.5) | `test_the_excerpt_says_when_it_is_cut`, `test_no_readme_means_no_excerpt` |
+| Command output and exit codes | `test_the_command_prints_one_json_result`, `test_the_command_exits_2_when_the_folder_is_missing` |

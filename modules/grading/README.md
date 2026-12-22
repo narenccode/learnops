@@ -930,6 +930,21 @@ The build goes to `frontend/dist/`, relative links throughout, meant to be serve
 routes at `<prefix>/api/`. The routes it calls are in the service on `main` (read, preview, bulk approve, decisions,
 `csrf_token`, job list). **Not yet:** serving the build from `grading.web` (after `libs/page_server`). Undo: the pages change nothing; delete `frontend/`.
 
+## Sandbox file-check helper (FR-G-02 in part; design 9.2.2 step 5)
+
+`grading/sandbox/file_check_helper.py` reads a cloned repository and runs nothing from it. It does
+`repo_file:<path>` and `readme_sections:<a,b,c>` (PRD B1.3), returns the start of `README.md` for the
+excerpt (not yet scrubbed; the worker must scrub it before storing), and prints one JSON result.
+`word_count` is not here: report text never enters the sandbox.
+
+```
+python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000]
+```
+
+A path that could leave the folder, also through a symlink, gives `error` / `path_not_allowed`. A
+`README.md` that is not UTF-8, is over 1 MiB or links outside gives `error` / `readme_unreadable`.
+It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
+
 ## Tests
 
 ```text
