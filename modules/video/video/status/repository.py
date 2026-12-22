@@ -116,7 +116,12 @@ class PostgresLessons:
             ).fetchone()
         keys = ("name", "state", "attempts", "error")
         course, review_state, waiting = review
-        extras: dict[str, Any] = {"chapters": [], "slides": [], "captions_preview": []}
+        extras: dict[str, Any] = {
+            "chapters": [],
+            "slides": [],
+            "captions_preview": [],
+            "summary": "",
+        }
         try:
             store = self._media()
         except (StorageConfigError, StorageError, OSError):

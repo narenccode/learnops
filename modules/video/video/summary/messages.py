@@ -67,8 +67,12 @@ UNEXPECTED = (
 BAD_OPTIONS = "The options were not understood. Run with --help to see them."
 BOTH_MODES = "Choose --dry-run or --check, not both. Nothing was done."
 DRY_RUN = (
-    "Dry run: a run would send {count} segments with speech to the model (task {task}) and write "
+    "Dry run: a run would send {count} segments with speech to the model (task {task}){condensed} and write "
     "the answer to {target}{replace}. Nothing was sent or written."
+)
+DRY_RUN_CONDENSED = (
+    ", condensed from {full} segments to fit {budget} estimated tokens (first words of each block only; "
+    "set by {variable})"
 )
 DRY_RUN_REPLACE = "; the current file would first be copied to {trash}"
 CHECK_OK = "{target} is present and within the {limit}-character limit."

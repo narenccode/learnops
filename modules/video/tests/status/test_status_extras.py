@@ -30,6 +30,7 @@ def test_a_lesson_with_nothing_yet_has_empty_lists(store) -> None:  # type: igno
         "chapters": [],
         "slides": [],
         "captions_preview": [],
+        "summary": "",
     }
 
 
@@ -59,3 +60,21 @@ def test_an_invalid_chapters_file_is_left_out_not_an_error(store, bad: bytes) ->
 def test_a_thumbnail_outside_slides_is_not_offered(store, thumb: object) -> None:  # type: ignore[no-untyped-def]
     put(store, "slides.json", [{"t": 1, "thumb": thumb}])
     assert read_extras(store, FOLDER)["slides"] == []
+
+
+def test_the_summary_is_read_as_plain_text(store) -> None:  # type: ignore[no-untyped-def]
+    put(store, "summary.en.md", "  A short summary.\n\nSecond paragraph.\n".encode())
+    assert (
+        read_extras(store, FOLDER)["summary"] == "A short summary.\n\nSecond paragraph."
+    )
+
+
+def test_a_summary_that_is_not_text_or_too_large_is_left_out(store) -> None:  # type: ignore[no-untyped-def]
+    put(
+        store, "summary.en.md", b"x" * 20_000
+    )  # the step writes at most 4000 characters
+    assert read_extras(store, FOLDER)["summary"] == ""
+    put(store, "summary.en.md", b"\xff\xfeok")
+    assert (
+        "\ufffd" in read_extras(store, FOLDER)["summary"]
+    )  # bad bytes are replaced, not an error
