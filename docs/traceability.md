@@ -3901,3 +3901,21 @@ value in `.env` never reached `grading-web` and `/grading/app` still redirected 
 change was pulled and `grading-web` recreated (with all three Compose files), the container showed `GRADING_PUBLIC_PREFIX=/grading`,
 and the redirect worked with the nginx line removed. The lab's Grading project starts from `compose.yaml`,
 `modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`; a plain `docker compose up` lost the DNS and CA settings.
+
+## FR-G-02 (part): sandbox clone helper (design 9.2.2 step 3, row 17)
+
+Tests in `modules/grading/tests/test_sandbox_clone_helper.py` (fictional repositories served on 127.0.0.1).
+**FR-G-02 is not complete:** no image, file-check helper, worker or checks. Lab checks still to do: redirect
+and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
+
+| Requirement | Tests |
+|---|---|
+| Only the latest commit is cloned | `test_clones_only_the_latest_commit` |
+| Only plain `https` URLs from a listed host (design 9.2.2 step 1) | `test_refuses_urls_that_are_not_plain_https`, `test_refuses_hosts_that_are_not_listed`, `test_accepts_a_listed_host`, `test_a_refused_url_creates_nothing` |
+| No redirect is followed; the certificate is verified; no user Git settings or proxy | `test_does_not_follow_redirects`, `test_an_unknown_certificate_is_refused`, `test_user_git_config_cannot_redirect_the_clone` |
+| Time and size caps; a failed clone leaves nothing | `test_a_slow_server_is_stopped`, `test_an_oversized_repository_is_refused_and_removed`, `test_a_missing_repository_fails`, `test_an_existing_target_is_left_alone` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` change nothing | `test_dry_run_and_check_create_nothing`, `test_dry_run_does_not_contact_the_server`, `test_dry_run_refuses_what_a_clone_would_refuse`, `test_check_fails_when_the_repository_cannot_be_reached_safely` |
+| A time or size limit that would switch a cap off is refused before any process starts | `test_limits_that_would_switch_the_time_cap_off_are_refused`, `test_a_size_limit_that_is_not_positive_is_refused`, `test_the_command_refuses_invalid_limits_before_starting_a_process` |
+| PRD OPS-05: `--config <file>`; the command line wins; a wrong file exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_an_error` |
+| Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
+| Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
