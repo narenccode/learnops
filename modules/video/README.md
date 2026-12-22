@@ -570,7 +570,7 @@ snippet in Moodle 5.3.
 
 `GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
 re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
-under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+under `slides/`) `captions_preview` (the first five cues' text) and `summary` (the AI summary draft as plain text, empty when there is none; the page shows it as text, never as Markdown or HTML, so a mentor can check it before approving). They are read from the lesson's served
 folder, never from `.pending/`. A missing or invalid file, or a media store that cannot be opened (a wrong or missing
 setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
 A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
