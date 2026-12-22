@@ -3787,7 +3787,7 @@ with the content security policy and `nosniff`, serves a built asset (200), and 
 with 401. **NOT VERIFIED:** on the tools host, behind the gateway at `/grading/app/`, from a Moodle launch, and the
 `npm ci` download from the tools host's network. Phone and keyboard use of the pages is not checked here.
 
-## Grading: what the lab run on the tools VM verified (21 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
+## Grading: what the lab run on the tools VM verified (21 and 22 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
 
 No requirement is added or changed and no contract changes. This section records what was run on the Moodle 5.3 lab's tools
 VM with test data, so a reader can tell what is verified from what is not. Method and install steps: `modules/grading/README.md`,
@@ -3798,7 +3798,7 @@ sections "Docker" and "Installing on a shared tools VM".
 | OPS-01, OPS-10 | The five Grading services started from their own Compose project; the web service and the four workers reported healthy | Verified on the lab |
 | Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
 | OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
-| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once as an administrator on 21 Dec. On 22 Dec: a mentor launch from DEMO-GRADING reached the pages (gateway log 303), and a learner launch was refused with `launch_role` (gateway log 403). **Verified on the lab** |
+| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once as an administrator on 21 Dec. On 22 Dec, the gateway log shows a `303` for the mentor launch from DEMO-GRADING (the gateway issued a redirect; that alone does not show the destination loaded, see the review-pages row) and a `403` for the learner launch, whose page showed `launch_role`. **Verified on the lab:** the session was read as `mentor` for the course, and the learner was refused |
 | FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | On 22 Dec a mentor launch from DEMO-GRADING showed the Submissions, Status and Assignments pages **with no data** ("No submissions yet"; nobody pressed Fetch). The gateway's course-link writer made the row for the course (the hand-made rows were removed first). Pages **with data** are **NOT VERIFIED** |
 | FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
 | FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
