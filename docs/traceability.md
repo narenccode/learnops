@@ -3911,4 +3911,5 @@ design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
 | No path leaves the cloned folder, also through symlinks (design 9.2.2 step 5) | `test_repo_file_refuses_paths_that_could_leave_the_folder`, `test_a_symlink_out_of_the_folder_is_refused`, `test_a_readme_that_links_outside_is_not_read` |
 | An unreadable or oversized README is an error, not a pass or fail | `test_a_readme_that_cannot_be_read_is_an_error` |
 | README excerpt, marked when cut (design 9.5) | `test_the_excerpt_says_when_it_is_cut`, `test_no_readme_means_no_excerpt` |
+| CLAUDE.md 2.9: `--dry-run` and `--check`; an excerpt limit must be above 0 | `test_dry_run_lists_the_checks_and_reads_nothing`, `test_check_says_whether_the_folder_can_be_read`, `test_an_excerpt_limit_that_is_not_positive_is_refused` |
 | Command output and exit codes | `test_the_command_prints_one_json_result`, `test_the_command_exits_2_when_the_folder_is_missing` |

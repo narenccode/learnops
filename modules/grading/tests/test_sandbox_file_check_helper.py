@@ -186,3 +186,55 @@ def test_the_command_exits_2_when_the_folder_is_missing(tmp_path: Path) -> None:
         file_check_helper.main([str(tmp_path / "nothing")])
 
     assert stopped.value.code == 2
+
+
+def test_dry_run_lists_the_checks_and_reads_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_reading(*args: object) -> None:
+        raise AssertionError("the repository was read")
+
+    monkeypatch.setattr(file_check_helper, "_read_readme", no_reading)
+    monkeypatch.setattr(file_check_helper, "_inside", no_reading)
+
+    code = file_check_helper.main(
+        [
+            str(tmp_path),
+            "--repo-file",
+            "a.txt",
+            "--readme-sections",
+            "Setup",
+            "--dry-run",
+        ]
+    )
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": True,
+        "would_run": ["repo_file:a.txt", "readme_sections:Setup"],
+    }
+
+
+def test_check_says_whether_the_folder_can_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert file_check_helper.main([str(tmp_path), "--check"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "reason": None}
+
+    def refuse(self: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "iterdir", refuse)
+
+    assert file_check_helper.main([str(tmp_path), "--check"]) == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "folder_unreadable"
+
+
+@pytest.mark.parametrize("chars", ["0", "-1"])
+def test_an_excerpt_limit_that_is_not_positive_is_refused(
+    tmp_path: Path, chars: str
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        file_check_helper.main([str(tmp_path), f"--excerpt-chars={chars}"])
+
+    assert stopped.value.code == 2

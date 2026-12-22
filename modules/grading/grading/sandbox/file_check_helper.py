@@ -145,9 +145,32 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--repo-file", action="append", default=[])
     parser.add_argument("--readme-sections", action="append", default=[])
     parser.add_argument("--excerpt-chars", type=int, default=EXCERPT_CHARS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run", action="store_true", help="list the checks, read nothing"
+    )
+    mode.add_argument(
+        "--check", action="store_true", help="see that the folder can be read"
+    )
     args = parser.parse_args(argv)
+    if args.excerpt_chars <= 0:  # a negative slice would return almost the whole file
+        parser.error("--excerpt-chars must be above 0")
     if not args.folder.is_dir():
         parser.error("the folder does not exist; clone the repository first")
+
+    if args.dry_run:
+        names = [f"repo_file:{path}" for path in args.repo_file]
+        names += [f"readme_sections:{sections}" for sections in args.readme_sections]
+        print(json.dumps({"ok": True, "would_run": names}))
+        return 0
+    if args.check:
+        try:
+            next(args.folder.iterdir(), None)
+        except OSError:
+            print(json.dumps({"ok": False, "reason": "folder_unreadable"}))
+            return 1
+        print(json.dumps({"ok": True, "reason": None}))
+        return 0
 
     checks = [check_repo_file(args.folder, path) for path in args.repo_file]
     checks += [

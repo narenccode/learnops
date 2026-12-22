@@ -938,8 +938,10 @@ excerpt (not yet scrubbed; the worker must scrub it before storing), and prints 
 `word_count` is not here: report text never enters the sandbox.
 
 ```
-python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000]
+python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000] [--dry-run | --check]
 ```
+
+`--dry-run` lists the checks and reads nothing. `--check` only sees that the folder can be read.
 
 A path that could leave the folder, also through a symlink, gives `error` / `path_not_allowed`. A
 `README.md` that is not UTF-8, is over 1 MiB or links outside gives `error` / `readme_unreadable`.
