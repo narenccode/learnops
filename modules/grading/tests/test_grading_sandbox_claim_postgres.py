@@ -266,7 +266,7 @@ def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
         "JOIN pg_roles r ON r.oid = p.proowner "
         "WHERE p.pronamespace = 'grading'::regnamespace AND p.proname LIKE 'sandbox%'"
     ).fetchall()
-    assert len(rows) == 2
+    assert len(rows) == 3
     for owner, login, definer, config in rows:
         assert (owner, login, definer) == (f"{ROLE}_fn", False, True)
         assert config == ["search_path=pg_catalog, grading"]

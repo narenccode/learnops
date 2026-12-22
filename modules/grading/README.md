@@ -980,8 +980,13 @@ It changes nothing, so there is nothing to undo. There is no image or worker yet
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
 `check` job with a random lease token, or nothing once the cap is reached) and
-`grading.sandbox_extend(job, token)`. There is no sandbox worker yet, so nothing calls them, and results
-cannot be submitted yet.
+`grading.sandbox_extend(job, token)`, and `grading.sandbox_submit(job, token, results, clone_outcome,
+readme, fingerprint)`, which returns `ok` or why it stored nothing. There is no sandbox worker yet, so
+nothing calls them.
+
+The README excerpt limit (4000) and retention (30 days) used by submit are also in
+`grading.sandbox_limit`: keep them equal to `GRADING_EXCERPT_MAX_CHARS_README` and
+`GRADING_RETENTION_DAYS`. Submit does not scrub text (the worker must) and does not queue a draft.
 
 Set up, as a database superuser after the migrations, then set the password at the prompt:
 
