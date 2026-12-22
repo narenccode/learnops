@@ -2991,7 +2991,7 @@ not in one transaction; the command's `requested_by` instead of the mentor) each
 Tests in `modules/grading/tests/test_web_retry_route.py` (no database) and
 `test_web_retry_route_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`). Design §6.1, §10.1;
 PRD C3.8. Two deliberate breaks (a `mismatch` attempt allowed to retry; the worker reusing the first
-attempt's key) each failed a test. Not run in the lab; no Retry button on the pages yet.
+attempt's key) each failed a test. Not run in the lab. The button is in "the review pages, part 6".
 
 | Requirement | Test(s) | Demo step | Bloom level |
 |---|---|---|---|
@@ -3726,6 +3726,23 @@ typed: the list of the course's B1 assignments comes from Studio, which has no r
 | Confirming sends the id with the CSRF token and shows it confirmed | FR-G-01, SEC-09 | `assignments.test.tsx`: `confirms with the CSRF token, then shows the assignment as confirmed` |
 | An id already given to another assignment shows the service's message | UI-05 | `assignments.test.tsx`: `shows the service's message when the id is already used by another assignment` |
 
+## Grading: the review pages, part 6, the Retry button (`modules/grading/frontend`, `web/review_route.py`), Release 4
+
+FR-G-06, PRD C3.8, design §6.1, §10.1, SEC-09, UI-05. The submission detail gains `write` (the latest write
+attempt and whether it can be retried); the page shows it and the button, which posts the retry route of "the
+write retry". Vitest runs against the fake service (made-up data); PostgreSQL 16 tests (skipped without
+`TEST_DATABASE_URL`) cover the field. A deliberate break (the fake offering the button for a grade Moodle
+already holds) failed a test. Not run in the lab. There is still no page button for writing the grades
+(`POST /write`); it is not part of this change.
+
+| What is checked | Requirement | Test(s) |
+|---|---|---|
+| The detail shows the latest attempt, newest only, and null when none; `retryable` only for refused or unknown, not for a grade Moodle already holds, not when a retry is queued, written, mismatched or stale | FR-G-06, PRD C3.8 | `test_web_review_route_postgres.py`: `test_a_version_never_written_has_no_write`, `test_the_latest_attempt_is_shown_with_whether_it_can_be_retried`, `test_only_the_newest_attempt_is_shown` |
+| The page says what happened to the last write and offers the button for a refused or unknown one | FR-G-06, UI-05 | `retry.test.tsx`: `says what happened and offers the button for a refused write`, `offers it for a write that is not confirmed` |
+| No button when Moodle already holds the grade (the mentor confirms it there), or for a written grade; no panel when none was written | B4 R14, FR-G-06 | `retry.test.tsx`: `does not offer it when Moodle already holds the grade...`, `does not offer it for a written grade...` |
+| It asks first and sends nothing until confirmed; confirming posts with the CSRF token and shows the retry waiting | SEC-09, B4 R8, R11 | `retry.test.tsx`: `asks first and sends nothing until the mentor confirms`, `posts with the CSRF token, then shows the retry waiting and no button` |
+| The service's refusal is shown in its own words | UI-05 | `retry.test.tsx`: `shows the service's refusal in its own words when another tab already sent it` |
+
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
 | Requirement | Test (`modules/studio/tests/test_studio_build_record_sql.py`) | Demo step | Bloom |
@@ -3779,13 +3796,18 @@ sections "Docker" and "Installing on a shared tools VM".
 | Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
 | OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
 | FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
-| FR-G-05 (review pages) | The image change is merged (#581); the VM had not been rebuilt with it when this was written | **NOT VERIFIED** on the lab |
+| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | **Only the landing page was seen**, once, as a site administrator (its three links were shown, not followed). The Submissions list with data, the Status page and the Assignments page are **NOT VERIFIED** |
 | FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
 | FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
 
 Two things the run showed, now in the README and in `modules/grading/CLAUDE.md`: `GATEWAY_BASE_URL` must start with
 `https://` (without it `grading-web` restarts in a loop while the workers stay healthy), and `db_migrate up` applies every
 module's pending migrations, so on a shared database `--dry-run` comes first.
+
+**22 December 2026, tools VM:** the rebuild of `grading-web` with #581 ran `npm ci` on the VM's network (the one point the laptop
+run left open) and the pages were served at `/grading/app/` behind the gateway, from a Moodle launch. Details and the open
+items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
+needs a fetch.
 
 ## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
 
@@ -3817,3 +3839,32 @@ a real key; the real prices; the spend cap over `shared.model_calls` (part 2). *
 processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
 running a call; a reservation in the database is a later change. The 1024-token framing allowance is an allowance, not a measurement
 (a provider that adds more hidden input than that is not covered; the real usage is recorded after each call). Both are in the README.
+**Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
+on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
+paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+
+## Grading: the redirect from `/app` to `/app/` keeps the proxy's prefix (`GRADING_PUBLIC_PREFIX`), FR-G-05, FR-G-01, OPS-02, Release 4
+
+No requirement is added or changed and no contract changes. On the lab, nginx serves Grading at `/grading/` and removes that
+prefix before the request reaches `grading-web`. The framework's own redirect from `/app` to `/app/` used the shortened path,
+so a Moodle launch ended on `/app/` (404) instead of `/grading/app/`. New optional setting `GRADING_PUBLIC_PREFIX` (empty = none;
+`/grading` on the lab): `grading-web` answers `GET /app` with a 308 to `{prefix}/app/` itself. A prefix that does not start
+with `/`, ends with `/`, holds anything but path characters, or has a `.` or `..` part (a browser removes those, so the
+redirect would leave the prefix) stops the service at start, naming the setting. The route
+check lets through only this one redirect (marked in `create_app`); any other route at `/app` is still reported. `.env.example`
+and `modules/grading/README.md` ("Docker") document the setting. The lab's temporary nginx line for `/grading/app` can come out
+after this is merged and deployed.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| `GET /app` behind the prefix `/grading` answers 308 to `/grading/app/` | FR-G-05, FR-G-01 | `test_app_without_a_slash_keeps_the_public_prefix` |
+| With no prefix it answers 308 to `/app/` | FR-G-05 | `test_app_without_a_slash_and_no_prefix_redirects_to_app` |
+| A prefix without a leading `/`, with a trailing `/`, `/` alone, other characters, or a `.` or `..` part (`/.`, `/..`, `/grading/..`, `/a/../b`) stops the service at start, naming the setting | OPS-02, UI-05 | `test_a_bad_public_prefix_stops_the_service_at_start` |
+| A dot inside a name is allowed (`/a.b`, `/.well-known`, `/..a`) | OPS-02 | `test_a_prefix_with_dots_inside_a_name_is_allowed` |
+| An empty setting means no prefix | OPS-02 | `test_an_empty_public_prefix_means_none` |
+| The redirect does not open the route check, and another route at `/app` is still reported | SEC-01 | `test_the_redirect_route_does_not_open_the_route_check`, `test_another_route_at_app_is_still_reported` |
+
+**Verified:** these tests pass on a laptop (`modules/grading/tests/test_web_pages.py`). **NOT VERIFIED on the lab:** the setting
+is not deployed there yet; until it is, Shraddha's nginx line for `/grading/app` stays. The mentor launch of 22 Dec 2026 reached
+`/grading/app/` with Submissions, Status and Assignments through that nginx line, and the learner launch was refused
+(`launch_role`).

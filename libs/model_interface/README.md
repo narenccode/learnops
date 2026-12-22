@@ -337,6 +337,10 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   other non-text input is not supported. It overestimates, so a call can be refused while the real cost would have fitted. With
   $9.99 spent against a $10 cap, a call whose worst case is $5 is refused. **With no prices set a hosted call is refused before
   it is sent** (`CostCeilingUnknown`): an unknown worst case is never treated as 0.
+- **The guide accepted this risk for the study** ([#112, 22 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
+  with the cap at **$10** (his maximum is $30): the 1024-token framing allowance is not measured, and calls in other processes can
+  pass the cap by up to one worst case each. His condition: measure the framing on the free-key run and record the figure here;
+  **if it is larger than the allowance, raise `FRAMING_ALLOWANCE_TOKENS` before the paid run.** Measured framing: **not measured yet**.
 - **Calls at the same time** in one process each hold their ceiling from the check until the call is logged, so two calls cannot
   both pass a check that their sum would fail. A call that ends, by answer or by error, drops its hold.
 - **Cost of a hosted call** is what the transport reports; if it reports none, the token counts times

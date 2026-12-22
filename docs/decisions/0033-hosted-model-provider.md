@@ -1,7 +1,7 @@
 # 0033. The hosted model provider for the comparison study (Q19): options, cost estimate and what is asked of the guide
 
 **Date:** 2026-12-21
-**Status:** **Proposed.** Nothing here is decided. The guide decides the provider, the model, the spending cap and the data rule below; until then no hosted provider is chosen and no call is sent to one. (The guide deferred Q19 on 20 December 2026 until he had provider options and actual cost estimates; this record is that paper.)
+**Status:** **Decided** by the guide on 21 December 2026 (his answers, posted in [issue #112](https://github.com/narenccode/learnops/issues/112): [7896042805](https://github.com/narenccode/learnops/issues/112#issuecomment-7896042805) and [7896217459](https://github.com/narenccode/learnops/issues/112#issuecomment-7896217459)). The owner's choice within them is Gemini, posted in [7937625118](https://github.com/narenccode/learnops/issues/112#issuecomment-7937625118) on 22 December 2026; **the guide has not answered that choice yet, and the paid key has not been sent**, so no paid call has been made. Nothing below "Decision" is changed except where it says so; the options, the estimate and the proposal stay as the record of what was asked.
 **Scope:** the hosted side of the local-versus-hosted comparison (FR-M-03, G-10) and any later hosted use of the model interface. The local model is not in question: it is decision 0032.
 **Number:** 0033 (0032 is the last number on `main`).
 **Requirements:** PRD B5.2, FR-M-01, FR-M-03, SEC-07, OPS-11, C-11, A15.5; design `docs/design/grading.md` Q19, Q48, §11.2, §12.5.
@@ -14,6 +14,22 @@
 - PRD A15.5: the guide provides a hosted-API key with a spending cap for the comparison study.
 - The local model is Qwen2.5-7B-Instruct on a llama.cpp server (decision 0032, Apache-2.0).
 - The comparison set B8.6 has six items (two chapters, two summaries, one grading draft, one practice draft), run on the local model and on the hosted one with the same prompts (module rule 7).
+
+## Decision (guide, 21 December 2026)
+
+1. **The cap is $30 at most; the guide mandates no model.** The owners choose the provider and the model. The key comes from the guide (PRD A15.5). `MODEL_BUDGET_USD` is 30 or lower.
+2. **For the demo, free keys.** The $30 cap stays the maximum for any paid use later.
+3. **Nothing hard-coded.** Provider and model are settings (`MODEL_PROVIDER=hosted`, `MODEL_HOSTED_VENDOR`, `MODEL_NAME`; the key from the environment only). **One provider at a time**, three or four supported, **no automatic fallback**: a failed provider is a clear error that names the provider and the setting to change. No screen for typing keys.
+4. **The contract value stays `hosted`**; the vendor is a setting and the model is in `model_name`. The PRD B5.2 sentence and the contract description were changed to say so ([#547](https://github.com/narenccode/learnops/pull/547)).
+5. **Data:** only fictional test data goes to a hosted provider (B8.4 and `t001`). **B8.5 never** (decision 0011). Each provider's data terms are in the data map (SEC-07).
+
+**The owner's choice within the decision (22 December 2026):** Gemini, through `google-genai`; model **`gemini-3.8-flash`**, whose API model ID is still to be checked against Google's current list on the day of use (**unverified**). The demo uses a free key. The comparison study (FR-M-03) uses the same provider on a paid key capped at **$10**, once the guide sends it.
+
+**What this changes in the proposal below:**
+- Question 4 and the "free key must not be used for `t002`" line: `t002` is a real B8.5 transcript, so it is **never** sent to a hosted API. The two items built on it (`ch-002`, `su-002`) run on the local model only, and the report says so. The free key is acceptable because only fictional test data goes to it, and that is also why B8.5 stays out.
+- The price: `gemini-3.8-flash` is $0.75 / $3.75 until 31 December 2026 and $1.50 / $7.50 from 1 January 2027 (page read 21 December). The estimate for one run (about $0.07 at the 2027 price) is unchanged and is still under the $10 cap.
+- The proposed providers (Mistral Small 4, `gpt-oss-120b`), the second size-matched model and the $10 figure are the owner's earlier proposal. The guide chose none of them; the $10 cap is now the owner's own figure under his $30 maximum.
+- The SDK licence (question 5): `google-genai` must be checked at its pinned version and recorded. The pull request that added the transport records the licences of the SDKs it pinned; this record does not repeat them.
 
 ## Options
 
@@ -60,7 +76,7 @@ Reading: at this scale the whole study is a few dollars. A 60-submission test sp
 - OpenRouter's terms are set per model and host; some free models may retain and train on prompts (from its public listings, not checked here). The transport already turns provider fallback off.
 - Every hosted call is logged by metadata only (`shared.model_calls`); no prompt text or output is logged (module rule 6).
 
-## Proposal (the owner's; for the guide to accept, change or refuse)
+## Proposal (the owner's, before the decision; see "Decision" above for what the guide decided)
 
 1. **One hosted provider, on the guide's paid and capped key,** for the required same-prompt comparison: Mistral Small 4 or `openai/gpt-oss-120b` (both cheap; their terms must be read first, see "Open points").
 2. **Optionally a second, size-matched hosted model** (Ministral 3 8B or `gpt-oss-20b`) as an extra column, so that a result is not only "a larger model is better". It needs the guide's agreement, as does the tuned-prompt column of design Q48.
@@ -89,9 +105,9 @@ Reading: at this scale the whole study is a few dollars. A 60-submission test sp
 
 ## Consequences
 
-- Nothing is built or configured by this record. After the guide decides, setting `MODEL_PROVIDER=hosted`, `MODEL_HOSTED_VENDOR` and `MODEL_NAME` is the whole change, and the key goes only in the environment (never in the repository).
-- The data map (`docs/data-map.md`) gets the chosen provider and what is sent, in the pull request that makes the choice.
-- This record would then be updated to **Decided**, with the answers and the date.
+- Nothing is built or configured by this record (the transports are in `libs/model_interface`, #564 and #566). After the guide decides, setting `MODEL_PROVIDER=hosted`, `MODEL_HOSTED_VENDOR` and `MODEL_NAME` is the whole change, and the key goes only in the environment (never in the repository).
+- The data map (`docs/data-map.md`) already lists the four supported providers, what is sent and each one's terms; the operator checks the current terms before use.
+- Still open: the guide's reply to the Gemini choice, the paid key, the model ID check and the `google-genai` licence record.
 
 ## Sources (read on 21 December 2026)
 

@@ -2,8 +2,8 @@
 
     GET /api/courses/{course}/submissions?page=N   the course's current versions, 50 a page
     GET /api/courses/{course}/submissions/{v}      one version: criteria, drafts, checks, decisions,
-                                                   similarity flags and the preview of what would
-                                                   be written
+                                                   similarity flags, the latest write attempt and
+                                                   the preview of what would be written
 
 Both have course access, so a mentor or administrator sees only the course they launched from; the
 site and course come from `shared.course_link`, never from the request, and another course's
@@ -33,6 +33,7 @@ from audit_log import AuditEntry, record
 
 from ..jobs.write_job import Criterion, comment_text
 from .course_access import CourseAccess, refused
+from .retry_route import CONFIRM_INSTEAD, RETRYABLE
 
 log = logging.getLogger("grading.web")
 
@@ -106,6 +107,15 @@ SIMILAR: Final = (
     "ON o.id = CASE WHEN f.version_a = %(v)s THEN f.version_b ELSE f.version_a END "
     "WHERE f.version_a = %(v)s OR f.version_b = %(v)s ORDER BY f.score DESC, f.id"
 )
+# The version's latest write attempt: what Moodle did with the last write, and whether the mentor may ask
+# for it to be sent again (design §10.1; the retry route decides again when it is asked).
+WRITE_ATTEMPT: Final = (
+    "SELECT id, status, error_code, coalesce(finished_at, created_at) FROM grading.write_attempt "
+    "WHERE version_id = %s ORDER BY created_at DESC, id DESC LIMIT 1"
+)
+# Only these version states can start a retry: a retry already queued (`write_queued`) cannot be asked
+# for again, and `written`, `conflict` and a stale version never are.
+RETRY_STATES: Final = frozenset({"refused", "write_unknown"})
 # Per criterion, the event no later event is based on (design §5.3).
 HEADS: Final = (
     "SELECT a.criterion_key, a.id, a.action, a.after, a.created_at FROM grading.approval a "
@@ -233,6 +243,23 @@ def _down(action: str, error: Exception) -> NoReturn:
     raise ReviewsDown() from None
 
 
+def _write(row: tuple[Any, ...] | None, state: str) -> dict[str, Any] | None:
+    """The latest write attempt and `retryable`: it ended refused, or unknown but not because Moodle
+    already holds the grade (the mentor confirms that one), and no retry is queued."""
+    if row is None:
+        return None
+    attempt, status, error_code, at = row
+    return {
+        "attempt": str(attempt),
+        "status": status,
+        "error_code": error_code,
+        "at": at,
+        "retryable": state in RETRY_STATES
+        and status in RETRYABLE
+        and error_code != CONFIRM_INSTEAD,
+    }
+
+
 def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
     version_id, idnumber, learner, state, parsed = row
     draft_set = conn.execute(DRAFT_SET, (version_id,)).fetchone()
@@ -298,6 +325,7 @@ def _detail(conn: Any, row: tuple[Any, ...]) -> dict[str, Any]:
         )
     return {
         "version": str(version_id),
+        "write": _write(conn.execute(WRITE_ATTEMPT, (version_id,)).fetchone(), state),
         "preview": _preview(parsed, draft_set, drafts, heads, conflicts),
         "assignment": idnumber,
         "learner": int(learner),

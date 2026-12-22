@@ -11,6 +11,7 @@ import type {
   Job,
   Preview,
   SubmissionDetail,
+  WriteAttempt,
   SubmissionRow,
 } from "../src/types";
 
@@ -20,6 +21,15 @@ const PAGE_SIZE = 50;
 // every criterion is approved).
 const STATES = ["drafted", "drafted", "approved", "write_queued", "written", "checked"];
 export const FAKE_CSRF = "fake-csrf-token";
+// Rows whose last write did not go through: the attempt Moodle's answer left, by row index (design §10.1).
+const ATTEMPTS: Record<number, { status: string; error_code: string | null; state: string }> = {
+  22: { status: "written", error_code: null, state: "written" },
+  9: { status: "refused", error_code: "refused_locked", state: "refused" },
+  15: { status: "unknown", error_code: "worker_lost", state: "write_unknown" },
+  10: { status: "unknown", error_code: "needs_mentor_confirmation", state: "write_unknown" },
+};
+const attemptId = (index: number) =>
+  `33333333-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
 const PAST_REVIEW = ["write_queued", "written", "write_unknown", "conflict", "refused", "stale"];
 
 export interface FakeAnswer {
@@ -82,6 +92,16 @@ const REFUSALS: Record<string, [number, string, string]> = {
     404,
     "This submission was not found for the current course.",
     "Go back to the submission list of the course you opened the grading assistant from.",
+  ],
+  write_attempt_not_found: [
+    404,
+    "This write attempt was not found for the current course.",
+    "Open the status page of the course you launched the grading assistant from.",
+  ],
+  write_not_retryable: [
+    409,
+    "This write cannot be sent again: it was written, Moodle already holds the intended values, or it differs from what was intended.",
+    "Check this learner in Moodle's grading screen, and confirm or correct the grade there.",
   ],
   flag_not_found: [
     404,
@@ -254,7 +274,9 @@ export function fakeRows(count: number): SubmissionRow[] {
       // One idnumber holds markup, to show that the page prints it as text.
       assignment: i === 2 ? "<b>demo-project</b>" : i % 2 === 0 ? "demo-project" : "demo-report",
       learner: 9000 + i,
-      state: kind === "clean" ? "drafted" : (STATES[i % STATES.length] ?? "drafted"),
+      state:
+        ATTEMPTS[i]?.state ??
+        (kind === "clean" ? "drafted" : (STATES[i % STATES.length] ?? "drafted")),
       draft,
       draft_total: draft === "ok" && unavailable === 0 ? (kind === "clean" ? 19 : 17) : null,
       flagged,
@@ -436,6 +458,7 @@ export class FakeService {
       draft_set: draftSet,
       criteria,
       preview: preview(criteria),
+      write: this.write(index),
       similarity: this.flags
         .filter((f) => f.a === index || f.b === index)
         .sort((x, y) => y.score - x.score)
@@ -452,6 +475,24 @@ export class FakeService {
             acknowledged_at: f.acknowledged_at,
           };
         }),
+    };
+  }
+
+  /** The row's latest write attempt, as the service shows it (review_route.py): retryable only while the
+   * version is refused or unknown, and not for a grade Moodle already holds. */
+  private write(index: number): WriteAttempt | null {
+    const made = ATTEMPTS[index];
+    if (made === undefined) return null;
+    const state = this.rows[index]?.state ?? "";
+    return {
+      attempt: attemptId(index),
+      status: made.status,
+      error_code: made.error_code,
+      at: "2026-12-19T08:30:00Z",
+      retryable:
+        ["refused", "write_unknown"].includes(state) &&
+        ["refused", "unknown"].includes(made.status) &&
+        made.error_code !== "needs_mentor_confirmation",
     };
   }
 
@@ -621,6 +662,20 @@ export class FakeService {
         }
       });
       return { status: 200, body: { approved: versions.length, versions, skipped } };
+    }
+    const retry = new RegExp(`^${base}/write-attempts/([^/]+)/retry$`).exec(pathname);
+    if (method === "POST" && retry !== null) {
+      const index = Object.keys(ATTEMPTS)
+        .map(Number)
+        .find((i) => attemptId(i) === retry[1]);
+      if (index === undefined) return refused("write_attempt_not_found");
+      if (!this.write(index)?.retryable) return refused("write_not_retryable");
+      const row = this.rows[index];
+      if (row !== undefined) row.state = "write_queued";
+      return {
+        status: 202,
+        body: { attempt: retry[1], job: "44444444-0000-4000-8000-000000000001", retry: 1 },
+      };
     }
     const ack = new RegExp(`^${base}/flags/([^/]+)/acknowledge$`).exec(pathname);
     if (method === "POST" && ack !== null) {

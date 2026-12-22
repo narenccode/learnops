@@ -510,7 +510,7 @@ Every decision here is (proposed). Each will be recorded in `docs/decisions/` wh
 | v1 compares only submissions of the same cohort (Student 3's proposed decision, not guide-approved, Q68, §3.1) | Comparing with public repositories; comparing with instructor reference solutions | Matches FR-G-04 and keeps learner work in the lab (C-07, SEC-07). Cost: copying from outside the cohort is not detected | `NNNN-similarity-method.md` |
 | Check config as a YAML file on the tools host | Config inside the course package | Grading reads only from Moodle (B4); the package is not available to it | `NNNN-grading-check-config.md` |
 | Store capped excerpts with retention | Store nothing; store full text | Evidence quotes must be verifiable and reviewable | `NNNN-grading-excerpts.md` |
-| Hosted provider and SDK | — | Not decided; needs the guide and a licence check (Q19) | `NNNN-hosted-model-provider.md` |
+| Hosted provider and SDK | — | Decided by the guide on 21 Dec 2026: the owners choose, one provider at a time chosen by setting, no fallback, cap $30 at most; the owner's choice is Gemini, and the `google-genai` licence check is still to be recorded (Q19) | `0033-hosted-model-provider.md` |
 
 ## 8. Libraries and licences
 
@@ -1057,7 +1057,7 @@ Test data to produce: fake-Moodle recordings, malicious and tampering repositori
 | Q16 | Is a stronger sandbox runtime (e.g. gVisor) acceptable? It is a new tool | no | Guide; evaluation proposal in Q61 |
 | Q17 | How to undo a grade already written to Moodle (OPS-05). **Decided (guide, issue #186, 25 Nov 2026, [comment](https://github.com/narenccode/learnops/issues/186#issuecomment-7157135474), item 1):** manual undo in Moodle; no revert endpoint and no `grading write --revert`; the README steps are checked on a lab site before they are written (§10.1) | no | Decided |
 | Q18 | Storing similarity flags and the other additional tables not in the PRD's list | no | Owner; noted in the PR; §12.2 |
-| Q19 | Which hosted model provider and SDK (licence check), and the lab LLM endpoint's protocol. Proposed rules: §4.2 | yes | Guide |
+| Q19 | Which hosted model provider and SDK (licence check), and the lab LLM endpoint's protocol. Proposed rules: §4.2. **Decided 21 Dec 2026** (hosted part): decision 0033; the lab endpoint is decision 0032 | yes | Guide |
 | Q20 | (PRD App-C 6) The LTI 1.3 library choice and licence; used through `libs/lti` | yes | Student 2 |
 | Q21 | (PRD A15.2) Assumption that the B4 functions exist on both versions; replacements recorded in B4 | yes | Owner |
 
