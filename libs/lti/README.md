@@ -88,6 +88,28 @@ PostgreSQL store, which does not exist yet.
 `csrf_token`. A tool's page sends it back in the `X-LearnOps-CSRF` header, and its web API checks
 it, and the `Origin`, with `lti.gateway.csrf.csrf_ok` (SEC-09, ADR 0001 OI-20).
 
+## The course link (decision 0015 item 5)
+
+With `LTI_COURSE_LINK_WRITER=true` the gateway records `shared.course_link` after a verified launch by a
+mentor or administrator. Settings: `LTI_COURSE_LINK_SITE_ID` (for example `moodle53`),
+`LTI_COURSE_LINK_DATABASE_URL` and the site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`; a half-set writer stops
+the gateway at start, and the messages never repeat the token or the database address.
+
+- The course is the LTI context id (B3 section 3.1); Moodle is asked for it with `libs/moodle_ws`
+  (`core_course_get_courses_by_field`, read only). No answer, or a course Moodle does not show: no row.
+- A row for the same issuer and context is kept as it is, without a Moodle call; nothing is updated.
+  Another issuer for the same site and course is refused by the table and logged as `conflict`.
+- It runs in a worker thread and never stops a launch. A launch waits for it at most 4 seconds (Moodle 3 s,
+  database 3 s, fixed in `course_link.py`; `MOODLE_WS_TIMEOUT_S` does not apply); after that the outcome is
+  `timeout`. A missing `psycopg` stops the gateway at start. The log line `course_link` carries only the outcome
+  (`written`, `exists`, `conflict`, `course_not_found`, `lookup_failed`, `store_failed`, `timeout`, `skipped_*`);
+  a failure also logs the exception class name, never its text.
+- Only with the writer on, the gateway image also needs `psycopg`, `psycopg-binary` and `jsonschema`
+  (`libs/moodle_ws` reads its allow-list with it); `libs/moodle_ws` itself uses the standard library
+  for HTTP.
+- Undo: set `LTI_COURSE_LINK_WRITER` to anything but `true` and restart; rows already written stay and are
+  removed with `DELETE FROM shared.course_link WHERE ...` by the operator.
+
 ## Not done yet
 
 - Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
