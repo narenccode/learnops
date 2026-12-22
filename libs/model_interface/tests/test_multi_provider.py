@@ -34,7 +34,7 @@ from model_interface.registry import TaskRegistry
 from model_interface.runner import Result, run
 
 from .echo_task import ECHO_OUTPUT
-from .mock_transport import MockTransport
+from .mock_transport import TEST_PRICES, MockTransport
 
 B5_SCHEMA = (
     Path(__file__).resolve().parents[3] / "contracts" / "model-interface.v1.schema.json"
@@ -64,7 +64,9 @@ def local() -> Provider:
 
 
 def hosted() -> Provider:
-    return HostedProvider(model="hosted-model", transport=MockTransport())
+    return HostedProvider(
+        model="hosted-model", transport=MockTransport(), prices=TEST_PRICES
+    )
 
 
 def fake() -> Provider:
@@ -107,7 +109,9 @@ def test_a_hosted_failure_is_logged_through_the_shared_logger(
     registry: TaskRegistry,
 ) -> None:
     provider = HostedProvider(
-        model="m", transport=MockTransport(error=TransportError("down"))
+        model="m",
+        transport=MockTransport(error=TransportError("down")),
+        prices=TEST_PRICES,
     )
     logger = InMemoryCallLogger()
     with pytest.raises(ProviderUnavailable):
@@ -230,11 +234,8 @@ def test_a_failing_local_provider_never_tries_hosted_or_fake(
 
 @pytest.mark.parametrize(
     "selected, transports",
-    [
-        ("local", {"hosted_transport": MockTransport()}),
-        ("hosted", {"local_transport": MockTransport()}),
-    ],
-    ids=["local", "hosted"],
+    [("hosted", {"local_transport": MockTransport()})],
+    ids=["hosted"],
 )
 def test_a_transport_for_the_other_provider_is_never_used(
     monkeypatch: pytest.MonkeyPatch, selected: str, transports: dict[str, MockTransport]
@@ -245,18 +246,35 @@ def test_a_transport_for_the_other_provider_is_never_used(
     monkeypatch.setenv("MODEL_PROVIDER", selected)
     monkeypatch.setenv("MODEL_LOCAL_URL", URL)
     monkeypatch.setenv("MODEL_NAME", "m")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    # local: no transport; hosted: none injected, and MODEL_HOSTED_VENDOR is not set to build one.
+    with pytest.raises(
+        (ProviderUnavailable, ConfigError), match="Q19|MODEL_HOSTED_VENDOR"
+    ):
         create_provider(**transports)
+
+
+def test_local_never_uses_the_hosted_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Local has its own real transport now; a hosted transport passed in is not used for it."""
+    monkeypatch.setenv("LEARNOPS_ENV", "test")
+    monkeypatch.setenv("MODEL_ALLOW_FAKE", "true")
+    monkeypatch.setenv("MODEL_PROVIDER", "local")
+    monkeypatch.setenv("MODEL_LOCAL_URL", URL)
+    monkeypatch.setenv("MODEL_NAME", "m")
+    hosted = MockTransport()
+    built = create_provider(hosted_transport=hosted)
+    assert built.name == "local"
+    assert getattr(built, "_wire", None) is not hosted
 
 
 def test_the_resolver_never_catches_a_selected_provider_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """get_provider() raises for hosted with no transport; it does not hand back anything else."""
+    """get_provider() raises for hosted with no vendor set; it does not hand back anything else."""
     monkeypatch.setenv("LEARNOPS_ENV", "test")
     monkeypatch.setenv("MODEL_ALLOW_FAKE", "true")
     monkeypatch.setenv("MODEL_PROVIDER", "hosted")
-    with pytest.raises(ProviderUnavailable, match="Q19"):
+    monkeypatch.delenv("MODEL_HOSTED_VENDOR", raising=False)
+    with pytest.raises(ConfigError, match="MODEL_HOSTED_VENDOR"):
         get_provider()
 
 

@@ -190,11 +190,11 @@ def test_the_list_shows_current_versions_with_their_draft_summary(db: Any) -> No
     body = response.json()
     assert listed(body, v) == {
         "version": str(v), "assignment": "week-2", "learner": 4101, "state": "drafted",
-        "draft": "ok", "draft_total": 9, "flagged": 1, "unavailable": 0,
+        "draft": "ok", "draft_total": 9, "flagged": 1, "unavailable": 0, "similar": 0,
     }  # fmt: skip
     assert listed(body, bare) == {
         "version": str(bare), "assignment": "week-2", "learner": 4102, "state": "fetched",
-        "draft": None, "draft_total": None, "flagged": 0, "unavailable": 0,
+        "draft": None, "draft_total": None, "flagged": 0, "unavailable": 0, "similar": 0,
     }  # fmt: skip
 
 
@@ -497,3 +497,80 @@ def test_once_every_criterion_is_approved_the_preview_is_exactly_what_the_write_
         grade_text(written.total),
         written.points,
     )
+
+
+# --- the latest write attempt and whether it can be retried (design §10.1; PRD C3.8) -------------
+
+
+def attempt(
+    db: Any, v: uuid.UUID, status: str, code: str | None = None, key: str | None = None
+) -> uuid.UUID:
+    drafts = db.execute(
+        "INSERT INTO grading.draft_set (version_id, status, prompt_version) "
+        "VALUES (%s, 'ok', 'grade_draft/v1') RETURNING id",
+        (v,),
+    ).fetchone()[0]
+    return db.execute(
+        "INSERT INTO grading.write_attempt (version_id, draft_set_id, idempotency_key, intended, "
+        "moodle_snapshot, status, error_code, finished_at) VALUES (%s, %s, %s, '{}'::jsonb, "
+        "'{}'::jsonb, %s, %s, CASE WHEN %s = 'intent' THEN NULL ELSE now() END) RETURNING id",
+        (v, drafts, key or f"write:{v}:{uuid.uuid4().hex}", status, code, status),
+    ).fetchone()[0]
+
+
+def write_of(v: uuid.UUID) -> Any:
+    response = client().get(f"/api/courses/6/submissions/{v}")
+    assert response.status_code == 200
+    return response.json()["write"]
+
+
+def test_a_version_never_written_has_no_write(db: Any) -> None:
+    assert write_of(version(db, learner=4701, state="approved")) is None
+
+
+@pytest.mark.parametrize(
+    ("state", "status", "code", "retryable"),
+    [
+        ("refused", "refused", "refused_locked", True),
+        ("write_unknown", "unknown", "worker_lost", True),
+        ("write_unknown", "unknown", "needs_mentor_confirmation", False),
+        ("written", "written", None, False),
+        ("conflict", "mismatch", "not_verified", False),
+        (
+            "write_queued",
+            "refused",
+            "refused_locked",
+            False,
+        ),  # a retry is already queued
+        ("stale", "refused", "refused_locked", False),
+    ],
+    ids=[
+        "refused",
+        "unknown",
+        "mentor-confirms",
+        "written",
+        "mismatch",
+        "retry-queued",
+        "stale",
+    ],
+)
+def test_the_latest_attempt_is_shown_with_whether_it_can_be_retried(
+    db: Any, state: str, status: str, code: str | None, retryable: bool
+) -> None:
+    v = version(db, learner=4702, state=state)
+    first = attempt(db, v, status, code)
+    shown = write_of(v)
+    assert shown is not None
+    assert (shown["attempt"], shown["status"], shown["error_code"]) == (
+        str(first),
+        status,
+        code,
+    )
+    assert shown["retryable"] is retryable and shown["at"]
+
+
+def test_only_the_newest_attempt_is_shown(db: Any) -> None:
+    v = version(db, learner=4703, state="refused")
+    attempt(db, v, "refused", "refused_locked")
+    newest = attempt(db, v, "unknown", "worker_lost")
+    assert write_of(v)["attempt"] == str(newest)

@@ -91,8 +91,13 @@ _EXTRA_NAMES = {
     "slides": _AUDIT,
     "manifest": _AUDIT,
     "transcribe": (*_PROXIES, *_AUDIT),  # the call logger writes shared.model_calls
-    "chapters": _PROXIES,
-    "summary": (*_PROXIES, *_AUDIT),
+    # the call logger writes shared.model_calls; the budget is the one setting the step reads itself
+    "chapters": (*_PROXIES, *_AUDIT, "VIDEO_CHAPTERS_INPUT_BUDGET"),
+    "summary": (
+        *_PROXIES,
+        *_AUDIT,
+        "VIDEO_SUMMARY_INPUT_BUDGET",
+    ),  # + audit entry, call logger
 }
 
 

@@ -306,7 +306,8 @@ def test_a_step_gets_only_the_settings_it_needs_and_a_time_limit(tmp_path: Any) 
         "SPEECH_HOSTED_API_KEY",
         "VIDEO_DATABASE_URL",
     }
-    assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY"}
+    # Chapters and summary log their model call to shared.model_calls, so both need the database address.
+    assert given["chapters"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}
     assert given["summary"] == common | {"MODEL_HOSTED_API_KEY", "VIDEO_DATABASE_URL"}
 
 

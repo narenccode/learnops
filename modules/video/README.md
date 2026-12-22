@@ -1,19 +1,19 @@
 # Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21 and 22 December 2026;
+the results and every open point are in `docs/releases/r3.md`.
 
-- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
-  routes, and the commands for re-processing, retention and removal.
-- **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
-  the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
-  list, lesson page, review page, snippet button) and the Video smoke test.
-- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
-  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
-  recordings cannot be matched to courses until it exists.
-- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
-  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
-  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
-  **NOT VERIFIED:** everything on the lab host except what a section says was run there.
+- **Built and connected:** the processing steps with their job queue and worker (transcode, captions, chapters, summary,
+  slides, lesson file), the lab speech and model services, the upload service (`tusd`, its hooks and the proxy check),
+  `POST /lessons`, the status and review routes (chapter titles, snippet, approve, discard, process again, retry), the
+  pages that call them (upload form, lesson list, lesson page, review page, snippet button), retention on a timer,
+  `video remove` and restore, and the Video smoke test (`python -m video.smoke`).
+- **Built, tried on the lab only in part:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A
+  recording is matched to a course through `shared.course_link`; the gateway now writes that row after a verified
+  mentor launch (#592). The one lab check of the intake used a hand-made row and a one-minute test meeting, so it has not
+  been repeated with a row the gateway wrote.
+- **Still missing:** emptying the replaced-files folders under `.trash/` (FR-V-15), and a learner player that shows the
+  chapters, slides and summary (Release 6). **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
@@ -163,6 +163,14 @@ does not list it, and `video process` will call this step once the pipeline exis
   `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
+- **Long lessons are condensed.** The segments are sent as they are while their estimated size (characters
+  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 20000, which keeps a lesson inside the lab model's
+  32,768-token window). A longer transcript is cut into equal time blocks and each block keeps only its first
+  30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
+  the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. For the 90-minute
+  timing test the setting is lowered (about 4000) so the call fits the time budget; the results say so.
+  `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
   mentor's approval through the `.pending/` flow of design section 9 (`POST /lessons/{id}/approve`, C-09).
@@ -185,9 +193,19 @@ does not list it, and `video process` will call this step once the pipeline exis
   file stays as it was. Undo after a first run: delete `chapters.json`. Undo after a re-run: move the
   `.trash/` copy the command printed back to `chapters.json`.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only. Outside tests the step
-cannot call a model yet: `model_interface` has no lab or hosted transport (Q19) and no
-`shared.model_calls` logger, so the step stops with exit code 2 and writes nothing.
+**Call log.** A real run logs its model call to `shared.model_calls` (provider, model, time, tokens, cost; never the
+transcript or the answer), on a connection of its own, so it needs `VIDEO_DATABASE_URL`. Without the address, or
+with a database that is down, the command stops **before** the model is called, says so, and writes nothing (exit 2).
+`--dry-run` and `--check` call no model and connect to nothing. The pipeline passes `VIDEO_DATABASE_URL` to this step.
+The database account needs INSERT on `shared.model_calls` and SELECT on its `id` column, as for the speech step.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). **Not a mislabel, but worth knowing:** when the chapter rules refused the first answer, the step ran the
+task a second time (`RUNS = 2` in `video/chapters/step.py`). Each run counts its own schema retries from 1, so the two
+rows seven minutes apart are both `attempt 1`; the log does not show that the second was a re-run by the step.
+Not measured: real recordings.
 
 ## Summary step (FR-V-06)
 
@@ -206,6 +224,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
   course context id is empty.
 - It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- **Long lessons are condensed**, as for chapters: while the segments' estimated size fits `VIDEO_SUMMARY_INPUT_BUDGET` (empty means 20000) they are sent as they are; a longer transcript is cut into equal time blocks that keep their first 30 words. The summary is then based on the start of each block. `--dry-run` says when the input was condensed. Not run on a real long lesson yet.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.
@@ -214,8 +233,16 @@ summary of a lesson. It is a **temporary development command**: design section 6
 - **Undo:** copy the earlier file back from `.trash/<lesson>/`, or delete `summary.en.md`. The audit entry
   stays.
 
-**NOT VERIFIED with a real model.** The tests use the fake provider only; there is no model transport and
-no `shared.model_calls` logger yet.
+- **Call log.** The model call is logged to `shared.model_calls` (never the transcript or the answer) on a second
+  connection of its own, so the record stays if the audit transaction rolls back. A real run stops before the model
+  is called when that connection cannot be made (exit 2, nothing written). The database account needs INSERT on
+  `shared.model_calls` and SELECT on its `id` column.
+
+**Verified on the lab, 21 Dec 2026 (made-up lesson, local model, decision 0032).** The tests use the fake provider and a
+fake connection; the real run wrote a `shared.model_calls` row for each call (task, attempt, outcome, token counts,
+latency, model, prompt version; no transcript or answer text) and, for the summary, an `audit_log` entry with names only
+(OPS-06). The summary step makes one model call, with no step-level re-run, so its run wrote one row (`attempt 1`).
+Not measured: real recordings.
 
 ## Manifest step (FR-V-08)
 
@@ -342,6 +369,13 @@ Resumable chunked uploads use the tus protocol. Three pieces work together; **no
   ports and must never be published:** the finish and stop calls carry no session.
 - **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
   `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
+
+**Virus scanning (SEC-05 assumption).** Uploads are **not** scanned for viruses or other malware. The tool assumes that
+a mentor or administrator uploads only a recording they made or are allowed to use, and that the machine that made it is
+clean. What it does check: the size limit, the extension, the first bytes (a real video container) and, in the transcode
+step, that ffprobe and ffmpeg can read the whole file; a file that fails is not published. A file stays under `tus/` and
+`raw/`, outside any web root, and is never served as it was uploaded. A site that needs a scan adds one in front of
+the media folder (for example ClamAV on the upload folder); the tool has no setting for it.
 
 The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
 
@@ -552,7 +586,7 @@ snippet in Moodle 5.3.
 
 `GET /lessons/{id}` returns, besides the steps: `review_state` (`draft` or `approved`), `has_pending` (a
 re-processed version waits for approval), `chapters` (`start`, `end`, `title`), `slides` (`t`, relative `thumb`
-under `slides/`) and `captions_preview` (the first five cues' text). They are read from the lesson's served
+under `slides/`) `captions_preview` (the first five cues' text) and `summary` (the AI summary draft as plain text, empty when there is none; the page shows it as text, never as Markdown or HTML, so a mentor can check it before approving). They are read from the lesson's served
 folder, never from `.pending/`. A missing or invalid file, or a media store that cannot be opened (a wrong or missing
 setting, no folder), gives empty lists and a logged warning, so the page opens while a lesson is half processed.
 A programming error is not hidden. No contract changes: these are API fields, and readers ignore unknown fields.
@@ -572,6 +606,7 @@ service answers:
 
 - `GET /lessons`: the launched course's lessons with state, current or failed step and its message.
 - `GET /lessons/{id}`: one lesson with its steps. Another course's lesson is 404.
+- `GET /bbb-poll`: `{"last_poll": <UTC time or null>}`, when the BigBlueButton poller last finished a poll without error.
 - `POST /lessons/{id}/retry`: queues a failed lesson again and records an audit entry. It needs the session's token in
   `X-LearnOps-CSRF` (the `csrf_token` of `GET /lti/session`) and our own `Origin` (SEC-09).
 
@@ -584,7 +619,7 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
-site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **NOT VERIFIED** in a real Moodle 5.3 Page.
+site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **Checked by hand on the lab, 22 December 2026:** pasted into a Page of the lab Moodle (source view), the video plays and the captions show and toggle. Moodle's Video.js player took over the tag and drew a `width="100%"` video at about 125 px, so the snippet uses `width="720"` with `style="max-width:100%"`; pasted into a Page on the lab, that version shows at a normal size. The media address answered 403 until the lab's home folder could be passed through by nginx (a lab setting, not code). **NOT VERIFIED:** Moodle 5.3 itself, narrow screens, and a learner's view.
 
 ## Chapter title edits (part of FR-V-05)
 
@@ -609,6 +644,7 @@ lesson folder's slugs (a transcode outside `courses/` is recorded without them).
 python -m video.retention                      # list what is due; changes nothing
 python -m video.retention --check              # exit 1 when something is due
 python -m video.retention --apply              # delete due raw files and abandoned uploads
+python -m video.retention --watch --apply      # the same every RETENTION_INTERVAL_HOURS (24) until stopped
 python -m video.retention --apply --lessons    # also remove old lessons; asks for a typed yes
 python -m video.retention --restore courses/<course>/<module>/<lesson>
 python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --check, --dry-run; asks for yes
@@ -630,7 +666,21 @@ python -m video.remove courses/<course>/<module>/<lesson>   # one lesson; --chec
 - **Removed lessons** keep their files, and any version waiting for approval, in `.trash/removed/` for 30 days;
   after that `--apply` deletes them for good.
 - **Undo:** `--restore` within 30 days. Deleted raw files and emptied trash come only from a backup.
-- **Not built:** running it on a schedule, and emptying the other folders under `.trash/` (replaced files). **NOT VERIFIED** on the lab host or with a real upload server.
+- **On a timer:** `video-retention` in `compose.yaml` runs `python -m video.retention --watch --apply`. It is **off by
+  default**: `docker compose --profile retention up -d video-retention`. The first pass runs at once, then every
+  `RETENTION_INTERVAL_HOURS` (default 24, 1 to 168), each with a new database connection. It does what `--apply` does and
+  nothing more: it never removes a lesson (that asks for a typed yes: run `--apply --lessons` by hand), and `--watch` is
+  refused together with `--lessons`, `--check`, `--dry-run`, `--restore` or a `--config` that turns one on. A wrong setting
+  in the first pass ends it with exit 2 (told once); a failure in a later pass is reported (the error's type only) and the
+  next pass tries again. Watch it with `docker compose logs video-retention`; stop it with `docker compose stop video-retention`.
+  **Undo:** stop the service; what a pass deleted is as undoable as with `--apply` (see above).
+  **Seen on the lab, 21 Dec 2026:** with `RETENTION_INTERVAL_HOURS=1` the container (built from this branch) ran for 88 minutes
+  with no restart. Its first pass at start said "Nothing is due." and a second pass followed on its own after the hour, also
+  "Nothing is due."; nothing was removed. The lab media store held only made-up lessons, none old enough to be due, so a pass that
+  deletes something was not seen there.
+- **Not built:** emptying the other folders under `.trash/` (`replaced/`, `superseded/`, the per-lesson copies). They carry no
+  record of when they were put there and the media store cannot list ages, so a rule for "older than N days" needs a design
+  decision first (see `docs/traceability.md`). **NOT VERIFIED** on the lab host or with a real upload server.
 
 ## Approve or discard (C-09, part of FR-V-11)
 
@@ -717,6 +767,51 @@ docker compose --profile speech stop video-speech       # undo: nothing else cha
   `SPEECH_LOCAL_URL`, `SPEECH_MODEL`, `SPEECH_TIMEOUT_S`). It is tested against a fake server only; the first lab run with a speech
   clip confirms the real answer. The call logger (`PostgresCallLogger`, table `shared.model_calls`) is built and the captions step uses it; the chapters and summary steps do not log their calls yet.
 
+## Model service (lab candidate, decision 0032)
+
+`compose.yaml` has `video-model`: the llama.cpp HTTP server (`llama-server`, tag `v1.2.0`, built from the pinned commit by
+`modules/video/docker/model/Dockerfile`, with no model and no web app inside). It is **off by default**. The image was built on the lab on
+2026-12-19 (decision 0032, "Build check"; the Dockerfile was then corrected and rebuilt the same day, and the rebuild passed, see below),
+and the service was started and exercised on the lab on 19 and 21 December with **made-up text only**: the 30,000-token call, both
+services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
+The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
+review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
+request), and no real transcript is sent until the peer has confirmed the gates.
+
+```
+docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
+python modules/video/docker/model/fetch_weights.py ./models --dry-run   # says what would be downloaded
+python modules/video/docker/model/fetch_weights.py ./models             # downloads about 4.4 GiB, keeps only files that match
+python modules/video/docker/model/fetch_weights.py ./models --check     # read only: exit 0 when both files are correct, 1 when not, 2 on an error
+docker compose --profile model up -d video-model
+docker compose --profile model stop video-model        # undo: nothing else changes; delete the two files to remove the weights
+```
+
+- **`--config FILE`** (OPS-05, decision 0020): a YAML file with the keys `folder`, `dry-run` and `check`; the command line wins. A bad file, an unknown key or a wrong type is exit 2. The file names, sizes and hashes of the weights stay fixed in the code by decision 0032. It needs PyYAML (already pinned) only when `--config` is used.
+- **Weights are not in the image and not in Git.** `fetch_weights.py` fetches the two Qwen2.5-7B-Instruct `Q4_K_M` files (Apache-2.0)
+  from the publisher's Hugging Face repository at one pinned revision and keeps a file only when its size **and** SHA-256 equal the
+  values in the decision record; a download that does not match is deleted. Run it only when the owner has said to download.
+- **No published port.** The service is only on the internal network `video-model`, which only the Video worker shares. Set
+  `MODEL_PROVIDER=local`, `MODEL_LOCAL_URL=http://video-model:8080` and `MODEL_NAME`. The server has no login, so never add
+  `ports:` to it.
+- **Caps** (decision 0032, gate 1): `VIDEO_MODEL_CPUS` (half the cores), `VIDEO_MODEL_MEM` (`8g`, memory and swap equal), 64 processes,
+  read-only root, no capabilities, not root. The 8 GiB was checked on the lab on 21 December 2026: a 30,000-token call peaked at
+  5.5 GiB, and a 48-minute soak with the settings below stayed at 4.9 GiB with no limit hit and no restart.
+- **Server options:** context 32,768 tokens, one request at a time, no web page, no slots page, no metrics; `-to` is a socket timeout,
+  not a limit on the whole call. **`--cache-ram 0`** turns off the server's own prompt cache: its default (8,192 MiB) is as big as the
+  memory cap, and the kernel killed the server for memory on 21 December 2026 (decision 0032, "Lab evidence").
+- **Time:** about 13 tokens per second for a 30,000-token prompt and about 22 for a 15,000-token one, so a 30,000-token call takes
+  about 39 minutes. Set `MODEL_TIMEOUT_S` to at least 3600 on this VM; the Compose file passes it to `video-worker` (empty means the default of 120 s).
+- **First lab build (2026-12-19):** the image built (156 MB) and `llama-server --version` reports commit `7b923e6`, but the build also
+  **downloaded an unpinned prebuilt web UI** (`LLAMA_USE_PREBUILT_UI` is on by default). The Dockerfile now switches that off; the
+  rebuild on the lab (2026-12-19) passed: no download in the log, "embedded 0 assets", same commit `7b923e6`. The web page is also
+  refused at run time (`--no-webui`).
+- **Gates (decision 0032):** the three gates are recorded `VERIFIED` on 21 December 2026 with made-up text, for the peer to confirm in
+  review. **Still NOT VERIFIED:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
+  the worker, and the 97-minute timing. The restart on 21 December stays an open item in the decision. The transport and its
+  total-timeout setting are in the transport pull request.
+
 ## BigBlueButton intake (FR-V-09, part)
 
 ```
@@ -734,13 +829,25 @@ Content-Length) or that takes over 4 hours counts as a failed try. A failed down
 **3 times** per recording: each failure is counted in a `video.job` row of kind `bbb_intake` (no worker claims it), and
 after the third the recording is **given up on** and left alone, and its part-written file is deleted.
 
+- **The video format's address is a player page (seen on the lab, 21 December 2026).** On the lab's BigBlueButton
+  (3.0) the `<url>` of the `video` format is a web page with a player; the file (`video-0.m4v`) is named inside it,
+  relative to the page. The intake therefore reads the page, takes the first `<video>` or `<source>` address that ends in
+  `.mp4`, `.m4v` or `.webm`, and downloads that file, from the same server only. An address that already ends in a
+  video file is used as it is. A download whose answer is a web page (`text/*`) is refused and counts as a failed try,
+  so a page is never saved as `main.mp4`. **NOT VERIFIED** with another BigBlueButton version or with a page that
+  adds the file by script.
 - **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
   lab. Cohort falls back to `all`.
-- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
-  every recording is left until something does.
+- A recording is matched to a course through `shared.course_link`. The gateway writes that row after a verified
+  mentor launch from the course (#592, decision 0015 item 5), so a course gets its row the first time a mentor opens
+  Video from it. A recording of a course with no row is left until there is one. The intake has not yet been checked
+  with a row the gateway wrote (see `docs/releases/r3.md`).
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
-- **Not built:** showing the last poll on the status page.
+- **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
+  read from that row by `GET /bbb-poll` (any signed-in mentor or administrator; one time for the whole site, no course data).
+  Seen on the lab on 21 Dec 2026 through the gateway, signed in as a mentor: the list says nothing has been checked yet and
+  `GET /bbb-poll` answers `{"last_poll":null}`. The state with a time was not seen: it needs a finished poll (waits for the BBB fix).
 
 **As a service.** `compose.yaml` has `video-bbb-poll`, which runs `python -m video.bbb --watch`. It is **off by
 default**: `docker compose up` does not start it. To turn it on, set `FEATURE_BBB_INTAKE=true`, `BBB_URL` and

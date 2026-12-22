@@ -31,6 +31,7 @@ from studio.build_store import (
     request_build,
 )
 from studio.course_access import CourseLink, CourseLinks
+from studio.import_queue import ImportJob, find_import, request_import
 from studio.package_store import (
     Author,
     Package,
@@ -43,6 +44,7 @@ from studio.package_store import (
     save_version,
 )
 from studio.package_zip import Limits
+from studio.validations import read_validation
 
 # Parameters only: the issuer and the context id come from a session, but never go into the text.
 FIND_COURSE_LINK = (
@@ -123,6 +125,10 @@ class PostgresPackages:
     def find(self, package_id: uuid.UUID) -> Package | None:
         with self._open() as connection:
             return find_package(connection, package_id)
+
+    def validation_of(self, version_id: uuid.UUID) -> tuple[str, dict[str, Any] | None]:
+        with self._open() as connection:
+            return read_validation(connection, version_id)
 
     def of_course(self, course_link_id: uuid.UUID) -> list[Package]:
         with self._open() as connection:
@@ -247,6 +253,54 @@ class PostgresPackages:
         if built is None:  # it was just committed, so this means the read failed
             raise PackageStoreError("read_failed", messages.BUILD_READBACK_FAILED)
         return built, created
+
+    def request_import(
+        self,
+        course_link_id: uuid.UUID,
+        slug: str,
+        archive: Path,
+        author: Author,
+        *,
+        context_id: str,
+    ) -> uuid.UUID:
+        """Keep the uploaded backup and queue its import for the worker, with its audit entry
+        (`import.request`, PRD OPS-06) in the same transaction; the job's id."""
+        if self._connect_write is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+
+        def audit(connection: "psycopg.Connection[Any]", job_id: uuid.UUID) -> None:
+            entry = AuditEntry(
+                module="studio",
+                actor=author.sub,
+                action="import.request",
+                iss=author.iss,
+                lti_context_id=context_id,
+                object_ids={"import_id": str(job_id)},
+            )
+            try:
+                record(connection, entry)
+            except AuditError:
+                raise PackageStoreError(
+                    "audit_failed", messages.IMPORT_AUDIT_FAILED
+                ) from None
+
+        with self._open(self._connect_write) as connection:
+            return request_import(
+                connection,
+                self._store,
+                course_link_id,
+                slug,
+                archive,
+                author,
+                context_id=context_id,
+                before_commit=audit,
+            )
+
+    def find_import(self, import_id: uuid.UUID) -> ImportJob | None:
+        with self._open() as connection:
+            return find_import(connection, import_id)
 
     def find_build(self, build_id: uuid.UUID) -> Build | None:
         with self._open() as connection:

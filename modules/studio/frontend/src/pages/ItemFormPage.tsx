@@ -6,6 +6,7 @@ import { fill, strings } from "../strings";
 import type { ActivityBody, Rendered, Saved } from "../types";
 import { Preview } from "./ItemPreview";
 import { useLoad } from "./useLoad";
+import { useFocusBack } from "./useFocusBack";
 
 // The service refuses a longer text with a 413; stopping it here saves a request that cannot work.
 const LIMIT_BYTES = 1024 * 1024;
@@ -21,6 +22,7 @@ function Form({ item }: { item: ActivityBody }) {
   const [base, setBase] = useState(item.version);
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [busy, setBusy] = useState(false);
+  const saveButton = useFocusBack(busy);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState<{ code: string; message: string } | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
@@ -148,6 +150,8 @@ function Form({ item }: { item: ActivityBody }) {
           <p className="actions">
             <button
               type="button"
+              className="primary"
+              ref={saveButton}
               onClick={() => void save()}
               disabled={busy || tooLong || conflicted}
             >

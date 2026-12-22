@@ -154,6 +154,10 @@ QUEUE_SETTING_RANGE: Final = (
     "{name} must be a whole number from {low} to {high}. Fix it in the environment, or remove it "
     "to use the default ({default})."
 )
+SIMILARITY_THRESHOLD_RANGE: Final = (
+    "{name} must be a number above 0 and at most 1, with at most three decimals (for example 0.45). "
+    "Fix it in the environment, or remove it to use the default ({default})."
+)
 
 # --- the web service (design §6.1; PRD SEC-01, SEC-02, OPS-02 to OPS-04, UI-05) ---------------
 # Every refusal is {code, message, hint}: what happened, then what to do next.
@@ -230,6 +234,19 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "That page number is not valid.",
         "Use a whole number from 1, or go back to the first page of submissions.",
     ),
+    "redraft_not_allowed": (
+        "This submission cannot be drafted again now.",
+        "A new draft is possible only while it is drafted, in review or approved, before its marks "
+        "are sent to Moodle. Reload the page to see its state.",
+    ),
+    "flag_not_found": (
+        "This similarity flag was not found for the current course.",
+        "Open the submission again from the course you launched the grading assistant from.",
+    ),
+    "flag_already_acknowledged": (
+        "This similarity flag was already acknowledged.",
+        "Nothing more is needed. Reload the submission to see who acknowledged it and when.",
+    ),
     "submission_not_found": (
         "This submission was not found for the current course.",
         "Go back to the submission list of the course you opened the grading assistant from.",
@@ -237,6 +254,23 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
     "bad_draft_set": (
         "The page did not say which draft it showed, so nothing was approved.",
         "Reload the submission and approve again.",
+    ),
+    "write_attempt_not_found": (
+        "This write attempt was not found for the current course.",
+        "Open the status page of the course you launched the grading assistant from.",
+    ),
+    "write_attempt_superseded": (
+        "A newer write attempt exists for this submission, so this one was not sent again.",
+        "Reload the status page and look at the newest attempt.",
+    ),
+    "write_not_retryable": (
+        "This write cannot be sent again: it was written, Moodle already holds the intended values, "
+        "or it differs from what was intended.",
+        "Check this learner in Moodle's grading screen, and confirm or correct the grade there.",
+    ),
+    "write_approvals_changed": (
+        "The approved marks changed after this write attempt, so it was not sent again.",
+        "Send the grades again with Write grades; the new approvals are written as a new attempt.",
     ),
     "version_stale": (
         "The learner submitted again, so this version is out of date. Nothing was approved.",
@@ -257,6 +291,11 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
     "needs_review": (
         "Some criteria are flagged or have no draft, so they cannot be approved all at once.",
         "Review those criteria one by one.",
+    ),
+    "similarity_not_acknowledged": (
+        "This submission has a similarity flag that no mentor has looked at yet, so it cannot be "
+        "approved all at once.",
+        "Open the submission, look at the similar submission and acknowledge the flag, then approve.",
     ),
     "already_decided": (
         "Someone has already decided on this submission. Nothing was approved twice.",
@@ -295,6 +334,24 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "This criterion has no approval to withdraw. Nothing was saved.",
         "Reload the submission to see the current decision.",
     ),
+    "assignment_not_found": (
+        "This assignment is not in the course's list, so nothing was confirmed.",
+        "Fetch the course again to refresh the list, then confirm from the updated page.",
+    ),
+    "bad_idnumber": (
+        "The B1 assignment id could not be read, so nothing was confirmed. It must be lower-case "
+        "letters and digits separated by single hyphens, at most 100 characters.",
+        "Choose the B1 assignment from the list and confirm again.",
+    ),
+    "assignment_already_confirmed": (
+        "This assignment is already confirmed. A confirmation is made once, so nothing was changed.",
+        "Reload the page to see the confirmed match. To correct it, ask an administrator to undo it.",
+    ),
+    "idnumber_already_confirmed": (
+        "That B1 assignment is already confirmed for another assignment of this course. Nothing "
+        "was changed.",
+        "Choose a different B1 assignment, or ask an administrator to undo the other confirmation.",
+    ),
 }
 CONFIG_BAD_PORT: Final = "{name} must be a port number from 1 to 65535. Set it, or remove it to use {default}."
 CONFIG_BAD_SECONDS: Final = (
@@ -302,6 +359,14 @@ CONFIG_BAD_SECONDS: Final = (
 )
 CONFIG_BAD_LOG_LEVEL: Final = "{name} must be DEBUG, INFO, WARNING or ERROR."
 CONFIG_BAD_URL: Final = "{name} must be an http or https address with a host and no user name, query or fragment."
+CONFIG_NO_PAGES: Final = (
+    "{name} names a folder without the built pages (no index.html in it). Build them with "
+    "`npm run build` in modules/grading/frontend and set {name} to its dist folder, or leave it empty."
+)
+CONFIG_BAD_PREFIX: Final = (
+    "{name} must be a path that starts with / and does not end with one, for example /grading, "
+    "with no . or .. part, or be empty."
+)
 CONFIG_BAD_DATABASE_URL: Final = (
     "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
     "password."
@@ -336,9 +401,19 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_NO_MODEL_LOG: Final = (
+    "The database account cannot add to the model call log (INSERT on shared.model_calls), so "
+    "no draft could be recorded. Ask the database owner to apply "
+    "modules/grading/db/grading_app_role.sql, then run the check again."
+)
 WORKER_CHECK_OK_DRAFT: Final = (
     "OK: settings, database and the model call log answer; {count} draft job(s) are waiting. "
     "MODEL_PROVIDER is {provider}. No model was called."
+)
+WORKER_CHECK_OK_SIMILARITY: Final = (
+    "OK: settings and database answer; {count} similarity job(s) are waiting. Method {method}; "
+    "a cohort above {most} version(s) is not checked (GRADING_SIMILARITY_MAX_COHORT). This worker "
+    "never reaches Moodle or a model."
 )
 WORKER_CHECK_OK_HTTP: Final = (
     "OK: settings and database answer; {count} http_check job(s) are waiting. This worker never "
@@ -348,7 +423,8 @@ WORKER_CHECK_OK_HTTP: Final = (
 # --- the retention command (PRD C3.5 "What is kept"; design §9.4) --------------------------------
 
 RETENTION_HELP: Final = (
-    "Delete report excerpts and check results older than GRADING_RETENTION_DAYS, and empty the "
+    "Delete report excerpts, check results, similarity fingerprints and similarity flags older than "
+    "GRADING_RETENTION_DAYS, and empty the "
     "payload (demo link, repository URL) of jobs that ended before then. --dry-run counts what is "
     "due and changes nothing; --check tests the settings and the database."
 )
@@ -362,12 +438,14 @@ RETENTION_NO_DATABASE: Final = (
 )
 RETENTION_CHECK_OK: Final = "OK: settings and database answer. Rows are kept for {days} day(s) (GRADING_RETENTION_DAYS)."
 RETENTION_DRY_RUN: Final = (
-    "Dry run: {excerpts} report excerpt(s) and {checks} check result(s) are due, and {jobs} "
+    "Dry run: {excerpts} report excerpt(s), {checks} check result(s), {fingerprints} similarity "
+    "fingerprint(s) and {flags} similarity flag(s) are due, and {jobs} "
     "ended job(s) still hold a payload (kept {days} day(s); cutoff {cutoff}). Nothing was changed; "
     "run without --dry-run to delete them and empty the payloads."
 )
 RETENTION_DONE: Final = (
-    "Deleted {excerpts} report excerpt(s) and {checks} check result(s), and emptied the payload of "
+    "Deleted {excerpts} report excerpt(s), {checks} check result(s), {fingerprints} similarity "
+    "fingerprint(s) and {flags} similarity flag(s), and emptied the payload of "
     "{jobs} ended job(s) (kept {days} day(s); cutoff {cutoff}). Each change is in the audit log. "
     "Deleted rows and payloads come back only from a backup."
 )
@@ -429,3 +507,143 @@ WRITE_QUEUED: Final = (
     "worker to send them: python -m grading.worker write. Undo: before it runs, cancel a queued job "
     "(module README); after a write, the mentor changes the grade in Moodle while it is unreleased."
 )
+
+# --- the smoke test (`python -m grading.smoke`; FR-C-08, design row 27, T42) ---------------------
+# Messages for people go to stderr. The JSON `detail` texts are fixed phrases: the harness keeps them,
+# so they never hold an address, a token, a path or the text of an error.
+SMOKE_NO_SETTING: Final = (
+    "{name} is not set. Set it in the environment and run the test again."
+)
+SMOKE_BAD_URL: Final = (
+    "{name} must be an https address such as https://tools.example, or with the path a proxy serves "
+    "Grading under, such as https://tools.example/grading (http is accepted only for localhost, "
+    "127.0.0.1 or [::1]), because the session is sent with every request. Fix it and run the test "
+    "again."
+)
+SMOKE_BAD_NUMBER: Final = "{name} must be a whole number of seconds from 1 to 86400. Fix it or remove it to use {default}."
+SMOKE_BAD_COURSE: Final = (
+    "{name} must be the Moodle course id (a whole number) of the course the harness restored. Fix "
+    "it and run the test again."
+)
+SMOKE_BAD_FLAG: Final = (
+    "{name} must be true or false. Fix it or remove it to use false."
+)
+SMOKE_BAD_ARGUMENTS: Final = (
+    "The smoke test takes only --check and --dry-run (the text you gave is not repeated because it "
+    "can hold a secret). Settings and the session come from GRADING_SMOKE_ variables, never the "
+    "command line."
+)
+SMOKE_CHECKED: Final = (
+    "The settings are complete. No step was run and nothing was queued."
+)
+SMOKE_PLAN: Final = (
+    "Would check /health and the session, open the course, queue one fetch and wait for it, read "
+    "the review list{drafts}. Nothing is ever written to Moodle. Nothing was queued."
+)
+SMOKE_PLAN_DRAFTS: Final = ", and wait for a draft"
+SMOKE_OK: Final = "ok"
+SMOKE_NOT_RUN_SETTINGS: Final = "settings are missing or wrong"
+SMOKE_NOT_RUN_CHECK: Final = "no step is run by --check or --dry-run"
+SMOKE_NOT_RUN_REFUSED: Final = (
+    "the service refused the session or the course is not set up"
+)
+SMOKE_NOT_RUN_BEFORE: Final = "an earlier step failed"
+SMOKE_NOT_RUN_NOTHING_STORED: Final = "nothing was stored: no assignment of the course is confirmed for Grading, or none was submitted"
+SMOKE_NOT_RUN_DRAFTS_OFF: Final = "needs the model: set GRADING_SMOKE_DRAFTS=true"
+SMOKE_NOT_RUN_NO_SUBMISSION: Final = "no stored submission to draft"
+SMOKE_NOT_RUN_WRITE: Final = (
+    "the smoke test never writes to Moodle (a mentor approves every grade)"
+)
+SMOKE_HEALTH_FAILED: Final = "the service did not answer /health with its database ok"
+SMOKE_SESSION_FAILED: Final = "the session could not be checked"
+SMOKE_COURSE_FAILED: Final = "the course could not be opened"
+SMOKE_FETCH_QUEUE_FAILED: Final = "the fetch could not be queued"
+SMOKE_FETCH_POLL_FAILED: Final = "the fetch job status could not be checked"
+SMOKE_FETCH_ENDED: Final = "the fetch job ended as {status}"
+SMOKE_FETCH_ENDED_CODE: Final = "the fetch job ended as {status} ({code})"
+SMOKE_STORED: Final = "{total} submission version(s) stored"
+SMOKE_LIST_FAILED: Final = "the review list could not be read"
+SMOKE_DRAFT_UNAVAILABLE: Final = "the model gave no usable draft"
+SMOKE_DRAFT_CHECK_FAILED: Final = "the draft status could not be checked"
+SMOKE_TIMEOUT: Final = "did not finish within the time limit"
+SMOKE_STEP_FAILED: Final = "the step failed"
+
+# The model comparison study, `python -m grading.bench` (FR-M-03; design §11.2, §11.4, §12.5).
+BENCH_NOT_RUN_SCOPE: Final = (
+    "not run: the Release 4 report covers grading drafts only (design §12.5, option A, "
+    "proposed; waiting for the guide)"
+)
+BENCH_NOT_RUN_STRETCH: Final = (
+    "not run: practice drafts are stretch work (FR-S-12, Release 5)"
+)
+BENCH_SET_FILE: Final = "Could not read {path} ({error}). Check that the B8.6 and B8.4 test sets are complete."
+BENCH_SET_SHAPE: Final = "{path} does not match its marking table or the set's form. Fix the test data, then run again."
+BENCH_CHECK_EVIDENCE: Final = (
+    "{result} (the B8.4 author's expected outcome; the check itself was not run)"
+)
+BENCH_NOTE_REFERENCE: Final = (
+    "Reference grades: {mentor}, a student acting as mentor (a recorded deviation from PRD B8.4 "
+    "and G-5)."
+)
+BENCH_NOTE_CHECKS: Final = (
+    "Check results are the B8.4 author's expected outcomes, the same for every provider: no check "
+    "and no learner code was run (the sandbox, FR-G-02, is not built)."
+)
+BENCH_NOTE_REVIEW_TIME: Final = "Mentor review time: not measured. It needs the timed review session of design §11.2 (Q46)."
+BENCH_NOTE_WRONG: Final = (
+    "Wrong-answer rate: only its score part is computed (Q48). Whether evidence and feedback are "
+    "supported needs a blinded mentor's review."
+)
+BENCH_NOTE_SPEND_CAP: Final = "Spend cap: model_interface has none yet (PRD A15.5). Agree a budget before a hosted run."
+BENCH_PROVISIONAL_BANNER: Final = (
+    "PROVISIONAL: the B8.6 set or its rubric is not fixed (rubric.yaml frozen: false). These "
+    "numbers are not the comparison report."
+)
+BENCH_PLAN: Final = (
+    "Would draft {calls} of {items} B8.6 grading items with provider {provider} (about {tokens} "
+    "input tokens, before the prompt) and write report.json and report.md to {out}. Nothing was called."
+)
+BENCH_PLAN_NOT_RUN: Final = "{task}: {why}"
+BENCH_CHECK_SET: Final = "set: ok, {items} grading items built from the test data"
+BENCH_CHECK_PROVIDER_OK: Final = "provider: ok, {name}"
+BENCH_CHECK_PROVIDER_FAIL: Final = "provider: not available. {error}"
+BENCH_CHECK_DATABASE_OK: Final = "database: ok"
+BENCH_CHECK_RUBRIC: Final = "rubric: {state}"
+BENCH_NO_DATABASE: Final = (
+    "database: GRADING_DATABASE_URL is not set. Every model call is logged to shared.model_calls; "
+    "set it, then run again."
+)
+BENCH_DATABASE_DOWN: Final = "database: did not answer ({kind}). Check that it is running and reachable. Nothing was called."
+BENCH_PROVIDER_MISMATCH: Final = (
+    "--provider is {flag} but MODEL_PROVIDER is {env}. Set MODEL_PROVIDER={flag} for this run. "
+    "Nothing was called."
+)
+BENCH_OUT_NOT_EMPTY: Final = (
+    "{path} already exists. Name a new folder or file; nothing is overwritten."
+)
+BENCH_OUT_RESULTS_NOT_FROZEN: Final = (
+    "The rubric is not frozen, so nothing may go into the set's results folder. Name a folder "
+    "outside testdata/b8-6-model-comparison/results."
+)
+BENCH_DONE: Final = (
+    "Drafted {drafted} of {items} items ({failures} transport failures). Report: {out}. "
+    "Undo: delete that folder."
+)
+BENCH_REPORT_UNREADABLE: Final = (
+    "{path} is not a model-bench report ({error}). Give the report.json of a run."
+)
+BENCH_COMPARE_PROMPTS: Final = (
+    "The runs used different prompt versions ({versions}). A comparison needs the same prompts for "
+    "every provider (module rule 7): run them again with one version."
+)
+BENCH_COMPARE_OK: Final = "{count} reports can be compared."
+
+# The worker containers' health check (`python -m grading.worker_health <kind>`; PRD OPS-03).
+WORKER_HEALTH_USAGE: Final = "unhealthy: give one worker kind ({kinds}). Fix the health check command in compose.yaml."
+WORKER_HEALTH_NO_DATABASE: Final = "unhealthy: GRADING_DATABASE_URL is not set. Set it in .env, then restart the container."
+WORKER_HEALTH_DATABASE_DOWN: Final = "unhealthy: the database did not answer ({error_type}). Check that it is running and reachable."
+WORKER_HEALTH_STALE: Final = (
+    "unhealthy: no {kind} heartbeat from this container in {seconds} s. "
+    "See `docker compose logs` for this worker."
+)
+WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"

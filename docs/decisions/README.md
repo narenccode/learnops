@@ -27,6 +27,7 @@ reviewed at each release gate.
 - [0029](0029-harness-report.md): the harness writes one report with a status for every stage (FR-C-08). Not a Moodle version exception.
 - [0030](0030-harness-takes-a-backup-and-enrols-its-roles.md): the harness takes a `--backup` file and enrols the learner as Student and the mentor as Teacher itself (FR-C-08). Not a Moodle version exception.
 - [0032](0032-video-model-endpoint-llama-cpp.md): the lab language-model endpoint candidate for the `local` provider (llama.cpp server, OpenAI-compatible chat, one named model, three gates). Not a Moodle version exception.
+- [0033](0033-hosted-model-provider.md): the hosted model provider for the comparison study (Q19): options, a cost estimate and the guide's decision of 21 December 2026 (cap $30 at most, owners choose, free keys for the demo, one provider at a time, no fallback, B8.5 never). **Decided**; the owner's choice is Gemini, the guide's reply and the paid key are open. Not a Moodle version exception.
 
 - [0028](0028-moodle-backup-format-5-3-findings.md): what a Moodle 5.3 backup holds for a page, an assignment, a URL and a label (Studio, FR-S-06). Not a Moodle version exception; the Moodle 4.5 half is not needed (guide, 14 December 2026; decision 0017).
 

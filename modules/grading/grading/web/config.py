@@ -7,8 +7,10 @@ None is a secret except the database address, which can hold a password: it is n
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -38,6 +40,11 @@ class WebSettings:
     gateway_base_url: str | None = None
     # The queue's settings (GRADING_JOB_*), for the jobs the service queues.
     queue: QueueSettings = field(default_factory=QueueSettings)
+    # The built review pages (modules/grading/frontend/dist), served at /app/. None: not served.
+    static_dir: str | None = None
+    # What a reverse proxy removes before the request arrives (the lab's nginx serves Grading at
+    # /grading/ and strips it), put back into the redirect from /app to /app/. Empty: none.
+    public_prefix: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> WebSettings:
@@ -57,7 +64,35 @@ class WebSettings:
             database_timeout_seconds=_seconds(env, "GRADING_DATABASE_TIMEOUT_SECONDS"),
             gateway_base_url=_http_url(env, "GATEWAY_BASE_URL"),
             queue=_queue(env),
+            static_dir=_pages(env, "GRADING_STATIC_DIR"),
+            public_prefix=_prefix(env, "GRADING_PUBLIC_PREFIX"),
         )
+
+
+_PREFIX: Final = re.compile(r"/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*")
+
+
+def _prefix(env: Mapping[str, str], name: str) -> str:
+    """A path that starts with `/` and does not end with one, or "" when the setting is empty."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return ""
+    # A browser removes `.` and `..` path segments, so a prefix holding one would send the redirect
+    # somewhere else than the configured prefix. Names that merely contain dots (`/a.b`) are fine.
+    if not _PREFIX.fullmatch(raw) or {".", ".."} & set(raw.split("/")):
+        raise ConfigError(messages.CONFIG_BAD_PREFIX.format(name=name))
+    return raw
+
+
+def _pages(env: Mapping[str, str], name: str) -> str | None:
+    """The folder of the built pages, or None when the setting is empty. A folder without
+    `index.html` stops the service at start, so a wrong path is found then, not by a mentor."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    if not (Path(raw) / "index.html").is_file():
+        raise ConfigError(messages.CONFIG_NO_PAGES.format(name=name))
+    return raw
 
 
 def _queue(env: Mapping[str, str]) -> QueueSettings:

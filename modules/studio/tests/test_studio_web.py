@@ -1,5 +1,8 @@
 """OPS-03 and OPS-04 for the web service: GET /health, request ids, and what the access log may hold."""
 
+import re
+import hashlib
+import base64
 import io
 import json
 import logging
@@ -134,6 +137,38 @@ def test_the_built_pages_are_served_at_app_when_a_folder_is_set(tmp_path: Path) 
     assert client.post("/app/").status_code == 405
 
 
+def test_app_without_the_slash_redirects_to_a_relative_address(tmp_path: Path) -> None:
+    from urllib.parse import urljoin
+
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    (tmp_path / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"STUDIO_STATIC_DIR": str(tmp_path)})
+    response = TestClient(app).get("/app", follow_redirects=False)
+    assert response.status_code == 308
+    # Relative, so a prefix and https set by the proxy in front are kept (no host, no scheme, no leading slash).
+    assert response.headers["location"] == "app/"
+    assert (
+        urljoin("https://tools.example/studio/app", "app/")
+        == "https://tools.example/studio/app/"
+    )
+
+
+def test_app_without_the_slash_is_not_redirected_when_no_pages_are_served(
+    tmp_path: Path,
+) -> None:
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    app = FastAPI()
+    _serve_pages(app, {})
+    assert TestClient(app).get("/app", follow_redirects=False).status_code == 404
+
+
 def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> None:
     from fastapi import FastAPI
 
@@ -143,3 +178,38 @@ def test_no_pages_are_served_without_a_folder_or_an_index(tmp_path: Path) -> Non
         app = FastAPI()
         _serve_pages(app, env)
         assert TestClient(app).get("/app/").status_code == 404
+
+
+def test_the_pages_carry_security_headers_that_allow_the_preview_style(
+    tmp_path: Path,
+) -> None:
+    """SEC-05: only the service's own scripts and styles. The cleaned HTML may align a table cell with a style
+    attribute and hold an image written as data, so those two, and nothing wider, are let through."""
+    from fastapi import FastAPI
+
+    from studio.web import _serve_pages
+
+    (tmp_path / "index.html").write_text("<title>pages</title>", encoding="utf-8")
+    app = FastAPI()
+    _serve_pages(app, {"STUDIO_STATIC_DIR": str(tmp_path)})
+    client = TestClient(app)
+    source = (
+        Path(__file__).resolve().parents[1] / "frontend" / "src" / "previewFrame.ts"
+    )
+    found = re.search(r'FRAME_CSS =\s*"([^"]*)"', source.read_text(encoding="utf-8"))
+    assert found is not None
+    digest = base64.b64encode(hashlib.sha256(found.group(1).encode()).digest()).decode()
+    for path in ("/app/",):
+        headers = client.get(path).headers
+        assert headers["x-content-type-options"] == "nosniff"
+        assert headers["referrer-policy"] == "no-referrer"
+        assert headers["cache-control"] == "no-cache"
+        policy = [
+            part.strip() for part in headers["content-security-policy"].split(";")
+        ]
+        assert "default-src 'self'" in policy
+        assert "script-src 'self'" in policy
+        assert f"style-src 'self' 'sha256-{digest}'" in policy
+        assert "style-src-attr 'unsafe-inline'" in policy
+        assert "img-src 'self' data:" in policy
+        assert "frame-ancestors 'self'" in policy

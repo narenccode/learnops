@@ -71,3 +71,10 @@ CONFIRM_REMOVE = (
     "Type yes to go on: "
 )
 REMOVED_DONE = "Removed {folder}. Undo within 30 days: `python -m video.retention --restore {folder}`."
+WATCH_OPTIONS = (
+    "--watch runs --apply on a timer. It needs --apply and cannot be combined with --lessons, --check, "
+    "--dry-run, --restore or a --config that turns one of them on. Removing lessons asks for a typed yes, "
+    "so run it by hand."
+)
+BAD_INTERVAL = "RETENTION_INTERVAL_HOURS must be a whole number of hours from 1 to 168."
+WATCHING = "Watching: --apply every {hours} hours until stopped. Stop it with docker compose stop."

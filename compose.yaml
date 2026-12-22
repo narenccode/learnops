@@ -2,13 +2,32 @@
 # Each module adds its own services here.
 # Configuration comes from the environment (copy .env.example to .env, never commit .env).
 
+# Studio's web service and worker read the same database and package folder.
+x-studio-environment: &studio-environment
+  STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+  STUDIO_DATABASE_URL: ${STUDIO_DATABASE_URL:-}
+  STUDIO_DATABASE_TIMEOUT_SECONDS: ${STUDIO_DATABASE_TIMEOUT_SECONDS:-5}
+  STUDIO_STORAGE_STORAGE: local
+  STUDIO_STORAGE_ROOT: /srv/learnops-studio
+  STUDIO_PROTECTED_IDNUMBERS: ${STUDIO_PROTECTED_IDNUMBERS:-}
+  STUDIO_PROTECTED_SECTION: ${STUDIO_PROTECTED_SECTION:-}
+  STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
+  STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
+
 services:
   studio-web:
     build:
       context: .
       dockerfile: modules/studio/Dockerfile
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      # Without these two every request that needs a session, and every save, is refused.
+      STUDIO_LTI_GATEWAY_URL: ${STUDIO_LTI_GATEWAY_URL:-}
+      STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS: ${STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS:-5}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      STUDIO_MAX_UPLOAD_MB: ${STUDIO_MAX_UPLOAD_MB:-50}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     ports:
       # Localhost only: there is no HTTPS yet, so a reverse proxy decides what is public.
       - "127.0.0.1:${STUDIO_WEB_PORT:-8000}:8000"
@@ -25,9 +44,13 @@ services:
       dockerfile: modules/studio/Dockerfile
     command: ["python", "-m", "studio.worker"]
     environment:
-      STUDIO_LOG_LEVEL: ${STUDIO_LOG_LEVEL:-INFO}
+      <<: *studio-environment
+      STUDIO_WORKER_LEASE_SECONDS: ${STUDIO_WORKER_LEASE_SECONDS:-60}
+      STUDIO_BUILD_TIMEZONE: ${STUDIO_BUILD_TIMEZONE:-UTC}
       STUDIO_WORKER_POLL_SECONDS: ${STUDIO_WORKER_POLL_SECONDS:-5}
       STUDIO_WORKER_HEALTH_PORT: ${STUDIO_WORKER_HEALTH_PORT:-8001}
+    volumes:
+      - studio-packages:/srv/learnops-studio
     # No ports: the worker's /health is for this container's own health check only.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ['STUDIO_WORKER_HEALTH_PORT'] + '/health', timeout=3)"]
@@ -127,8 +150,8 @@ services:
       context: .
       dockerfile: modules/video/Dockerfile
     command: ["python", "-m", "video.worker"]
-    # Also on the internal network of the lab speech service, so that it can reach it and no one else can.
-    networks: [default, video-speech]
+    # Also on the internal networks of the lab speech and model services, so that it can reach them and no one else can.
+    networks: [default, video-speech, video-model]
     environment:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
       VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
@@ -144,6 +167,20 @@ services:
       SPEECH_MODEL: ${SPEECH_MODEL:-}
       SPEECH_TIMEOUT_S: ${SPEECH_TIMEOUT_S:-}
       SPEECH_CONNECT_TIMEOUT_S: ${SPEECH_CONNECT_TIMEOUT_S:-}
+      # The chapters and summary steps read these (decision 0032). Empty means not set: the step then stops with a
+      # clear message. With the model profile on: MODEL_PROVIDER=local, MODEL_LOCAL_URL=http://video-model:8080.
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      # Total time of one model call. Empty means the library default (120 s), far too short for the CPU lab model:
+      # set 3600 on the VM (decision 0032, lab evidence of 21 Dec 2026).
+      MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
+      # Most estimated tokens of transcript one chapters call may carry. Empty means 20000, which keeps any lesson inside the
+      # lab model's 32768-token window; a long lesson is then condensed (first words of each block). Lower it only to
+      # measure the 90-minute target (G-7); the notes say so when it is.
+      VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
+      # The same for the summary call (only used when FEATURE_SUMMARIES is on).
+      VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -191,6 +228,36 @@ services:
     # A download can be long; the watcher stops between two polls, so give it a little time first.
     stop_grace_period: 30s
 
+  # Retention on a timer (FR-V-15): deletes raw upload files and abandoned uploads that are due, and deletes
+  # removed lessons for good after 30 days. OFF unless started with the profile:
+  # `docker compose --profile retention up -d video-retention`. It never removes a lesson (that asks for a
+  # typed yes: run `python -m video.retention --apply --lessons` by hand). The first pass runs at once, then
+  # every RETENTION_INTERVAL_HOURS. A wrong setting exits 2 (five tries, then "Exited (2)"). README, "Retention".
+  video-retention:
+    profiles: ["retention"]
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["python", "-m", "video.retention", "--watch", "--apply"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      RETENTION_RAW_DAYS: ${RETENTION_RAW_DAYS:-30}
+      RETENTION_INTERVAL_HOURS: ${RETENTION_INTERVAL_HOURS:-24}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      MEDIA_ROOT: /srv/learnops-media
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    restart: on-failure:5
+    # A pass deletes files one at a time; let one finish before the container is stopped.
+    stop_grace_period: 30s
+
   # Lab speech candidate (decision 0031): whisper.cpp server, OFF unless started with the profile:
   # `docker compose --profile speech up -d video-speech`. It needs the weights file in VIDEO_SPEECH_MODELS_DIR
   # (checked against the checksums in the decision record before first use). It has no published port and is on
@@ -225,7 +292,223 @@ services:
       retries: 3
     restart: on-failure:5
 
+  # Lab model candidate (decision 0032): the llama.cpp server, OFF unless started with the profile:
+  # `docker compose --profile model up -d video-model`. It needs the two weight files in VIDEO_MODEL_DIR (put there
+  # and checked by modules/video/docker/model/fetch_weights.py). No published port, and an internal network that only
+  # the Video worker shares: the server has no login, so that boundary is its only protection. The image was built on
+  # the lab on 2026-12-19 (decision 0032, "Build check"). NOT VERIFIED: the running container, the weights and the
+  # three gates (README, "Model service").
+  video-model:
+    profiles: ["model"]
+    build:
+      context: modules/video/docker/model
+    # -c is the model's own context limit; --parallel 1 keeps all of it for one request; -to is a socket timeout, not
+    # a limit on the whole call (the interface's total timeout is the transport's setting).
+    command:
+      - "-m"
+      - "/models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+      - "-t"
+      - "${VIDEO_MODEL_CPUS:-4}"
+      - "-c"
+      - "32768"
+      - "--parallel"
+      - "1"
+      - "--no-webui"
+      - "--no-slots"
+      # The server's own prompt cache defaults to 8192 MiB, as big as the whole memory cap below; the kernel killed
+      # the server for memory on 21 December 2026 (decision 0032). Our calls are unique, so the cache is off.
+      - "--cache-ram"
+      - "0"
+      - "-to"
+      - "3600"
+    user: "10001:10001"
+    networks: [video-model]
+    volumes:
+      - "${VIDEO_MODEL_DIR:-./models}:/models:ro"
+    # Caps from decision 0032: cpus = half the VM's cores (8 -> 4); 8 GiB (weights 4.4 GiB + key-value cache 1.75 GiB
+    # + buffers, an estimate until the gate 2 run). Equal memory and swap limits, so that the container cannot use
+    # swap to get past the cap.
+    cpus: ${VIDEO_MODEL_CPUS:-4}
+    mem_limit: ${VIDEO_MODEL_MEM:-8g}
+    memswap_limit: ${VIDEO_MODEL_MEM:-8g}
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Loading 4.4 GiB of weights takes a while.
+      start_period: 120s
+    restart: on-failure:5
+
+  # Grading (module 3): the web service behind the gateway's /grading/ route, and one worker per job kind
+  # (design §6.2, PRD OPS-10). All of them need GRADING_DATABASE_URL: the `grading_app` role of
+  # modules/grading/db/grading_app_role.sql, never the owner. `docker compose up -d grading-web
+  # grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`; undo: `docker compose stop` the same
+  # names (what a worker stored is removed with the SQL in the module README). The draft worker needs the model
+  # and is OFF unless started with its profile (README, "Docker").
+  grading-web:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_DATABASE_TIMEOUT_SECONDS: ${GRADING_DATABASE_TIMEOUT_SECONDS:-}
+      # An empty number is refused (it is not the default), so these four carry the code's defaults;
+      # test_grading_compose.py keeps them equal.
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      # The session and course routes (SEC-02) and the CSRF check (SEC-09) need both; empty = they answer 503.
+      GRADING_LTI_GATEWAY_URL: ${GRADING_LTI_GATEWAY_URL:-}
+      GRADING_LTI_GATEWAY_TIMEOUT_SECONDS: ${GRADING_LTI_GATEWAY_TIMEOUT_SECONDS:-}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      # What the proxy removes before the request arrives (/grading on the lab): kept in the /app to /app/ redirect.
+      GRADING_PUBLIC_PREFIX: ${GRADING_PUBLIC_PREFIX:-}
+    ports:
+      # Localhost only, as Studio and Video: the reverse proxy decides what is public. 8030 inside the container.
+      - "127.0.0.1:${GRADING_WEB_PORT:-8030}:8030"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8030/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  grading-worker-fetch:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "fetch"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      GRADING_RETENTION_DAYS: ${GRADING_RETENTION_DAYS:-30}
+      GRADING_EXCERPT_MAX_CHARS_REPORT: ${GRADING_EXCERPT_MAX_CHARS_REPORT:-8000}
+      # The fingerprint method: the similarity worker must get the same two values, or it leaves the
+      # fetch's fingerprints out as another method.
+      GRADING_SIMILARITY_K: ${GRADING_SIMILARITY_K:-7}
+      GRADING_SIMILARITY_WINDOW: ${GRADING_SIMILARITY_WINDOW:-4}
+      MOODLE53_URL: ${MOODLE53_URL:-}
+      MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
+      MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
+      MOODLE_WS_DEADLINE_S: ${MOODLE_WS_DEADLINE_S:-}
+      MOODLE_WS_MAX_RESPONSE_BYTES: ${MOODLE_WS_MAX_RESPONSE_BYTES:-}
+    # No ports. The health check reads this container's heartbeat; it never reaches Moodle.
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "fetch"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Tests learners' demo links (http_ok, PRD C3.5). It never reaches Moodle, so it gets no Moodle settings.
+  grading-worker-http-check:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "http_check"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "http_check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Sends approved grades only, never releases one (FR-G-06, PRD A7 rule 5). Nothing reaches it until a mentor
+  # approves and `grading write --approved-only` queues the job.
+  grading-worker-write:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "write"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      MOODLE53_URL: ${MOODLE53_URL:-}
+      MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
+      MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
+      MOODLE_WS_DEADLINE_S: ${MOODLE_WS_DEADLINE_S:-}
+      MOODLE_WS_MAX_RESPONSE_BYTES: ${MOODLE_WS_MAX_RESPONSE_BYTES:-}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "write"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Compares each new version's cohort and stores flags (FR-G-04). Never reaches Moodle or a model.
+  grading-worker-similarity:
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "similarity"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      GRADING_SIMILARITY_K: ${GRADING_SIMILARITY_K:-7}
+      GRADING_SIMILARITY_WINDOW: ${GRADING_SIMILARITY_WINDOW:-4}
+      GRADING_SIMILARITY_THRESHOLD_CODE: ${GRADING_SIMILARITY_THRESHOLD_CODE:-0.5}
+      GRADING_SIMILARITY_THRESHOLD_REPORT: ${GRADING_SIMILARITY_THRESHOLD_REPORT:-0.4}
+      GRADING_SIMILARITY_MAX_COHORT: ${GRADING_SIMILARITY_MAX_COHORT:-200}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "similarity"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # One model call per submission version (FR-G-03). OFF unless started with the profile:
+  # `docker compose --profile model up -d grading-worker-draft`, once the model is set up (#501). Its drafts are
+  # only ever drafts: a mentor approves each criterion (PRD A7 rule 5).
+  grading-worker-draft:
+    profiles: ["model"]
+    build:
+      context: .
+      dockerfile: modules/grading/Dockerfile
+    command: ["python", "-m", "grading.worker", "draft"]
+    environment:
+      GRADING_LOG_LEVEL: ${GRADING_LOG_LEVEL:-INFO}
+      GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
+      GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
+      GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      MODEL_HOSTED_API_KEY: ${MODEL_HOSTED_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-m", "grading.worker_health", "draft"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
 networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
     internal: true
+  # Same for the model service (decision 0032, gate 3).
+  video-model:
+    internal: true
+
+
+volumes:
+  # Package zips and built .mbz files; `docker compose down` keeps it, `down -v` deletes it.
+  studio-packages:

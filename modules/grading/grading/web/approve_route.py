@@ -6,7 +6,9 @@
 Both need course access and the CSRF check. A version is approved in bulk only when it is clean: not
 stale and not already queued or written; its latest draft set is usable, has a draft for every
 criterion of its table, every draft is `ok` (none flagged or unavailable: the guide's pilot rule, 26 Nov
-2026), and no criterion has a decision yet. Then one `approve` event per criterion, based on no earlier
+2026), no criterion has a decision yet, and no similarity flag on the version waits for a mentor's
+acknowledgement (decided by owner and peer, 21 Dec 2026: a flag is a prompt to look, so the mentor
+looks before anything is approved in bulk). Then one `approve` event per criterion, based on no earlier
 event, keeps the drafted score and feedback (before and after are the same), the version becomes
 `approved`, and one audit entry is written, all in one transaction. The version row is locked first and
 the approval table's unique index refuses a second first-decision, so two mentors at once approve a
@@ -46,6 +48,7 @@ REFUSALS: Final = {
     "flagged": (409, "needs_review"),
     "unavailable": (409, "needs_review"),
     "already_decided": (409, "already_decided"),
+    "similar": (409, "similarity_not_acknowledged"),
 }
 _UUID: Final = re.compile(r"[0-9a-fA-F-]{36}")
 
@@ -115,6 +118,13 @@ def approve_clean(
             (draft_set,),
         ).fetchone():
             return "already_decided"
+        # Either side of a pair: a flag is stored once, with the smaller version id as version_a.
+        if conn.execute(
+            "SELECT 1 FROM grading.similarity_flag WHERE (version_a = %s OR version_b = %s) "
+            "AND acknowledged_at IS NULL LIMIT 1",
+            (version_id, version_id),
+        ).fetchone():
+            return "similar"
         for key, score, feedback, _ in drafts:
             kept = json.dumps({"score": float(score), "feedback": feedback})
             conn.execute(

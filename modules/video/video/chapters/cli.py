@@ -21,6 +21,7 @@ from model_interface import ModelError
 from model_interface.config import ConfigError as ModelConfigError
 
 from video.chapters import messages, step
+from video.model_calls import CallLogError, model_calls_logged
 from media_storage.base import (
     InvalidKeyError,
     MediaStore,
@@ -150,6 +151,12 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
         else (transcript.duration_s, messages.LIMIT_FROM_TRANSCRIPT)
     )
     inputs = step.model_inputs(transcript.segments, limit)
+    full = len(step.spoken_segments(transcript.segments))
+    condensed = ""
+    if len(inputs["segments"]) < full:
+        condensed = messages.DRY_RUN_CONDENSED.format(
+            full=full, budget=step.input_budget(), variable=step.INPUT_TOKENS_VARIABLE
+        )
     target = f"{lesson}/{step.CHAPTERS_FILE}"
     replace = ""
     if store.exists(target):
@@ -159,6 +166,7 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
     print(
         messages.DRY_RUN.format(
             count=len(inputs["segments"]),
+            condensed=condensed,
             task=step.TASK,
             limit=limit,
             limit_source=source,
@@ -204,11 +212,26 @@ def _check(store: MediaStore, lesson: str, duration: float | None) -> int:
     return 0
 
 
-def _run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+def _connect(url: str) -> Any:
+    import psycopg  # only a real run needs the driver
+
+    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+
+
+def _run(
+    store: MediaStore,
+    lesson: str,
+    duration: float | None,
+    stamp: str,
+    connect: Callable[[str], Any],
+    log_calls: bool | None,
+) -> int:
     step.refuse_published(store, lesson)
     transcript = step.read_transcript(store, lesson)
     limit = duration if duration is not None else transcript.duration_s
-    chapters = step.draft_chapters(transcript, limit)
+    # The call is logged to shared.model_calls (PRD B5.3); without a logger no model is called.
+    with model_calls_logged(os.environ, connect, enabled=log_calls):
+        chapters = step.draft_chapters(transcript, limit)
     target = f"{lesson}/{step.CHAPTERS_FILE}"
     kept = step.write_chapters(store, lesson, chapters, stamp)
     print(messages.WRITTEN.format(target=target, count=len(chapters)))
@@ -228,6 +251,9 @@ def main(
     *,
     store: MediaStore | None = None,
     now: Callable[[], str] = _stamp,
+    connect: Callable[[str], Any] = _connect,
+    log_calls: bool
+    | None = None,  # None: log, except in a test run (tests turn it on to check it)
 ) -> int:
     try:
         args = _parser().parse_args(list(argv))
@@ -246,8 +272,8 @@ def main(
             return _check(store, lesson, duration)
         if dry_run:
             return _dry_run(store, lesson, duration, now())
-        return _run(store, lesson, duration, now())
-    except (_Refused, step.StepError, StorageConfigError) as error:
+        return _run(store, lesson, duration, now(), connect, log_calls)
+    except (_Refused, step.StepError, StorageConfigError, CallLogError) as error:
         print(str(error), file=sys.stderr)
     except StorageError:
         # The error's text can hold paths or bucket details, so it is not shown.
