@@ -943,6 +943,7 @@ python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>]
 
 The config file is YAML with the option names as keys (`repo-file`, one path; `readme-sections`, one
 comma-separated list; `excerpt-chars`, in quotes; `dry-run`; `check`). The command line wins (decision 0020).
+`--dry-run` or `--check` replaces the file's mode, and `--no-dry-run` or `--no-check` switches one off.
 
 `--dry-run` lists the checks and reads nothing. `--check` only sees that the folder can be read.
 

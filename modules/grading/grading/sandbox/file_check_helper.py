@@ -165,10 +165,13 @@ def _apply_config(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             args.excerpt_chars = int(settings["excerpt-chars"])
         except ValueError:
             parser.error("excerpt-chars in the config file must be a number, in quotes")
-    # A mode given on the command line wins over the file.
-    if not (args.dry_run or args.check):
-        args.dry_run = bool(settings.get("dry-run"))
-        args.check = bool(settings.get("check"))
+    # A mode chosen on the command line replaces the file's mode, and --no-... switches one off
+    # (decision 0020).
+    chosen = args.dry_run or args.check
+    if args.dry_run is None:
+        args.dry_run = not chosen and bool(settings.get("dry-run"))
+    if args.check is None:
+        args.check = not chosen and bool(settings.get("check"))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -179,11 +182,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--repo-file", action="append", default=[])
     parser.add_argument("--readme-sections", action="append", default=[])
     parser.add_argument("--excerpt-chars", type=int)
+    switch = argparse.BooleanOptionalAction  # also gives --no-dry-run and --no-check
     parser.add_argument(
-        "--dry-run", action="store_true", help="list the checks, read nothing"
+        "--dry-run", action=switch, help="list the checks, read nothing"
     )
     parser.add_argument(
-        "--check", action="store_true", help="see that the folder can be read"
+        "--check", action=switch, help="see that the folder can be read"
     )
     parser.add_argument(
         "--config", type=Path, help="YAML file with these options as keys"

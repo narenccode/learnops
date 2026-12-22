@@ -290,3 +290,30 @@ def test_a_wrong_config_file_is_an_error(tmp_path: Path, text: str) -> None:
         file_check_helper.main([str(tmp_path), "--config", _config(tmp_path, text)])
 
     assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("in_file", "flags", "mode"),
+    [
+        ("dry-run", ["--check"], "check"),
+        ("check", ["--dry-run"], "dry-run"),
+        ("dry-run", ["--no-dry-run"], "run"),
+        ("check", ["--no-check"], "run"),
+        ("dry-run", [], "dry-run"),
+        ("check", [], "check"),
+    ],
+)
+def test_the_command_line_decides_the_mode_over_the_config_file(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    in_file: str,
+    flags: list[str],
+    mode: str,
+) -> None:
+    config = _config(tmp_path, f"{in_file}: true\n")
+
+    assert file_check_helper.main([str(tmp_path), "--config", config, *flags]) == 0
+
+    output = json.loads(capsys.readouterr().out)
+    keys = {"dry-run": {"ok", "would_run"}, "check": {"ok", "reason"}}
+    assert set(output) == keys.get(mode, {"checks", "readme_excerpt"})
