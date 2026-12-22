@@ -25,12 +25,36 @@ Updated 22 December 2026 after the lab runs. Contents, measured results and ever
 
 See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
 only with the condensed chapters input at a budget of 4000 (merged, but the default budget is 20,000 and took 44 minutes); caption word error rate is not measured;
-nothing writes the BigBlueButton course link, so a hand-made row is needed; learners do not see the AI summary,
+the BigBlueButton course link is now written by the gateway (#592, live on the lab), but the intake has not yet been checked end to end with a row the gateway wrote (the one lab check used a hand-made row); learners do not see the AI summary,
 chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
 
 ### Upgrade steps
 
 First release of this module: apply the migrations in `modules/video/migrations` in order.
+
+## Release 2 (in preparation; not tagged) — Course Studio
+
+### Added
+
+- Course packages: zip import and export, stored versions, and routes to list, read, export and create a package from an uploaded zip.
+- `studio validate`: checks a package against B1.
+- The marking table as HTML, and safe HTML for Page and Assignment bodies.
+- A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
+- The front-end setup: session, package list and package page, served at `/app/`.
+- The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
+- The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
+- Validation of every stored version by the worker (B1 and the checker's rules).
+- Reading a Moodle backup back into a course package (library).
+- `sections-only` mode in the `.mbz` writer (library).
+- A page that shows the validation result of a package, and a page that imports a Moodle backup.
+- `studio build` (a stored version, with a build record), `studio import-mbz` and `studio record-restore`
+  (records the harness's restore result).
+- The Studio front-end checks in CI.
+
+### Known limitations
+
+See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
+autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 is not measured.
 
 ## Release 0 (in preparation; not tagged or accepted)
 
