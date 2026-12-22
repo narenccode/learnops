@@ -370,6 +370,13 @@ Resumable chunked uploads use the tus protocol. Three pieces work together; **no
 - **`GET /uploads-auth`** (in `video-web`) is the check the reverse proxy makes before **every** request under
   `/uploads/` (SEC-02). Another person's upload answers 403, the same as one that does not exist, so no one learns it exists. It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403 from the check and turns any other status into a 500.
 
+**Virus scanning (SEC-05 assumption).** Uploads are **not** scanned for viruses or other malware. The tool assumes that
+a mentor or administrator uploads only a recording they made or are allowed to use, and that the machine that made it is
+clean. What it does check: the size limit, the extension, the first bytes (a real video container) and, in the transcode
+step, that ffprobe and ffmpeg can read the whole file; a file that fails is not published. A file stays under `tus/` and
+`raw/`, outside any web root, and is never served as it was uploaded. A site that needs a scan adds one in front of
+the media folder (for example ClamAV on the upload folder); the tool has no setting for it.
+
 The reverse proxy is not part of Compose. With nginx it looks like this (keep `/uploads-auth` internal):
 
 ```
