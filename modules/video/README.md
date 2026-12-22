@@ -1,19 +1,19 @@
 # Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged, and not checked on the lab.
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21 and 22 December 2026;
+the results and every open point are in `docs/releases/r3.md`.
 
-- **Built:** the processing steps and their job queue and worker, the database tables, lesson status and retry
-  routes, and the commands for re-processing, retention and removal.
-- **Built and connected:** the upload service (`tusd`, its hooks and the proxy check), `POST /lessons`, the status routes,
-  the review routes (chapter titles, snippet, approve, discard, process again) and the pages that call them (upload form, lesson
-  list, lesson page, review page, snippet button) and the Video smoke test.
-- **Built, not connected end to end:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A recording is
-  matched to a course through `shared.course_link`, and nothing writes that table yet (the writer is planned in `libs/lti`), so
-  recordings cannot be matched to courses until it exists.
-- **Still missing:** running retention on a schedule, the last BigBlueButton poll on the status page, the model transport for
-  `MODEL_PROVIDER=local` (without it chapters and summary cannot call the lab model), call logging for the chapters and
-  summary steps (only captions log), and the writer of `shared.course_link` (see the "Not built" lines below).
-  **NOT VERIFIED:** everything on the lab host except what a section says was run there.
+- **Built and connected:** the processing steps with their job queue and worker (transcode, captions, chapters, summary,
+  slides, lesson file), the lab speech and model services, the upload service (`tusd`, its hooks and the proxy check),
+  `POST /lessons`, the status and review routes (chapter titles, snippet, approve, discard, process again, retry), the
+  pages that call them (upload form, lesson list, lesson page, review page, snippet button), retention on a timer,
+  `video remove` and restore, and the Video smoke test (`python -m video.smoke`).
+- **Built, tried on the lab only in part:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A
+  recording is matched to a course through `shared.course_link`; the gateway now writes that row after a verified
+  mentor launch (#592). The one lab check of the intake used a hand-made row and a one-minute test meeting, so it has not
+  been repeated with a row the gateway wrote.
+- **Still missing:** emptying the replaced-files folders under `.trash/` (FR-V-15), and a learner player that shows the
+  chapters, slides and summary (Release 6). **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
 The limitations of each part are in its section below and in `docs/releases/r3.md`.
 
@@ -822,8 +822,10 @@ after the third the recording is **given up on** and left alone, and its part-wr
   adds the file by script.
 - **NOT VERIFIED (App-C 4):** the recording metadata names (`video/bbb/mapping.py`) have not been seen on the
   lab. Cohort falls back to `all`.
-- A recording is matched to a course through `shared.course_link`. **Nothing writes that table yet**, so
-  every recording is left until something does.
+- A recording is matched to a course through `shared.course_link`. The gateway writes that row after a verified
+  mentor launch from the course (#592, decision 0015 item 5), so a course gets its row the first time a mentor opens
+  Video from it. A recording of a course with no row is left until there is one. The intake has not yet been checked
+  with a row the gateway wrote (see `docs/releases/r3.md`).
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
 - **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
