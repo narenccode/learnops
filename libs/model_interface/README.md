@@ -260,7 +260,7 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
 | `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
 | `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
-| `MODEL_BUDGET_USD` | With `hosted`: the spending cap in US dollars (the guide sets it, PRD A15.5); required, above 0. A hosted call is refused before it is sent when the recorded hosted spend has reached it |
+| `MODEL_BUDGET_USD` | With `hosted`: the spending cap in US dollars (the guide sets it, PRD A15.5); required, above 0. A hosted call is refused before it is sent when the recorded hosted spend, the calls already running and the most this call can cost would pass it |
 | `MODEL_PRICE_INPUT_USD_PER_M`, `MODEL_PRICE_OUTPUT_USD_PER_M` | With `hosted`: the chosen model's price per million input and output tokens, from the provider's price page, 0 or more; set both or neither. Without them a hosted call has no cost and is refused |
 
 No key or token is ever stored in the repository.
@@ -326,14 +326,24 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 ## The spending cap (design §4.2; PRD A15.5, FR-M-03)
 
 - **What it does.** Before each attempt of a hosted call, `run()` asks the configured `SpendSource` for the hosted
-  cost recorded so far. If it has reached `MODEL_BUDGET_USD`, the call is refused with `BudgetExceeded` and **nothing is
-  sent**. Local and fake calls are never checked.
+  cost recorded so far. If that spend has reached `MODEL_BUDGET_USD`, or the spend, what calls already running in this process
+  may still cost, and **the most this call can cost** (its ceiling) would pass it, the call is refused with `BudgetExceeded` and
+  **nothing is sent**. Local and fake calls are never checked.
+- **The ceiling** is the call's worst case, priced with `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`: its
+  input counted as UTF-8 bytes (a token is never shorter than one byte, so the real count is lower) plus the most the model may
+  write (`MAX_OUTPUT_TOKENS`, 4096). It is an overestimate, so a call can be refused while the real cost would have fitted; it is
+  never too low. With $9.99 spent against a $10 cap, a call whose worst case is $5 is refused. A provider with **no prices has no
+  ceiling**: only the recorded spend is checked, and a call whose cost is not reported is an error after it was sent.
+- **Calls at the same time** in one process each hold their ceiling from the check until the call is logged, so two calls cannot
+  both pass a check that their sum would fail. A call that ends, by answer or by error, drops its hold.
 - **Cost of a hosted call** is what the transport reports; if it reports none, the token counts times
   `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`. It is an **estimate**: the provider's bill decides. A hosted
   call with no cost (no usage reported, no prices) is refused after it was sent, as a `provider_error` with unknown usage,
   because the cap cannot be guarded on a cost that was not measured. Unknown is never written as 0.
-- **It can overshoot.** The check uses the spend already recorded; the next call's cost is not known before it is sent. With
-  several workers, spend can pass the cap by up to one call per worker running at that moment.
+- **It can still overshoot, by a bounded amount.** A call is billed by what it really used, which is at most its ceiling, so one
+  call never passes the cap. Calls running in **other processes** are not seen until their cost is recorded, so with several
+  workers spend can pass the cap by at most one ceiling for each other process with a call running at that moment. A reservation in
+  the database, seen by every process, is a later change (part 2 or after).
 - **Where the spend comes from.** A service calls `configure_spend_source(...)` once, at start, like the call logger. Outside a
   test run there is no default: with none configured a hosted call is refused with `SpendSourceMissing`. `InMemorySpendSource`
   is for tests and is refused outside a test run. The source that reads `shared.model_calls` is the next change.

@@ -1,11 +1,14 @@
 """The spend-cap guard (design §4.2; PRD A15.5, FR-M-03).
 
-A hosted call is refused before it is sent when the recorded hosted spend has reached MODEL_BUDGET_USD.
+A hosted call is refused before it is sent when the recorded hosted spend, the calls already running and the
+most this call can cost would pass MODEL_BUDGET_USD.
 A local or fake call is never checked. A hosted call that cannot be priced is an error, because a cap
 cannot be guarded on a cost that was not measured.
 """
 
 from __future__ import annotations
+
+import threading
 
 import pytest
 
@@ -13,6 +16,8 @@ from model_interface.budget import (
     InMemorySpendSource,
     SpendSource,
     configure_spend_source,
+    reserved,
+    reset_reservations,
     reset_spend_source,
     resolve_spend_source,
 )
@@ -47,6 +52,7 @@ class SequenceSource:
 @pytest.fixture(autouse=True)
 def forget_spend_source() -> None:
     reset_spend_source()
+    reset_reservations()
 
 
 def hosted(
@@ -202,7 +208,7 @@ def test_the_cap_is_checked_before_a_retry_too(
     transport = MockTransport(TransportReply("not json", 10_000, 1_000))
     provider = HostedProvider(model="a-model", transport=transport, prices=PRICES)
     with pytest.raises(BudgetExceeded):
-        call(registry, provider, SequenceSource([9.999, 10.0]))
+        call(registry, provider, SequenceSource([9.9, 10.0]))
     assert len(transport.calls) == 1
 
 
@@ -276,3 +282,141 @@ def test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run(
     monkeypatch.setenv("LEARNOPS_ENV", "lab")
     with pytest.raises(ConfigError):
         configure_spend_source(InMemorySpendSource())
+
+
+# --- the next call's cost counts (review of #586: $9.99 spent must not allow a $5 call) -------------
+
+CAP = 10.0  # the cap the test_env fixture sets
+
+
+def ceiling_of(provider: HostedProvider) -> float:
+    from model_interface.providers.base import ProviderRequest
+
+    request = ProviderRequest("example_echo", "p", "v1", INPUTS, ECHO_OUTPUT)
+    value = provider.max_cost_usd(request)
+    assert value is not None
+    return value
+
+
+def costly() -> HostedProvider:
+    """Prices high enough that one worst-case call costs about $5 (4,096 output tokens)."""
+    prices = Prices(
+        input_usd_per_m=0.0, output_usd_per_m=1_200.0
+    )  # input free: the ceiling is the output alone
+    transport = MockTransport(TransportReply('{"echo": "ok"}', 100, 10))
+    return HostedProvider(model="a-model", transport=transport, prices=prices)
+
+
+def test_the_ceiling_is_input_bytes_and_the_most_the_model_may_write() -> None:
+    from model_interface.config import MAX_OUTPUT_TOKENS
+
+    provider = hosted()
+    value = ceiling_of(provider)
+    assert value > PRICES.cost(0, MAX_OUTPUT_TOKENS)  # the output part alone
+    assert value < PRICES.cost(10_000, MAX_OUTPUT_TOKENS)  # and a small input
+    assert hosted(prices=None).max_cost_usd is not None
+    assert hosted(prices=None).max_cost_usd(None) is None  # type: ignore[arg-type]
+
+
+def test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    provider = costly()
+    assert 4.5 < ceiling_of(provider) < 5.5
+    with pytest.raises(BudgetExceeded) as caught:
+        call(registry, provider, InMemorySpendSource(spent=9.99))
+    assert provider._wire.calls == []  # type: ignore[attr-defined]  # nothing was sent
+    text = str(caught.value)
+    assert (
+        "could pass" in text
+        and "MODEL_BUDGET_USD" in text
+        and "Nothing was sent" in text
+    )
+    assert INPUTS["text"] not in text
+
+
+def test_a_call_whose_worst_case_just_fits_is_sent(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    provider = costly()
+    spent = (
+        CAP - ceiling_of(provider) - 1e-9
+    )  # a hair under, so float rounding cannot decide it
+    assert call(registry, provider, InMemorySpendSource(spent=spent)).data == {
+        "echo": "ok"
+    }
+
+
+def test_without_prices_only_the_recorded_spend_is_checked(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    # A transport that reports its own cost needs no price table; with none there is no ceiling.
+    provider = hosted(
+        TransportReply('{"echo": "ok"}', 10, 10, cost_estimate=0.001), prices=None
+    )
+    assert call(registry, provider, InMemorySpendSource(spent=9.999)).data == {
+        "echo": "ok"
+    }
+    with pytest.raises(BudgetExceeded):
+        call(registry, provider, InMemorySpendSource(spent=10.0))
+
+
+def test_a_running_call_holds_its_worst_case_against_the_cap(test_env: None) -> None:
+    source = InMemorySpendSource(spent=0.0)
+    with reserved(source, CAP, 6.0):
+        with pytest.raises(BudgetExceeded) as caught:
+            with reserved(source, CAP, 6.0):
+                raise AssertionError("the second call must not start")
+        assert "reserved" in str(caught.value)
+        with reserved(source, CAP, 4.0):  # 6 + 4 fits exactly
+            pass
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["finished", "failed"])
+def test_the_reservation_is_dropped_when_the_call_ends_either_way(
+    test_env: None, fails: bool
+) -> None:
+    source = InMemorySpendSource()
+    try:
+        with reserved(source, CAP, 9.0):
+            if fails:
+                raise RuntimeError("the call failed")
+    except RuntimeError:
+        pass
+    with reserved(source, CAP, 9.0):  # fits again: nothing is still held
+        pass
+
+
+def test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail(
+    registry: TaskRegistry, test_env: None
+) -> None:
+    """Both calls could cost about $5 against $0 spent and a $10 cap with $9 free after the first."""
+    release, started = threading.Event(), threading.Event()
+
+    class Slow:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, object]] = []
+
+        def complete(self, **kwargs: object) -> TransportReply:
+            self.calls.append(kwargs)
+            started.set()
+            release.wait(5)
+            return TransportReply('{"echo": "ok"}', 100, 10)
+
+    slow = Slow()
+    prices = Prices(
+        input_usd_per_m=1.0, output_usd_per_m=1_800.0
+    )  # about $7.4 worst case
+    provider = HostedProvider(model="a-model", transport=slow, prices=prices)
+    source = InMemorySpendSource(spent=0.0)
+    first = threading.Thread(target=lambda: call(registry, provider, source))
+    first.start()
+    assert started.wait(5)
+    with pytest.raises(BudgetExceeded):  # the first call is still running
+        call(registry, provider, source)
+    assert len(slow.calls) == 1
+    release.set()
+    first.join(5)
+    assert call(registry, provider, source).data == {
+        "echo": "ok"
+    }  # nothing is held any more

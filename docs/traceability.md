@@ -3789,7 +3789,8 @@ module's pending migrations, so on a shared database `--dry-run` comes first.
 
 ## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
 
-A hosted call is refused before it is sent when the recorded hosted spend has reached `MODEL_BUDGET_USD`; a local or fake call is
+A hosted call is refused before it is sent when the recorded hosted spend, the calls already running in the process and the most
+this call can cost (its ceiling: input bytes and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
 never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
 `MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
 optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
@@ -3803,11 +3804,14 @@ Tests in `libs/model_interface/tests/test_budget.py`.
 | The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
 | A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
 | At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
+| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is input bytes plus the output limit; with no prices only the recorded spend is checked | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_input_bytes_and_the_most_the_model_may_write`, `test_without_prices_only_the_recorded_spend_is_checked` |
+| Calls at the same time in one process hold their ceiling until logged; a hold is dropped when a call ends or fails | A15.5 | `test_a_running_call_holds_its_worst_case_against_the_cap`, `test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail`, `test_the_reservation_is_dropped_when_the_call_ends_either_way` |
 | Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
 | A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
 | Outside a test run there is no default spend source and the in-memory one cannot be configured | FR-M-01 | `test_outside_a_test_run_there_is_no_default_spend_source`, `test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run` |
 
 **Verified on a laptop, 21 Dec 2026:** `libs/model_interface` 458 passed, 17 skipped (the skips are the tests that need the provider
 SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
-a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** the check uses the spend
-already recorded, so with several workers the spend can pass the cap by up to one call per worker; this is in the README.
+a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** calls running in other
+processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
+running a call; a reservation in the database is a later change. This is in the README.

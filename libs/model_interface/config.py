@@ -146,6 +146,11 @@ def _number(raw: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+# The most a hosted transport lets the model answer with. Shared with the spend guard, which prices the
+# worst case of a call before it is sent (budget.py).
+MAX_OUTPUT_TOKENS: Final = 4096
+
+
 def budget_from_env(env: Mapping[str, str]) -> float:
     """The hosted spend cap in US dollars, from MODEL_BUDGET_USD. Unset or not above 0 is refused.
 

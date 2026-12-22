@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from model_interface.budget import reset_spend_source
+from model_interface.budget import reset_reservations, reset_spend_source
 from model_interface.call_log import reset_call_logger
 from model_interface.providers import reset_provider
 from model_interface.registry import TaskRegistry
@@ -47,10 +47,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     reset_provider()
     reset_call_logger()
     reset_spend_source()
+    reset_reservations()
     yield
     reset_provider()
     reset_call_logger()
     reset_spend_source()
+    reset_reservations()
 
 
 @pytest.fixture

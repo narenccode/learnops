@@ -163,6 +163,11 @@ BUDGET_EXCEEDED: Final = (
     "The hosted AI budget is used up: ${spent:.4f} of ${cap:.2f} (MODEL_BUDGET_USD) is spent. "
     "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
 )
+BUDGET_WOULD_BE_PASSED: Final = (
+    "This hosted call could pass the AI budget: ${spent:.4f} is spent and ${in_flight:.4f} is reserved for calls "
+    "already running, and this call could cost up to ${ceiling:.4f}, against ${cap:.2f} (MODEL_BUDGET_USD). "
+    "Nothing was sent. Ask the guide to raise the cap, or use the local provider."
+)
 NO_SPEND_SOURCE: Final = (
     "No spend source is configured, so the hosted budget cannot be checked. Nothing was sent to "
     "the model. Call configure_spend_source() when the service starts."

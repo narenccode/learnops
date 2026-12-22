@@ -26,7 +26,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final, Literal, get_args
 
 from . import messages
-from .config import ConfigError
+from .config import MAX_OUTPUT_TOKENS, ConfigError
 from .providers.hosted import HostedTransport
 from .providers.transport import TransportError, TransportReply
 
@@ -36,7 +36,6 @@ VENDOR_VARIABLE: Final = "MODEL_HOSTED_VENDOR"
 KEY_VARIABLE: Final = "MODEL_HOSTED_API_KEY"
 TEMPERATURE: Final = 0
 SEED: Final = 42  # the same input gives the same answer where the provider allows it
-MAX_OUTPUT_TOKENS: Final = 4096
 # Gemini counts attempts: 1 is the first request only, never a retry.
 NO_RETRY: Final = 1
 # OpenRouter's OpenAI-compatible API (its documented base address; not a secret).

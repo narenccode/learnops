@@ -23,6 +23,7 @@ import json
 import os
 import time
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Final
 from uuid import UUID
@@ -30,7 +31,7 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 
 from . import messages
-from .budget import SpendSource, check_budget, resolve_spend_source
+from .budget import SpendSource, reserved, resolve_spend_source
 from .call_log import CallLogger, CallRecord, resolve_call_logger
 from .config import budget_from_env
 from .errors import (
@@ -130,6 +131,7 @@ def run(
     guarded = chosen.name == "hosted"
     cap = budget_from_env(os.environ) if guarded else 0.0
     spend = resolve_spend_source(spend_source) if guarded else None
+    ceiling_of = getattr(chosen, "max_cost_usd", None) if guarded else None
     version = spec.prompt.prompt_version
     request = ProviderRequest(
         task=task,
@@ -139,42 +141,53 @@ def run(
         output_schema=spec.output_schema,
     )
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        if spend is not None:
-            check_budget(spend, cap)
-        started = time.perf_counter()
-        try:
-            response = chosen.complete(request)
-            if not isinstance(response, ProviderResponse):
-                raise ProviderUnavailable(
-                    messages.BAD_PROVIDER_RESPONSE.format(provider=chosen.name)
+        # The worst case of this attempt is held against the cap until it is logged (design §4.2).
+        ceiling = ceiling_of(request) if ceiling_of is not None else None
+        hold = (
+            reserved(spend, cap, ceiling or 0.0) if spend is not None else nullcontext()
+        )
+        with hold:
+            started = time.perf_counter()
+            try:
+                response = chosen.complete(request)
+                if not isinstance(response, ProviderResponse):
+                    raise ProviderUnavailable(
+                        messages.BAD_PROVIDER_RESPONSE.format(provider=chosen.name)
+                    )
+            except Exception:
+                meta = _meta(chosen, version, _elapsed_ms(started))
+                call_logger.record(CallRecord(task, attempt, "provider_error", meta))
+                raise
+            latency_ms = _elapsed_ms(started)
+            if guarded and response.cost_estimate is None:
+                # The cap cannot be guarded on a cost that was not measured (design §4.2).
+                call_logger.record(
+                    CallRecord(
+                        task,
+                        attempt,
+                        "provider_error",
+                        _meta(chosen, version, latency_ms),
+                    )
                 )
-        except Exception:
-            meta = _meta(chosen, version, _elapsed_ms(started))
-            call_logger.record(CallRecord(task, attempt, "provider_error", meta))
-            raise
-        latency_ms = _elapsed_ms(started)
-        if guarded and response.cost_estimate is None:
-            # The cap cannot be guarded on a cost that was not measured (design §4.2).
-            call_logger.record(
-                CallRecord(
-                    task, attempt, "provider_error", _meta(chosen, version, latency_ms)
+                raise ProviderUnavailable(messages.USAGE_NOT_REPORTED)
+            meta = _meta(chosen, version, latency_ms, response)
+            meta_problem = _problem(_meta_validator(), meta)
+            if meta_problem is not None:
+                # The reported usage broke the contract, so it is dropped from the record.
+                usage_unknown = _meta(chosen, version, latency_ms)
+                call_logger.record(
+                    CallRecord(task, attempt, "invalid_meta", usage_unknown)
                 )
-            )
-            raise ProviderUnavailable(messages.USAGE_NOT_REPORTED)
-        meta = _meta(chosen, version, latency_ms, response)
-        meta_problem = _problem(_meta_validator(), meta)
-        if meta_problem is not None:
-            # The reported usage broke the contract, so it is dropped from the record.
-            usage_unknown = _meta(chosen, version, latency_ms)
-            call_logger.record(CallRecord(task, attempt, "invalid_meta", usage_unknown))
-            raise InvalidMeta(
-                messages.INVALID_META.format(provider=chosen.name, detail=meta_problem)
-            )
-        data, problem = _parse_output(response.text, spec.output_schema)
-        if problem is None:
-            call_id = call_logger.record(CallRecord(task, attempt, "ok", meta))
-            return Result(data=data, meta=meta, call_id=call_id)
-        call_logger.record(CallRecord(task, attempt, "invalid_output", meta))
+                raise InvalidMeta(
+                    messages.INVALID_META.format(
+                        provider=chosen.name, detail=meta_problem
+                    )
+                )
+            data, problem = _parse_output(response.text, spec.output_schema)
+            if problem is None:
+                call_id = call_logger.record(CallRecord(task, attempt, "ok", meta))
+                return Result(data=data, meta=meta, call_id=call_id)
+            call_logger.record(CallRecord(task, attempt, "invalid_output", meta))
     raise InvalidOutput(
         messages.INVALID_OUTPUT.format(
             task=task, detail=problem, prompt_version=version
