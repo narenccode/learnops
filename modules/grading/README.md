@@ -976,6 +976,24 @@ The exit status is 0 when every check passes, 1 when any check fails or errors (
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
 
+## Sandbox database functions (FR-G-02 in part; design 9.2.6)
+
+The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
+`check` job with a random lease token, or nothing once the cap is reached) and
+`grading.sandbox_extend(job, token)`. There is no sandbox worker yet, so nothing calls them, and results
+cannot be submitted yet.
+
+Set up, as a database superuser after the migrations, then set the password at the prompt:
+
+```
+psql "<owner connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_sandbox_role.sql
+```
+
+The cap (`GRADING_SANDBOX_MAX_CONCURRENT` in the design, default 2) and the lease length (120 s) are
+kept in the database, not in the environment. The owner changes them with
+`UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120;`. A cap of 0 stops all claims.
+Undo: `db/grading_sandbox_role_undo.sql`, then `python -m db_migrate down grading`.
+
 ## Tests
 
 ```text

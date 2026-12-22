@@ -43,6 +43,8 @@ COLUMNS: dict[str, set[str]] = {
         "finished_at",
     },
     "worker_heartbeat": {"worker", "host", "last_seen"},
+    # Design §9.2.6: the claim cap and lease length, one row.
+    "sandbox_limit": {"single", "max_concurrent", "lease_s"},
     "assignment_key": {
         "id",
         "site_id",
@@ -422,6 +424,10 @@ def test_no_url_columns_no_grants_and_only_the_grading_schema() -> None:
             assert "url" not in column.lower(), f"{table}.{column}"
     # Statements only: 'revoke' is also one of the approval actions, inside quotes.
     statements = re.sub(r"'[^']*'", "''", sql).upper()
+    # The one exception (design §9.2.6): a new function is taken away from PUBLIC where it is made.
+    statements = re.sub(
+        r"REVOKE ALL ON FUNCTION GRADING\.\w+\([^)]*\) FROM PUBLIC;", "", statements
+    )
     assert not re.search(r"\b(GRANT|REVOKE)\b", statements)
     for name in re.findall(r"(?:TABLE|INDEX \w+ ON|REFERENCES) (\w+)\.", sql):
         assert name == "grading"
