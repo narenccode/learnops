@@ -274,3 +274,53 @@ def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
 
 def test_the_role_file_runs_again(db: Any) -> None:
     db.execute(_sql("grading_sandbox_role.sql"))
+
+
+def test_a_queued_job_with_no_attempt_left_is_not_given_out(
+    db: Any, sandbox: Any
+) -> None:
+    job = _job(db, max_attempts=2)
+    db.execute("UPDATE grading.job SET attempts = 2 WHERE id = %s", [job])
+
+    assert _claim(sandbox) is None
+
+    row = db.execute(
+        "SELECT status, error_code FROM grading.job WHERE id = %s", [job]
+    ).fetchone()
+    assert row == ("failed", "attempts_exhausted")
+    audit = db.execute("SELECT actor, action FROM shared.audit_log").fetchall()
+    assert audit == [("system:sandbox", "job.failed")]
+
+
+@pytest.mark.parametrize(
+    ("create", "drop"),
+    [
+        (
+            "CREATE FUNCTION public.{name}() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'",
+            "DROP FUNCTION public.{name}()",
+        ),
+        ("CREATE TYPE public.{name} AS (x int)", "DROP TYPE public.{name}"),
+    ],
+)
+def test_the_role_file_refuses_an_owner_role_that_owns_something_else(
+    db: Any, create: str, drop: str
+) -> None:
+    name = f"planted_{secrets.token_hex(4)}"
+    kind = "FUNCTION" if "FUNCTION" in create else "TYPE"
+    suffix = "()" if kind == "FUNCTION" else ""
+    db.execute(create.format(name=name))
+    try:
+        db.execute(f'ALTER {kind} public.{name}{suffix} OWNER TO "{ROLE}_fn"')
+        db.execute(
+            f'ALTER ROLE "{ROLE}" CREATEDB'
+        )  # the file would take this away again
+        with pytest.raises(psycopg.errors.RaiseException, match="owns objects"):
+            db.execute(_sql("grading_sandbox_role.sql"))
+        db.execute("ROLLBACK")
+        row = db.execute(
+            "SELECT rolcreatedb FROM pg_roles WHERE rolname = %s", [ROLE]
+        ).fetchone()
+        assert row[0], "the refused run changed the role"
+    finally:
+        db.execute(f'ALTER ROLE "{ROLE}" NOCREATEDB')
+        db.execute(drop.format(name=name))

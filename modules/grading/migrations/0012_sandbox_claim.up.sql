@@ -48,8 +48,8 @@ BEGIN
         IF NOT FOUND THEN
             RETURN;
         END IF;
-        EXIT WHEN due.status = 'queued' OR due.attempts < due.max_attempts;
-        -- Its lease expired and no attempt is left: it fails, as in the queue (design §5.3).
+        EXIT WHEN due.attempts < due.max_attempts;
+        -- No attempt is left, queued or with an expired lease: it fails (design §5.3).
         UPDATE grading.job AS j
         SET status = 'failed', error_code = 'attempts_exhausted', lease_owner = NULL,
             lease_expires_at = NULL, finished_at = pg_catalog.now()

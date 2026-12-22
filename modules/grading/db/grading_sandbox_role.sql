@@ -29,10 +29,17 @@ BEGIN
                   OR roleid IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole)) THEN
         RAISE EXCEPTION 'A sandbox role is in a role membership, which can add rights. Nothing was changed. Remove it (REVOKE <role> FROM <member>), then run the file again.';
     END IF;
+    -- Both roles, every kind of object. The one exception: grading_sandbox_fn owns the two sandbox
+    -- functions after an earlier run of this file.
     IF EXISTS (SELECT FROM pg_class WHERE relowner IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole))
         OR EXISTS (SELECT FROM pg_namespace WHERE nspowner IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole))
+        OR EXISTS (SELECT FROM pg_type WHERE typowner IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole))
         OR EXISTS (SELECT FROM pg_database WHERE datdba IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole))
-        OR EXISTS (SELECT FROM pg_proc WHERE proowner = 'grading_sandbox'::regrole) THEN
+        OR EXISTS (SELECT FROM pg_tablespace WHERE spcowner IN ('grading_sandbox'::regrole, 'grading_sandbox_fn'::regrole))
+        OR EXISTS (SELECT FROM pg_proc WHERE proowner = 'grading_sandbox'::regrole)
+        OR EXISTS (SELECT FROM pg_proc WHERE proowner = 'grading_sandbox_fn'::regrole
+                   AND oid NOT IN ('grading.sandbox_claim()'::regprocedure,
+                                   'grading.sandbox_extend(uuid, uuid)'::regprocedure)) THEN
         RAISE EXCEPTION 'A sandbox role owns objects, and an owner has every right on them. Nothing was changed. Give them to the owner (REASSIGN OWNED BY <role> TO <owner>), then run the file again.';
     END IF;
 END
