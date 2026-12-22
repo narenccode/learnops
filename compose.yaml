@@ -363,6 +363,8 @@ services:
       GRADING_LTI_GATEWAY_URL: ${GRADING_LTI_GATEWAY_URL:-}
       GRADING_LTI_GATEWAY_TIMEOUT_SECONDS: ${GRADING_LTI_GATEWAY_TIMEOUT_SECONDS:-}
       GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      # What the proxy removes before the request arrives (/grading on the lab): kept in the /app to /app/ redirect.
+      GRADING_PUBLIC_PREFIX: ${GRADING_PUBLIC_PREFIX:-}
     ports:
       # Localhost only, as Studio and Video: the reverse proxy decides what is public. 8030 inside the container.
       - "127.0.0.1:${GRADING_WEB_PORT:-8030}:8030"
