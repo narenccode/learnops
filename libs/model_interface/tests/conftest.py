@@ -7,6 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from model_interface.budget import reset_reservations, reset_spend_source
 from model_interface.call_log import reset_call_logger
 from model_interface.providers import reset_provider
 from model_interface.registry import TaskRegistry
@@ -21,6 +22,9 @@ SETTINGS = (
     "MODEL_LOCAL_URL",
     "MODEL_TIMEOUT_S",
     "MODEL_HOSTED_API_KEY",
+    "MODEL_BUDGET_USD",
+    "MODEL_PRICE_INPUT_USD_PER_M",
+    "MODEL_PRICE_OUTPUT_USD_PER_M",
     "SPEECH_PROVIDER",
     "SPEECH_LOCAL_URL",
     "SPEECH_MODEL",
@@ -35,11 +39,20 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Start every test with no provider settings, shared provider or configured logger."""
     for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
+    # A hosted call needs a cap; tests that are not about the cap use a high one. test_budget.py
+    # sets and removes it itself.
+    monkeypatch.setenv("MODEL_BUDGET_USD", "1000000")
+    monkeypatch.setenv("MODEL_PRICE_INPUT_USD_PER_M", "0.1")
+    monkeypatch.setenv("MODEL_PRICE_OUTPUT_USD_PER_M", "0.2")
     reset_provider()
     reset_call_logger()
+    reset_spend_source()
+    reset_reservations()
     yield
     reset_provider()
     reset_call_logger()
+    reset_spend_source()
+    reset_reservations()
 
 
 @pytest.fixture

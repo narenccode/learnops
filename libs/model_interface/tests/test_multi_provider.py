@@ -34,7 +34,7 @@ from model_interface.registry import TaskRegistry
 from model_interface.runner import Result, run
 
 from .echo_task import ECHO_OUTPUT
-from .mock_transport import MockTransport
+from .mock_transport import TEST_PRICES, MockTransport
 
 B5_SCHEMA = (
     Path(__file__).resolve().parents[3] / "contracts" / "model-interface.v1.schema.json"
@@ -64,7 +64,9 @@ def local() -> Provider:
 
 
 def hosted() -> Provider:
-    return HostedProvider(model="hosted-model", transport=MockTransport())
+    return HostedProvider(
+        model="hosted-model", transport=MockTransport(), prices=TEST_PRICES
+    )
 
 
 def fake() -> Provider:
@@ -107,7 +109,9 @@ def test_a_hosted_failure_is_logged_through_the_shared_logger(
     registry: TaskRegistry,
 ) -> None:
     provider = HostedProvider(
-        model="m", transport=MockTransport(error=TransportError("down"))
+        model="m",
+        transport=MockTransport(error=TransportError("down")),
+        prices=TEST_PRICES,
     )
     logger = InMemoryCallLogger()
     with pytest.raises(ProviderUnavailable):

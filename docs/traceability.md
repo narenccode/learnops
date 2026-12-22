@@ -3812,6 +3812,42 @@ run left open) and the pages were served at `/grading/app/` behind the gateway, 
 items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
 needs a fetch.
 
+## Model interface: the hosted spending-cap guard, part 1 of 2 (FR-M-01, FR-M-03; PRD A15.5; design §4.2), Release 4
+
+A hosted call is refused before it is sent when the recorded hosted spend, the calls already running in the process and the most
+this call can cost (its ceiling: the bytes of the text the transports send, a framing allowance and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
+never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
+`MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
+optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
+`SECURITY DEFINER` function that sums the spend, the PostgreSQL spend source, the `grading_app` grant, and the Grading worker and
+`model-bench` using the guard. Until part 2 is merged, no service has a spend source and a hosted call is refused.
+Tests in `libs/model_interface/tests/test_budget.py`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The cap must be a number above 0 and is required with hosted; prices are 0 or more and both are required together | FR-M-03 | `test_a_budget_that_is_not_a_positive_number_is_refused`, `test_a_missing_budget_is_refused_and_names_the_setting`, `test_both_prices_are_required_together`, `test_a_price_that_is_not_a_non_negative_number_is_refused` |
+| The cost is tokens times the price per million; a cost the transport reports wins | FR-M-03 | `test_the_cost_of_a_call_is_tokens_times_the_price_per_million`, `test_a_cost_the_transport_reports_wins_over_the_price_table` |
+| A hosted call with no usage is an error and is logged with unknown usage, never 0 | FR-M-01 | `test_a_hosted_call_with_no_reported_usage_is_an_error_and_is_logged_unknown` |
+| At or over the cap: refused, nothing sent, message says what to do and holds no input | A15.5 | `test_a_hosted_call_at_the_cap_is_refused_and_nothing_is_sent`, `test_a_hosted_call_over_the_cap_is_refused`, `test_the_refusal_says_what_happened_and_what_to_do_and_holds_no_input` |
+| The next call's cost counts: $9.99 spent against $10 refuses a call that could cost $5; one whose worst case just fits is sent; the ceiling is the sent text plus the framing allowance plus the output limit; the estimate covers every text a Groq-style and a Gemini request sends | A15.5, design §4.2 | `test_nine_ninety_nine_spent_does_not_allow_a_call_that_could_cost_five_dollars`, `test_a_call_whose_worst_case_just_fits_is_sent`, `test_the_ceiling_is_the_sent_text_plus_the_framing_allowance_and_the_output_limit`, `test_the_estimate_covers_every_text_a_groq_style_request_sends`, `test_the_estimate_covers_every_text_a_gemini_request_sends`, `test_the_estimate_counts_non_ascii_text_by_its_utf8_bytes` |
+| With no prices a hosted call is refused before it is sent, never treated as a zero ceiling | A15.5, design §4.2 | `test_a_hosted_call_with_no_prices_is_refused_before_it_is_sent` |
+| Calls at the same time in one process hold their ceiling until logged; a hold is dropped when a call ends or fails | A15.5 | `test_a_running_call_holds_its_worst_case_against_the_cap`, `test_two_calls_at_once_cannot_both_pass_a_check_their_sum_would_fail`, `test_the_reservation_is_dropped_when_the_call_ends_either_way` |
+| An attempt sent with no usage, or ended by an error that may have come after the provider got it, stays charged at its ceiling; the next call is refused before it is sent; an operator clears it; attempts whose cost is logged are never held | A15.5, design §4.2 | `test_a_call_with_no_usage_blocks_the_next_one_before_it_is_sent`, `test_a_transport_error_after_the_request_may_have_been_sent_blocks_the_next_call`, `test_an_attempt_that_ends_without_its_cost_stays_charged_as_unreconciled`, `test_after_the_operator_clears_it_the_next_call_is_sent`, `test_attempts_whose_cost_is_logged_are_never_unreconciled`, `test_a_settled_attempt_drops_its_hold` |
+| Under the cap: sent; checked again before the retry | A15.5 | `test_a_hosted_call_under_the_cap_is_sent`, `test_the_cap_is_checked_before_a_retry_too` |
+| A local call is never checked | FR-M-01 | `test_a_local_call_is_never_checked` |
+| Outside a test run there is no default spend source and the in-memory one cannot be configured | FR-M-01 | `test_outside_a_test_run_there_is_no_default_spend_source`, `test_an_in_memory_spend_source_cannot_be_configured_outside_a_test_run` |
+
+**Verified on a laptop, 21 Dec 2026:** `libs/model_interface` 458 passed, 17 skipped (the skips are the tests that need the provider
+SDKs or a database); Grading and Video tests 2380 passed, 584 skipped; `ruff` clean. **NOT VERIFIED:** with a real provider and
+a real key; the real prices; the spend cap over `shared.model_calls` (part 2). **Known limit:** calls running in other
+processes are not seen until recorded, so with several workers the spend can pass the cap by at most one ceiling per other process
+running a call; a reservation in the database is a later change. The 1024-token framing allowance is an allowance, not a measurement
+(a provider that adds more hidden input than that is not covered; the real usage is recorded after each call). Both are in the README.
+**Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
+**Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
+on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
+paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+
 ## LTI gateway: the `shared.course_link` writer (decision 0015 item 5, B3 ADR §13 and §14.2), Release 1
 
 | Requirement | Test (`libs/lti/gateway/tests/test_course_link.py`, `test_course_link_db.py`) | Demo step | Bloom |
