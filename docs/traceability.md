@@ -3846,3 +3846,18 @@ after this is merged and deployed.
 is not deployed there yet; until it is, Shraddha's nginx line for `/grading/app` stays. The mentor launch of 22 Dec 2026 reached
 `/grading/app/` with Submissions, Status and Assignments through that nginx line, and the learner launch was refused
 (`launch_role`).
+
+## Grading: Compose passes `GRADING_PUBLIC_PREFIX` to `grading-web` (`compose.yaml`), FR-G-05, FR-G-01, OPS-01, Release 4
+
+No requirement is added or changed and no contract changes. PR #594 added the setting to the code, `.env.example` and the README, but
+not to `compose.yaml`. Compose gives a container only the variables listed under `environment`, so on the lab (22 Dec 2026) the
+value in `.env` never reached `grading-web` and `/grading/app` still redirected to `/app/` (404). `compose.yaml` now passes
+`GRADING_PUBLIC_PREFIX: ${GRADING_PUBLIC_PREFIX:-}` to `grading-web` only (an empty value means no prefix).
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| `grading-web` passes `GRADING_PUBLIC_PREFIX` through and no worker does | FR-G-05, OPS-01 | `test_the_web_service_gets_the_public_prefix_and_no_worker_does` |
+| Every value only passes a variable through; every variable is in `.env.example`; an empty value starts with the default | OPS-01 | the existing three tests in `test_grading_compose.py` |
+
+**Verified:** the compose tests pass on a laptop; the test failed before the change. **NOT VERIFIED on the lab:** `/grading/app` without
+the slash, with the nginx line removed, after this is deployed.

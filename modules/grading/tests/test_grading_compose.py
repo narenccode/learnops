@@ -174,3 +174,11 @@ def test_the_fetch_and_similarity_workers_fingerprint_with_the_same_method() -> 
     assert method <= set(fetch) and method <= set(compare)
     assert {k: fetch[k] for k in method} == {k: compare[k] for k in method}
     assert set(similarity._WHOLE) | set(similarity._THRESHOLDS) <= set(compare)
+
+
+def test_the_web_service_gets_the_public_prefix_and_no_worker_does() -> None:
+    """Compose passes only the variables listed here, so a setting missing from this list never
+    reaches the container: on the lab the /app redirect lost `/grading` for that reason."""
+    assert env(WEB)["GRADING_PUBLIC_PREFIX"] == "${GRADING_PUBLIC_PREFIX:-}"
+    for name in WORKERS.values():
+        assert "GRADING_PUBLIC_PREFIX" not in env(name), name
