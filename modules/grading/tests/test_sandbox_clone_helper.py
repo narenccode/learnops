@@ -518,3 +518,44 @@ def test_a_wrong_config_file_is_an_error(tmp_path: Path, text: str) -> None:
 
     assert stopped.value.code == 2
     assert not (tmp_path / "work").exists()
+
+
+@pytest.mark.parametrize(
+    ("in_file", "flags", "mode"),
+    [
+        ("dry-run", ["--check"], "check"),
+        ("check", ["--dry-run"], "dry-run"),
+        ("dry-run", ["--no-dry-run"], "clone"),
+        ("check", ["--no-check"], "clone"),
+        ("dry-run", [], "dry-run"),
+        ("check", [], "check"),
+    ],
+)
+def test_the_command_line_decides_the_mode_over_the_config_file(
+    server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    in_file: str,
+    flags: list[str],
+    mode: str,
+) -> None:
+    ran: list[str] = []
+
+    def record(name: str) -> Callable[..., clone_helper.CloneResult]:
+        def run(*args: object, **kwargs: object) -> clone_helper.CloneResult:
+            ran.append(name)
+            return clone_helper.CloneResult(True)
+
+        return run
+
+    monkeypatch.setattr(clone_helper, "plan_clone", record("dry-run"))
+    monkeypatch.setattr(clone_helper, "check_clone", record("check"))
+    monkeypatch.setattr(clone_helper, "clone_repository", record("clone"))
+    config = _config(tmp_path, f'allow-host: "{server.host}"\n{in_file}: true\n')
+
+    code = clone_helper.main(
+        [server.url(), str(tmp_path / "work"), "--config", config, *flags]
+    )
+
+    assert code == 0
+    assert ran == [mode]

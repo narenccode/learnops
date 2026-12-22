@@ -943,7 +943,8 @@ python -m grading.sandbox.clone_helper <url> <new folder> --allow-host <host> [-
 ```
 
 The config file is YAML with the option names as keys (`allow-host`, comma-separated; `ca-file`;
-`timeout-s` and `max-mb`, in quotes; `dry-run`; `check`). The command line wins (decision 0020).
+`timeout-s` and `max-mb`, in quotes; `dry-run`; `check`). The command line wins (decision 0020):
+`--dry-run` or `--check` replaces the file's mode, and `--no-dry-run` or `--no-check` switches one off.
 
 `--dry-run` checks the URL, the host and the new folder without using the network. `--check` also asks
 the repository to answer over verified HTTPS. Neither creates or fetches anything.
