@@ -156,6 +156,11 @@ services:
       VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
       VIDEO_WORKER_POLL_SECONDS: ${VIDEO_WORKER_POLL_SECONDS:-5}
       VIDEO_WORKER_HEALTH_PORT: ${VIDEO_WORKER_HEALTH_PORT:-8001}
+      VIDEO_STEP_TIMEOUT_SECONDS: ${VIDEO_STEP_TIMEOUT_SECONDS:-9000}
+      # Optional steps (EXT-05). Keep the defaults in the file: an empty flag is not the same as an unset one.
+      FEATURE_SUMMARIES: ${FEATURE_SUMMARIES:-false}
+      FEATURE_SLIDE_INDEX: ${FEATURE_SLIDE_INDEX:-true}
+      FEATURE_LOWRES_360P: ${FEATURE_LOWRES_360P:-false}
       # Without these the worker starts but takes no jobs: it needs the database and the media folder.
       VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
       MEDIA_STORAGE: local
