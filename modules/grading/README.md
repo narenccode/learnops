@@ -939,8 +939,11 @@ submodules, no user Git settings, no redirects), stops it on time or size, and p
 `repo_too_large`) and `commit`. It runs nothing from the repository.
 
 ```
-python -m grading.sandbox.clone_helper <url> <new folder> --allow-host <host> [--ca-file <pem>] [--timeout-s 120] [--max-mb 200] [--dry-run | --check]
+python -m grading.sandbox.clone_helper <url> <new folder> --allow-host <host> [--ca-file <pem>] [--timeout-s 120] [--max-mb 200] [--dry-run | --check] [--config <file>]
 ```
+
+The config file is YAML with the option names as keys (`allow-host`, comma-separated; `ca-file`;
+`timeout-s` and `max-mb`, in quotes; `dry-run`; `check`). The command line wins (decision 0020).
 
 `--dry-run` checks the URL, the host and the new folder without using the network. `--check` also asks
 the repository to answer over verified HTTPS. Neither creates or fetches anything.

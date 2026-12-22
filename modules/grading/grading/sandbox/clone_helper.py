@@ -230,6 +230,44 @@ def clone_repository(
     return CloneResult(True, commit=commit)
 
 
+CONFIG_KEYS: dict[str, type] = {
+    "allow-host": str,  # one host, or several separated by commas
+    "ca-file": str,
+    "timeout-s": str,
+    "max-mb": str,
+    "dry-run": bool,
+    "check": bool,
+}
+
+
+def _apply_config(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Fill what the command line left out from the --config file (decision 0020)."""
+    # Imported here so that the sandbox image needs PyYAML only when a config file is used.
+    from grading.config import load_config
+    from grading.errors import UsageError
+
+    try:
+        settings = load_config(args.config, CONFIG_KEYS)
+    except UsageError as error:
+        parser.error(str(error))
+    if not args.allow_host and "allow-host" in settings:
+        hosts = str(settings["allow-host"]).split(",")
+        args.allow_host = [host.strip() for host in hosts if host.strip()]
+    if args.ca_file is None and "ca-file" in settings:
+        args.ca_file = Path(str(settings["ca-file"]))
+    try:
+        if args.timeout_s is None and "timeout-s" in settings:
+            args.timeout_s = float(settings["timeout-s"])
+        if args.max_mb is None and "max-mb" in settings:
+            args.max_mb = int(settings["max-mb"])
+    except ValueError:
+        parser.error(
+            "timeout-s and max-mb in the config file must be numbers, in quotes"
+        )
+    args.dry_run = args.dry_run or bool(settings.get("dry-run"))
+    args.check = args.check or bool(settings.get("check"))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     defaults = CloneLimits()
     parser = argparse.ArgumentParser(
@@ -237,20 +275,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("url")
     parser.add_argument("target", type=Path)
-    parser.add_argument("--allow-host", action="append", required=True)
+    parser.add_argument("--allow-host", action="append")
     parser.add_argument("--ca-file", type=Path)
-    parser.add_argument("--timeout-s", type=float, default=defaults.timeout_s)
+    parser.add_argument("--timeout-s", type=float)
+    parser.add_argument("--max-mb", type=int)
     parser.add_argument(
-        "--max-mb", type=int, default=defaults.max_bytes // (1024 * 1024)
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
         "--dry-run", action="store_true", help="check the input, change nothing"
     )
-    mode.add_argument(
+    parser.add_argument(
         "--check", action="store_true", help="also ask the repository to answer"
     )
+    parser.add_argument(
+        "--config", type=Path, help="YAML file with these options as keys"
+    )
     args = parser.parse_args(argv)
+    if args.config is not None:
+        _apply_config(parser, args)
+    if not args.allow_host:
+        parser.error("name at least one host with --allow-host or in the config file")
+    if args.dry_run and args.check:
+        parser.error("use --dry-run or --check, not both")
+    if args.timeout_s is None:
+        args.timeout_s = defaults.timeout_s
+    if args.max_mb is None:
+        args.max_mb = defaults.max_bytes // (1024 * 1024)
     try:
         limits = CloneLimits(args.timeout_s, args.max_mb * 1024 * 1024)
     except ValueError as error:

@@ -449,3 +449,72 @@ def test_the_command_refuses_invalid_limits_before_starting_a_process(
 
     assert stopped.value.code == 2
     assert not target.exists()
+
+
+def _config(tmp_path: Path, text: str) -> str:
+    path = tmp_path / "clone.yaml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_the_config_file_supplies_the_options(
+    server: Server, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        f'allow-host: "git.example.test, {server.host}"\n'
+        f"ca-file: '{server.ca_file.as_posix()}'\n"
+        'timeout-s: "60"\nmax-mb: "5"\n',
+    )
+
+    code = clone_helper.main([server.url(), str(tmp_path / "work"), "--config", config])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["commit"] == server.head
+
+
+def test_the_command_line_wins_over_the_config_file(
+    server: Server, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(tmp_path, f'allow-host: "{server.host}"\ndry-run: true\n')
+
+    code = clone_helper.main(
+        [
+            server.url(),
+            str(tmp_path / "work"),
+            "--config",
+            config,
+            "--allow-host",
+            "other.test",
+        ]
+    )
+
+    assert code == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "host_not_allowed"
+    assert not (tmp_path / "work").exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "unknown: x",
+        'allow-host: "a.test"\ntimeout-s: 60',
+        'allow-host: "a.test"\ntimeout-s: "soon"',
+        'allow-host: "a.test"\ntimeout-s: "nan"',
+        'allow-host: "a.test"\ndry-run: true\ncheck: true',
+        'allow-host: " , "',
+    ],
+)
+def test_a_wrong_config_file_is_an_error(tmp_path: Path, text: str) -> None:
+    argv = [
+        "https://a.test/a.git",
+        str(tmp_path / "work"),
+        "--config",
+        _config(tmp_path, text),
+    ]
+
+    with pytest.raises(SystemExit) as stopped:
+        clone_helper.main(argv)
+
+    assert stopped.value.code == 2
+    assert not (tmp_path / "work").exists()
