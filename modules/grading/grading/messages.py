@@ -365,7 +365,7 @@ CONFIG_NO_PAGES: Final = (
 )
 CONFIG_BAD_PREFIX: Final = (
     "{name} must be a path that starts with / and does not end with one, for example /grading, "
-    "or be empty."
+    "with no . or .. part, or be empty."
 )
 CONFIG_BAD_DATABASE_URL: Final = (
     "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "

@@ -825,7 +825,7 @@ docker compose logs grading-worker-fetch
   has no Node. The image sets `GRADING_STATIC_DIR=/srv/grading-pages`, so `grading-web` serves them at `/app/` (behind
   the gateway: `/grading/app/`). Behind nginx's `location /grading/ { proxy_pass ...; }` set
   `GRADING_PUBLIC_PREFIX=/grading`: nginx removes the prefix, and the redirect from `/app` to `/app/` puts it back
-  (empty: no prefix). Check: `/grading/app` answers 308 to `/grading/app/`. **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
+  (empty: no prefix; a `.` or `..` part is refused at start). Check: `/grading/app` answers 308 to `/grading/app/`. **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
   (a `docker run -e GRADING_STATIC_DIR=` or an `environment:` line in a Compose override) and restart `grading-web`.
 - **Checked on 20 Dec 2026 on a laptop**, not the lab: the image built; it runs as `learnops`; with a throwaway
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed

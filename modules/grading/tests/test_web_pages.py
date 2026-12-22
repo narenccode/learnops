@@ -115,13 +115,35 @@ def test_app_without_a_slash_and_no_prefix_redirects_to_app(dist: Path) -> None:
     assert answer.headers["location"] == "/app/"
 
 
-@pytest.mark.parametrize("bad", ["grading", "/grading/", "/", "/a b", "//x", "/a?b"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "grading",
+        "/grading/",
+        "/",
+        "/a b",
+        "//x",
+        "/a?b",
+        "/.",
+        "/..",
+        "/grading/..",
+        "/grading/./x",
+        "/a/../b",
+    ],
+)
 def test_a_bad_public_prefix_stops_the_service_at_start(bad: str) -> None:
     with pytest.raises(ConfigError) as refused:
         WebSettings.from_env({"GRADING_PUBLIC_PREFIX": bad})
     assert str(refused.value) == messages.CONFIG_BAD_PREFIX.format(
         name="GRADING_PUBLIC_PREFIX"
     )
+
+
+@pytest.mark.parametrize(
+    "good", ["/grading", "/a.b", "/.well-known", "/..a", "/a../b", "/grading/v1.2"]
+)
+def test_a_prefix_with_dots_inside_a_name_is_allowed(good: str) -> None:
+    assert WebSettings.from_env({"GRADING_PUBLIC_PREFIX": good}).public_prefix == good
 
 
 def test_an_empty_public_prefix_means_none() -> None:

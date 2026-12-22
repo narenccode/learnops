@@ -3815,7 +3815,8 @@ No requirement is added or changed and no contract changes. On the lab, nginx se
 prefix before the request reaches `grading-web`. The framework's own redirect from `/app` to `/app/` used the shortened path,
 so a Moodle launch ended on `/app/` (404) instead of `/grading/app/`. New optional setting `GRADING_PUBLIC_PREFIX` (empty = none;
 `/grading` on the lab): `grading-web` answers `GET /app` with a 308 to `{prefix}/app/` itself. A prefix that does not start
-with `/`, ends with `/`, or holds anything but path characters stops the service at start, naming the setting. The route
+with `/`, ends with `/`, holds anything but path characters, or has a `.` or `..` part (a browser removes those, so the
+redirect would leave the prefix) stops the service at start, naming the setting. The route
 check lets through only this one redirect (marked in `create_app`); any other route at `/app` is still reported. `.env.example`
 and `modules/grading/README.md` ("Docker") document the setting. The lab's temporary nginx line for `/grading/app` can come out
 after this is merged and deployed.
@@ -3824,7 +3825,8 @@ after this is merged and deployed.
 |---|---|---|
 | `GET /app` behind the prefix `/grading` answers 308 to `/grading/app/` | FR-G-05, FR-G-01 | `test_app_without_a_slash_keeps_the_public_prefix` |
 | With no prefix it answers 308 to `/app/` | FR-G-05 | `test_app_without_a_slash_and_no_prefix_redirects_to_app` |
-| A prefix without a leading `/`, with a trailing `/`, `/` alone, or other characters stops the service at start, naming the setting | OPS-02, UI-05 | `test_a_bad_public_prefix_stops_the_service_at_start` |
+| A prefix without a leading `/`, with a trailing `/`, `/` alone, other characters, or a `.` or `..` part (`/.`, `/..`, `/grading/..`, `/a/../b`) stops the service at start, naming the setting | OPS-02, UI-05 | `test_a_bad_public_prefix_stops_the_service_at_start` |
+| A dot inside a name is allowed (`/a.b`, `/.well-known`, `/..a`) | OPS-02 | `test_a_prefix_with_dots_inside_a_name_is_allowed` |
 | An empty setting means no prefix | OPS-02 | `test_an_empty_public_prefix_means_none` |
 | The redirect does not open the route check, and another route at `/app` is still reported | SEC-01 | `test_the_redirect_route_does_not_open_the_route_check`, `test_another_route_at_app_is_still_reported` |
 

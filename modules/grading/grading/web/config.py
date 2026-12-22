@@ -77,7 +77,9 @@ def _prefix(env: Mapping[str, str], name: str) -> str:
     raw = env.get(name, "").strip()
     if not raw:
         return ""
-    if not _PREFIX.fullmatch(raw):
+    # A browser removes `.` and `..` path segments, so a prefix holding one would send the redirect
+    # somewhere else than the configured prefix. Names that merely contain dots (`/a.b`) are fine.
+    if not _PREFIX.fullmatch(raw) or {".", ".."} & set(raw.split("/")):
         raise ConfigError(messages.CONFIG_BAD_PREFIX.format(name=name))
     return raw
 
