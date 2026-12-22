@@ -89,8 +89,9 @@ cleanup there is, and nothing does it yet.
 **Undo:** delete the rows (the Database section below) and the folder `STUDIO_STORAGE_ROOT`. Nothing else
 is changed.
 
-**Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
-Studio image was not built; two Studio services sharing one folder over a network share was not tried.
+**Not verified:** two Studio services sharing one folder over a network share was not tried. (Written earlier, when
+the SQL had run only in a throwaway container and the image was not built. Since then CI runs the database tests on
+PostgreSQL 16, and the image was built and run on the lab tools server on 21 and 22 December: `docs/releases/r2.md`.)
 
 ## Package routes that read (FR-S-02, FR-S-10)
 
@@ -121,9 +122,11 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
   404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
   cached.
-- **Not done:** validation on save, the preview tab and the editor (the
-  front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
-  route is run against a live Moodle launch.
+- **Not done:** validation on save (a saved version is checked afterwards by the worker, see "Validation of stored
+  versions"). The preview tab and the editor are built (see "Pages"). The week preview was compared with how Moodle
+  shows the weeks by hand on the lab, weeks 1 to 4, guide text not compared (21 and 22 December,
+  `docs/releases/r2.md`); the guide has not accepted that. The routes have been run from a live Moodle launch on the
+  lab, by hand.
 
 **Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
 `STUDIO_DATABASE_URL` and they answer 503.
@@ -223,10 +226,11 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.
 - **Logs** name the route template, never the build id in the address, the key of the file or its content.
-- **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not
-  verified:** the real account of a deployment, a download of a file made by a real worker in a browser, and a
-  restore on Moodle 5.3. Until `studio record-restore` exists (design item 40) every build stays "not yet
-  restore-tested". The build and download screen is not built.
+- **Tests:** PostgreSQL 16 only, with a role made for the test that has exactly the grants above. On the lab tools
+  server the deployed accounts, a build made by the worker and its download were used by hand on 21 and 22 December,
+  and a restore of such a file on Moodle 5.3 was done by hand and by the harness (`docs/releases/r2.md`; not accepted
+  by the guide). `studio record-restore` (#520) records a harness result (design item 40); a build with no recorded
+  result stays "not yet restore-tested". The build and download screen is built (#521).
 
 **Undo:** there is no cancel route. A build queued by mistake is removed by the LearnOps administrator by deleting
 its row in `studio.build` (and, if it was made, the file named in its `mbz_path`); other builds are untouched.
@@ -743,13 +747,13 @@ version, and after "nothing changed" it stays. A **409 `version_conflict`** show
 author's text in the box, stops further saves and offers to reload; every other refusal shows the service's own
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
-**Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+**Not built:** autosave (design item 17 is a proposal). The validation result of a package is shown on the package page
+(#539); build and download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
 asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
 result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
 the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
-mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
-button gets a 404/405 from the service, which the form shows as the service's message.
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`** (merged); if the service refuses a save, the form shows the service's
+message.
 
 **Uploading a package** (FR-S-02): under the package list, a form takes a name and a zip file, sends the zip as the
 body of `POST /api/packages?slug=<name>` with the CSRF token, and opens the new package. A refusal shows the

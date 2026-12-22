@@ -36,8 +36,8 @@ See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the 
   (records the harness's restore result).
 - The Studio front-end checks in CI.
 - Import of a Moodle backup runs in the worker through a queue, with `POST /api/imports` answering 202 and a page that polls.
-- Studio runs on the lab tools server behind the gateway; `/app` without the slash redirects to a relative `app/`, so a
-  path prefix and https are kept (#590).
+- Studio runs on the lab tools server behind the gateway. `/app` without the slash redirects to a relative `app/`, so a
+  path prefix and https are kept (#590: merged, **not yet deployed on the lab**; a temporary nginx line stands in).
 
 ### Known limitations
 

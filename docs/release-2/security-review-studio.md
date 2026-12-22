@@ -29,7 +29,9 @@ December); that is not a harness result and the guide has not accepted it.
    accept or change.
 2. **Nothing here has had an independent security review or a penetration test.** The tests show the checks exist; they
    do not show there is no way round them.
-3. **Deployed run.** Studio runs on the lab tools server behind the gateway and an nginx snippet with a 50 MB body limit.
+3. **Deployed run.** Studio runs on the lab tools server behind the gateway and an nginx snippet with a 50 MB body limit,
+   the same number as `STUDIO_MAX_UPLOAD_MB=50`. **nginx's limit must never be lower than the setting**, or an upload fails
+   with a proxy error instead of Studio's own message; raise both together.
    The limits, the headers and the refusals were exercised in tests and, for the launch, the learner refusal and the
    other-course refusal, by hand. The headers and the upload limits were not measured on the deployed site.
 4. **Operations on the tools server (OPS-06).** Studio has its own database logins with the README's grants only; their
