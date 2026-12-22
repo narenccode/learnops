@@ -603,7 +603,7 @@ container. **Undo:** unset either variable to turn the routes off.
 `video.snippet.core.snippet_for` gives a lesson's relative folder and the HTML (video and captions) to paste
 into a Moodle Page, only for a `ready`, approved lesson of the launched course. The address is built from
 `MEDIA_BASE_URL` (https) when asked and is not stored. The media server must send CORS headers for the Moodle
-site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **NOT VERIFIED** in a real Moodle 5.3 Page.
+site. `GET /lessons/{id}/snippet` calls it and the lesson page has a copy button. **Checked by hand on the lab, 22 December 2026:** pasted into a Page of the lab Moodle (source view), the video plays and the captions show and toggle. Moodle's Video.js player took over the tag and drew a `width="100%"` video at about 125 px, so the snippet uses `width="720"` with `style="max-width:100%"` (the plain `width="720"` was the value tried on the lab; the added maximum is not yet tried there). The media address answered 403 until the lab's home folder could be passed through by nginx (a lab setting, not code). **NOT VERIFIED:** Moodle 5.3 itself, narrow screens, and a learner's view.
 
 ## Chapter title edits (part of FR-V-05)
 
