@@ -1905,6 +1905,20 @@ Tests: `modules/studio/tests/test_studio_preview_web.py`, `modules/studio/tests/
 | Script is removed and listed; a wrong table, a missing, too large or non-text body is a problem of that activity and the rest is shown | FR-S-05, SEC-05, UI-05 | `test_script_in_a_body_is_removed_and_listed`, `test_a_wrong_marking_table_is_a_problem_of_that_activity_only`, `test_a_body_file_that_is_missing_is_a_problem_of_that_activity`, `test_a_body_over_the_size_cap_is_a_problem_of_that_activity`, `test_a_body_that_is_not_utf8_text_is_a_problem_of_that_activity`, `test_points_matter_only_for_an_assignment` |
 | A `course.yaml` or a stored file that cannot be read answers 422 with what to do; a failing store keeps its status; the temporary copy is removed | UI-05, OPS-08 | `test_a_course_file_that_cannot_be_read_answers_422_with_what_to_do`, `test_a_stored_file_that_is_not_a_zip_answers_422`, `test_a_failing_store_answers_with_the_stores_status`, `test_the_temporary_copy_is_removed_after_each_answer` |
 | A single file is read from a stored zip without unpacking it, with the same checks as an import and a size cap | SEC-05, FR-S-02 | `test_package_members.py` (all) |
+## Video chapters and summary: the model call log (`video/model_calls.py`), FR-V-05 (part), FR-V-06 (part), Release 3
+
+Outside a test run `model.run()` refuses to call a model without a call logger (PRD B5.3), so a worker could not finish these
+two steps. Tests use a fake connection and the fake provider. **NOT VERIFIED:** a call log row written on the lab through the worker.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| A real run sets up the PostgreSQL call logger for its length only, on a connection of its own, and closes it also when the step fails | B5.3 | `test_the_logger_is_the_postgres_one_inside_and_gone_after_and_the_connection_is_closed`, `test_the_connection_is_closed_and_the_logger_dropped_when_the_run_fails` |
+| Logging is on outside a test run and off in one unless asked for; a run that is off connects to nothing | B5.3 | `test_outside_a_test_run_logging_is_on_by_default`, `test_in_a_test_run_logging_is_off_unless_asked_for`, `test_a_run_that_is_off_connects_to_nothing_and_sets_nothing_up` |
+| No database address, or a database that is down, stops before the model is called; only the error type is shown | B5.3, UI-05, C-06 | `test_without_a_database_address_nothing_is_connected`, `test_a_database_that_is_down_shows_only_the_error_type`, `test_without_a_database_address_no_model_is_called_and_nothing_is_written` |
+| Chapters: one row per call, no transcript text in it; a call that cannot be logged writes no chapters; `--dry-run` and `--check` connect to nothing | B5.3, FR-V-05 | `test_a_real_run_writes_one_row_for_its_call_and_no_text`, `test_a_call_that_cannot_be_logged_writes_no_chapters_and_shows_no_text`, `test_dry_run_and_check_connect_to_nothing` |
+| Summary: the call is logged on a second connection, so it survives an audit rollback; a call that cannot be logged writes no summary; a second connection that fails stops before the model | B5.3, FR-V-06 | `test_a_real_run_logs_its_call_on_a_second_connection_and_no_text`, `test_a_call_that_cannot_be_logged_writes_no_summary_and_shows_no_text`, `test_a_database_that_is_down_stops_before_the_model` |
+| The pipeline gives the chapters step `VIDEO_DATABASE_URL` as it does the summary and transcribe steps, and nothing else secret | OPS-02, C-06 | `test_a_step_gets_only_the_settings_it_needs_and_a_time_limit` |
+
 ## Video summary step (FR-V-06), Release 3
 
 `python -m video.summary` (`modules/video/video/summary/`). Fake model provider only: **NOT VERIFIED**
@@ -3050,7 +3064,9 @@ No route yet. `test_approval_postgres.py` **skips without `TEST_DATABASE_URL`**.
 | Two polls at once never take the same lesson number or recording | FR-V-09 | `test_two_polls_at_once_take_different_lesson_numbers`, `test_the_same_recording_is_created_once`, `test_two_polls_download_one_recording_once` |
 | A video the server cuts short, or a download over 4 hours, is a failed try, never a lesson | FR-V-09, C4.8 | `test_a_video_cut_short_is_an_error_not_a_lesson`, `test_a_whole_video_or_one_with_no_usable_length_is_accepted`, `test_a_download_that_takes_too_long_is_stopped`, `test_a_chunked_answer_cut_short_is_a_failed_try_not_a_crash` |
 | A download that keeps failing is given up on after 3 tries, with its part-written file deleted; `--check` lists those and lessons left `uploading` over a day | FR-V-09, C4.8 | `test_a_download_that_always_fails_is_given_up_after_three_tries`, `test_check_lists_what_was_given_up_and_what_is_stuck`, `test_three_failed_downloads_give_the_recording_up`, `test_a_reset_recording_is_tried_again_and_a_queued_one_closes_its_row`, `test_a_lesson_left_uploading_for_a_day_is_listed_unless_given_up` |
+| The status page shows the last successful poll (`GET /bbb-poll`, a time or null, mentors and administrators only, not cached) | FR-V-09, C4.8 | `tests/status/test_status_bbb_poll.py`, `test_the_last_bbb_poll_is_the_one_row_the_poller_keeps` (skips without `TEST_DATABASE_URL`), front end `pages/bbbPoll.test.tsx` (**not run locally**; CI runs it) |
 | Polls on a timer, waits longer while unreachable, and keeps the last successful poll | FR-V-09, C4.8 | `test_watching_backs_off_while_unreachable_and_recovers`, `test_the_last_successful_poll_is_recorded_and_shown`, `test_one_row_holds_the_last_successful_poll`, `test_watching_refuses_a_dry_run_or_a_bad_interval` |
+| The video format's address may be a player page: the file named inside it is downloaded from the same server, and a web page is never saved as the video (lab finding, 21 December 2026; not verified with another BigBlueButton version) | FR-V-09 | `test_the_video_file_is_found_on_the_playback_page`, `test_an_address_that_is_already_a_video_file_is_used_as_it_is`, `test_a_page_without_a_video_on_this_server_is_an_error`, `test_a_web_page_is_never_saved_as_the_video`, `test_the_file_on_the_playback_page_is_downloaded_not_the_page`, `test_a_page_with_no_video_file_is_a_failed_try_and_nothing_is_saved` |
 
 ## Video: smoke test (OPS-01), Release 3
 
@@ -3204,7 +3220,7 @@ the service yet (the model transport is a later pull request). Gates 1 to 3 of t
 | CPU, memory, swap and process caps; not root; read-only root; weights read-only | decision 0032 (gate 1) | `test_the_caps_of_gate_one_are_set_and_swap_equals_memory`, `test_it_is_hardened`, `test_the_weights_are_mounted_read_only` |
 | No web page, no slots, no metrics, no login flag; context 32,768, one request, threads follow the cap; the server's own memory prompt cache is off (`--cache-ram 0`, because its default is as big as the cap and the kernel killed the server for memory on 21 December) | decision 0032 | `test_the_server_has_no_web_page_slots_or_metrics_and_no_login_flag`, `test_the_context_parallelism_and_threads_follow_decision_0032`, `test_the_servers_memory_prompt_cache_is_off` |
 | Built from the pinned commit, which is checked; server only, no web app, no model, not root | decision 0032; C-11 | `test_the_image_is_built_from_the_pinned_commit_and_checks_it`, `test_the_image_builds_only_the_server_has_no_model_and_is_not_root`, `test_the_health_check_uses_bash_and_the_image_installs_it` |
-| The worker is on the model network and passes `MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL` (empty unless set) | decision 0032 | `test_the_worker_is_on_the_model_network_and_passes_the_model_settings` |
+| The worker is on the model network and passes `MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL`, `MODEL_TIMEOUT_S` (empty unless set) | decision 0032 | `test_the_worker_is_on_the_model_network_and_passes_the_model_settings` |
 | Both weight files kept only with the right size and SHA-256; a bad download is deleted; a good file is not fetched again; pinned revision and publisher address | decision 0032 | `test_the_two_weight_files_and_their_checks_are_those_of_the_decision`, `test_a_wrong_size_is_refused_before_hashing`, `test_a_wrong_hash_is_refused`, `test_a_bad_download_is_deleted_not_kept`, `test_a_good_download_is_kept_and_an_existing_good_file_is_not_fetched_again`, `test_the_download_address_is_the_publishers_repository_at_the_pinned_revision` |
 | `fetch_weights.py` takes `--config FILE` (YAML keys `folder`, `dry-run`, `check`); the command line wins; an unknown key, a wrong type, a repeated key, a missing or unreadable file, no folder, or `--dry-run` with `--check` is exit 2 and changes nothing; a folder that is a file is exit 2 | OPS-05, decision 0020 | `test_the_folder_and_the_mode_can_come_from_a_config_file`, `test_the_command_line_wins_over_the_config_file`, `test_a_bad_config_is_exit_2_and_changes_nothing`, `test_a_missing_config_file_is_exit_2`, `test_no_folder_from_either_source_is_exit_2`, `test_dry_run_and_check_together_are_refused_from_any_source`, `test_a_folder_that_is_a_file_is_exit_2_not_a_traceback` |
 
@@ -3255,6 +3271,34 @@ stay `checks_not_run`.
 | PRD B5.3, review of #482: the draft set names the `shared.model_calls` row of its own call (`Result.call_id`), never the shared logger's; a value the module cannot read keeps the call's id; after the library's retry fails there is none | `test_a_version_is_drafted_with_one_call_and_each_criterion_decided`, `test_invalid_output_after_the_retry_is_an_unavailable_draft_not_a_retry`, `test_run_grade_draft_makes_one_call_and_validates_in_code`, `test_unreadable_model_output_does_not_expose_model_data` | — | Apply |
 | Design §5.3: the runner's handler fails a job with a bad payload before connecting, and drafts the version on a connection of its own that it closes | `test_the_handler_fails_a_job_with_a_bad_payload_before_connecting`, `test_the_handler_drafts_the_version_on_its_own_connection` | — | Apply |
 | Design §5.3, review of #485: a job that lost its lease (the keeper's event or the database's lease) makes no call and stores nothing; only a `fetched` or `checked` version is drafted, and one made stale during the call is not stored; a check run of another version fails the job and its results are never sent; the time limit covers the library's two attempts | `test_a_job_that_lost_its_lease_before_the_call_makes_none`, `test_a_lease_lost_during_the_call_stores_nothing`, `test_the_handler_of_a_job_without_its_lease_makes_no_call`, `test_only_a_fetched_or_checked_version_is_drafted`, `test_a_checked_version_is_drafted`, `test_a_version_made_stale_during_the_call_is_not_stored`, `test_a_check_run_of_another_version_is_refused_and_never_sent`, `test_the_draft_time_limit_covers_the_librarys_two_attempts` | — | Apply |
+
+## Video: retention on a timer (FR-V-15 (part), OPS-01), Release 3
+
+`python -m video.retention --watch --apply` and the Compose service `video-retention` (profile `retention`, off by default).
+**Verified on the lab host in part (21 Dec 2026):** with `RETENTION_INTERVAL_HOURS=1` the service ran 88 minutes without a restart and made two passes (at start and after the hour), both "Nothing is due.". **Not verified:** a pass that deletes something (the lab store held only made-up lessons, none due) and the default 24-hour interval. **Not built:** emptying the `.trash/replaced/`, `.trash/superseded/` and per-lesson trash
+folders: nothing records when a file was put there and `MediaStore` has no listing with ages, so "older than N days" needs a
+decision on how to record the date (for example a dated folder name) before code.
+
+| Rule | PRD | Test(s) in `modules/video/tests/` |
+|---|---|---|
+| `--watch` applies at once and then every `RETENTION_INTERVAL_HOURS` (default 24), a new connection each pass | FR-V-15, OPS-01 | `retention/test_retention_watch.py::test_it_applies_at_once_and_then_every_interval`, `::test_the_interval_is_set_in_hours` |
+| A bad interval is refused before anything opens | UI-05 | `::test_a_bad_interval_is_refused_before_anything_is_opened` |
+| It only ever watches a plain `--apply`: no lessons, check, dry run or restore | FR-V-15 | `::test_it_only_ever_watches_a_plain_apply` |
+| A wrong setting ends it once with 2; a later failed pass is reported (type only) and the watch goes on | OPS-05, C-06 | `::test_a_first_pass_that_cannot_run_ends_the_watch_with_2`, `::test_a_later_pass_that_fails_is_reported_and_the_watch_goes_on` |
+| The service is off by default, runs the watch command, never `--lessons`, no port, same media folder, not root | OPS-01 | `test_video_compose_retention.py` (7 tests) |
+
+## Model interface: the real local transport and `MODEL_TIMEOUT_S` (FR-V-05 (part), FR-M-01 (part), decision 0032)
+
+`libs/model_interface/model_transport.py` (`LlamaServerTransport`) and `model_timeout_from_env` in `config.py`.
+Tested against a fake HTTP server in `libs/model_interface/tests/test_model_local_transport.py`. **Verified on the lab (21 Dec 2026, made-up text):** chapters and summary calls through the transport to the real lab model, with `MODEL_TIMEOUT_S=3600`. **Not verified:** real recordings and transcripts; a lecture-sized prompt through the transport (a 30,000-token prompt was timed on the server itself, 39 minutes).
+
+| Rule | PRD / decision | Test(s) |
+|---|---|---|
+| One POST to `/v1/chat/completions`: prompt as system message, inputs as user message, `temperature` 0, fixed `seed`, `max_tokens`, `stream` false, the schema as `response_format`, no key, no retry | B5.2, 0032 | `test_one_post_to_the_chat_endpoint_with_the_decided_fields` |
+| A missing `usage` is `None`, never 0 | B5.1, record 0001 #1 | `test_a_reply_without_usage_has_none_for_the_counts_never_zero` |
+| `MODEL_TIMEOUT_S` is the total time of the call, including a slow answer body | 0032 | `test_the_timeout_is_the_total_time_of_the_call`, `test_a_slow_body_after_quick_headers_still_runs_into_the_total_time`, `test_create_provider_builds_the_real_local_provider_with_the_setting` |
+| A bad setting stops the start, naming the variable | UI-05 | `test_a_bad_setting_is_refused_with_its_name`, `test_a_bad_timeout_setting_stops_the_start_not_the_first_call` |
+| Failures are `ProviderUnavailable` with no address, prompt or answer text; an over-large answer is not read | B5.3, C-06 | `test_an_http_error_is_unavailable_and_the_error_holds_no_text_or_address`, `test_an_answer_of_the_wrong_shape_is_unavailable`, `test_an_answer_over_the_size_limit_is_not_read` |
 
 ## Similarity tables (migration `0010_similarity`), FR-G-04 (foundation)
 
@@ -3343,12 +3387,14 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 
 | Behaviour | Requirement | Test (`modules/studio/tests/test_studio_imports_web.py`) |
 |---|---|---|
-| A backup becomes a stored package of the launch course, with the whole report | FR-S-08 | `test_a_backup_becomes_a_package_of_the_launch_course_with_its_report`, `test_a_slug_in_the_address_names_the_package_and_its_course_yaml` |
-| Learners, a missing session, CSRF token or Origin are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_imported` |
-| A file that is not a backup, is too large or takes a used slug stores nothing | SEC-05, UI-05 | `test_a_file_that_is_not_a_backup_is_refused_with_a_sentence`, `test_an_upload_over_the_limit_is_refused`, `test_a_taken_slug_is_a_409` |
+| A backup is queued for the launch course, under the name asked for; the request makes no package | FR-S-08, OPS-10 | `test_a_backup_is_queued_for_the_launch_course`, `test_a_slug_in_the_address_is_queued_with_the_backup` |
+| The job is read while it waits, with its package and report once done, or why it failed | FR-S-08, UI-04, UI-05 | `test_a_waiting_import_is_read`, `test_a_finished_import_shows_its_package_and_report`, `test_a_failed_import_says_why` |
+| Learners, a missing session, CSRF token or Origin, and another course's import are refused | FR-S-10, SEC-02, SEC-09, EXT-07 | `test_who_may_not_import`, `test_without_a_session_nothing_is_queued_or_read`, `test_an_import_of_another_course_is_refused` |
+| An upload over the limit is refused; a bad name is refused before the body is read | SEC-05 | `test_an_upload_over_the_limit_is_refused`, `test_a_bad_slug_is_refused_before_the_body_is_read` |
 | The log holds no text of the backup | OPS-04 | `test_the_log_holds_no_text_of_the_backup` |
 
-Demo step: upload the `.mbz` of the B8.2 sample and read the report. Bloom level: Apply. No page uploads a backup yet. OPS-10: the import runs in the request by the guide's exception (issue 112, 20 December); not verified for a real large course.
+Demo step: upload the `.mbz` of the B8.2 sample, watch it wait and finish, and read the report. Bloom level: Apply.
+OPS-10: the backup is read by the worker; not verified with a real large course or a second host.
 
 ## Grading serves its review pages (`/app/`), SEC-05, UI-04
 
@@ -3622,7 +3668,8 @@ Bloom level: Apply.
 | Requirement | Test (`modules/studio/frontend/src/pages/import.test.tsx`) | Demo step | Bloom |
 |---|---|---|---|
 | FR-S-08 (part): a `.mbz` is uploaded with the CSRF token, the report is shown with a link to the package, a name is optional, the list is read again | `the backup is sent with the CSRF token and the report is shown with a link`, `a name, when given, is sent as the slug`, `the list above is read again, and the report stays` | On the package list, import a `.mbz` of the B8.2 sample | Apply |
-| UI-05: a refusal shows the server's message and keeps the name; nothing is sent without a file | `a refusal shows what the server said and keeps the name`, `nothing is sent without a file` | Import a second time under the same name | Understand |
+| UI-05: a refused upload or a failed import shows the server's message and keeps the name; nothing is sent without a file | `a failed import says why and keeps the name`, `a refused upload shows what the server said`, `nothing is sent without a file` | Import a second time under the same name |
+| UI-04: the page shows that it waits, reads the job again until it ends, and stops after five failed readings | `a waiting import is read again until it is done, and then no more`, `a reading that fails is tried again, and after five the page says so` | Import with the worker stopped, then start it |
 
 ## Course Studio: studio import-mbz (FR-S-11, FR-S-08)
 
@@ -3702,3 +3749,62 @@ already holds) failed a test. Not run in the lab. There is still no page button 
 |---|---|---|---|
 | FR-S-09, FR-S-11: each file the command writes has a record with the version, hashes and an audit entry | `test_a_build_keeps_a_record_with_the_version_and_hashes`, `test_a_package_that_is_not_stored_is_not_built` | Upload the B8.2 sample, then `studio build` it and open the build history | Apply |
 | OPS-05, SEC-09: check, dry run, documented undo and least database grants | `test_a_check_and_a_dry_run_say_the_version_and_write_nothing`, `test_undo_removes_the_record_and_its_file`, `test_undo_never_removes_a_mentor_s_build_or_an_unknown_one`, `test_it_builds_and_undoes_with_only_the_documented_grants`, `test_the_command_s_account_cannot_touch_a_mentor_s_build` | `studio build --undo <build id>` | Understand |
+
+## Course Studio: the backup import queue (FR-S-08, OPS-10), Release 2
+
+The queue and the worker step; the route and page are in the section on importing over the web. Demo step: queue an import of the B8.2 backup, run the worker, show the package and that the upload is gone.
+Bloom level: Analyse.
+
+| What is checked | Requirement | Test (`modules/studio/tests/`) |
+|---|---|---|
+| A queued upload becomes a package of the course, with its audit entry and report, and the upload is removed | FR-S-08, OPS-06, OPS-10 | `test_studio_import_queue_sql.py`: `test_the_worker_makes_the_package_and_removes_the_upload`, `test_an_import_waits_with_its_upload_stored` |
+| A file that cannot be read, or a name that is taken, fails with a sentence and leaves no file | FR-S-08, UI-05 | `test_a_file_that_is_not_a_backup_fails_with_a_sentence`, `test_a_name_that_is_taken_fails_and_leaves_no_file` |
+| A stopped worker's import is taken again, failed after 3 takes; a worker that lost it makes nothing | OPS-10 | `test_an_import_whose_worker_stopped_is_taken_again`, `test_an_import_that_stops_its_worker_three_times_is_failed`, `test_a_worker_that_lost_the_import_makes_no_package` |
+| An upload left by a stopped worker or a storage fault is removed by a later poll | FR-S-08, OPS-10, SEC-05 | `test_a_later_worker_removes_the_upload_of_a_finished_import`, `test_a_later_worker_removes_the_upload_of_an_import_that_was_given_up`, `test_an_upload_the_storage_cannot_delete_is_tried_again` |
+| A lost reply while queuing keeps the upload of a committed job; a rolled-back one leaves none | FR-S-08, SEC-05 | `test_a_queued_import_keeps_its_upload_when_the_commit_reply_is_lost`, `test_an_import_that_was_not_queued_leaves_no_upload` |
+| The worker's account needs each documented grant and cannot create a package by itself | SEC-09 | `test_studio_build_grants_sql.py` |
+
+## Grading: the review pages are built into the image (`modules/grading/Dockerfile`), FR-G-05, OPS-01, Release 4
+
+Until now the image held no front end, so `grading-web` answered nothing at `/app/` (`GRADING_STATIC_DIR` was empty). The
+Dockerfile now has a Node stage (`node:22-slim`) that builds `modules/grading/frontend` from its lock file with
+`npm ci --ignore-scripts`; only the built files are copied into the final image (`/srv/grading-pages`, set as
+`GRADING_STATIC_DIR`), which has no Node. Same pattern as Video's image. No contract and no dependency changed.
+Tests in `modules/grading/tests/test_grading_dockerfile.py`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The pages are built in a Node stage from the lock file without install scripts, copied to `/srv/grading-pages`, and `GRADING_STATIC_DIR` points there | FR-G-05, OPS-01 | `test_the_review_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts` |
+| The image that runs is the Python one: the Node stage is only a build stage | OPS-01 | `test_the_node_stage_is_not_the_one_the_image_runs` |
+| The Python base is still the Bookworm image the lab network accepts | OPS-01 | `test_the_python_base_is_the_bookworm_one_the_lab_network_accepts` |
+
+**Verified on a laptop, 21 Dec 2026** (not the lab): the frontend builds and its 66 tests pass in `node:22-slim`; the image
+builds, runs as `learnops`, holds `index.html` and `assets/`, and has no Node; a container from it answers `GET /app/` 200
+with the content security policy and `nosniff`, serves a built asset (200), and still answers `/api/session` without a login
+with 401. **NOT VERIFIED:** on the tools host, behind the gateway at `/grading/app/`, from a Moodle launch, and the
+`npm ci` download from the tools host's network. Phone and keyboard use of the pages is not checked here.
+
+## Grading: what the lab run on the tools VM verified (21 December 2026; FR-G-01, FR-G-05, FR-G-06, OPS-01, OPS-02, SEC-01, Release 4)
+
+No requirement is added or changed and no contract changes. This section records what was run on the Moodle 5.3 lab's tools
+VM with test data, so a reader can tell what is verified from what is not. Method and install steps: `modules/grading/README.md`,
+sections "Docker" and "Installing on a shared tools VM".
+
+| Requirement | What was seen on the tools VM | Status |
+|---|---|---|
+| OPS-01, OPS-10 | The five Grading services started from their own Compose project; the web service and the four workers reported healthy | Verified on the lab |
+| Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
+| OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
+| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
+| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | **Only the landing page was seen**, once, as a site administrator (its three links were shown, not followed). The Submissions list with data, the Status page and the Assignments page are **NOT VERIFIED** |
+| FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
+| FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
+
+Two things the run showed, now in the README and in `modules/grading/CLAUDE.md`: `GATEWAY_BASE_URL` must start with
+`https://` (without it `grading-web` restarts in a loop while the workers stay healthy), and `db_migrate up` applies every
+module's pending migrations, so on a shared database `--dry-run` comes first.
+
+**22 December 2026, tools VM:** the rebuild of `grading-web` with #581 ran `npm ci` on the VM's network (the one point the laptop
+run left open) and the pages were served at `/grading/app/` behind the gateway, from a Moodle launch. Details and the open
+items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
+needs a fetch.

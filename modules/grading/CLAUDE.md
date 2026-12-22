@@ -20,3 +20,8 @@ FR-G-01…08; FR-M-01…03.
 
 ## Typical commands
 `grading fetch --course <id> [--dry-run]` · `grading draft --assignment <id>` · `grading write --approved-only [--dry-run]` · `model-bench run --set b8.6 --provider local|hosted`
+
+## Gotchas found on the lab (21 Dec 2026)
+- `GATEWAY_BASE_URL` must start with `https://` (or `http://`). Without the scheme `grading-web` logs a configuration error and restarts in a loop, while the workers stay healthy and look fine.
+- `db_migrate up` applies **every** module's pending migrations, not only Grading's. On a shared database run `up --dry-run` first and read the list.
+- On the shared tools VM the pages are at `/grading/app/` and the session at `/grading/api/session`. The same address without `/grading` reaches another module's service and answers `{"detail":"Not Found"}`, which looks like a Grading fault and is not one.

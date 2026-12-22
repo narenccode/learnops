@@ -4,7 +4,9 @@ Every AI call in LearnOps goes through this library (root `CLAUDE.md` rule 6, PR
 calls a provider SDK directly.
 
 **Status: partial FR-M-01 skeleton.** It is safe to build and test against with the fake provider.
-It cannot call a real model yet. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
+The local transport has been exercised against the lab model with made-up text (21 Dec 2026, see
+[Real server integration](#real-server-integration-local-transport-verified-on-the-lab-with-made-up-text-hosted-pending)); real
+recordings and real transcripts, and the hosted providers against real APIs, are still unverified. See [Not implemented](#not-implemented). Speech (FR-M-02) is a skeleton too
 (see [Speech interface](#speech-interface-fr-m-02-skeleton)): the call, the provider rules and the logging exist and
 are mock-tested; no real speech service is called.
 
@@ -61,7 +63,7 @@ Provider protocol: name, model, complete()    providers/base.py
 
 | Provider | Responsible for | State |
 |---|---|---|
-| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | Mock-tested. **Real endpoint pending** |
+| `LocalProvider` | Passing the request and `MODEL_LOCAL_URL` to its transport. Cost is `0.0` | The real transport is `model_transport.LlamaServerTransport` (below). Tested against a fake HTTP server; run against the lab model service on 21 Dec 2026 with made-up text (real transcripts not verified) |
 | `HostedProvider` | Passing the request to its transport. Cost is what the transport reports, `None` when it reports nothing, never 0 | Mock-tested. **Real API pending** |
 | `FakeProvider` | Deterministic answers and failures for tests | Test runs only |
 
@@ -125,18 +127,31 @@ matching the output schema is asked for; the interface still validates it and re
 - **NOT VERIFIED:** tested with fake SDK clients only; no real key was used.
 - **Undo:** set `MODEL_PROVIDER=local` (or unset the hosted settings) and restart.
 
-## Real server integration: PENDING
+## Real server integration: local transport verified on the lab with made-up text; hosted PENDING
 
-Nothing here has talked to a real server. `local` and `hosted` are tested with mock transports and
-fake SDK clients only (`tests/mock_transport.py`, `tests/test_hosted_transports.py`). That proves the
-interface, not the servers.
+**Local.** `model_transport.LlamaServerTransport` talks to the lab `llama-server` (decision 0032):
+one `POST <MODEL_LOCAL_URL>/v1/chat/completions`, not streaming. The versioned prompt is the system
+message and the task inputs are the user message (JSON); `temperature` 0, a fixed `seed`,
+`max_tokens` 4096 and the task's output schema as `response_format`. It sends no key, retries nothing and
+falls back to nothing: the interface owns the one retry, and the network boundary is the protection.
+`create_provider()` uses it when `MODEL_PROVIDER=local` and no transport is passed. Every failure
+(unreachable, timed out, an HTTP status, an answer of the wrong shape or over 16 MiB) is a
+`ProviderUnavailable` that names only the exception's class, never the address, prompt or answer.
+`MODEL_TIMEOUT_S` is enforced as a total deadline across connect, send and the whole answer.
+It is tested against a fake HTTP server, and it was run against the real lab model on 21 Dec 2026 with made-up text only
+(decision 0032, "Lab evidence"): `video.chapters` wrote a valid `chapters.json` (40 chapters, `--check` exit 0, 696 s) and
+`video.summary` a valid `summary.en.md` (201 s), with `MODEL_TIMEOUT_S=3600`. A first chapters call on a repetitive lesson
+took 991 s and the interface's own validation refused the draft twice (`chapters_overlap`), so nothing was saved. On the lab
+CPU a 30,000-token prompt takes 39 minutes, so `MODEL_TIMEOUT_S` has to be set to 3600 there (default 120).
+**Not measured:** real recordings and real transcripts; the quality of the chapters (the model split one chapter per
+segment on a lesson of 8 topics).
 
-Q19 was decided on 21 Dec 2026: free API keys for the demo, three or four providers chosen by settings,
-one at a time, no automatic fallback (PRD B5.2); Gemini, Groq, Mistral and OpenRouter are built (above). When the lab endpoint exists, add a class with the `complete()` of
-`LocalTransport` or `HostedTransport` that returns a `TransportReply` and raises on failure, then
-pass it to `create_provider()` at service start. `run()` and application code don't change. A hosted
-transport must use the chosen provider's official SDK (PRD B5.2), with a licence check for each SDK; any
-paid use stays under the spending cap (PRD A15.5).
+**Hosted.** Gemini, Groq, Mistral and OpenRouter are built (above), tested with fake SDK clients only
+(`tests/test_hosted_transports.py`). Q19 was decided on 21 Dec 2026: free API keys for the demo, three or
+four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
+class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
+and application code don't change. A hosted transport must use the chosen provider's official SDK (PRD B5.2),
+with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5).
 
 ## Adding a task
 
@@ -241,7 +256,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_PROVIDER` | `local`, `hosted`, or `fake` in test runs only |
 | `MODEL_ALLOW_FAKE` | `true` only with `LEARNOPS_ENV=test`; anywhere else the service refuses to start |
 | `MODEL_NAME` | The model, for local and hosted. The fake keeps its fixed `fake-model` name. |
-| `MODEL_LOCAL_URL` | Local provider endpoint |
+| `MODEL_LOCAL_URL` | Local provider endpoint: the address of the lab model service, for example `http://video-model:8080` (no path, key or query) |
+| `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
 | `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
 | `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
 
@@ -298,8 +314,8 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 
 | Item | Waiting for |
 |---|---|
-| Real request to the lab endpoint. `LocalProvider` needs an injected `LocalTransport`; none exists for the real endpoint. | Q19 (endpoint protocol) |
+| Real recordings and real transcripts through the local transport (the 21 Dec 2026 lab run used made-up text only). | The peer's confirmation of decisions 0031 and 0032 |
 | Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
-| Timeouts from the environment, transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
+| Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |

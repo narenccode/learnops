@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+import threading
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +34,8 @@ from video.retention.repository import (
 
 CONFIG_KEYS = ("dry-run", "check", "lessons")
 DEFAULT_RAW_DAYS = 30
+DEFAULT_INTERVAL_HOURS = 24
+LONGEST_INTERVAL_HOURS = 168  # a week
 
 
 class _Refused(Exception):
@@ -70,6 +74,11 @@ def _parser() -> _Parser:
     )
     mode.add_argument("--restore", metavar="FOLDER", help="bring a removed lesson back")
     parser.add_argument("--lessons", action="store_true", help="include old lessons")
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="run --apply every RETENTION_INTERVAL_HOURS",
+    )
     parser.add_argument("--dry-run", action="store_true", help="change nothing")
     parser.add_argument("--config", type=Path, help="YAML file of options")
     return parser
@@ -96,6 +105,27 @@ def _days(env: Mapping[str, str], name: str, default: int | None) -> int | None:
     if not (raw.isascii() and raw.isdigit() and len(raw) < 7 and int(raw) > 0):
         raise _Refused(messages.BAD_SETTING.format(name=name))
     return int(raw)
+
+
+def _hours(env: Mapping[str, str]) -> int:
+    raw = env.get("RETENTION_INTERVAL_HOURS", "").strip()
+    if not raw:
+        return DEFAULT_INTERVAL_HOURS
+    if not (
+        raw.isascii()
+        and raw.isdigit()
+        and len(raw) < 4
+        and 1 <= int(raw) <= LONGEST_INTERVAL_HOURS
+    ):
+        raise _Refused(messages.BAD_INTERVAL)
+    return int(raw)
+
+
+def _stop_on_signals() -> threading.Event:
+    stop = threading.Event()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: stop.set())
+    return stop
 
 
 def _connect(url: str, actor: str = ACTOR) -> Repository:
@@ -234,6 +264,40 @@ def _run(
         repo.close()
 
 
+def _watch(
+    options: argparse.Namespace,
+    env: Mapping[str, str],
+    store: MediaStore | None,
+    connect: Callable[[str], Repository],
+    ask: Callable[[str], str],
+    stop: threading.Event,
+) -> int:
+    """`--apply` now and then every interval. Never lessons: they need a typed yes. A first pass that
+    cannot run (a wrong setting) ends it with 2, so it is told once; a later failure is reported and the
+    next pass tries again, with a new connection each time."""
+    config = _read_config(options.config) if options.config else {}
+    if (
+        not options.apply
+        or options.lessons
+        or options.check
+        or options.dry_run
+        or options.restore
+        or any(config.values())
+    ):
+        raise _Refused(messages.WATCH_OPTIONS)
+    hours = _hours(env)
+    print(messages.WATCHING.format(hours=hours))
+    wait = 0.0
+    first = True
+    while not stop.wait(wait):
+        code = guarded(lambda: _run(options, env, store, connect, ask))
+        if first and code == 2:
+            return 2
+        first = False
+        wait = hours * 3600
+    return 0
+
+
 def _ask(prompt: str) -> str:
     try:
         return input(prompt)
@@ -264,9 +328,15 @@ def main(
     store: MediaStore | None = None,
     connect: Callable[[str], Repository] = _connect,
     ask: Callable[[str], str] = _ask,
+    stop: threading.Event | None = None,
 ) -> int:
     def run() -> int:
         options = _parser().parse_args(argv)
-        return _run(options, os.environ if env is None else env, store, connect, ask)
+        settings = os.environ if env is None else env
+        if options.watch:
+            return _watch(
+                options, settings, store, connect, ask, stop or _stop_on_signals()
+            )
+        return _run(options, settings, store, connect, ask)
 
     return guarded(run)

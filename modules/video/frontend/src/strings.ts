@@ -14,6 +14,9 @@ export const strings = {
   lessonsTitle: "Lessons",
   lessonsEmpty: "This course has no lessons yet. Upload a video to make the first one.",
   lessonsAutoRefresh: "This list updates by itself while a lesson is being processed.",
+  bbbPollLast: "Last check for new BigBlueButton recordings: ",
+  bbbPollNever:
+    "BigBlueButton has not been checked yet. New recordings appear after the first check.",
   columnLesson: "Lesson",
   columnState: "State",
   columnStep: "Step",

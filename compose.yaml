@@ -172,6 +172,9 @@ services:
       MODEL_PROVIDER: ${MODEL_PROVIDER:-}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      # Total time of one model call. Empty means the library default (120 s), far too short for the CPU lab model:
+      # set 3600 on the VM (decision 0032, lab evidence of 21 Dec 2026).
+      MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -217,6 +220,36 @@ services:
     # it is not brought back by itself: run the `up -d` command above again.
     restart: on-failure:5
     # A download can be long; the watcher stops between two polls, so give it a little time first.
+    stop_grace_period: 30s
+
+  # Retention on a timer (FR-V-15): deletes raw upload files and abandoned uploads that are due, and deletes
+  # removed lessons for good after 30 days. OFF unless started with the profile:
+  # `docker compose --profile retention up -d video-retention`. It never removes a lesson (that asks for a
+  # typed yes: run `python -m video.retention --apply --lessons` by hand). The first pass runs at once, then
+  # every RETENTION_INTERVAL_HOURS. A wrong setting exits 2 (five tries, then "Exited (2)"). README, "Retention".
+  video-retention:
+    profiles: ["retention"]
+    build:
+      context: .
+      dockerfile: modules/video/Dockerfile
+    command: ["python", "-m", "video.retention", "--watch", "--apply"]
+    user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
+    environment:
+      VIDEO_LOG_LEVEL: ${VIDEO_LOG_LEVEL:-INFO}
+      VIDEO_DATABASE_URL: ${VIDEO_DATABASE_URL:-}
+      RETENTION_RAW_DAYS: ${RETENTION_RAW_DAYS:-30}
+      RETENTION_INTERVAL_HOURS: ${RETENTION_INTERVAL_HOURS:-24}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      MEDIA_ROOT: /srv/learnops-media
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-}
+    volumes:
+      - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
+    restart: on-failure:5
+    # A pass deletes files one at a time; let one finish before the container is stopped.
     stop_grace_period: 30s
 
   # Lab speech candidate (decision 0031): whisper.cpp server, OFF unless started with the profile:

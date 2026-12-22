@@ -151,6 +151,9 @@ GRANT SELECT, INSERT ON studio.package_version TO studio_app;
 GRANT SELECT ON studio.build TO studio_app;
 GRANT INSERT (package_version_id, mode, requested_by_iss, requested_by_sub) ON studio.build TO studio_app;
 GRANT INSERT ON shared.audit_log TO studio_app;
+GRANT SELECT ON studio.import_job TO studio_app;
+GRANT INSERT (id, course_link_id, slug, upload_path, requested_by_iss, requested_by_sub, context_id)
+    ON studio.import_job TO studio_app;
 ```
 
 The ids come from the database (`gen_random_uuid()`) and the audit id is an identity column, so no sequence
@@ -437,7 +440,7 @@ course made from the template. The file holds only the sections the package list
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
 `ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
-`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) stores what it makes; the command `studio import-mbz` (above) writes it to
+`report`. It is a library call that **writes nothing**. `POST /api/imports` (below) queues a backup for the worker, which stores what it makes; the command `studio import-mbz` (above) writes it to
 a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
@@ -518,7 +521,27 @@ GRANT UPDATE (state, claimed_by, attempts, lease_expires_at, heartbeat_at, mbz_p
     ON studio.build TO studio_worker;
 GRANT UPDATE (validation_state, validation_result, validation_claimed_by, validation_lease_expires_at, validation_attempts)
     ON studio.package_version TO studio_worker;
+GRANT SELECT ON studio.import_job TO studio_worker;
+GRANT UPDATE (state, result, claimed_by, attempts, lease_expires_at, finished_at, upload_removed)
+    ON studio.import_job TO studio_worker;
+GRANT EXECUTE ON FUNCTION studio.complete_import(uuid, text, uuid, text, text, text, jsonb) TO studio_worker;
 ```
+
+### The import queue (FR-S-08, OPS-10)
+
+The worker also takes backup imports from the rows of `studio.import_job`, with the same lease and 3 takes as a build.
+It reads the stored upload, writes the package and finishes through `studio.complete_import`, which makes the package,
+its audit entry and the job's `done` in one transaction, only for an import this worker holds; so the worker's account
+still cannot create a package or write in `shared` on its own. The upload is removed after the import ends, done or
+failed, and the row records it (`upload_removed`): if a worker stops in between, or the storage cannot delete the
+file, a later poll of any worker removes it. One exception: if the database connection fails while an import is being
+queued, so that it is unknown whether the job was committed, the upload is kept, because a queued job needs it. If the
+job was not committed, its `imports/<id>/` folder has no row in `studio.import_job` and nothing removes it; an
+administrator may delete such a folder.
+
+**Upgrade.** Run migration `0005_import_queue` and add the grants above and the two `studio.import_job` grants of the web account
+**before** starting the new code.
+Without them each poll logs a failure and the worker waits between polls.
 
 ### Recording a restore result (FR-S-09, design item 40)
 
@@ -558,30 +581,26 @@ undone under Database below.
 
 ## Importing a Moodle backup over the web (FR-S-08)
 
-`POST /api/imports` takes a `.mbz` as the raw body and stores the package the import makes, for a mentor of the launch
-course or an administrator. The checks and limits are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
-`STUDIO_MAX_UNZIPPED_MB`, `STUDIO_MAX_ZIP_ENTRIES`; CSRF token and Origin). `?slug=` names the package; without it the
-slug made from the course's short name is used.
+`POST /api/imports` takes a `.mbz` as the raw body and queues it for the worker, for a mentor of the launch course or an
+administrator. The checks and limits of the upload are those of creating a package from a zip (`STUDIO_MAX_UPLOAD_MB`,
+CSRF token and Origin); the worker applies `STUDIO_MAX_UNZIPPED_MB` and `STUDIO_MAX_ZIP_ENTRIES`. `?slug=` names the
+package; without it the slug made from the course's short name is used.
 
-- **201:** `{"package", "ok", "sections", "activities", "report"}`. The package is stored even when `ok` is false, so that
-  it can be corrected. `report` lists every item left out or changed, as `{kind, place, message}`.
-- **400 `bad_backup`:** the file cannot be read as a backup; nothing is stored. 409 `slug_taken` as for a zip.
+- **202:** `{"id", "state": "queued"}`, with an audit entry `import.request`.
+- **`GET /api/imports/{id}`** (mentor of that course, or administrator): `{"id", "state", "messages", "result"}`.
+  `state` is `queued`, `running`, `done` or `failed`. `done` has `result` = `{"package": {"id", "slug"}, "ok",
+  "sections", "activities", "report"}`; the package is stored even when `ok` is false, so that it can be corrected, and
+  `report` lists every item left out or changed, as `{kind, place, message}`. `failed` says why in `messages` (a file
+  that is not a backup, a limit, a name that is taken); nothing is stored.
+- **The worker must be running.** Without it an import stays `queued`.
 - **Undo.** No route removes a package yet.
-- **OPS-10 exception (guide, issue 112, 20 December 2026, Release 2).** The backup is read inside the request (in a
-  thread) instead of by a worker. The upload, unpacked-size and entry-count limits above stay. If it proves too slow or
-  takes too much memory it moves to a worker.
-- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`; storing
-  the package and the network are not included):
-
-  | Backup | Activities | Text | Time | Peak Python memory |
-  |---|---|---|---|---|
-  | 0.1 MB | 32 | 0.3 MB | 0.1 s | 2 MB |
-  | 2.5 MB | 112 | 5.5 MB | 1.3 s | 19 MB |
-  | 28.3 MB | 408 | 62.5 MB | 13.8 s | 203 MB |
-
-  Not verified: a real large course, the route as a whole, or several imports at once.
-- **Page:** "Import a Moodle backup" on the package list sends the file, shows the counts and every item of `report`, links
-  to the new package and reads the list again.
+- **Measured** with synthetic backups on one Windows development machine, reading the backup only (`import_mbz`): up to
+  130 s and 727 MB of peak memory at the limits (`docs/releases/r2.md`). That is why the import is a job (PRD OPS-10).
+  Give the worker that much memory. Keep `STUDIO_WORKER_LEASE_SECONDS` as it is: the lease is renewed while a backup is
+  read. Not verified: a real large course, or several imports at once.
+- **Page:** "Import a Moodle backup" on the package list sends the file, waits for the worker, shows the counts and
+  every item of `report`, links to the new package and reads the list again. Leaving the page stops the waiting, not the
+  import: the package appears in the list when it is made.
 
 ## Validation of stored versions (FR-S-03, part)
 
@@ -606,7 +625,7 @@ and 36: validation is queued, not run in the request).
   the new `UPDATE` grant listed above.
 - **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0004_cli_build_access` first (no row changes), then `0003_version_validation`: versions stay,
+**Undo.** `down studio` undoes `0005_import_queue` first (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
 their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
@@ -818,7 +837,9 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0004_cli_build_access`: it removes the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0005_import_queue`: it drops the
+import jobs and `studio.complete_import`; packages that imports made stay, and a waiting upload stays under `imports/` in
+the storage folder. The next one undoes `0004_cli_build_access`: it removes the
 view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the
 validation columns and keeps every row. The one after undoes `0002_build_lease`: it removes the
 queue's columns and keeps every row (put the workers away first). Going up again (`up studio`) works with builds in the
@@ -829,7 +850,7 @@ are checked. What to do with those rows: a `running` row has no lease any more, 
 restore result that a later pull request records, until its hash is back: set `mbz_sha256` to the SHA-256 of the file
 named by its `mbz_path`, in the same update as the change. `test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_one_needs_its_hash`
 runs both.
-The fourth one undoes `0001`, which **deletes every
+The fifth one undoes `0001`, which **deletes every
 package, version and build row**. Back the database up first (the whole of it, so that the dump can be restored, as above):
 
 ```bash

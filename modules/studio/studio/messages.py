@@ -554,6 +554,20 @@ VALIDATION_STORAGE_READ_FAILED = (
     "administrator."
 )
 
+IMPORT_AUDIT_FAILED = "The import could not be recorded, so it was not started. Try again, or ask an administrator."
+IMPORTS_NOT_CONFIGURED = (
+    "Importing is not set up on this server. Ask an administrator to set Studio's database and package "
+    "storage."
+)
+IMPORT_GAVE_UP = (
+    "This backup could not be imported after {attempts} tries. Upload it again; if it fails again, "
+    "ask an administrator."
+)
+IMPORT_STORAGE_FAILED = (
+    "The package storage could not be used, so the backup was not imported. Upload it again, or ask an "
+    "administrator."
+)
+
 # --- Reverse import: a Moodle backup back to a package (FR-S-08) -------------------------------------
 REVERSE_NOT_OPENABLE = (
     "The backup file {name} could not be opened. Check that the file is there and that it is a "

@@ -21,7 +21,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from studio import builds, messages, validations
+from studio import builds, import_queue, messages, validations
 from studio.config import Settings, load_or_exit
 from studio.db import writable_connection
 from studio.health import health_payload
@@ -80,7 +80,11 @@ def make_work(settings: Settings) -> Callable[[], bool] | None:
                 connection, store, settings, worker_id=worker_id
             )
             built = builds.process_one(connection, store, settings, worker_id=worker_id)
-            return checked or built
+            # Last: an import can take minutes, and reads the most.
+            imported = import_queue.process_one(
+                connection, store, settings, worker_id=worker_id
+            )
+            return checked or built or imported
 
     return work
 
