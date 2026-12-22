@@ -16,3 +16,9 @@ pip-audit==2.10.1                 # Apache-2.0
 
 # FastAPI's TestClient needs it (modules/studio/tests, modules/video/tests). Same pin as requirements-video-demo.txt.
 httpx==0.28.1                      # BSD-3-Clause
+
+# Sandbox clone helper (modules/grading/grading/sandbox; grading design 8 and 9.2). Its runtime place is the
+# sandbox clone-helper image only, never a LearnOps service image, so it is not in requirements.txt. Listed here
+# so CI can test it; the image pull request pins the same versions for the image.
+dulwich==1.2.19                    # Apache-2.0 OR GPL-2.0-or-later: used under Apache-2.0
+urllib3==2.8.0                     # MIT. Needed by Dulwich; the helper also imports it

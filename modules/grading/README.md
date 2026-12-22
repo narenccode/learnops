@@ -930,6 +930,22 @@ The build goes to `frontend/dist/`, relative links throughout, meant to be serve
 routes at `<prefix>/api/`. The routes it calls are in the service on `main` (read, preview, bulk approve, decisions,
 `csrf_token`, job list). **Not yet:** serving the build from `grading.web` (after `libs/page_server`). Undo: the pages change nothing; delete `frontend/`.
 
+## Sandbox clone helper (FR-G-02 in part; design 9.2.2 step 3)
+
+`grading/sandbox/clone_helper.py` is the only program meant to run in the sandbox's preparation
+container. It clones one `https` repository from a listed host with Dulwich (latest commit only, no
+submodules, no user Git settings, no redirects), stops it on time or size, and prints one JSON result:
+`ok`, `reason` (`url_not_allowed`, `host_not_allowed`, `clone_failed`, `clone_timeout`,
+`repo_too_large`) and `commit`. It runs nothing from the repository.
+
+```
+python -m grading.sandbox.clone_helper <url> <new folder> --allow-host <host> [--ca-file <pem>] [--timeout-s 120] [--max-mb 200]
+```
+
+`<new folder>` must not exist. A failed clone leaves nothing there; to undo a successful one, delete
+the folder. There is no image or worker yet, so nothing calls it. The size is polled while the clone
+runs and can overshoot briefly; the capped work volume (design 9.2.5) is the backstop.
+
 ## Tests
 
 ```text
