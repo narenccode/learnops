@@ -17,12 +17,21 @@ Off unless LTI_COURSE_LINK_WRITER=true. A half-set writer stops the gateway at s
 from __future__ import annotations
 
 import html
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from lti.gateway.config import GatewayConfigError
 from lti.gateway.verifier import LaunchResult
+
+# A launch waits for the whole write no longer than this (the gateway), and each part has a shorter
+# limit of its own, so a slow Moodle or database holds a launch for seconds, not minutes.
+WAIT_SECONDS = 4.0
+MOODLE_TIMEOUT_SECONDS = 3.0
+DATABASE_TIMEOUT_SECONDS = 3
+
+_log = logging.getLogger(__name__)
 
 FLAG_VARIABLE = "LTI_COURSE_LINK_WRITER"
 SITE_VARIABLE = "LTI_COURSE_LINK_SITE_ID"
@@ -97,11 +106,13 @@ class CourseLinkWriter:
         try:
             if self._store.exists(launched.iss, launched.context.id):
                 return "exists"
-        except Exception:
+        except Exception as error:
+            _log.warning("course_link exists-check failed: %s", type(error).__name__)
             return "store_failed"
         try:
             course = self._lookup(course_id)
-        except Exception:
+        except Exception as error:
+            _log.warning("course_link lookup failed: %s", type(error).__name__)
             return "lookup_failed"
         if course is None:
             return "course_not_found"
@@ -113,7 +124,8 @@ class CourseLinkWriter:
         )
         try:
             inserted = self._store.insert(link)
-        except Exception:
+        except Exception as error:
+            _log.warning("course_link insert failed: %s", type(error).__name__)
             return "store_failed"
         if inserted == "inserted":
             return "written"
@@ -135,9 +147,14 @@ class PostgresCourseLinkStore:
         self._url = url
 
     def _connect(self) -> Any:
-        import psycopg  # only a gateway with the writer on needs it
+        import psycopg  # present: writer_from_env checked it at start
 
-        return psycopg.connect(self._url, autocommit=True, connect_timeout=5)
+        return psycopg.connect(
+            self._url,
+            autocommit=True,
+            connect_timeout=DATABASE_TIMEOUT_SECONDS,
+            options=f"-c statement_timeout={DATABASE_TIMEOUT_SECONDS * 1000}",
+        )
 
     def exists(self, iss: str, lti_context_id: str) -> bool:
         with self._connect() as connection:
@@ -191,8 +208,23 @@ def writer_from_env(env: Mapping[str, str]) -> CourseLinkWriter | None:
             f"{DATABASE_VARIABLE} must be a postgresql:// address."
         )
     # Imported here so a gateway with the writer off needs neither library.
-    from moodle_ws import HttpTransport, MoodleClient, Site, find_course, load_site
+    from moodle_ws import (
+        HttpTransport,
+        MoodleClient,
+        Site,
+        TransportLimits,
+        find_course,
+        load_site,
+    )
     from moodle_ws.errors import MoodleConfigError
+
+    try:
+        import psycopg  # noqa: F401  # a missing library stops the gateway now, not at a launch
+    except ImportError as error:
+        raise GatewayConfigError(
+            f"{FLAG_VARIABLE} is on but the psycopg library is not installed. Install "
+            "psycopg and psycopg-binary in the gateway image, or turn the writer off."
+        ) from error
 
     if site_id not in {site.value for site in Site}:
         raise GatewayConfigError(
@@ -206,7 +238,10 @@ def writer_from_env(env: Mapping[str, str]) -> CourseLinkWriter | None:
         MoodleConfigError
     ) as error:  # its messages never carry the token (libs/moodle_ws)
         raise GatewayConfigError(str(error)) from error
-    client = MoodleClient(settings, HttpTransport())
+    limits = TransportLimits(
+        timeout_s=MOODLE_TIMEOUT_SECONDS, deadline_s=WAIT_SECONDS
+    )  # fixed here: MOODLE_WS_TIMEOUT_S and MOODLE_WS_DEADLINE_S do not apply to the gateway
+    client = MoodleClient(settings, HttpTransport(limits=limits))
 
     def lookup(course_id: int) -> FoundCourse | None:
         return find_course(client, course_id=course_id)

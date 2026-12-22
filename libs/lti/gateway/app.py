@@ -11,6 +11,7 @@ Run it with:  uvicorn --app-dir libs --factory lti.gateway.app:app_from_env
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -31,7 +32,7 @@ from lti.gateway.config import (
     GatewayConfigError,
     config_from_env,
 )
-from lti.gateway.course_link import CourseLinkRecorder, writer_from_env
+from lti.gateway.course_link import WAIT_SECONDS, CourseLinkRecorder, writer_from_env
 from lti.gateway.csrf import csrf_token
 from lti.gateway.jwks import load_keyset
 from lti.gateway.routing import Tool, parse_tool, role_allowed
@@ -80,6 +81,7 @@ def create_app(
     store: SessionStore | None = None,
     clock: Callable[[], float] = time.time,
     course_links: CourseLinkRecorder | None = None,
+    course_link_wait: float = WAIT_SECONDS,
 ) -> FastAPI:
     """Build the gateway. Without a verifier every login and launch is refused (503): the
     gateway never creates a session from an unverified launch.
@@ -188,7 +190,13 @@ def create_app(
             # In a thread: the Moodle call and the database wait on the network. Whatever
             # happens there, the launch goes on.
             try:
-                outcome = await run_in_threadpool(course_links.record, result)
+                # The thread cannot be cancelled, but each part of it has its own short limit; the
+                # launch stops waiting for it after `course_link_wait` seconds.
+                outcome = await asyncio.wait_for(
+                    run_in_threadpool(course_links.record, result), course_link_wait
+                )
+            except TimeoutError:
+                outcome = "timeout"
             except Exception:
                 outcome = "error"
             _log("course_link", outcome=str(outcome))

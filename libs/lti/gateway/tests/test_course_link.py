@@ -7,6 +7,8 @@ row and that nothing it does can stop a launch. The SQL runs in test_course_link
 from __future__ import annotations
 
 import json
+import sys
+import time
 from typing import Any
 
 import pytest
@@ -17,7 +19,9 @@ from lti.gateway.config import GatewayConfigError, config_from_env
 from lti.gateway.course_link import (
     DATABASE_VARIABLE,
     FLAG_VARIABLE,
+    MOODLE_TIMEOUT_SECONDS,
     SITE_VARIABLE,
+    WAIT_SECONDS,
     CourseLink,
     CourseLinkWriter,
     writer_from_env,
@@ -229,6 +233,29 @@ def test_a_refused_launch_is_not_recorded() -> None:
     assert links.seen == []
 
 
+class SlowWriter:
+    def record(self, launched: LaunchResult) -> str:
+        time.sleep(1.0)
+        return "written"
+
+
+def test_a_slow_writer_holds_the_launch_only_for_the_wait_limit() -> None:
+    clock = Clock()
+    app = create_app(
+        config_from_env(ENV),
+        verifier=FakeVerifier(),
+        store=InMemorySessionStore(clock),
+        clock=clock,
+        course_links=SlowWriter(),
+        course_link_wait=0.1,
+    )
+    client = TestClient(app, base_url="https://gateway.test", follow_redirects=False)
+    started = time.monotonic()
+    response = launch(client, "video")
+    assert response.status_code == 303
+    assert time.monotonic() - started < 0.8
+
+
 def test_a_writer_that_raises_does_not_stop_the_launch() -> None:
     links = RecordingWriter(RuntimeError("boom"))
     client = gateway_client(FakeVerifier(), links)
@@ -255,6 +282,7 @@ def test_the_writer_is_off_unless_the_flag_is_true(flag: str | None) -> None:
 
 
 def test_a_complete_setting_builds_a_writer() -> None:
+    pytest.importorskip("psycopg")
     assert isinstance(writer_from_env(ON), CourseLinkWriter)
 
 
@@ -265,6 +293,18 @@ def test_a_missing_setting_stops_the_gateway_and_names_it(missing: str) -> None:
     env = {k: v for k, v in ON.items() if k != missing}
     with pytest.raises(GatewayConfigError, match=missing):
         writer_from_env(env)
+
+
+def test_a_missing_psycopg_stops_the_gateway_at_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "psycopg", None)  # an import of it now fails
+    with pytest.raises(GatewayConfigError, match="psycopg"):
+        writer_from_env(ON)
+
+
+def test_the_writer_limits_are_short() -> None:
+    assert WAIT_SECONDS <= 5 and MOODLE_TIMEOUT_SECONDS < WAIT_SECONDS
 
 
 def test_an_unknown_site_is_refused() -> None:

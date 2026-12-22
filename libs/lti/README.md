@@ -99,8 +99,11 @@ the gateway at start, and the messages never repeat the token or the database ad
   (`core_course_get_courses_by_field`, read only). No answer, or a course Moodle does not show: no row.
 - A row for the same issuer and context is kept as it is, without a Moodle call; nothing is updated.
   Another issuer for the same site and course is refused by the table and logged as `conflict`.
-- It runs in a worker thread and never stops a launch. The log line `course_link` carries only the outcome
-  (`written`, `exists`, `conflict`, `course_not_found`, `lookup_failed`, `store_failed`, `skipped_*`).
+- It runs in a worker thread and never stops a launch. A launch waits for it at most 4 seconds (Moodle 3 s,
+  database 3 s, fixed in `course_link.py`; `MOODLE_WS_TIMEOUT_S` does not apply); after that the outcome is
+  `timeout`. A missing `psycopg` stops the gateway at start. The log line `course_link` carries only the outcome
+  (`written`, `exists`, `conflict`, `course_not_found`, `lookup_failed`, `store_failed`, `timeout`, `skipped_*`);
+  a failure also logs the exception class name, never its text.
 - Only with the writer on, the gateway image also needs `psycopg`, `psycopg-binary` and `jsonschema`
   (`libs/moodle_ws` reads its allow-list with it); `libs/moodle_ws` itself uses the standard library
   for HTTP.
