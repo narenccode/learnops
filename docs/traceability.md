@@ -3983,3 +3983,13 @@ route yet, and the independent review (Q30, Q64) has not happened.
 | Only the holder extends a live lease | `test_only_the_holder_extends_a_live_lease` |
 | No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
 | Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |
+
+## Course checker mentor page (FR-C-09, part)
+
+Part of FR-C-09: **not complete** (no package zip, no role-test results).
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Findings grouped by severity with rule ID, place and fix; not-checked rules apart | FR-C-09, UI-05 | `App.test.tsx` (checker front end): findings |
+| A `.mbz` is uploaded with the CSRF token and followed until it ends | FR-C-09, SEC-09, UI-04 | `App.test.tsx`: upload |
+| The built page is served at `/app/` with security headers | FR-C-09, SEC-05 | `test_the_built_page_is_served_with_security_headers`, `test_without_a_page_folder_there_is_no_page` |

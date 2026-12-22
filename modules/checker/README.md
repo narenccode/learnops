@@ -204,6 +204,13 @@ commands change nothing.
 
 Nothing to undo: `checker check` only reads the package and prints.
 
+## Mentor page (FR-C-09)
+
+`modules/checker/frontend` (React) shows the upload form, the report grouped by severity and the
+course's earlier checks. Build it with `npm ci && npm run build` in that folder and set
+`CHECKER_STATIC_DIR` to its `dist`; the web service then serves it at `/app/`. It accepts a `.mbz`
+only. Not yet: a Studio package zip, and the role-test matrix.
+
 ## The check worker (FR-C-09, part)
 
 `PYTHONPATH=modules/checker:libs python -m checker.worker` takes the queued runs of `checker.run`

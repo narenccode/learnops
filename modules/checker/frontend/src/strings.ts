@@ -1,0 +1,33 @@
+// Every text of the page (PRD UI-07).
+export const strings = {
+  appName: "LearnOps Course Checker",
+  noScript: "This page needs JavaScript. Turn it on and reload the page.",
+  skip: "Skip to the content",
+  course: "Course",
+  uploadHeading: "Check a course backup",
+  uploadHelp:
+    "Make a backup with Moodle's own Backup page, then choose the .mbz file here. The file is deleted after the check.",
+  fileLabel: "Course backup (.mbz)",
+  upload: "Check this backup",
+  uploading: "Uploading…",
+  chooseFile: "Choose a .mbz file first.",
+  historyHeading: "Checks of this course",
+  noRuns: "No checks yet. Upload a backup to run the first one.",
+  show: "Show",
+  queued: "Waiting to start",
+  running: "Checking…",
+  succeeded: "Finished",
+  failed: "Could not be checked",
+  waiting: "This page updates by itself. You can leave and come back.",
+  errors: "Errors",
+  warnings: "Warnings",
+  notChecked: "Not checked",
+  noFindings: "No errors or warnings.",
+  notCheckedHelp:
+    "The checker could not decide these from the backup. Look at them in Moodle yourself.",
+  where: "Where",
+  section: "Section",
+  fix: "How to fix it",
+  sessionEnded: "Your session has ended. Open the checker again from your Moodle course.",
+  somethingWentWrong: "Something went wrong. Reload the page and try again.",
+};
