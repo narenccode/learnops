@@ -115,8 +115,7 @@ export const strings = {
   captionsTitle: "Captions preview",
   captionsNone: "There are no captions yet.",
   summaryTitle: "Summary (AI draft)",
-  summaryNone:
-    "There is no summary. Summaries are switched off unless the administrator turns them on.",
+  summaryNone: "No summary draft is available yet.",
   snippetTitle: "Embed in a Moodle Page",
   snippetCopy: "Copy the embed snippet",
   snippetCopied: "Copied. Paste it into the HTML of a Moodle Page.",
