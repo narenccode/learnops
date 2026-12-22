@@ -35,6 +35,7 @@ export interface LessonDetail extends Lesson {
   chapters: Chapter[];
   slides: Slide[];
   captions_preview: string[];
+  summary: string; // the AI draft as plain text; empty when there is none
   // From the media-address change (#429); absent until it is merged, which the page treats as "not set".
   folder?: string;
   media_base_url?: string;

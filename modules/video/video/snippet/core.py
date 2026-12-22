@@ -62,7 +62,8 @@ def build(folder: str, base_url: str) -> Snippet:
     at = html.escape(f"{base}/{folder}", quote=True)
     return Snippet(
         folder,
-        '<video controls preload="metadata" crossorigin="anonymous" width="100%" '
+        '<video controls preload="metadata" crossorigin="anonymous" width="720" '
+        'style="max-width:100%" '
         f'poster="{at}/poster.jpg">\n'
         f'  <source src="{at}/720p.mp4" type="video/mp4">\n'
         f'  <track kind="captions" src="{at}/captions.en.vtt" srclang="en" label="English" default>\n'
