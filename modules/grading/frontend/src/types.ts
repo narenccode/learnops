@@ -96,6 +96,18 @@ export interface SubmissionDetail {
   preview?: Preview | null;
   // The version's similarity flags, either side of the pair, highest score first (FR-G-04).
   similarity?: SimilarityFlag[];
+  // The latest write attempt, or null when none was made (review_route.py; design §10.1).
+  write?: WriteAttempt | null;
+}
+
+// What Moodle did with the version's latest write. `retryable`: it ended refused or unknown (not
+// because Moodle already holds the grade), and no retry is queued yet.
+export interface WriteAttempt {
+  attempt: string;
+  status: string; // intent, written, unknown, conflict, refused, mismatch
+  error_code: string | null;
+  at: string;
+  retryable: boolean;
 }
 
 // A similarity flag (review_route.py): an indicator for the mentor to look at, never a decision (C3.11).

@@ -11,6 +11,7 @@ import type {
   Preview,
   SimilarityFlag,
   SubmissionDetail as Detail,
+  WriteAttempt,
 } from "../types";
 import { Decide } from "./Decide";
 import { Problem } from "./Problem";
@@ -83,6 +84,9 @@ function Body({
         <p className="attention">{strings.detailDraftUnavailable}</p>
       )}
       {!open && <p className="hint">{strings.pastReview}</p>}
+      {detail.write != null && (
+        <WriteStatus write={detail.write} state={detail.state} path={path} onSaved={onSaved} />
+      )}
       {(detail.similarity ?? []).length > 0 && (
         <Similarity flags={detail.similarity ?? []} path={path} onSaved={onSaved} />
       )}
@@ -302,6 +306,90 @@ function ApproveAll({
 /** The version's similarity flags (FR-G-04): each with the other submission to compare and, until a
  * mentor has looked, the button that records it. A flag is never a decision (PRD C3.11); acknowledging
  * it changes no score and the flag stays shown. */
+/** What happened to the last write, and for a refused or unknown one the button to send it again (design
+ * §10.1, PRD C3.8). LearnOps never resends by itself: the click asks the service, which queues a new
+ * attempt and checks everything again. The page never calls Moodle. */
+function WriteStatus({
+  write,
+  state,
+  path,
+  onSaved,
+}: {
+  write: WriteAttempt;
+  state: string;
+  path: string;
+  onSaved: (message: string) => void;
+}) {
+  // The retry route sits under the course, beside the submissions: <course>/write-attempts/<id>/retry.
+  const course = path.slice(0, path.indexOf("/submissions/"));
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
+
+  async function retry() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await postJson(`${course}/write-attempts/${encodeURIComponent(write.attempt)}/retry`);
+      setAsking(false);
+      onSaved(strings.writeRetryDone);
+    } catch (error) {
+      setFailure(
+        error instanceof ApiError
+          ? { message: error.message, hint: error.hint }
+          : { message: strings.somethingWentWrong, hint: "" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const waiting = state === "write_queued";
+  const confirms = write.status === "unknown" && write.error_code === "needs_mentor_confirmation";
+  return (
+    <section aria-labelledby="write-title" className="write">
+      <h3 id="write-title">{strings.writeTitle}</h3>
+      <p className={write.status === "written" ? "pass" : "attention"}>
+        {strings.writeStatuses[write.status] ?? write.status}
+      </p>
+      <p className="hint">
+        {write.error_code !== null && (
+          <>
+            {strings.writeCode(write.error_code)}
+            {" · "}
+          </>
+        )}
+        {strings.writeAt(when(write.at))}
+      </p>
+      {confirms && <p>{strings.writeConfirmed}</p>}
+      {waiting && <p>{strings.writeQueued}</p>}
+      {write.retryable && (
+        <>
+          <div className="buttons">
+            <button type="button" disabled={busy || asking} onClick={() => setAsking(true)}>
+              {strings.writeRetryStart}
+            </button>
+          </div>
+          {asking && (
+            <div role="group" aria-labelledby="write-ask">
+              <p id="write-ask">{strings.writeRetryText}</p>
+              <div className="buttons">
+                <button type="button" disabled={busy} onClick={() => void retry()}>
+                  {busy ? strings.saving : strings.writeRetryConfirm}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setAsking(false)}>
+                  {strings.assignmentCancel}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
+    </section>
+  );
+}
+
 function Similarity({
   flags,
   path,
