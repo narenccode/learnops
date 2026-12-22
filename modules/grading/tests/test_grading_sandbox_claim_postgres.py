@@ -1,0 +1,276 @@
+"""The sandbox host's claim and extend functions on PostgreSQL 16 (design §9.2.6; test T54 in part).
+
+Skipped unless TEST_DATABASE_URL names an EMPTY throwaway database and psycopg is installed. The role
+file is applied as written, with the role names made unique; the tests act as the sandbox role with
+SET ROLE. Time is moved by editing lease_expires_at, never by waiting.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+ROOT = Path(__file__).resolve().parents[3]
+DB_FOLDER = Path(__file__).resolve().parents[1] / "db"
+ROLE = f"grading_sandbox_{secrets.token_hex(4)}"
+VERSION = uuid.UUID(int=7)
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+psycopg = pytest.importorskip("psycopg") if URL else None
+
+
+def _sql(name: str) -> str:
+    return (
+        (DB_FOLDER / name).read_text(encoding="utf-8").replace("grading_sandbox", ROLE)
+    )
+
+
+def _migrations() -> list[Any]:
+    from db_migrate.discovery import discover
+
+    found = discover(ROOT)
+    return [m for m in found if m.area == "shared"] + [
+        m for m in found if m.area == "grading"
+    ]
+
+
+@pytest.fixture(scope="module")
+def database() -> Iterator[Any]:
+    """The owner's connection: it ran the migrations, so it applies the role file."""
+    assert psycopg is not None
+    with psycopg.connect(URL, autocommit=True) as conn:
+        tables = conn.execute(
+            "SELECT count(*) FROM pg_tables "
+            "WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+        ).fetchone()
+        if tables[0]:
+            pytest.fail("TEST_DATABASE_URL must name an EMPTY throwaway database")
+        conn.execute("CREATE SCHEMA shared")
+        for migration in _migrations():
+            with conn.transaction():
+                conn.execute(migration.up_sql)
+        conn.execute(_sql("grading_sandbox_role.sql"))
+        conn.execute(
+            "INSERT INTO grading.marking_table_snapshot (id, site_id, moodle_course_id, "
+            "assignment_idnumber, table_hash, parsed) VALUES (%s, 'moodle53', 6, "
+            "'week-2-project', %s, '{}'::jsonb)",
+            [uuid.UUID(int=8), "b" * 64],
+        )
+        conn.execute(
+            "INSERT INTO grading.submission_version (id, site_id, moodle_course_id, "
+            "assignment_idnumber, learner_ref, version_key, moodle_snapshot, "
+            "marking_table_snapshot_id) VALUES (%s, 'moodle53', 6, 'week-2-project', 21, "
+            "'0:1', '{}'::jsonb, %s)",
+            [VERSION, uuid.UUID(int=8)],
+        )
+        try:
+            yield conn
+        finally:
+            conn.execute("DELETE FROM grading.job")
+            conn.execute("DELETE FROM shared.audit_log")
+            conn.execute(_sql("grading_sandbox_role_undo.sql"))
+            for migration in reversed(_migrations()):
+                with conn.transaction():
+                    conn.execute(migration.down_sql)
+            conn.execute("DROP SCHEMA shared")
+
+
+@pytest.fixture
+def db(database: Any) -> Any:
+    database.execute("DELETE FROM grading.job")
+    database.execute("DELETE FROM shared.audit_log")
+    database.execute(
+        "UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120"
+    )
+    return database
+
+
+def _as_sandbox() -> Any:
+    assert psycopg is not None
+    conn = psycopg.connect(URL, autocommit=True)
+    conn.execute(f'SET ROLE "{ROLE}"')
+    return conn
+
+
+@pytest.fixture
+def sandbox(db: Any) -> Iterator[Any]:
+    with _as_sandbox() as conn:
+        yield conn
+
+
+def _job(db: Any, *, type_: str = "check", max_attempts: int = 3) -> uuid.UUID:
+    row = db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, payload, "
+        "max_attempts, idempotency_key) VALUES (%s, %s, 'moodle53', 6, %s, "
+        '\'{"image": "python"}\'::jsonb, %s, %s) RETURNING id',
+        [uuid.uuid4(), type_, VERSION, max_attempts, f"{type_}:{uuid.uuid4()}"],
+    ).fetchone()
+    return uuid.UUID(str(row[0]))
+
+
+def _claim(conn: Any) -> Any:
+    return conn.execute("SELECT * FROM grading.sandbox_claim()").fetchone()
+
+
+def _extend(conn: Any, job: uuid.UUID, token: uuid.UUID) -> bool:
+    return bool(
+        conn.execute("SELECT grading.sandbox_extend(%s, %s)", [job, token]).fetchone()[
+            0
+        ]
+    )
+
+
+def _expire(db: Any, job: uuid.UUID) -> None:
+    db.execute(
+        "UPDATE grading.job SET lease_expires_at = now() - interval '1 second' WHERE id = %s",
+        [job],
+    )
+
+
+def test_a_claim_leases_the_oldest_check_job_under_a_token(
+    db: Any, sandbox: Any
+) -> None:
+    first = _job(db)
+    _job(db)
+
+    job, token, payload, lease_s = _claim(sandbox)
+
+    assert (job, payload, lease_s) == (first, {"image": "python"}, 120)
+    status, owner, attempts = db.execute(
+        "SELECT status, lease_owner, attempts FROM grading.job WHERE id = %s", [job]
+    ).fetchone()
+    assert (status, owner, attempts) == ("running", f"sandbox:{token}", 1)
+
+
+def test_only_check_jobs_are_given_out(db: Any, sandbox: Any) -> None:
+    _job(db, type_="draft")
+    _job(db, type_="http_check")
+
+    assert _claim(sandbox) is None
+
+
+def test_the_cap_holds_and_an_expired_lease_frees_its_place(
+    db: Any, sandbox: Any
+) -> None:
+    for _ in range(3):
+        _job(db)
+    held = _claim(sandbox)
+    assert _claim(sandbox) is not None
+    assert _claim(sandbox) is None  # two are held
+
+    _expire(db, held[0])
+
+    again = _claim(sandbox)
+    assert again is not None and again[1] != held[1]
+
+
+def test_two_sessions_cannot_both_take_the_last_place(db: Any, sandbox: Any) -> None:
+    db.execute("UPDATE grading.sandbox_limit SET max_concurrent = 1")
+    _job(db)
+    _job(db)
+    with _as_sandbox() as other:
+        with sandbox.transaction():
+            assert _claim(sandbox) is not None
+            other.execute("SET lock_timeout = '500ms'")
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                _claim(other)  # it waits for the first claim to commit
+        assert _claim(other) is None
+
+
+def test_a_rolled_back_claim_gives_the_same_job_again(db: Any, sandbox: Any) -> None:
+    """A compromised host cannot read the whole queue by claiming and rolling back."""
+    first = _job(db)
+    _job(db)
+    db.execute("UPDATE grading.sandbox_limit SET max_concurrent = 1")
+    for _ in range(2):
+        with sandbox.transaction(force_rollback=True):
+            assert _claim(sandbox)[0] == first
+
+
+def test_a_claim_outside_read_committed_is_refused(db: Any, sandbox: Any) -> None:
+    _job(db)
+    sandbox.execute("SET default_transaction_isolation = 'repeatable read'")
+
+    with pytest.raises(psycopg.errors.RaiseException):
+        _claim(sandbox)
+
+
+def test_only_the_holder_extends_a_live_lease(db: Any, sandbox: Any) -> None:
+    _job(db)
+    job, token, _, _ = _claim(sandbox)
+
+    assert _extend(sandbox, job, token)
+    assert not _extend(sandbox, job, uuid.uuid4())
+    assert not _extend(sandbox, uuid.uuid4(), token)
+
+    _expire(db, job)
+    assert not _extend(sandbox, job, token)
+
+
+def test_a_job_with_no_attempt_left_fails_and_is_audited(db: Any, sandbox: Any) -> None:
+    job = _job(db, max_attempts=1)
+    _claim(sandbox)
+    _expire(db, job)
+
+    assert _claim(sandbox) is None
+
+    row = db.execute(
+        "SELECT status, error_code FROM grading.job WHERE id = %s", [job]
+    ).fetchone()
+    assert row == ("failed", "attempts_exhausted")
+    audit = db.execute("SELECT actor, action FROM shared.audit_log").fetchall()
+    assert audit == [("system:sandbox", "job.failed")]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT * FROM grading.job",
+        "SELECT * FROM grading.sandbox_limit",
+        "UPDATE grading.sandbox_limit SET max_concurrent = 32",
+        "SELECT * FROM shared.audit_log",
+        "CREATE TABLE grading.mine (x int)",
+    ],
+)
+def test_the_sandbox_role_has_no_table_access(sandbox: Any, statement: str) -> None:
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        sandbox.execute(statement)
+
+
+def test_public_cannot_run_the_functions(db: Any) -> None:
+    other = f"{ROLE}_other"
+    db.execute(f'CREATE ROLE "{other}"')
+    try:
+        db.execute(f'GRANT USAGE ON SCHEMA grading TO "{other}"')
+        with db.transaction(force_rollback=True):
+            db.execute(f'SET LOCAL ROLE "{other}"')
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                _claim(db)
+    finally:
+        db.execute(f'REVOKE ALL ON SCHEMA grading FROM "{other}"')
+        db.execute(f'DROP ROLE "{other}"')
+
+
+def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
+    db: Any,
+) -> None:
+    rows = db.execute(
+        "SELECT r.rolname, r.rolcanlogin, p.prosecdef, p.proconfig FROM pg_proc p "
+        "JOIN pg_roles r ON r.oid = p.proowner "
+        "WHERE p.pronamespace = 'grading'::regnamespace AND p.proname LIKE 'sandbox%'"
+    ).fetchall()
+    assert len(rows) == 2
+    for owner, login, definer, config in rows:
+        assert (owner, login, definer) == (f"{ROLE}_fn", False, True)
+        assert config == ["search_path=pg_catalog, grading"]
+
+
+def test_the_role_file_runs_again(db: Any) -> None:
+    db.execute(_sql("grading_sandbox_role.sql"))

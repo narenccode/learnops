@@ -112,6 +112,9 @@ GRANT UPDATE (status, error_code, finished_at) ON grading.write_attempt TO gradi
 
 -- No grant yet: no code uses these tables. The pull request that first reads or writes one adds its line here.
 
+-- The sandbox host's cap and lease length: only the database owner changes them (design §9.2.6).
+-- No grant yet: grading.sandbox_limit
+
 -- Shared tables: read the course links; add to the audit log and the model call log, never read them.
 GRANT SELECT ON shared.course_link TO grading_app;
 GRANT INSERT ON shared.audit_log TO grading_app;
