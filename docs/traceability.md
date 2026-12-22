@@ -3968,3 +3968,18 @@ design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | PRD OPS-05 exit status: 0 all pass, 1 any fail or error, 2 wrong command; a folder that cannot be listed is an error | `test_the_exit_status_says_whether_every_check_passed`, `test_a_folder_that_cannot_be_listed_is_an_error`, `test_a_readme_that_cannot_be_examined_is_an_error`, `test_a_folder_that_cannot_be_examined_is_a_usage_error` |
 | Command output and exit codes | `test_the_command_prints_one_json_result`, `test_the_command_exits_2_when_the_folder_is_missing` |
+
+## FR-G-02 (part): sandbox database functions, claim and extend (design 9.2.6, row 18)
+
+Tests in `modules/grading/tests/test_grading_sandbox_claim_postgres.py` (PostgreSQL 16, CI's `database`
+job). **FR-G-02 is not complete** and T54 is only partly covered: no submit function, worker or network
+route yet, and the independent review (Q30, Q64) has not happened.
+
+| Requirement | Tests |
+|---|---|
+| The sandbox role reaches no table | `test_the_sandbox_role_has_no_table_access` |
+| Claim: the oldest due `check` job under a random token | `test_a_claim_leases_the_oldest_check_job_under_a_token`, `test_only_check_jobs_are_given_out` |
+| Claim cap, also with two sessions, rollback or another isolation level | `test_the_cap_holds_and_an_expired_lease_frees_its_place`, `test_two_sessions_cannot_both_take_the_last_place`, `test_a_rolled_back_claim_gives_the_same_job_again`, `test_a_claim_outside_read_committed_is_refused` |
+| Only the holder extends a live lease | `test_only_the_holder_extends_a_live_lease` |
+| No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
+| Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |
