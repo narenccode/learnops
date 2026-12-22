@@ -151,7 +151,7 @@ segment on a lesson of 8 topics).
 four providers chosen by settings, one at a time, no automatic fallback (PRD B5.2). To add another, write a
 class with the `complete()` of `HostedTransport` that returns a `TransportReply` and raises on failure. `run()`
 and application code don't change. A hosted transport must use the chosen provider's official SDK (PRD B5.2),
-with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5).
+with a licence check for each SDK; any paid use stays under the spending cap (PRD A15.5), see "The spending cap" below.
 
 ## Adding a task
 
@@ -260,6 +260,8 @@ model.configure_call_logger(model.PostgresCallLogger(log_connection))   # at ser
 | `MODEL_TIMEOUT_S` | The **total** time one model call may take, in seconds, for local and hosted: connect, send, the model's work and the whole answer. Default 120; a value that is not a number above 0 stops the service at start. Not the server's socket timeout. |
 | `MODEL_HOSTED_VENDOR` | With `hosted`: `gemini`, `groq`, `mistral` or `openrouter`; no default |
 | `MODEL_HOSTED_API_KEY` | With `hosted`: the chosen provider's key; never logged |
+| `MODEL_BUDGET_USD` | With `hosted`: the spending cap in US dollars (the guide sets it, PRD A15.5); required, above 0. A hosted call is refused before it is sent when the recorded hosted spend, the calls already running and the most this call can cost would pass it |
+| `MODEL_PRICE_INPUT_USD_PER_M`, `MODEL_PRICE_OUTPUT_USD_PER_M` | With `hosted`: the chosen model's price per million input and output tokens, from the provider's price page, 0 or more; set both or neither. Without them a hosted call has no worst-case cost and is refused before it is sent |
 
 No key or token is ever stored in the repository.
 
@@ -306,7 +308,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
   Model records have `kind="model"` (the default), so existing code is unchanged. For
   `shared.model_calls` this means a `kind` column, with the token and `prompt_version` columns
   empty for speech rows (the table is Module 3's, grading design §5.3).
-- Not built yet: the budget guard, and splitting long audio (checked in the lab with a 90-minute file). **A real call
+- Not built yet: splitting long audio (checked in the lab with a 90-minute file). **A real call
   still needs a call logger:** outside a test run `transcribe()` refuses when none is configured, and the PostgreSQL
   logger is not built (Q36).
 
@@ -317,5 +319,47 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Real recordings and real transcripts through the local transport (the 21 Dec 2026 lab run used made-up text only). | The peer's confirmation of decisions 0031 and 0032 |
 | Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
-| Transport retries, budget guard | Design proposals only (`docs/design/grading.md` §4.2) |
+| Transport retries | Design proposal only (`docs/design/grading.md` §4.2) |
+| The spend source that reads `shared.model_calls` (a `SECURITY DEFINER` function, the application role stays insert-only) | The next change; until it is merged, a service has no source to configure and a hosted call is refused |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |
+
+## The spending cap (design §4.2; PRD A15.5, FR-M-03)
+
+- **What it does.** Before each attempt of a hosted call, `run()` asks the configured `SpendSource` for the hosted
+  cost recorded so far. If that spend has reached `MODEL_BUDGET_USD`, or the spend, what calls already running in this process
+  may still cost, and **the most this call can cost** (its ceiling) would pass it, the call is refused with `BudgetExceeded` and
+  **nothing is sent**. Local and fake calls are never checked.
+- **The ceiling** is the call's worst case, priced with `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`: the
+  UTF-8 bytes of the text the transports send (`request_text.py`, the one place that builds it: system text, user text, and the
+  schema a second time because Gemini also sends it as its own field), one token per byte, plus 1024 tokens for the provider's
+  message framing, plus the most the model may write (`MAX_OUTPUT_TOKENS`, 4096). A token is never shorter than one byte, so the
+  text part is an upper bound; the 1024-token allowance for framing is **an allowance, not a measurement**, and an image or
+  other non-text input is not supported. It overestimates, so a call can be refused while the real cost would have fitted. With
+  $9.99 spent against a $10 cap, a call whose worst case is $5 is refused. **With no prices set a hosted call is refused before
+  it is sent** (`CostCeilingUnknown`): an unknown worst case is never treated as 0.
+- **The guide accepted this risk for the study** ([#112, 22 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
+  with the cap at **$10** (his maximum is $30): the 1024-token framing allowance is not measured, and calls in other processes can
+  pass the cap by up to one worst case each. His condition: measure the framing on the free-key run and record the figure here;
+  **if it is larger than the allowance, raise `FRAMING_ALLOWANCE_TOKENS` before the paid run.** Measured framing: **not measured yet**.
+- **Calls at the same time** in one process each hold their ceiling from the check until the call is logged, so two calls cannot
+  both pass a check that their sum would fail. An attempt whose cost is in the call log (an answer, or an answer that failed the
+  schema) drops its hold.
+- **An attempt whose cost was not recorded stays charged (review on #586).** A request that was sent and came back with no usage, or
+  failed with an error that may have come after the provider received it (a timeout, a dropped connection), may have been billed, but
+  `shared.model_calls` holds a null cost for it and the spend does not show it. Its **ceiling is kept as "unreconciled"** and added
+  to every later check in the same process, so the next call is refused before it is sent when the cap could be passed. **To clear it:**
+  compare the attempts logged with an unknown cost against the provider's bill, then call `clear_unreconciled()` (a restart also
+  forgets it; the PostgreSQL source of part 2 counts such attempts across processes and restarts). The rule is deliberately
+  strict: an error before the request left the machine is charged too, because the SDKs do not say which it was.
+- **Cost of a hosted call** is what the transport reports; if it reports none, the token counts times
+  `MODEL_PRICE_INPUT_USD_PER_M` and `MODEL_PRICE_OUTPUT_USD_PER_M`. It is an **estimate**: the provider's bill decides. A hosted
+  call whose answer reports no usage is refused after it was sent, as a `provider_error` with unknown usage,
+  because the cap cannot be guarded on a cost that was not measured. Unknown is never written as 0.
+- **It can still overshoot, by a bounded amount.** A call is billed by what it really used, which is at most its ceiling, so one
+  call never passes the cap. Calls running in **other processes** are not seen until their cost is recorded, so with several
+  workers spend can pass the cap by at most one ceiling for each other process with a call running at that moment. A reservation in
+  the database, seen by every process, is a later change (part 2 or after).
+- **Where the spend comes from.** A service calls `configure_spend_source(...)` once, at start, like the call logger. Outside a
+  test run there is no default: with none configured a hosted call is refused with `SpendSourceMissing`. `InMemorySpendSource`
+  is for tests and is refused outside a test run. The source that reads `shared.model_calls` is the next change.
+- **Undo.** Nothing is stored by this change. To go back, use the local provider; the settings above are ignored with it.

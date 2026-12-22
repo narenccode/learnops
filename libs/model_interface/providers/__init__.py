@@ -26,10 +26,14 @@ import os
 from .. import messages
 from ..call_log import is_test_run
 from ..config import (
+    PRICE_INPUT_VARIABLE,
+    PRICE_OUTPUT_VARIABLE,
     PROVIDERS,
+    Prices,
     ConfigError,
     fake_provider_allowed,
     model_timeout_from_env,
+    prices_from_env,
     provider_from_env,
 )
 from .base import Provider, ProviderRequest, ProviderResponse
@@ -114,6 +118,7 @@ def create_provider(
             transport=hosted_transport,
             timeout_s=timeout_s,
             vendor=vendor,
+            prices=_prices_if_set(),
         )
     if local_transport is None:
         # Imported here: the transport module imports this package's TransportError.
@@ -126,6 +131,20 @@ def create_provider(
         transport=local_transport,
         timeout_s=timeout_s,
     )
+
+
+def _prices_if_set() -> Prices | None:
+    """The prices from the environment when either is set (then both are required); else None.
+
+    A hosted call with no price and no reported cost is refused by run(), so a service without
+    prices cannot spend; a test that injects a transport needs none.
+    """
+    if any(
+        os.environ.get(name, "").strip()
+        for name in (PRICE_INPUT_VARIABLE, PRICE_OUTPUT_VARIABLE)
+    ):
+        return prices_from_env(os.environ)
+    return None
 
 
 def _mismatch(configured: str, selected: str) -> ConfigError:
