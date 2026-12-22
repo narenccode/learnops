@@ -33,9 +33,12 @@ from .errors import (
     SchemaMismatch,
     CostCeilingUnknown,
     SpendSourceMissing,
+    SpendUnavailable,
+    UnreconciledSpend,
     UnregisteredTask,
 )
 from .postgres_log import PostgresCallLogger
+from .postgres_spend import PostgresSpendSource
 from .providers import configure_provider, create_provider, get_provider
 from .registry import TaskRegistry, TaskSpec, get_task, register_task
 
@@ -59,6 +62,7 @@ __all__ = [
     "InvalidTaskName",
     "ModelError",
     "PostgresCallLogger",
+    "PostgresSpendSource",
     "PromptError",
     "ProviderUnavailable",
     "Result",
@@ -66,6 +70,8 @@ __all__ = [
     "SpendSource",
     "CostCeilingUnknown",
     "SpendSourceMissing",
+    "SpendUnavailable",
+    "UnreconciledSpend",
     "TaskRegistry",
     "TaskSpec",
     "Transcript",
