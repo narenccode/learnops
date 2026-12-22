@@ -328,12 +328,15 @@ def _check_draft(
             "SELECT has_table_privilege('shared.model_calls', 'INSERT')"
         ).fetchone()
         # A hosted call is refused unless the recorded spend can be read (design §4.2): ask whether
-        # the account may call the spend function, which exists only after shared migration 0004.
+        # the account may call both functions the spend source uses (the spend sum and the count of
+        # unreconciled unknown-cost attempts), which exist only after shared migration 0004.
         can_read_spend = True
         if provider == "hosted":
             (can_read_spend,) = database.execute(
-                "SELECT CASE WHEN to_regprocedure('shared.hosted_spend_usd()') IS NULL THEN false "
-                "ELSE has_function_privilege('shared.hosted_spend_usd()', 'EXECUTE') END"
+                "SELECT bool_and(CASE WHEN to_regprocedure(f) IS NULL THEN false "
+                "ELSE has_function_privilege(f, 'EXECUTE') END) "
+                "FROM unnest(ARRAY['shared.hosted_spend_usd()', "
+                "'shared.hosted_unreconciled_attempts()']) AS f"
             ).fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
     if not can_log:

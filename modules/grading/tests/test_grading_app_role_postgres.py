@@ -527,6 +527,32 @@ def test_the_hosted_draft_check_asks_for_the_spend_function_and_the_role_can_rea
         db.execute(f'GRANT EXECUTE ON FUNCTION shared.hosted_spend_usd() TO "{ROLE}"')  # noqa: S608
 
 
+@pytest.mark.parametrize(
+    "function",
+    ["shared.hosted_spend_usd()", "shared.hosted_unreconciled_attempts()"],
+    ids=["the sum", "the unknown-cost count"],
+)
+def test_the_hosted_draft_check_fails_when_either_spend_function_is_not_granted(
+    db: Any, app: Any, function: str
+) -> None:
+    """Review of #609: the source calls both, so a role missing either must fail the preflight."""
+    db.execute(f'REVOKE EXECUTE ON FUNCTION {function} FROM "{ROLE}"')  # noqa: S608
+    try:
+        code, _, err = run_hosted_draft_check(_role_url())
+        assert code == 1 and err.strip() == messages.WORKER_CHECK_NO_SPEND
+        assert "shared.hosted_spend_usd()" in err
+        assert (
+            "shared.hosted_unreconciled_attempts()" in err
+        )  # the message names both grants
+        assert PASSWORD not in err
+        assert (
+            run_draft_check(_role_url())[0] == 0
+        )  # the local provider never asks for them
+    finally:
+        db.execute(f'GRANT EXECUTE ON FUNCTION {function} TO "{ROLE}"')  # noqa: S608
+    assert run_hosted_draft_check(_role_url())[0] == 0  # the cleanup restored it
+
+
 # --- what the role is refused --------------------------------------------------------------------
 
 REFUSED = [
