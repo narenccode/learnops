@@ -3798,8 +3798,8 @@ sections "Docker" and "Installing on a shared tools VM".
 | OPS-01, OPS-10 | The five Grading services started from their own Compose project; the web service and the four workers reported healthy | Verified on the lab |
 | Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
 | OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
-| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
-| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | **Only the landing page was seen**, once, as a site administrator (its three links were shown, not followed). The Submissions list with data, the Status page and the Assignments page are **NOT VERIFIED** |
+| FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once as an administrator on 21 Dec. On 22 Dec: a mentor launch from DEMO-GRADING reached the pages (gateway log 303), and a learner launch was refused with `launch_role` (gateway log 403). **Verified on the lab** |
+| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | On 22 Dec a mentor launch from DEMO-GRADING showed the Submissions, Status and Assignments pages **with no data** ("No submissions yet"; nobody pressed Fetch). The gateway's course-link writer made the row for the course (the hand-made rows were removed first). Pages **with data** are **NOT VERIFIED** |
 | FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
 | FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
 
@@ -3878,10 +3878,9 @@ after this is merged and deployed.
 | An empty setting means no prefix | OPS-02 | `test_an_empty_public_prefix_means_none` |
 | The redirect does not open the route check, and another route at `/app` is still reported | SEC-01 | `test_the_redirect_route_does_not_open_the_route_check`, `test_another_route_at_app_is_still_reported` |
 
-**Verified:** these tests pass on a laptop (`modules/grading/tests/test_web_pages.py`). **NOT VERIFIED on the lab:** the setting
-is not deployed there yet; until it is, Shraddha's nginx line for `/grading/app` stays. The mentor launch of 22 Dec 2026 reached
-`/grading/app/` with Submissions, Status and Assignments through that nginx line, and the learner launch was refused
-(`launch_role`).
+**Verified:** these tests pass on a laptop (`modules/grading/tests/test_web_pages.py`). **Verified on the lab, 22 Dec 2026**, after
+the Compose fix below was deployed: `grading-web` answers `/app` with a 308 to `/grading/app/`, and `/grading/app` typed without
+the slash ended on `/grading/app/` with the temporary nginx line removed.
 
 ## Grading: Compose passes `GRADING_PUBLIC_PREFIX` to `grading-web` (`compose.yaml`), FR-G-05, FR-G-01, OPS-01, Release 4
 
@@ -3895,5 +3894,7 @@ value in `.env` never reached `grading-web` and `/grading/app` still redirected 
 | `grading-web` passes `GRADING_PUBLIC_PREFIX` through and no worker does | FR-G-05, OPS-01 | `test_the_web_service_gets_the_public_prefix_and_no_worker_does` |
 | Every value only passes a variable through; every variable is in `.env.example`; an empty value starts with the default | OPS-01 | the existing three tests in `test_grading_compose.py` |
 
-**Verified:** the compose tests pass on a laptop; the test failed before the change. **NOT VERIFIED on the lab:** `/grading/app` without
-the slash, with the nginx line removed, after this is deployed.
+**Verified:** the compose tests pass on a laptop; the test failed before the change. **Verified on the lab, 22 Dec 2026:** after the
+change was pulled and `grading-web` recreated (with all three Compose files), the container showed `GRADING_PUBLIC_PREFIX=/grading`,
+and the redirect worked with the nginx line removed. The lab's Grading project starts from `compose.yaml`,
+`modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`; a plain `docker compose up` lost the DNS and CA settings.
