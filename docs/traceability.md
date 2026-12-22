@@ -3779,10 +3779,15 @@ sections "Docker" and "Installing on a shared tools VM".
 | Design §5 (database) | Migrations 0001 to 0011 applied (0010 and 0011 were pending), after a dump that was read back with `pg_restore --list`; `grading_app_role.sql` ran as the owner: the role logs in, is not a superuser, cannot create databases or roles, with 38 table grants | Verified on the lab |
 | OPS-02 | `/health` answered `status: ok`, `database: ok`, 4 recent workers | Verified on the lab |
 | FR-G-05 (session), SEC-01 | One launch from a Moodle 5.3 course, as a site administrator, reached `/api/session` through the gateway and nginx and returned the role and the course | Seen once; a learner launch and a mentor-only launch are **not** verified |
-| FR-G-05 (review pages) | The image change is merged (#581); the VM had not been rebuilt with it when this was written | **NOT VERIFIED** on the lab |
+| FR-G-05 (review pages) | After the VM was rebuilt with #581 (22 Dec), `/grading/app/` loaded from a Moodle launch: the Grading assistant page for "B4 test" with its three links and the bulk-approve panel; it also showed a "not linked" message whose cause is being confirmed with the LTI owner | Seen once, as a site administrator, **the Submissions page only**; the Status and Assignments pages and any page with data are **NOT VERIFIED** |
 | FR-G-01 (fetch worker) | The service token is set; no job has run | **NOT VERIFIED** |
 | FR-G-06 (write worker), FR-G-04 (similarity), `http_ok` job | The workers are running and idle | **NOT VERIFIED** |
 
 Two things the run showed, now in the README and in `modules/grading/CLAUDE.md`: `GATEWAY_BASE_URL` must start with
 `https://` (without it `grading-web` restarts in a loop while the workers stay healthy), and `db_migrate up` applies every
 module's pending migrations, so on a shared database `--dry-run` comes first.
+
+**22 December 2026, tools VM:** the rebuild of `grading-web` with #581 ran `npm ci` on the VM's network (the one point the laptop
+run left open) and the pages were served at `/grading/app/` behind the gateway, from a Moodle launch. Details and the open
+items are in the "Review pages seen on the tools VM" bullet of `modules/grading/README.md`, section "Docker". A page with data
+needs a fetch.
