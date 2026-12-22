@@ -3345,8 +3345,9 @@ address with a user name or password, so that check and the pattern are two laye
 
 Demo step: build the B8.2 sample to a `.mbz`, run `import_mbz` on it and show the package files and an empty report; then add a quiz and a
 protected item to the backup and show each named in the report. Bloom level: Analyse. `POST /api/imports` is in the section on the upload route below; the command
-`studio import-mbz` is a later slice. **NOT VERIFIED:** that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
-(restore, back up, import, compare); the harness in the lab shows that. Design item 14 (report and skip versus refuse an unsupported item) is still
+`studio import-mbz` is a later slice. **NOT VERIFIED** at the time: that a real Moodle 5.3 export reads the same way, and the round trip of module rule 8
+(restore, back up, import, compare); the harness in the lab shows that. *Since:* the real-export read was checked by hand
+on the lab on 19 and 21 December (`docs/releases/r2.md`, not accepted by the guide); the round trip is still not an automated check. Design item 14 (report and skip versus refuse an unsupported item) is still
 open with the guide: this slice reports and skips, which is the design's proposal.
 
 | What is checked | PRD | Test(s) |
@@ -3881,3 +3882,18 @@ after this is merged and deployed.
 is not deployed there yet; until it is, Shraddha's nginx line for `/grading/app` stays. The mentor launch of 22 Dec 2026 reached
 `/grading/app/` with Submissions, Status and Assignments through that nginx line, and the learner launch was refused
 (`launch_role`).
+
+## Grading: Compose passes `GRADING_PUBLIC_PREFIX` to `grading-web` (`compose.yaml`), FR-G-05, FR-G-01, OPS-01, Release 4
+
+No requirement is added or changed and no contract changes. PR #594 added the setting to the code, `.env.example` and the README, but
+not to `compose.yaml`. Compose gives a container only the variables listed under `environment`, so on the lab (22 Dec 2026) the
+value in `.env` never reached `grading-web` and `/grading/app` still redirected to `/app/` (404). `compose.yaml` now passes
+`GRADING_PUBLIC_PREFIX: ${GRADING_PUBLIC_PREFIX:-}` to `grading-web` only (an empty value means no prefix).
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| `grading-web` passes `GRADING_PUBLIC_PREFIX` through and no worker does | FR-G-05, OPS-01 | `test_the_web_service_gets_the_public_prefix_and_no_worker_does` |
+| Every value only passes a variable through; every variable is in `.env.example`; an empty value starts with the default | OPS-01 | the existing three tests in `test_grading_compose.py` |
+
+**Verified:** the compose tests pass on a laptop; the test failed before the change. **NOT VERIFIED on the lab:** `/grading/app` without
+the slash, with the nginx line removed, after this is deployed.
