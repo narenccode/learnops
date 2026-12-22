@@ -63,5 +63,13 @@ class CostCeilingUnknown(ModelError):
     """A hosted call has no known worst-case cost (no prices are set); nothing was sent to the model."""
 
 
+class UnreconciledSpend(ModelError):
+    """Hosted attempts were logged with an unknown cost and not yet compared with the provider's bill; nothing was sent."""
+
+
+class SpendUnavailable(ModelError):
+    """The recorded hosted spend could not be read; nothing was sent (design §4.2: fail closed)."""
+
+
 class SpendSourceMissing(ModelError):
     """No spend source is configured outside a test run; nothing was sent to the model."""

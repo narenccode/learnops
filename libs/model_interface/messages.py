@@ -182,6 +182,21 @@ SPEND_SOURCE_NOT_CONFIGURED: Final = (
     "run() was given a spend source that is not the configured one. Services use the source set "
     "with configure_spend_source(); passing another is for test runs only. Nothing was sent."
 )
+SPEND_UNAVAILABLE: Final = (
+    "The hosted AI spend could not be read from shared.model_calls ({error}), so the budget cannot "
+    "be checked. Nothing was sent to the model. Check the database connection, that the shared "
+    "migrations have run and that the service account may call shared.hosted_spend_usd(), then "
+    "try again."
+)
+SPEND_UNRECONCILED: Final = (
+    "{count} hosted attempt(s) were logged with an unknown cost, so they may have been billed without the spend "
+    "showing it. Nothing was sent to the model. Compare them with the provider's bill, then record a "
+    'reconciliation (see the README, "Unknown-cost attempts"), or use the local provider.'
+)
+SPEND_NOT_A_NUMBER: Final = (
+    "shared.hosted_spend_usd() did not return a spend, so the budget cannot be checked. Nothing was "
+    "sent to the model. Check that the shared migrations are the current ones, then try again."
+)
 IN_MEMORY_SPEND_TEST_ONLY: Final = (
     "InMemorySpendSource is for test runs only: it does not read shared.model_calls."
 )

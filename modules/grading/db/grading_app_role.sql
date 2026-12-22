@@ -121,5 +121,11 @@ GRANT INSERT ON shared.audit_log TO grading_app;
 GRANT INSERT ON shared.model_calls TO grading_app;
 -- The call logger's INSERT ... RETURNING id needs SELECT on that one column; no other column is readable.
 GRANT SELECT (id) ON shared.model_calls TO grading_app;
+-- The hosted budget guard (design §4.2) reads the recorded spend through this one function, which sums
+-- the cost with the owner's rights: the role still cannot read cost_estimate. Needs shared migration 0004.
+REVOKE ALL ON FUNCTION shared.hosted_spend_usd() FROM grading_app;
+GRANT EXECUTE ON FUNCTION shared.hosted_spend_usd() TO grading_app;
+REVOKE ALL ON FUNCTION shared.hosted_unreconciled_attempts() FROM grading_app;
+GRANT EXECUTE ON FUNCTION shared.hosted_unreconciled_attempts() TO grading_app;
 
 COMMIT;
