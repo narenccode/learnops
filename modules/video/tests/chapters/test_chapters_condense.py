@@ -172,3 +172,14 @@ def test_the_dry_run_of_a_short_lesson_does_not_mention_condensing(
         == 0
     )
     assert "condensed" not in capsys.readouterr().out
+
+
+def test_the_worker_passes_the_budget_to_the_chapters_step_only() -> None:
+    """The pipeline starts each step with a filtered environment. Without this the setting never
+    reached the step on the lab and the default was used (G-7 re-run, 22 Dec)."""
+    from video.jobs.pipeline import step_env
+
+    env = {VARIABLE: "4000", "PATH": "/bin"}
+    assert step_env("chapters", env)[VARIABLE] == "4000"
+    assert VARIABLE not in step_env("transcode", env)
+    assert VARIABLE not in step_env("summary", env)
