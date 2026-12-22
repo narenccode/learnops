@@ -3894,8 +3894,10 @@ value in `.env` never reached `grading-web` and `/grading/app` still redirected 
 | `grading-web` passes `GRADING_PUBLIC_PREFIX` through and no worker does | FR-G-05, OPS-01 | `test_the_web_service_gets_the_public_prefix_and_no_worker_does` |
 | Every value only passes a variable through; every variable is in `.env.example`; an empty value starts with the default | OPS-01 | the existing three tests in `test_grading_compose.py` |
 
-**Verified:** the compose tests pass on a laptop; the test failed before the change. **NOT VERIFIED on the lab:** `/grading/app` without
-the slash, with the nginx line removed, after this is deployed.
+**Verified:** the compose tests pass on a laptop; the test failed before the change. **Verified on the lab, 22 Dec 2026:** after the
+change was pulled and `grading-web` recreated (with all three Compose files), the container showed `GRADING_PUBLIC_PREFIX=/grading`,
+and the redirect worked with the nginx line removed. The lab's Grading project starts from `compose.yaml`,
+`modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`; a plain `docker compose up` lost the DNS and CA settings.
 
 ## FR-G-02 (part): sandbox clone helper (design 9.2.2 step 3, row 17)
 
@@ -3912,7 +3914,3 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 | CLAUDE.md 2.9: `--dry-run` and `--check` change nothing | `test_dry_run_and_check_create_nothing`, `test_dry_run_does_not_contact_the_server`, `test_dry_run_refuses_what_a_clone_would_refuse`, `test_check_fails_when_the_repository_cannot_be_reached_safely` |
 | A time or size limit that would switch a cap off is refused before any process starts | `test_limits_that_would_switch_the_time_cap_off_are_refused`, `test_a_size_limit_that_is_not_positive_is_refused`, `test_the_command_refuses_invalid_limits_before_starting_a_process` |
 | Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
-**Verified:** the compose tests pass on a laptop; the test failed before the change. **Verified on the lab, 22 Dec 2026:** after the
-change was pulled and `grading-web` recreated (with all three Compose files), the container showed `GRADING_PUBLIC_PREFIX=/grading`,
-and the redirect worked with the nginx line removed. The lab's Grading project starts from `compose.yaml`,
-`modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`; a plain `docker compose up` lost the DNS and CA settings.
