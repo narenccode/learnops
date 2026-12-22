@@ -829,9 +829,17 @@ docker compose logs grading-worker-fetch
   `http_check`, write and similarity workers started and reported healthy; `/health` said `status: ok`,
   `database: ok` and 4 recent workers; one launch from a Moodle 5.3 course (as a site administrator) reached
   `/api/session` through the gateway and nginx and returned the role and the course from the launch.
-  **NOT VERIFIED:** the review pages at `/grading/app/` on the VM (the image change is merged in #581; the VM has not
-  been rebuilt with it as of this note); a fetch through the worker against Moodle (the service token is set, no job has
-  run); the `http_check` and similarity jobs; the write worker; a learner launch and a mentor-only launch.
+  **NOT VERIFIED:** a fetch through the worker against Moodle (the service token is set, no job has run); the
+  `http_check` and similarity jobs; the write worker; a learner launch and a mentor-only launch.
+- **Review pages seen on the tools VM, 22 Dec 2026** (the lab, test data only). `grading-web` was rebuilt from `main` with
+  #581: the build's `npm ci` ran on the VM's network, the container was recreated and all five services were healthy, `/app/`
+  answered 200 and `/health` said `status: ok`, `database: ok`. After a launch from the Moodle 5.3 course "B4 test" (as a
+  site administrator), `/grading/app/` showed the "Grading assistant" page for that course: the Submissions, Status and
+  Assignments links, the "Approve unchanged drafts" panel and, below it, the message "This Moodle course is not linked to
+  LearnOps yet." The cause of that message is being confirmed with the LTI owner and is not recorded here.
+  Only this landing page was seen, once, as a site administrator; its links were shown, not followed.
+  **NOT VERIFIED:** the Submissions list with data (needs a fetch), the Status page and the Assignments page; keyboard
+  and phone use; a learner launch and a mentor-only launch.
 - **Undo:** `docker compose stop grading-web grading-worker-fetch grading-worker-http-check grading-worker-write grading-worker-similarity`
   (and `grading-worker-draft`), then `docker compose rm` the same names. A job a stopped worker held is taken
   again after its lease; a write job is never taken again (section "The write worker"). What the workers stored
