@@ -953,6 +953,29 @@ the repository to answer over verified HTTPS. Neither creates or fetches anythin
 the folder. There is no image or worker yet, so nothing calls it. The size is polled while the clone
 runs and can overshoot briefly; the capped work volume (design 9.2.5) is the backstop.
 
+## Sandbox file-check helper (FR-G-02 in part; design 9.2.2 step 5)
+
+`grading/sandbox/file_check_helper.py` reads a cloned repository and runs nothing from it. It does
+`repo_file:<path>` and `readme_sections:<a,b,c>` (PRD B1.3), returns the start of `README.md` for the
+excerpt (not yet scrubbed; the worker must scrub it before storing), and prints one JSON result.
+`word_count` is not here: report text never enters the sandbox.
+
+```
+python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000] [--dry-run | --check] [--config <file>]
+```
+
+The config file is YAML with the option names as keys (`repo-file`, one path; `readme-sections`, one
+comma-separated list; `excerpt-chars`, in quotes; `dry-run`; `check`). The command line wins (decision 0020).
+`--dry-run` or `--check` replaces the file's mode, and `--no-dry-run` or `--no-check` switches one off.
+
+`--dry-run` lists the checks and reads nothing. `--check` only sees that the folder can be read.
+
+A path that could leave the folder, also through a symlink, gives `error` / `path_not_allowed`. A
+`README.md` that is not UTF-8, is over 1 MiB or links outside gives `error` / `readme_unreadable`.
+The exit status is 0 when every check passes, 1 when any check fails or errors (the JSON says which),
+and 2 for a wrong command or config file.
+It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
+
 ## Tests
 
 ```text
