@@ -12,8 +12,11 @@ the B5 contract are recorded with null usage, because the usage is not known (de
 not be logged never returns a result.
 
 Provider failures are not retried here: transport retries are a design proposal (grading.md §4.2).
-A hosted call is refused with BudgetExceeded before it is sent when the recorded hosted spend has
-reached MODEL_BUDGET_USD (budget.py).
+A hosted call is checked before each attempt (budget.py): it is refused with BudgetExceeded, before
+anything is sent, when the recorded hosted spend, the ceilings held by calls already running in this
+process and this call's own worst-case cost (its ceiling) would pass MODEL_BUDGET_USD. The ceiling is
+held until the attempt is logged. With no prices set the ceiling is unknown and the call is refused
+with CostCeilingUnknown, also before anything is sent.
 """
 
 from __future__ import annotations

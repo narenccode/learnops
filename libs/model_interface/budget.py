@@ -5,12 +5,13 @@ refuses with BudgetExceeded when that spend, plus what calls already running in 
 cost, plus the most THIS call can cost (its ceiling), would pass MODEL_BUDGET_USD. Nothing is sent
 then, so nothing is billed. Local and fake calls are never checked: they bill nothing.
 
-The ceiling is the call's worst case (HostedProvider.max_cost_usd): its input priced by bytes and the
-most the model may write. Calls running at the same time in this process each reserve their ceiling
+The ceiling is the call's worst case (HostedProvider.max_cost_usd): the bytes of the text the
+transports send (request_text.py) plus a framing allowance, priced as input, plus the most the model
+may write. The allowance is not a measurement (README). Calls running at the same time in this process each reserve their ceiling
 until their cost is recorded. Other processes' running calls are not seen, so spend can pass the cap
 by at most one ceiling for each OTHER process with a call running at that moment; a reservation in the
-database is a later change (README). A provider with no prices has no ceiling: only the recorded spend
-is checked, and its calls with no reported cost are errors.
+database is a later change (README). A provider with no prices has no ceiling, and the call is
+refused with CostCeilingUnknown before anything is sent (runner.py): an unknown ceiling is never 0.
 
 A service configures a source that reads shared.model_calls (the PostgreSQL one is a later change).
 In a test run (LEARNOPS_ENV=test) with none configured, an in-memory source starting at zero is
