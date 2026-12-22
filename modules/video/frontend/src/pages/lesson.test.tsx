@@ -28,6 +28,7 @@ function detail(extra: Partial<LessonDetail> = {}): LessonDetail {
     ],
     slides: [{ t: 5, thumb: "slides/1.jpg" }],
     captions_preview: ["Hello there."],
+    summary: "A draft summary of the lesson.",
     folder: "courses/intro/01-a/01-b",
     media_base_url: "https://media.example.test",
     ...extra,
@@ -176,4 +177,19 @@ test("media addresses are only built for a relative path inside the lesson folde
 test("times read as m:ss and h:mm:ss", () => {
   expect(time(65)).toBe("1:05");
   expect(time(3725)).toBe("1:02:05");
+});
+
+test("the summary draft is shown as plain text, so a mentor can check it before approving", async () => {
+  lesson = detail({ summary: "A draft summary.\n<b>not bold</b>" });
+  render(<LessonDetailPage id={ID} />);
+  await screen.findByText(strings.summaryTitle);
+  const text = screen.getByText(/A draft summary\./);
+  expect(text.textContent).toContain("<b>not bold</b>"); // the tags are shown, never rendered
+  expect(text.querySelector("b")).toBeNull();
+});
+
+test("a lesson without a summary says why", async () => {
+  lesson = detail({ summary: "" });
+  render(<LessonDetailPage id={ID} />);
+  await screen.findByText(strings.summaryNone);
 });
