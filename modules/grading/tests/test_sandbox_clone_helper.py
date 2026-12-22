@@ -326,3 +326,126 @@ def test_the_command_exits_1_on_a_refused_url(
 
     assert code == 1
     assert json.loads(capsys.readouterr().out)["reason"] == "url_not_allowed"
+
+
+def _command(server: Server, target: Path, *extra: str) -> list[str]:
+    return [server.url(), str(target), "--allow-host", server.host, *extra]
+
+
+@pytest.mark.parametrize("mode", ["--dry-run", "--check"])
+def test_dry_run_and_check_create_nothing(
+    server: Server, tmp_path: Path, capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    target = tmp_path / "work"
+
+    code = clone_helper.main(
+        _command(server, target, mode, "--ca-file", str(server.ca_file))
+    )
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": True,
+        "reason": None,
+        "commit": None,
+    }
+    assert not target.exists()
+
+
+def test_dry_run_does_not_contact_the_server(server: Server, tmp_path: Path) -> None:
+    asked: list[str] = []
+
+    def record(env: dict[str, Any], start: Callable[..., Any]) -> list[bytes]:
+        asked.append(env["PATH_INFO"])
+        start("404 Not Found", [])
+        return [b""]
+
+    server.app[0] = record
+
+    assert clone_helper.main(_command(server, tmp_path / "work", "--dry-run")) == 0
+    assert asked == []
+
+
+def test_dry_run_refuses_what_a_clone_would_refuse(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = clone_helper.main(
+        [
+            "http://git.example.test/a.git",
+            str(tmp_path / "work"),
+            "--allow-host",
+            "git.example.test",
+            "--dry-run",
+        ]
+    )
+
+    assert code == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "url_not_allowed"
+
+
+@pytest.mark.parametrize("path", ["/nothing.git", "/repo.git"])
+def test_check_fails_when_the_repository_cannot_be_reached_safely(
+    server: Server, tmp_path: Path, path: str
+) -> None:
+    # A missing repository, and a certificate that is not trusted (no --ca-file).
+    ca_file = server.ca_file if path == "/nothing.git" else None
+
+    result = clone_helper.check_clone(
+        server.url(path),
+        tmp_path / "work",
+        allowed_hosts=[server.host],
+        limits=LIMITS,
+        ca_file=ca_file,
+    )
+
+    assert (result.ok, result.reason) == (False, "clone_failed")
+
+
+@pytest.mark.parametrize(
+    "timeout_s", [float("nan"), float("inf"), float("-inf"), 0, -1]
+)
+def test_limits_that_would_switch_the_time_cap_off_are_refused(
+    timeout_s: float,
+) -> None:
+    with pytest.raises(ValueError, match="time limit"):
+        CloneLimits(timeout_s=timeout_s)
+
+
+@pytest.mark.parametrize("max_bytes", [0, -1])
+def test_a_size_limit_that_is_not_positive_is_refused(max_bytes: int) -> None:
+    with pytest.raises(ValueError, match="size limit"):
+        CloneLimits(max_bytes=max_bytes)
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "--timeout-s=nan",
+        "--timeout-s=inf",
+        "--timeout-s=-inf",
+        "--timeout-s=0",
+        "--timeout-s=-1",
+        "--max-mb=0",
+    ],
+)
+def test_the_command_refuses_invalid_limits_before_starting_a_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str
+) -> None:
+    def no_process(*args: object) -> None:
+        raise AssertionError("a child process was started")
+
+    monkeypatch.setattr(clone_helper.multiprocessing, "get_context", no_process)
+    target = tmp_path / "work"
+
+    with pytest.raises(SystemExit) as stopped:
+        clone_helper.main(
+            [
+                "https://git.example.test/a.git",
+                str(target),
+                "--allow-host",
+                "git.example.test",
+                option,
+            ]
+        )
+
+    assert stopped.value.code == 2
+    assert not target.exists()

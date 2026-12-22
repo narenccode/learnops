@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import multiprocessing
 import os
 import shutil
@@ -37,6 +38,16 @@ POLL_SECONDS = 0.05
 class CloneLimits:
     timeout_s: float = 120
     max_bytes: int = 200 * 1024 * 1024
+
+    def __post_init__(self) -> None:
+        # Checked here so that no caller can hold limits that switch a cap off: a NaN or infinite
+        # deadline is never passed.
+        if not math.isfinite(self.timeout_s) or self.timeout_s <= 0:
+            raise ValueError(
+                "the time limit must be a finite number of seconds above 0"
+            )
+        if self.max_bytes <= 0:
+            raise ValueError("the size limit must be above 0")
 
 
 @dataclass(frozen=True)
@@ -97,7 +108,7 @@ def _remove(target: Path) -> None:
 
 def _clone_child(url: str, target: str, ca_file: str | None, pipe: Connection) -> None:
     try:
-        pool = _NoRedirects(cert_reqs="CERT_REQUIRED", ca_certs=ca_file, retries=False)
+        pool = _pool(ca_file)
         transport: dict[str, Any] = {
             "pool_manager": pool
         }  # Dulwich types it as **kwargs
@@ -117,6 +128,51 @@ def _clone_child(url: str, target: str, ca_file: str | None, pipe: Connection) -
     except Exception:
         # The message could repeat text the server chose, so only the fact of failure goes back.
         pipe.send(None)
+
+
+def _pool(ca_file: str | None) -> _NoRedirects:
+    return _NoRedirects(cert_reqs="CERT_REQUIRED", ca_certs=ca_file, retries=False)
+
+
+def plan_clone(url: str, target: Path, *, allowed_hosts: Sequence[str]) -> CloneResult:
+    """What `--dry-run` reports: the refusals known without touching the network or the disk."""
+    refused = check_url(url, allowed_hosts)
+    if refused:
+        return CloneResult(False, refused)
+    if target.exists() or not target.parent.is_dir():
+        return CloneResult(False, "clone_failed")
+    return CloneResult(True)
+
+
+def check_clone(
+    url: str,
+    target: Path,
+    *,
+    allowed_hosts: Sequence[str],
+    limits: CloneLimits,
+    ca_file: Path | None = None,
+) -> CloneResult:
+    """`--check`: the plan, and the repository answers over verified HTTPS. Nothing is fetched."""
+    planned = plan_clone(url, target, allowed_hosts=allowed_hosts)
+    if not planned.ok:
+        return planned
+    try:
+        response = _pool(str(ca_file) if ca_file else None).request(
+            "GET",
+            url.rstrip("/") + "/info/refs?service=git-upload-pack",
+            timeout=urllib3.Timeout(total=limits.timeout_s),
+            preload_content=False,  # only the status is needed
+        )
+    except urllib3.exceptions.TimeoutError:
+        return CloneResult(False, "clone_timeout")
+    except (urllib3.exceptions.HTTPError, OSError):
+        return CloneResult(False, "clone_failed")
+    response.close()
+    return (
+        CloneResult(True)
+        if response.status == 200
+        else CloneResult(False, "clone_failed")
+    )
 
 
 def clone_repository(
@@ -187,15 +243,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--max-mb", type=int, default=defaults.max_bytes // (1024 * 1024)
     )
-    args = parser.parse_args(argv)
-
-    result = clone_repository(
-        args.url,
-        args.target,
-        allowed_hosts=args.allow_host,
-        limits=CloneLimits(args.timeout_s, args.max_mb * 1024 * 1024),
-        ca_file=args.ca_file,
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run", action="store_true", help="check the input, change nothing"
     )
+    mode.add_argument(
+        "--check", action="store_true", help="also ask the repository to answer"
+    )
+    args = parser.parse_args(argv)
+    try:
+        limits = CloneLimits(args.timeout_s, args.max_mb * 1024 * 1024)
+    except ValueError as error:
+        parser.error(str(error))
+
+    if args.dry_run:
+        result = plan_clone(args.url, args.target, allowed_hosts=args.allow_host)
+    else:
+        run = check_clone if args.check else clone_repository
+        result = run(
+            args.url,
+            args.target,
+            allowed_hosts=args.allow_host,
+            limits=limits,
+            ca_file=args.ca_file,
+        )
     print(json.dumps(asdict(result)))
     return 0 if result.ok else 1
 
