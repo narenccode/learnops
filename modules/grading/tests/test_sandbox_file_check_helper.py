@@ -355,3 +355,33 @@ def test_the_exit_status_says_whether_every_check_passed(
 
     checks = json.loads(capsys.readouterr().out)["checks"]
     assert checks[-1]["result"] == result
+
+
+def test_a_readme_that_cannot_be_examined_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write(tmp_path, "README.md", "# Setup")
+
+    def refuse(self: Path) -> bool:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "is_file", refuse)
+
+    result = check_readme_sections(tmp_path, "Setup")
+
+    assert (result.result, result.reason) == ("error", "readme_unreadable")
+    assert readme_excerpt(tmp_path) is None
+
+
+def test_a_folder_that_cannot_be_examined_is_a_usage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: Path) -> bool:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "is_dir", refuse)
+
+    with pytest.raises(SystemExit) as stopped:
+        file_check_helper.main([str(tmp_path)])
+
+    assert stopped.value.code == 2

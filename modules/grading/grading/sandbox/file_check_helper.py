@@ -80,9 +80,11 @@ def _read_readme(root: Path) -> str | None:
     if "README.md" not in names:
         return None
     target = _inside(root, "README.md")
-    if target is None or not target.is_file():
+    if target is None:
         raise _Unreadable
     try:
+        if not target.is_file():
+            raise _Unreadable
         with target.open("rb") as file:
             data = file.read(MAX_README_BYTES + 1)
         if len(data) > MAX_README_BYTES:
@@ -205,7 +207,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.excerpt_chars = EXCERPT_CHARS
     if args.excerpt_chars <= 0:  # a negative slice would return almost the whole file
         parser.error("--excerpt-chars must be above 0")
-    if not args.folder.is_dir():
+    try:
+        is_folder = args.folder.is_dir()
+    except OSError:
+        parser.error("the folder cannot be read; check its permissions")
+    if not is_folder:
         parser.error("the folder does not exist; clone the repository first")
 
     if args.dry_run:
