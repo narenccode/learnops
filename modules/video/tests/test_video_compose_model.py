@@ -112,6 +112,7 @@ def test_the_worker_is_on_the_model_network_and_passes_the_model_settings() -> N
         "MODEL_LOCAL_URL",
         "MODEL_TIMEOUT_S",
         "VIDEO_CHAPTERS_INPUT_BUDGET",
+        "VIDEO_SUMMARY_INPUT_BUDGET",
     ):
         assert env[name] == "${" + name + ":-}"
 

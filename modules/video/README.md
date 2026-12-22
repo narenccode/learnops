@@ -224,6 +224,7 @@ summary of a lesson. It is a **temporary development command**: design section 6
   course context id is empty.
 - It reads `transcript.en.json`, asks the model only through `libs/model_interface` (task `video_summary`,
   **PROPOSED**) and keeps a replaced file under `.trash/<lesson>/`.
+- **Long lessons are condensed**, as for chapters: while the segments' estimated size fits `VIDEO_SUMMARY_INPUT_BUDGET` (empty means 20000) they are sent as they are; a longer transcript is cut into equal time blocks that keep their first 30 words. The summary is then based on the start of each block. `--dry-run` says when the input was condensed. Not run on a real long lesson yet.
 - At most 4000 characters. An answer with HTML, a link, an image or a web address is refused.
 - **Switched off by default:** `FEATURE_SUMMARIES=true` turns it on. When off, nothing happens; exit 0.
 - **Published lesson** (`lesson.json` exists): refused; exit 2.

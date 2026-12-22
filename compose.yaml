@@ -179,6 +179,8 @@ services:
       # lab model's 32768-token window; a long lesson is then condensed (first words of each block). Lower it only to
       # measure the 90-minute target (G-7); the notes say so when it is.
       VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
+      # The same for the summary call (only used when FEATURE_SUMMARIES is on).
+      VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

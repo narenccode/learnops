@@ -153,16 +153,19 @@ def read_transcript(store: MediaStore, lesson: str) -> Transcript:
     return Transcript(document["segments"], document["meta"]["duration_s"])
 
 
-def input_budget(env: Mapping[str, str] | None = None) -> int:
-    """The most estimated tokens of transcript one chapters call may carry (VIDEO_CHAPTERS_INPUT_BUDGET).
-    Empty or unset means DEFAULT_INPUT_TOKENS (Compose passes an empty value when it is not set)."""
-    raw = (os.environ if env is None else env).get(INPUT_TOKENS_VARIABLE, "").strip()
+def input_budget(
+    env: Mapping[str, str] | None = None, variable: str = INPUT_TOKENS_VARIABLE
+) -> int:
+    """The most estimated tokens of transcript one model call may carry (VIDEO_CHAPTERS_INPUT_BUDGET for the
+    chapters; the summary step names its own). Empty or unset means DEFAULT_INPUT_TOKENS (Compose passes an
+    empty value when it is not set)."""
+    raw = (os.environ if env is None else env).get(variable, "").strip()
     if not raw:
         return DEFAULT_INPUT_TOKENS
     if not (raw.isascii() and raw.isdigit()) or int(raw) < MIN_INPUT_TOKENS:
         raise StepError(
             messages.BAD_INPUT_TOKENS.format(
-                variable=INPUT_TOKENS_VARIABLE,
+                variable=variable,
                 value=raw[:40],
                 minimum=MIN_INPUT_TOKENS,
                 default=DEFAULT_INPUT_TOKENS,

@@ -12,6 +12,7 @@ puts the earlier file back.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from typing import Any, Final, Protocol
 
@@ -26,6 +27,9 @@ from video.summary import messages
 TASK: Final = "video_summary"
 SUMMARY_FILE: Final = "summary.en.md"
 MAX_CHARS: Final = 4000
+# Like the chapters step: a transcript larger than this many estimated tokens is condensed (first words
+# of each time block), so a 90-minute lesson fits the model's window. Empty means the chapters default.
+INPUT_TOKENS_VARIABLE: Final = "VIDEO_SUMMARY_INPUT_BUDGET"
 # HTML, Markdown links and images, and bare web addresses. The prompt forbids them, but spoken
 # words can steer a model and the file will later be shown as Markdown.
 UNSAFE: Final = re.compile(r"<[a-z/!?]|\]\(|\]:|://|\bwww\.", re.IGNORECASE)
@@ -81,7 +85,15 @@ def refuse_published(store: MediaStore, lesson: str) -> None:
         raise StepError(messages.LESSON_PUBLISHED)
 
 
-def model_inputs(segments: list[dict[str, Any]]) -> dict[str, Any]:
+def input_budget(env: Mapping[str, str] | None = None) -> int:
+    """The most estimated tokens of transcript the summary call may carry (VIDEO_SUMMARY_INPUT_BUDGET)."""
+    try:
+        return chapters.input_budget(env, INPUT_TOKENS_VARIABLE)
+    except chapters.StepError as error:
+        raise StepError(str(error)) from None
+
+
+def spoken_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Segments in time order, blank ones left out, no word timings."""
     ordered = sorted(segments, key=lambda s: (s["start"], s["end"]))
     spoken = [
@@ -91,16 +103,29 @@ def model_inputs(segments: list[dict[str, Any]]) -> dict[str, Any]:
     ]
     if not spoken:
         raise StepError(messages.TRANSCRIPT_EMPTY)
-    return {"segments": spoken}
+    return spoken
 
 
-def read_inputs(store: MediaStore, lesson: str) -> dict[str, Any]:
+def model_inputs(
+    segments: list[dict[str, Any]], budget: int | None = None
+) -> dict[str, Any]:
+    """The spoken segments, condensed when they would not fit the budget (see the chapters step)."""
+    spoken = spoken_segments(segments)
+    fits = input_budget() if budget is None else budget
+    return {"segments": chapters.condense(spoken, 0.0, fits)}
+
+
+def read_segments(store: MediaStore, lesson: str) -> list[dict[str, Any]]:
     try:
         transcript = chapters.read_transcript(store, lesson)
     except chapters.StepError:
         # The chapters step's own message talks about chapters.
         raise StepError(messages.TRANSCRIPT_BAD) from None
-    return model_inputs(transcript.segments)
+    return transcript.segments
+
+
+def read_inputs(store: MediaStore, lesson: str) -> dict[str, Any]:
+    return model_inputs(read_segments(store, lesson))
 
 
 def draft_summary(inputs: dict[str, Any]) -> str:
