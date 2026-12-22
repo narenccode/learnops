@@ -363,6 +363,10 @@ CONFIG_NO_PAGES: Final = (
     "{name} names a folder without the built pages (no index.html in it). Build them with "
     "`npm run build` in modules/grading/frontend and set {name} to its dist folder, or leave it empty."
 )
+CONFIG_BAD_PREFIX: Final = (
+    "{name} must be a path that starts with / and does not end with one, for example /grading, "
+    "or be empty."
+)
 CONFIG_BAD_DATABASE_URL: Final = (
     "{name} must be a postgresql:// address. Its value is not shown, because it can hold a "
     "password."

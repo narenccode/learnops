@@ -90,3 +90,53 @@ def test_the_page_server_mounted_anywhere_else_is_still_reported(dist: Path) -> 
     app = create_app(WebSettings())
     app.mount("/pages", Pages(directory=str(dist), policy=content_security_policy()))
     assert unguarded_routes(app) == ["Mount /pages"]
+
+
+def serving_behind(dist: Path, prefix: str) -> FastAPI:
+    return create_app(
+        WebSettings.from_env(
+            {"GRADING_STATIC_DIR": str(dist), "GRADING_PUBLIC_PREFIX": prefix}
+        )
+    )
+
+
+def test_app_without_a_slash_keeps_the_public_prefix(dist: Path) -> None:
+    # nginx removes /grading before the request arrives, so the redirect must put it back.
+    answer = TestClient(serving_behind(dist, "/grading")).get(
+        "/app", follow_redirects=False
+    )
+    assert answer.status_code == 308
+    assert answer.headers["location"] == "/grading/app/"
+
+
+def test_app_without_a_slash_and_no_prefix_redirects_to_app(dist: Path) -> None:
+    answer = TestClient(serving(dist)).get("/app", follow_redirects=False)
+    assert answer.status_code == 308
+    assert answer.headers["location"] == "/app/"
+
+
+@pytest.mark.parametrize("bad", ["grading", "/grading/", "/", "/a b", "//x", "/a?b"])
+def test_a_bad_public_prefix_stops_the_service_at_start(bad: str) -> None:
+    with pytest.raises(ConfigError) as refused:
+        WebSettings.from_env({"GRADING_PUBLIC_PREFIX": bad})
+    assert str(refused.value) == messages.CONFIG_BAD_PREFIX.format(
+        name="GRADING_PUBLIC_PREFIX"
+    )
+
+
+def test_an_empty_public_prefix_means_none() -> None:
+    assert WebSettings.from_env({"GRADING_PUBLIC_PREFIX": "  "}).public_prefix == ""
+
+
+def test_the_redirect_route_does_not_open_the_route_check(dist: Path) -> None:
+    assert unguarded_routes(serving_behind(dist, "/grading")) == []
+
+
+def test_another_route_at_app_is_still_reported(dist: Path) -> None:
+    app = serving_behind(dist, "/grading")
+
+    @app.get("/app")
+    def other() -> dict[str, str]:  # pragma: no cover - never called
+        return {}
+
+    assert unguarded_routes(app) != []
