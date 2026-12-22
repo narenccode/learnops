@@ -106,7 +106,13 @@ def test_the_worker_is_on_the_model_network_and_passes_the_model_settings() -> N
     assert "video-model" in worker["networks"]  # type: ignore[operator]
     env = worker["environment"]
     assert isinstance(env, dict)
-    for name in ("MODEL_PROVIDER", "MODEL_NAME", "MODEL_LOCAL_URL", "MODEL_TIMEOUT_S"):
+    for name in (
+        "MODEL_PROVIDER",
+        "MODEL_NAME",
+        "MODEL_LOCAL_URL",
+        "MODEL_TIMEOUT_S",
+        "VIDEO_CHAPTERS_INPUT_BUDGET",
+    ):
         assert env[name] == "${" + name + ":-}"
 
 

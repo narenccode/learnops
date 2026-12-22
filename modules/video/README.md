@@ -163,6 +163,14 @@ does not list it, and `video process` will call this step once the pipeline exis
   `libs/model_interface/prompts/video_chapters/v1.md`). Segments are sorted by `start`, blank ones are
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
+- **Long lessons are condensed.** The segments are sent as they are while their estimated size (characters
+  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 20000, which keeps a lesson inside the lab model's
+  32,768-token window). A longer transcript is cut into equal time blocks and each block keeps only its first
+  30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
+  the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. For the 90-minute
+  timing test the setting is lowered (about 4000) so the call fits the time budget; the results say so.
+  `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
   mentor's approval through the `.pending/` flow of design section 9 (`POST /lessons/{id}/approve`, C-09).

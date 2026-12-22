@@ -10,6 +10,9 @@ schema twice is not retried again here.
 from __future__ import annotations
 
 import json
+import math
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -31,6 +34,20 @@ TRANSCRIPT_MAX_BYTES: Final = (
     50_000_000  # a 90-minute transcript with word timings fits easily
 )
 RUNS: Final = 2  # one more run when the chapter rules fail
+INPUT_TOKENS_VARIABLE: Final = "VIDEO_CHAPTERS_INPUT_BUDGET"
+# The lab model's window is 32,768 tokens, and the answer and the prompt text need room too (Run 6, 22 Dec 2026:
+# a 63,532-token prompt was refused). 20,000 estimated tokens keeps any lesson inside it.
+DEFAULT_INPUT_TOKENS: Final = 20_000
+MIN_INPUT_TOKENS: Final = 500
+CHARS_PER_TOKEN: Final = (
+    3  # English text is nearer 4; 3 overestimates, which is the safe side
+)
+WORDS_PER_BLOCK: Final = (
+    30  # a block of a condensed transcript keeps only its opening words
+)
+BLOCK_TOKEN_GUESS: Final = (
+    70  # first guess of one block's size; the loop below corrects it
+)
 NO_CHAPTERS: Final = Issue(
     code="no_chapters",
     rule="FR-V-05",
@@ -136,9 +153,32 @@ def read_transcript(store: MediaStore, lesson: str) -> Transcript:
     return Transcript(document["segments"], document["meta"]["duration_s"])
 
 
-def model_inputs(segments: list[dict[str, Any]], limit: float) -> dict[str, Any]:
-    """What the model gets: segments in time order (B5.4: consumers sort), blank ones left out,
-    no word timings. Raises StepError when no segment has text."""
+def input_budget(env: Mapping[str, str] | None = None) -> int:
+    """The most estimated tokens of transcript one chapters call may carry (VIDEO_CHAPTERS_INPUT_BUDGET).
+    Empty or unset means DEFAULT_INPUT_TOKENS (Compose passes an empty value when it is not set)."""
+    raw = (os.environ if env is None else env).get(INPUT_TOKENS_VARIABLE, "").strip()
+    if not raw:
+        return DEFAULT_INPUT_TOKENS
+    if not (raw.isascii() and raw.isdigit()) or int(raw) < MIN_INPUT_TOKENS:
+        raise StepError(
+            messages.BAD_INPUT_TOKENS.format(
+                variable=INPUT_TOKENS_VARIABLE,
+                value=raw[:40],
+                minimum=MIN_INPUT_TOKENS,
+                default=DEFAULT_INPUT_TOKENS,
+            )
+        )
+    return int(raw)
+
+
+def estimate_tokens(segments: list[dict[str, Any]]) -> int:
+    """A cheap, high estimate of what the segments cost the model, as they are sent (JSON)."""
+    return math.ceil(len(json.dumps(segments, ensure_ascii=False)) / CHARS_PER_TOKEN)
+
+
+def spoken_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Segments in time order (B5.4: consumers sort), blank ones left out, no word timings.
+    Raises StepError when no segment has text."""
     ordered = sorted(segments, key=lambda s: (s["start"], s["end"]))
     spoken = [
         {"start": s["start"], "end": s["end"], "text": s["text"]}
@@ -147,7 +187,65 @@ def model_inputs(segments: list[dict[str, Any]], limit: float) -> dict[str, Any]
     ]
     if not spoken:
         raise StepError(messages.TRANSCRIPT_EMPTY.format(key=TRANSCRIPT_FILE))
-    return {"segments": spoken, "duration_s": limit}
+    return spoken
+
+
+def _blocks(
+    spoken: list[dict[str, Any]], duration: float, count: int, words: int
+) -> list[dict[str, Any]]:
+    """`count` equal time slices of the lecture; each speech segment goes to the slice it starts in.
+    A block runs from its first segment's start to its last segment's end (never past the next block's
+    start) and keeps the first `words` words of its text."""
+    length = max(duration, spoken[-1]["end"]) / count
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for segment in spoken:
+        grouped.setdefault(min(count - 1, int(segment["start"] // length)), []).append(
+            segment
+        )
+    blocks: list[dict[str, Any]] = []
+    for index in sorted(grouped):
+        members = grouped[index]
+        text = " ".join(" ".join(m["text"].split()) for m in members).split()
+        blocks.append(
+            {
+                "start": members[0]["start"],
+                "end": max(m["end"] for m in members),
+                "text": " ".join(text[:words]),
+            }
+        )
+    for before, after in zip(blocks, blocks[1:], strict=False):
+        before["end"] = min(before["end"], after["start"])
+    return blocks
+
+
+def condense(
+    spoken: list[dict[str, Any]], duration: float, budget: int
+) -> list[dict[str, Any]]:
+    """The segments unchanged when they fit `budget` (estimated tokens); otherwise equal time blocks
+    with only their opening words, as many blocks as fit. Same shape as before, so the prompt needs no
+    change. The cost is coarser chapters: the model sees the start of each block only."""
+    if estimate_tokens(spoken) <= budget:
+        return spoken
+    words = WORDS_PER_BLOCK
+    count = max(1, budget // BLOCK_TOKEN_GUESS)
+    while True:
+        blocks = _blocks(spoken, duration, count, words)
+        if estimate_tokens(blocks) <= budget or (count == 1 and words == 1):
+            return blocks
+        if count > 1:
+            count = max(1, int(count * 0.9))
+        else:
+            words = max(1, words // 2)
+
+
+def model_inputs(
+    segments: list[dict[str, Any]], limit: float, budget: int | None = None
+) -> dict[str, Any]:
+    """What the model gets: the spoken segments, condensed when they would not fit the budget
+    (`budget` estimated tokens; the setting VIDEO_CHAPTERS_INPUT_BUDGET when None)."""
+    spoken = spoken_segments(segments)
+    fits = input_budget() if budget is None else budget
+    return {"segments": condense(spoken, limit, fits), "duration_s": limit}
 
 
 def chapter_issues(chapters: object, limit: float | None) -> list[Issue]:
