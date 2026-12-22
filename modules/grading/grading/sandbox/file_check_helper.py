@@ -73,7 +73,11 @@ def check_repo_file(root: Path, path: str) -> CheckResult:
 def _read_readme(root: Path) -> str | None:
     """The root README.md, None when there is none."""
     # The listing gives the exact name: a case-insensitive disk would also accept readme.md.
-    if "README.md" not in (entry.name for entry in root.iterdir()):
+    try:
+        names = {entry.name for entry in root.iterdir()}
+    except OSError:
+        raise _Unreadable from None
+    if "README.md" not in names:
         return None
     target = _inside(root, "README.md")
     if target is None or not target.is_file():
@@ -231,7 +235,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
         )
     )
-    return 0
+    # PRD OPS-05: 1 means problems were found. The JSON says which; 2 is a wrong command.
+    return 0 if all(check.result == "pass" for check in checks) else 1
 
 
 if __name__ == "__main__":

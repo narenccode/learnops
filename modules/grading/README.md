@@ -972,6 +972,8 @@ comma-separated list; `excerpt-chars`, in quotes; `dry-run`; `check`). The comma
 
 A path that could leave the folder, also through a symlink, gives `error` / `path_not_allowed`. A
 `README.md` that is not UTF-8, is over 1 MiB or links outside gives `error` / `readme_unreadable`.
+The exit status is 0 when every check passes, 1 when any check fails or errors (the JSON says which),
+and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
 
 ## Tests

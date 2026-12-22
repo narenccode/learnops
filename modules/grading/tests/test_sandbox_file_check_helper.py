@@ -161,7 +161,7 @@ def test_the_command_prints_one_json_result(
         [str(tmp_path), "--repo-file", "README.md", "--readme-sections", "Setup,Usage"]
     )
 
-    assert code == 0
+    assert code == 1
     assert json.loads(capsys.readouterr().out) == {
         "checks": [
             {
@@ -317,3 +317,41 @@ def test_the_command_line_decides_the_mode_over_the_config_file(
     output = json.loads(capsys.readouterr().out)
     keys = {"dry-run": {"ok", "would_run"}, "check": {"ok", "reason"}}
     assert set(output) == keys.get(mode, {"checks", "readme_excerpt"})
+
+
+def test_a_folder_that_cannot_be_listed_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "iterdir", refuse)
+
+    result = check_readme_sections(tmp_path, "Setup")
+
+    assert (result.result, result.reason) == ("error", "readme_unreadable")
+    assert readme_excerpt(tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    ("argv", "result", "code"),
+    [
+        (["--repo-file", "README.md"], "pass", 0),
+        (["--repo-file", "missing.txt"], "fail", 1),
+        (["--repo-file", "../outside"], "error", 1),
+        (["--repo-file", "README.md", "--readme-sections", "Usage"], "fail", 1),
+    ],
+)
+def test_the_exit_status_says_whether_every_check_passed(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    result: str,
+    code: int,
+) -> None:
+    _write(tmp_path, "README.md", "# Setup")
+
+    assert file_check_helper.main([str(tmp_path), *argv]) == code
+
+    checks = json.loads(capsys.readouterr().out)["checks"]
+    assert checks[-1]["result"] == result
