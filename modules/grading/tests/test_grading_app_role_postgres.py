@@ -34,6 +34,7 @@ from grading.web.flag_route import Acknowledged, acknowledge_flag
 from grading.worker import main as worker_main
 from model_interface.call_log import CallRecord
 from model_interface.postgres_log import PostgresCallLogger
+from model_interface.postgres_spend import PostgresSpendSource
 from moodle_ws import MoodleClient, load_site
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -211,6 +212,24 @@ def test_the_catalogue_holds_exactly_the_reviewed_privileges(db: Any) -> None:
         (ROLE,),
     ).fetchall()
     assert schemas == [("grading", "USAGE"), ("shared", "USAGE")]
+    # Two functions only: the hosted spend sum and the count of unknown-cost attempts. PUBLIC has no EXECUTE
+    # on either (the migration revoked it).
+    functions = db.execute(
+        "SELECT p.oid::regprocedure::text, a.privilege_type FROM pg_proc p "
+        "CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE a.grantee = %s::regrole "
+        "AND p.pronamespace::regnamespace::text IN ('grading', 'shared') ORDER BY 1",
+        (ROLE,),
+    ).fetchall()
+    assert functions == [
+        ("shared.hosted_spend_usd()", "EXECUTE"),
+        ("shared.hosted_unreconciled_attempts()", "EXECUTE"),
+    ]
+    public = db.execute(
+        "SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a "
+        "WHERE p.oid IN ('shared.hosted_spend_usd()'::regprocedure, "
+        "'shared.hosted_unreconciled_attempts()'::regprocedure) AND a.grantee = 0"
+    ).fetchone()
+    assert public == (0,)
     attributes = db.execute(
         "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls "
         "FROM pg_roles WHERE rolname = %s",
@@ -477,6 +496,35 @@ def test_the_draft_check_asks_for_the_insert_grant_without_reading_the_log(
         assert PASSWORD not in err
     finally:
         db.execute(f'GRANT INSERT ON shared.model_calls TO "{ROLE}"')  # noqa: S608
+
+
+def run_hosted_draft_check(url: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    stop = threading.Event()
+    stop.set()
+    env = {"GRADING_DATABASE_URL": url, "MODEL_PROVIDER": "hosted"}
+    code = worker_main(["draft", "--check"], environ=env, out=out, err=err, stop=stop)
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_the_hosted_draft_check_asks_for_the_spend_function_and_the_role_can_read_the_sum(
+    db: Any, app: Any
+) -> None:
+    code, out, _ = run_hosted_draft_check(_role_url())
+    assert code == 0 and "No model was called" in out
+    # As the real role: the sum comes back, the costs themselves stay unreadable.
+    assert PostgresSpendSource(app).hosted_spend_usd() == 0.0
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):  # type: ignore[union-attr]
+        app.execute("SELECT cost_estimate FROM shared.model_calls")
+    db.execute(f'REVOKE EXECUTE ON FUNCTION shared.hosted_spend_usd() FROM "{ROLE}"')  # noqa: S608
+    try:
+        code, _, err = run_hosted_draft_check(_role_url())
+        assert code == 1 and err.strip() == messages.WORKER_CHECK_NO_SPEND
+        assert PASSWORD not in err
+        # The local provider never reads the spend, so its check does not ask for the grant.
+        assert run_draft_check(_role_url())[0] == 0
+    finally:
+        db.execute(f'GRANT EXECUTE ON FUNCTION shared.hosted_spend_usd() TO "{ROLE}"')  # noqa: S608
 
 
 # --- what the role is refused --------------------------------------------------------------------

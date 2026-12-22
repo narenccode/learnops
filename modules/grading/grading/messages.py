@@ -401,6 +401,11 @@ WORKER_CHECK_NO_COURSE: Final = (
     "Course {course} on {site} was not found, or the service account cannot see it."
 )
 WORKER_CHECK_OK: Final = "OK: settings, database and Moodle answer for the {courses} course(s) with queued {kind} jobs."
+WORKER_CHECK_NO_SPEND: Final = (
+    "The database account cannot read the hosted AI spend (EXECUTE on shared.hosted_spend_usd()), "
+    "so every hosted call would be refused. Ask the database owner to apply shared migration 0004 "
+    "and modules/grading/db/grading_app_role.sql, then run the check again."
+)
 WORKER_CHECK_NO_MODEL_LOG: Final = (
     "The database account cannot add to the model call log (INSERT on shared.model_calls), so "
     "no draft could be recorded. Ask the database owner to apply "

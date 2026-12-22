@@ -320,7 +320,7 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 | Real hosted API call. The four hosted transports are tested with fake SDK clients only; no real key has been used. | A free key per provider (guide, 21 Dec 2026) |
 | Pydantic models for task schemas | Guide's decision |
 | Transport retries | Design proposal only (`docs/design/grading.md` §4.2) |
-| The spend source that reads `shared.model_calls` (a `SECURITY DEFINER` function, the application role stays insert-only) | The next change; until it is merged, a service has no source to configure and a hosted call is refused |
+| The spend source for Video's service account: no `EXECUTE` grant on `shared.hosted_spend_usd()` in Video's role file, and no `configure_spend_source` call in Video's workers | Video's first hosted call; until then a hosted call there is refused (`SpendSourceMissing`) |
 | The hosted speech service behind `transcribe()`, and splitting long audio. (The local transport exists; not yet run against the real server.) | ADR 0002 (PR #98) and the lab |
 
 ## The spending cap (design §4.2; PRD A15.5, FR-M-03)
@@ -358,8 +358,26 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 - **It can still overshoot, by a bounded amount.** A call is billed by what it really used, which is at most its ceiling, so one
   call never passes the cap. Calls running in **other processes** are not seen until their cost is recorded, so with several
   workers spend can pass the cap by at most one ceiling for each other process with a call running at that moment. A reservation in
-  the database, seen by every process, is a later change (part 2 or after).
+  the database, seen by every process, is a later change (not this one: part 2 only reads the recorded sum).
 - **Where the spend comes from.** A service calls `configure_spend_source(...)` once, at start, like the call logger. Outside a
   test run there is no default: with none configured a hosted call is refused with `SpendSourceMissing`. `InMemorySpendSource`
-  is for tests and is refused outside a test run. The source that reads `shared.model_calls` is the next change.
-- **Undo.** Nothing is stored by this change. To go back, use the local provider; the settings above are ignored with it.
+  is for tests and is refused outside a test run.
+- **The PostgreSQL source.** `PostgresSpendSource(connection)` runs `SELECT shared.hosted_spend_usd()`. That function (shared
+  migration `0004_hosted_spend`) sums `cost_estimate` over every recorded `hosted` attempt, failed ones too, and runs with
+  the owner's rights, so a service account that can only insert call records still gets the one number and cannot read any
+  cost. Give the source a connection of its own (autocommit), like the call logger. It **fails closed**: a read that fails, or an
+  answer that is not a non-negative number, raises `SpendUnavailable` and **nothing is sent**; the message names the error type
+  only. Each service's role file must grant `EXECUTE` on the function (Grading's does, `modules/grading/db/grading_app_role.sql`).
+- **Unknown-cost attempts (across processes and restarts).** A hosted attempt with an unknown cost adds nothing to the sum, so with
+  such rows the recorded spend is less than the bill. `shared.hosted_unreconciled_attempts()` counts them since the last
+  reconciliation, and `PostgresSpendSource` asks it first: **while the count is above 0 every hosted call is refused before it is
+  sent** (`UnreconciledSpend`). To clear it, an operator (the account that owns the shared schema, not a service) compares those
+  attempts with the provider's bill and then records a reconciliation, which clears the attempts logged before it:
+  `INSERT INTO shared.hosted_reconciliation (note) VALUES ('checked against the provider bill');` Undo: delete that row. There is
+  no command for this yet. The refusal is strict on purpose: an error before the request left the machine looks the same as one
+  after. The sum has no time window: it is the whole study's spend, until the call records are removed by retention.
+- **Check it.** `python -m grading.worker draft --check` with `MODEL_PROVIDER=hosted` asks the database whether the account may
+  call the function, without calling a model.
+- **Undo.** To stop using the cap's database side: revert shared migration `0004` (`db_migrate down`; run Grading's
+  `grading_app_role_undo.sql` first, which takes the grants away; the migration also removes `shared.hosted_reconciliation`). A service that still configures the source then refuses every
+  hosted call. To avoid hosted calls altogether, use the local provider; the settings above are ignored with it.

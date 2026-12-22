@@ -130,6 +130,8 @@ def _logger_ready(env: Mapping[str, str], connect: Connect, stderr: TextIO) -> b
         return False
     try:
         model.configure_call_logger(model.PostgresCallLogger(connect(url)))
+        # The hosted spend cap reads the recorded spend on another connection of its own (design §4.2).
+        model.configure_spend_source(model.PostgresSpendSource(connect(url)))
     except Exception as error:  # noqa: BLE001 - the driver's text can hold the address
         print(
             messages.BENCH_DATABASE_DOWN.format(kind=type(error).__name__), file=stderr

@@ -184,8 +184,10 @@ def main(
         limit = WRITE_MAX_RUN_S
     elif kind == "draft":
         # Every model call is logged to shared.model_calls on a connection of its own (PRD B5.3).
+        # The hosted spend cap reads the recorded spend on another connection of its own (design §4.2).
         try:
             model.configure_call_logger(model.PostgresCallLogger(connect(url)))
+            model.configure_spend_source(model.PostgresSpendSource(connect(url)))
         except Exception as error:  # noqa: BLE001 - the driver's text can hold the address
             print(
                 messages.WORKER_DATABASE_DOWN.format(kind=type(error).__name__),
@@ -325,9 +327,20 @@ def _check_draft(
         (can_log,) = database.execute(
             "SELECT has_table_privilege('shared.model_calls', 'INSERT')"
         ).fetchone()
+        # A hosted call is refused unless the recorded spend can be read (design §4.2): ask whether
+        # the account may call the spend function, which exists only after shared migration 0004.
+        can_read_spend = True
+        if provider == "hosted":
+            (can_read_spend,) = database.execute(
+                "SELECT CASE WHEN to_regprocedure('shared.hosted_spend_usd()') IS NULL THEN false "
+                "ELSE has_function_privilege('shared.hosted_spend_usd()', 'EXECUTE') END"
+            ).fetchone()
         database.execute("SELECT count(*) FROM grading.draft_set").fetchone()
     if not can_log:
         print(messages.WORKER_CHECK_NO_MODEL_LOG, file=err)
+        return EXIT_PROBLEMS
+    if not can_read_spend:
+        print(messages.WORKER_CHECK_NO_SPEND, file=err)
         return EXIT_PROBLEMS
     print(
         messages.WORKER_CHECK_OK_DRAFT.format(count=waiting, provider=provider),
