@@ -613,6 +613,13 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   **`similarity`**: the version's similarity flags from either side of the pair (FR-G-04, design §3.1): flag
   id, kind, score, threshold, the other version, its learner's Moodle user id and state, and when a mentor
   acknowledged it (never who). A flag is an indicator to look at, never a plagiarism decision (PRD C3.11).
+  **`write`**: the version's latest write attempt, or null when none was made: `attempt` id, `status`
+  (`intent`, `written`, `unknown`, `conflict`, `refused`, `mismatch`), `error_code`, `at` and `retryable`. It
+  is true only while the version is `refused` or `write_unknown`, the attempt ended refused or unknown, and
+  Moodle does not already hold the grade (`needs_mentor_confirmation`: the mentor confirms that one in Moodle);
+  false once a retry is queued. The page shows it under "Writing to Moodle", with **Send this grade again**
+  for a retryable one: it asks first, then posts the retry route above (CSRF) and shows the service's own
+  refusal if it says no. The page never calls Moodle.
   Both are read-only (the view writes only its audit entry) and not cached.
 - **`POST /api/courses/{course}/submissions/{version}/approve-all?draft_set=<id>`** and
   **`POST /api/courses/{course}/approve-unchanged`** (FR-G-05 bulk approve, FR-G-07; `web/approve_route.py`):
@@ -667,7 +674,7 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `write_attempt_not_found` (or another course's), 409 `write_attempt_superseded`, `write_not_retryable`
   (`written`, `mismatch`, `conflict`, or Moodle already holds it), `version_stale`, `write_approvals_changed`
   (send it with the write route instead). **Undo:** cancel the queued job before it runs; a sent grade is
-  undone in Moodle by hand. **Not yet:** a Retry button on the status page; not run in the lab.
+  undone in Moodle by hand. The submission page has the button (below); not run in the lab.
 - **`POST /api/courses/{course}/submissions/{version}/redraft`** (FR-G-03, FR-G-05; design §6.1, §6.4;
   `web/redraft_route.py`): with the CSRF check, a mentor asks for a new draft of a version that is `drafted`,
   `in_review` or `approved` (owner's proposal). In one transaction, under the version's row lock: the draft set
@@ -816,7 +823,9 @@ docker compose logs grading-worker-fetch
 - **The review pages are in the image** (FR-G-05): a Node stage builds `frontend/` from its lock file
   (`npm ci --ignore-scripts`, then `npm run build`), and only the built files are copied into the final image, which
   has no Node. The image sets `GRADING_STATIC_DIR=/srv/grading-pages`, so `grading-web` serves them at `/app/` (behind
-  the gateway: `/grading/app/`). **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
+  the gateway: `/grading/app/`). Behind nginx's `location /grading/ { proxy_pass ...; }` set
+  `GRADING_PUBLIC_PREFIX=/grading`: nginx removes the prefix, and the redirect from `/app` to `/app/` puts it back
+  (empty: no prefix; a `.` or `..` part is refused at start). Check: `/grading/app` answers 308 to `/grading/app/`. **Undo:** to stop serving them, run the container with `GRADING_STATIC_DIR` empty
   (a `docker run -e GRADING_STATIC_DIR=` or an `environment:` line in a Compose override) and restart `grading-web`.
 - **Checked on 20 Dec 2026 on a laptop**, not the lab: the image built; it runs as `learnops`; with a throwaway
   PostgreSQL, `/health` answered `ok` with one recent worker, a running http_check worker's health check passed
