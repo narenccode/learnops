@@ -137,6 +137,40 @@ def readme_excerpt(root: Path, max_chars: int = EXCERPT_CHARS) -> Excerpt | None
     return Excerpt(text[:max_chars], len(text) > max_chars)
 
 
+CONFIG_KEYS: dict[str, type] = {
+    "repo-file": str,  # one path
+    "readme-sections": str,  # one comma-separated list
+    "excerpt-chars": str,
+    "dry-run": bool,
+    "check": bool,
+}
+
+
+def _apply_config(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Fill what the command line left out from the --config file (decision 0020)."""
+    # Imported here so that the sandbox image needs PyYAML only when a config file is used.
+    from grading.config import load_config
+    from grading.errors import UsageError
+
+    try:
+        settings = load_config(args.config, CONFIG_KEYS)
+    except UsageError as error:
+        parser.error(str(error))
+    if not args.repo_file and "repo-file" in settings:
+        args.repo_file = [str(settings["repo-file"])]
+    if not args.readme_sections and "readme-sections" in settings:
+        args.readme_sections = [str(settings["readme-sections"])]
+    if args.excerpt_chars is None and "excerpt-chars" in settings:
+        try:
+            args.excerpt_chars = int(settings["excerpt-chars"])
+        except ValueError:
+            parser.error("excerpt-chars in the config file must be a number, in quotes")
+    # A mode given on the command line wins over the file.
+    if not (args.dry_run or args.check):
+        args.dry_run = bool(settings.get("dry-run"))
+        args.check = bool(settings.get("check"))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run the file checks on a cloned repository."
@@ -144,15 +178,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--repo-file", action="append", default=[])
     parser.add_argument("--readme-sections", action="append", default=[])
-    parser.add_argument("--excerpt-chars", type=int, default=EXCERPT_CHARS)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
+    parser.add_argument("--excerpt-chars", type=int)
+    parser.add_argument(
         "--dry-run", action="store_true", help="list the checks, read nothing"
     )
-    mode.add_argument(
+    parser.add_argument(
         "--check", action="store_true", help="see that the folder can be read"
     )
+    parser.add_argument(
+        "--config", type=Path, help="YAML file with these options as keys"
+    )
     args = parser.parse_args(argv)
+    if args.config is not None:
+        _apply_config(parser, args)
+    if args.dry_run and args.check:
+        parser.error("use --dry-run or --check, not both")
+    if args.excerpt_chars is None:
+        args.excerpt_chars = EXCERPT_CHARS
     if args.excerpt_chars <= 0:  # a negative slice would return almost the whole file
         parser.error("--excerpt-chars must be above 0")
     if not args.folder.is_dir():

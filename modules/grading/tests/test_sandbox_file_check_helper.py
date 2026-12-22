@@ -238,3 +238,55 @@ def test_an_excerpt_limit_that_is_not_positive_is_refused(
         file_check_helper.main([str(tmp_path), f"--excerpt-chars={chars}"])
 
     assert stopped.value.code == 2
+
+
+def _config(tmp_path: Path, text: str) -> str:
+    path = tmp_path / "checks.yaml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_the_config_file_supplies_the_options(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "README.md", "# Setup")
+    config = _config(
+        tmp_path,
+        'repo-file: "README.md"\nreadme-sections: "Setup"\nexcerpt-chars: "3"\n',
+    )
+
+    assert file_check_helper.main([str(tmp_path), "--config", config]) == 0
+
+    output = json.loads(capsys.readouterr().out)
+    assert [check["result"] for check in output["checks"]] == ["pass", "pass"]
+    assert output["readme_excerpt"] == {"text": "# S", "truncated": True}
+
+
+def test_the_command_line_wins_over_the_config_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(tmp_path, 'repo-file: "from-file.txt"\ndry-run: true\n')
+
+    code = file_check_helper.main(
+        [str(tmp_path), "--config", config, "--repo-file", "a.txt", "--check"]
+    )
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "reason": None}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "unknown: x",
+        "excerpt-chars: 3",
+        'excerpt-chars: "many"',
+        'excerpt-chars: "-1"',
+        "dry-run: true\ncheck: true",
+    ],
+)
+def test_a_wrong_config_file_is_an_error(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        file_check_helper.main([str(tmp_path), "--config", _config(tmp_path, text)])
+
+    assert stopped.value.code == 2

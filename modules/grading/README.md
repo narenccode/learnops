@@ -938,8 +938,11 @@ excerpt (not yet scrubbed; the worker must scrub it before storing), and prints 
 `word_count` is not here: report text never enters the sandbox.
 
 ```
-python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000] [--dry-run | --check]
+python -m grading.sandbox.file_check_helper <cloned folder> [--repo-file <path>] [--readme-sections <a,b>] [--excerpt-chars 4000] [--dry-run | --check] [--config <file>]
 ```
+
+The config file is YAML with the option names as keys (`repo-file`, one path; `readme-sections`, one
+comma-separated list; `excerpt-chars`, in quotes; `dry-run`; `check`). The command line wins (decision 0020).
 
 `--dry-run` lists the checks and reads nothing. `--check` only sees that the folder can be read.
 
