@@ -200,8 +200,9 @@ with a cap of its own, so a header that lies cannot let a larger body through.
   version may have been committed (the connection was lost after the server wrote it), and a version without its
   file is unusable, while an orphan file is harmless.
 - **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
-  the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
-  large upload. The other tests use fakes.
+  the limits against a real large upload. (Written earlier: the deployment's own account and a save from a Moodle launch
+  in a browser were checked by hand on the lab on 21 and 22 December, `docs/releases/r2.md`; not accepted by the guide.)
+  The other tests use fakes.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
@@ -286,8 +287,9 @@ the package has such an activity); 7. a `Content-Length` within
   **An error while COMMIT itself runs keeps the file:** the version may have been committed (the connection was
   lost after the server wrote it), and a version without its file is unusable, while an orphan file is harmless.
 - **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
-- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
-  a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.
+- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave.
+  (A save from a Moodle launch in a browser was tried by hand on the lab on 21 December: `docs/releases/r2.md`; not accepted by
+  the guide.) **Verified on PostgreSQL 16 only**; the other tests use fakes.
 
 **Undo:** there is no delete route. The earlier version is still stored: the LearnOps administrator makes it current
 again by setting `current_version_id` of the package to that version's row (`studio.package_version`) in the
@@ -666,7 +668,9 @@ and nothing else (no name, email or cookie).
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
-- **Not done:** nothing here was run against a launch from a live Moodle. The gateway lists Studio as a tool
+- **Checked by hand, not accepted by the guide:** Studio was launched from a Moodle course on the lab tools server on 21 December, and the
+  checker owner checked the deployed launch on 22 December (a student is refused; a launch from a second course shows none of
+  the first course's packages): `docs/releases/r2.md`. These are single manual runs. The gateway lists Studio as a tool
   (`Tool.STUDIO`, destination `STUDIO_APP_URL`).
 
 **Undo:** unset `STUDIO_LTI_GATEWAY_URL` and `STUDIO_DATABASE_URL`. Studio then answers 503 on every route that needs
