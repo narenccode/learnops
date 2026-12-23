@@ -3,13 +3,27 @@
 Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the administrator restores
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
-**Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
-package routes (list, open and export a package, create one from a zip, and save one activity's text), the stored packages and versions behind
-them (PostgreSQL and a storage folder), the commands `studio validate` and `studio build`, JSON logging and configuration. A library that
-turns a page body into HTML exists, and the preview route calls it. One route saves the text of one activity as a new
-version. It has **no editor of its own and no validation on save**. The build routes queue a build and the build worker
-stores its `.mbz` (below); `studio build` does the same from the command line, for a stored version. Nothing here proves that a
-`.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch from a live Moodle.
+**Status: Release 2, merged to `main`, not accepted by the guide.** The module has a web service with a session from the
+LTI gateway; routes to list, read, export, create (from a zip) and import (from a Moodle backup) packages, to save the text
+of one activity as a new version, to show the validation result of a version, and to request, list and download builds;
+stored packages and versions (PostgreSQL and a storage folder); a build and import worker; the commands `studio validate`,
+`studio build`, `studio import-mbz` and `studio record-restore`; and the front-end pages served at `/app/` (package list,
+package page with outline, week preview, item form, validation result, builds screen and import page). JSON logging and
+configuration are in place.
+
+**What is not built:** saving a changed order of activities, adding or removing an activity, and autosave (FR-S-01);
+`sections-only` is a library only, not offered by the worker, the routes or `studio build` (FR-S-07, FR-S-11); there is no
+validation on save (a saved version is checked afterwards by the worker).
+
+**What is checked, and by whom (kept apart on purpose):**
+
+- **Automated tests,** run in CI (including the database tests on PostgreSQL 16).
+- **Checked by hand by the Studio owner on the lab Moodle 5.3,** 19 to 22 December 2026: a Studio-built `.mbz` restored as a
+  new course; a Moodle backup read back; Studio launched from a Moodle course on the lab tools server, a student refused.
+  These are single manual runs.
+- **Harness results,** run by the checker owner: restores of Studio-built files passed, with 25 of 25 role tests. The
+  harness has not run `sections-only` (design test row 500).
+- **Guide acceptance:** none yet. Details, dates and limits are in [docs/releases/r2.md](../../docs/releases/r2.md).
 
 ## Course package zips (FR-S-02)
 
