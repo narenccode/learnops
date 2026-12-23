@@ -3,13 +3,27 @@
 Writes a course as text, checks it, and builds a Moodle backup (`.mbz`) that the administrator restores
 with Moodle's own Restore. Specification: PRD §C1. Design: [docs/design/studio.md](../../docs/design/studio.md).
 
-**Status: Release 2, work in progress.** Today the module has a web service with a session from the LTI gateway, four
-package routes (list, open and export a package, create one from a zip, and save one activity's text), the stored packages and versions behind
-them (PostgreSQL and a storage folder), the commands `studio validate` and `studio build`, JSON logging and configuration. A library that
-turns a page body into HTML exists, and the preview route calls it. One route saves the text of one activity as a new
-version. It has **no editor of its own and no validation on save**. The build routes queue a build and the build worker
-stores its `.mbz` (below); `studio build` does the same from the command line, for a stored version. Nothing here proves that a
-`.mbz` restores, nothing reads or changes Moodle, and nothing was run against a launch from a live Moodle.
+**Status: Release 2, merged to `main`, not accepted by the guide.** The module has a web service with a session from the
+LTI gateway; routes to list, read, export, create (from a zip) and import (from a Moodle backup) packages, to save the text
+of one activity as a new version, to show the validation result of a version, and to request, list and download builds;
+stored packages and versions (PostgreSQL and a storage folder); a build and import worker; the commands `studio validate`,
+`studio build`, `studio import-mbz` and `studio record-restore`; and the front-end pages served at `/app/` (package list,
+package page with outline, week preview, item form, validation result, builds screen and import page). JSON logging and
+configuration are in place.
+
+**What is not built:** saving a changed order of activities, adding or removing an activity, and autosave (FR-S-01);
+`sections-only` is a library only, not offered by the worker, the routes or `studio build` (FR-S-07, FR-S-11); there is no
+validation on save (a saved version is checked afterwards by the worker).
+
+**What is checked, and by whom (kept apart on purpose):**
+
+- **Automated tests,** run in CI (including the database tests on PostgreSQL 16).
+- **Checked by hand by the Studio owner on the lab Moodle 5.3,** 19 to 22 December 2026: a Studio-built `.mbz` restored as a
+  new course; a Moodle backup read back; Studio launched from a Moodle course on the lab tools server, a student refused.
+  These are single manual runs.
+- **Harness results,** run by the checker owner: restores of Studio-built files passed, with 25 of 25 role tests. The
+  harness has not run `sections-only` (design test row 500).
+- **Guide acceptance:** none yet. Details, dates and limits are in [docs/releases/r2.md](../../docs/releases/r2.md).
 
 ## Course package zips (FR-S-02)
 
@@ -36,7 +50,7 @@ uses it to keep versions, the create route unpacks an upload with it, and `studi
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
 zip per version in the storage folder. The three read routes, the create route and the activity save route below call it. The Studio image copies `libs/media_storage`
-and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
+and `libs/media_paths`; a test reads the Dockerfile. (Written when no image was built yet; the image has since been built and run on the lab tools server on 21 and 22 December, see `docs/releases/r2.md`.)
 
 - `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
 - `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
@@ -89,8 +103,9 @@ cleanup there is, and nothing does it yet.
 **Undo:** delete the rows (the Database section below) and the folder `STUDIO_STORAGE_ROOT`. Nothing else
 is changed.
 
-**Not verified:** the SQL ran on PostgreSQL 16 in a throwaway container on one machine, not in CI; the
-Studio image was not built; two Studio services sharing one folder over a network share was not tried.
+**Not verified:** two Studio services sharing one folder over a network share was not tried. (Written earlier, when
+the SQL had run only in a throwaway container and the image was not built. Since then CI runs the database tests on
+PostgreSQL 16, and the image was built and run on the lab tools server on 21 and 22 December: `docs/releases/r2.md`.)
 
 ## Package routes that read (FR-S-02, FR-S-10)
 
@@ -121,9 +136,11 @@ last two they answer 503 and say which to set. Nothing is written: the database 
   `course.yaml` that cannot be read at all answers 422 `package_unreadable`. A week that is not in the package is
   404 `section_not_found`. Another course's package is 403 and a learner is refused, as above. Answers are never
   cached.
-- **Not done:** validation on save, the preview tab and the editor (the
-  front end is not built). The preview is not compared with how Moodle shows the page (**NOT VERIFIED**). No
-  route is run against a live Moodle launch.
+- **Not done:** validation on save (a saved version is checked afterwards by the worker, see "Validation of stored
+  versions"). The preview tab and the editor are built (see "Pages"). The week preview was compared with how Moodle
+  shows the weeks by hand on the lab, weeks 1 to 4, guide text not compared (21 and 22 December,
+  `docs/releases/r2.md`); the guide has not accepted that. The routes have been run from a live Moodle launch on the
+  lab, by hand.
 
 **Undo:** nothing is stored by these routes, so there is nothing to undo; unset `STUDIO_STORAGE_ROOT` or
 `STUDIO_DATABASE_URL` and they answer 503.
@@ -183,8 +200,9 @@ with a cap of its own, so a header that lies cannot let a larger body through.
   version may have been committed (the connection was lost after the server wrote it), and a version without its
   file is unusable, while an orphan file is harmless.
 - **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not verified:**
-  the real account of a deployment, a save from a real Moodle launch in a browser, and the limits against a real
-  large upload. The other tests use fakes.
+  the limits against a real large upload. (Written earlier: the deployment's own account and a save from a Moodle launch
+  in a browser were checked by hand on the lab on 21 and 22 December, `docs/releases/r2.md`; not accepted by the guide.)
+  The other tests use fakes.
 
 **Undo:** there is no delete route yet. A package made by mistake is removed by the LearnOps administrator in
 the database (`studio.package` and its versions) and its zip in the storage folder.
@@ -223,10 +241,11 @@ learner never can (EXT-07). The routes queue and read; the worker (below) makes 
   longer matches is never sent (500 `storage_failed`, with a sentence that says to tell the administrator). The
   copy is made in a folder of its own that is removed after the answer.
 - **Logs** name the route template, never the build id in the address, the key of the file or its content.
-- **Verified on PostgreSQL 16 only,** with a role made for the test that has exactly the grants above. **Not
-  verified:** the real account of a deployment, a download of a file made by a real worker in a browser, and a
-  restore on Moodle 5.3. Until `studio record-restore` exists (design item 40) every build stays "not yet
-  restore-tested". The build and download screen is not built.
+- **Tests:** PostgreSQL 16 only, with a role made for the test that has exactly the grants above. On the lab tools
+  server the deployed accounts, a build made by the worker and its download were used by hand on 21 and 22 December,
+  and a restore of such a file on Moodle 5.3 was done by hand and by the harness (`docs/releases/r2.md`; not accepted
+  by the guide). `studio record-restore` (#520) records a harness result (design item 40); a build with no recorded
+  result stays "not yet restore-tested". The build and download screen is built (#521).
 
 **Undo:** there is no cancel route. A build queued by mistake is removed by the LearnOps administrator by deleting
 its row in `studio.build` (and, if it was made, the file named in its `mbz_path`); other builds are untouched.
@@ -268,8 +287,9 @@ the package has such an activity); 7. a `Content-Length` within
   **An error while COMMIT itself runs keeps the file:** the version may have been committed (the connection was
   lost after the server wrote it), and a version without its file is unusable, while an orphan file is harmless.
 - **No B1 check on save** (design section 12 item 36), as for the create route: a text with mistakes is stored.
-- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave;
-  a save from a real Moodle launch in a browser. **Verified on PostgreSQL 16 only**; the other tests use fakes.
+- **Not done, and not verified:** validation on save; creating or removing an activity or a body file; autosave.
+  (A save from a Moodle launch in a browser was tried by hand on the lab on 21 December: `docs/releases/r2.md`; not accepted by
+  the guide.) **Verified on PostgreSQL 16 only**; the other tests use fakes.
 
 **Undo:** there is no delete route. The earlier version is still stored: the LearnOps administrator makes it current
 again by setting `current_version_id` of the package to that version's row (`studio.package_version`) in the
@@ -409,8 +429,9 @@ build worker calls it for each queued build.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
   is the placeholder `http://localhost`.
 
-**Not verified:** that Moodle restores the file. Only the harness can show that (design row 16). It will also show whether
-`.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
+**Restore:** when this was written, Moodle's restore of the file was not verified; only the harness can show it (design row 16). Since then a
+Studio-built file was restored by hand on the lab Moodle 5.3 on 21 December, and the harness restored Studio-built files on 21 and 22 December (25 of 25 role
+tests); see `docs/releases/r2.md`. Not accepted by the guide yet.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
 
@@ -571,7 +592,7 @@ GRANT INSERT ON shared.audit_log TO studio_recorder;
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` makes one too,
   for a stored version.
 - `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
-- No build was restored in Moodle, and no worker ran on a second host.
+- No worker ran on a second host. (A build was restored in Moodle by hand on 21 December and by the harness on 21 and 22 December: `docs/releases/r2.md`.)
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
 when a worker starts, or failed after 3 takes. To remove one build, delete its `studio.build` row and the file named in
@@ -647,7 +668,9 @@ and nothing else (no name, email or cookie).
 - **The course lookup:** `studio.db.PostgresCourseLinks` reads `shared.course_link` by issuer plus context id
   (STUDIO_DATABASE_URL). The connection is read-only, limited in time, and one short connection per lookup. A
   database that is not set or down gives a 503, never an allow; a slow one is cut off by the server's own limits (`connect_timeout`, `statement_timeout`). A server that goes silent after connecting is not cut off by the client in this version: that needs a client-side deadline, in a follow-up. `libs/lti` is the only writer of that table.
-- **Not done:** nothing here was run against a launch from a live Moodle. The gateway lists Studio as a tool
+- **Checked by hand, not accepted by the guide:** Studio was launched from a Moodle course on the lab tools server on 21 December, and the
+  checker owner checked the deployed launch on 22 December (a student is refused; a launch from a second course shows none of
+  the first course's packages): `docs/releases/r2.md`. These are single manual runs. The gateway lists Studio as a tool
   (`Tool.STUDIO`, destination `STUDIO_APP_URL`).
 
 **Undo:** unset `STUDIO_LTI_GATEWAY_URL` and `STUDIO_DATABASE_URL`. Studio then answers 503 on every route that needs
@@ -743,13 +766,13 @@ version, and after "nothing changed" it stays. A **409 `version_conflict`** show
 author's text in the box, stops further saves and offers to reload; every other refusal shows the service's own
 message. Unsaved changes are named. **Leaving asks first:** closing or reloading the tab uses the browser's own question, and a move inside Studio (a link, the header, the browser's Back button) asks in the page and, if you stay, puts the address back and keeps the text. An assignment without points is previewed as ungraded (the service checks a marking table only when points are sent). A preview answer that arrives after the text changed is ignored. **Not done:** the two protected items (final project, course feedback) still open in the form and the save refuses them with its own message; the outline does not hide Edit for them. A text over 1 MiB (counted in bytes)
 is not sent. An activity with no text file shows no box. The idnumber is percent-encoded in addresses and requests.
-**Not built:** autosave (design item 17 is a proposal) and the validation panel (item 36 needs the worker); build and
-download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
+**Not built:** autosave (design item 17 is a proposal). The validation result of a package is shown on the package page
+(#539); build and download have their own screen, below. **The builds screen** (`#/packages/<id>/builds`, opened from the package page)
 asks for a `full` build (`POST /api/packages/{id}/builds`), lists every build newest first with its state and restore
 result (`GET`, older ones a page at a time), reads again every 3 seconds while one is queued or running, and links to
 the download only when the service says `downloadable`. It has no `sections-only` choice (the service refuses that
-mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`;** until it is merged the Save
-button gets a 404/405 from the service, which the form shows as the service's message.
+mode) and no last-good-version mark. **The save route is `narenccode/learnops#462`** (merged); if the service refuses a save, the form shows the service's
+message.
 
 **Uploading a package** (FR-S-02): under the package list, a form takes a name and a zip file, sends the zip as the
 body of `POST /api/packages?slug=<name>` with the CSRF token, and opens the new package. A refusal shows the
@@ -778,9 +801,10 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the `checks` job runs
   `npm ci`, the vulnerability scan, format check, lint, type check, tests and build for these pages, as it does for
   Video's.
-- **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
-  browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
-  reader (UI-03), the load time.
+- **Checked by hand on the lab, 21 and 22 December (single runs, not accepted by the guide):** the Docker build, the pages against a running service,
+  and a real launch from Moodle. The package list loaded in 244 and 264 ms (UI-06).
+- **NOT VERIFIED:** a browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
+  reader (UI-03), and the load time of the pages other than the package list.
 
 ## Run
 
