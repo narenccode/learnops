@@ -792,6 +792,34 @@ PYTHONPATH=../../libs python -m grading.bench compare ../../out/local/report.jso
   `--check` found a problem (or `compare` found different prompts), **2** a setting or the set is wrong.
 - **Undo:** delete the report folder. The `shared.model_calls` rows stay: they record what was called.
 
+## Timed grading study (PRD G-4, acceptance A2; design §11.2, Q46)
+
+`python -m grading.timing` reads the recording sheet of the timed study and reports the G-4 figures. **PROVISIONAL and NOT RUN
+with mentors:** the definitions are the guide's pilot ones (Q46) and no real session has been timed. The steps for the mentors are in
+[docs/grading-timing-protocol.md](../../docs/grading-timing-protocol.md).
+
+```
+PYTHONPATH=../../libs python -m grading.timing times.csv --check               # validates the sheet, prints no figures
+PYTHONPATH=../../libs python -m grading.timing times.csv --dry-run             # prints the report, writes nothing
+PYTHONPATH=../../libs python -m grading.timing times.csv --out report.md       # prints and writes a new file
+```
+
+- **The sheet** is a CSV with one row per timed submission: `mentor`, `submission`, `mode` (`manual` or `assisted`), `session` (1 or 2),
+  `start`, `end` (ISO 8601), `idle_gaps`, `idle_seconds`, and optionally `machine_seconds`. A mentor is a label such as `mentor-01`, never a name;
+  a submission is its B8.4 id. It holds no submission text, and an unknown column is ignored and reported so nobody keeps notes in it.
+- **Active time** is `end` minus `start` minus `idle_seconds`. Each idle gap is a pause of more than 3 minutes (Q46), so `idle_seconds` must be at
+  least 180 times `idle_gaps`. Machine time (the assisted job's own time) is reported on its own and never counted.
+- **Pass rule:** the median assisted time is at least 50 % below the median manual time, on the **same submissions**. A submission with only one
+  time, two rows for the same mode, or both times in one session is left out and named. The report also shows a 95 % interval (the
+  submissions resampled with a fixed seed, so the same sheet gives the same interval), the reduction for each order, and whether the order was
+  counterbalanced (the number of submissions done manual first and assisted first differ by at most one). The interval is wide with few submissions, and the report says
+  when it reaches below the target.
+- **No contact:** it reads one file and writes at most `--out` (never overwriting). It does not call Moodle, the database or a model, and it
+  logs nothing. Exit **0** done, **1** `--check` found a problem or nothing could be paired, **2** the file cannot be used.
+- **Not built:** the tool does not record when a mentor opens a submission in the review view; the assisted start comes from the mentor's
+  recorded session or stopwatch for the pilot (a view event is a separate change for the guide).
+- **Undo:** delete the report file. Nothing else changes.
+
 ## Docker (OPS-01, OPS-10)
 
 One image (`modules/grading/Dockerfile`, built from the repository root) runs the web service and each

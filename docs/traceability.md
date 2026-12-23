@@ -3983,3 +3983,24 @@ route yet, and the independent review (Q30, Q64) has not happened.
 | Only the holder extends a live lease | `test_only_the_holder_extends_a_live_lease` |
 | No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
 | Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |
+
+## Grading: the timed grading study tool (PRD G-4, acceptance A2; design §11.2, Q46), Release 4
+
+`python -m grading.timing` reads a recording sheet and reports the median manual and assisted times, the reduction against the 50 % target, a
+fixed-seed 95 % interval, the counterbalance and the idle time left out. Standard library only; it contacts nothing. Owner: Module 3. **PROVISIONAL:**
+the definitions are the pilot ones. Protocol for mentors: `docs/grading-timing-protocol.md`.
+
+| What is checked | Requirement | Test (`modules/grading/tests/test_timing.py`) |
+|---|---|---|
+| Medians, reduction and the order split are right; exactly 50 % meets the target, 40 % does not | G-4, A2 | `test_the_medians_the_reduction_and_the_balance`, `test_a_reduction_below_half_does_not_meet_the_target`, `test_exactly_half_meets_the_target` |
+| The median decides, not the mean | Q46 | `test_the_median_not_the_mean_decides` |
+| Idle gaps over 3 minutes come off and are counted; machine time is separate and not counted | Q46 | `test_idle_time_is_taken_off_and_counted`, `test_machine_time_is_reported_separately_and_not_counted` |
+| An unbalanced order is flagged; unpaired, duplicate and same-session rows are left out and named | Q46 | `test_an_unbalanced_order_is_flagged`, `test_unpaired_duplicate_and_same_session_rows_are_left_out_and_said` |
+| The interval is the same every time; one submission has none | A2 | `test_the_interval_is_the_same_every_time`, `test_one_submission_has_no_interval` |
+| Each bad row is named by line and left out (ten kinds) | PRD UI-05 | `test_each_bad_row_is_named_by_line_and_left_out` |
+| `--check` lists every problem and prints no figures; `--dry-run` writes nothing; `--out` never overwrites | A7 rule 9 | `test_check_lists_every_problem_and_exits_one`, `test_check_passes_on_a_clean_sheet_and_prints_no_figures`, `test_dry_run_prints_the_report_and_writes_nothing`, `test_out_writes_the_report_and_never_overwrites` |
+| A missing column or file, an empty sheet and an oversized file are refused with a next step | UI-05 | `test_a_missing_column_or_file_is_exit_two_with_a_next_step`, `test_a_header_with_no_rows_and_an_oversized_file_are_refused`, `test_nothing_to_compare_is_a_problem` |
+| The report holds numbers and ids only; unknown columns are ignored and reported | A9 | `test_the_report_holds_numbers_and_ids_only`, `test_unknown_columns_are_ignored_and_reported` |
+
+**Verified on a laptop, 23 Dec 2026:** 29 tests passed; a planted break (the mean instead of the median) failed one test; `ruff` and `mypy --strict`
+clean. **NOT VERIFIED:** a real timed session with mentors; the review view's own timing (it records no "opened" event).
