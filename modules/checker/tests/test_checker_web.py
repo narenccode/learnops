@@ -379,3 +379,25 @@ def test_a_form_that_cannot_be_read_gets_our_answer(
     assert answer.json()["error"] in ("upload_unreadable", "upload_missing")
     assert answer.json()["message"]
     assert not store.runs and not list(tmp_path.iterdir())
+
+
+def test_the_built_page_is_served_with_security_headers(
+    store: Store, tmp_path: Path
+) -> None:
+    (tmp_path / "index.html").write_text("<p>page</p>", encoding="utf-8")
+    settings = web.WebSettings(
+        "unused", tmp_path, "http://gateway.test", ORIGIN, static_dir=tmp_path
+    )
+    app = web.create_app(settings, sessions=Sessions(MENTOR), connect=store.connect)
+    client = TestClient(app, base_url=ORIGIN)
+    bare = client.get("/app", follow_redirects=False)
+    assert (bare.status_code, bare.headers["location"]) == (308, "app/")
+    page = client.get("/app/")
+    assert page.text == "<p>page</p>"
+    assert "script-src 'self'" in page.headers["content-security-policy"]
+
+
+def test_without_a_page_folder_there_is_no_page(store: Store, tmp_path: Path) -> None:
+    settings = web.WebSettings("unused", tmp_path, "http://gateway.test", ORIGIN)
+    app = web.create_app(settings, sessions=Sessions(MENTOR), connect=store.connect)
+    assert TestClient(app).get("/app/").status_code == 404

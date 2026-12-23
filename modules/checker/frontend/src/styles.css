@@ -1,0 +1,112 @@
+/* One column in a Bootstrap-compatible style (UI-01) that reflows down to 375 px with no horizontal
+   scrolling (UI-02). Dark text, a visible focus ring (UI-03). */
+:root {
+  color: #1f2430;
+  background: #ffffff;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Arial,
+    sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-header,
+.page-main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  background: #ffffff;
+}
+
+:focus-visible {
+  outline: 3px solid #0b5fff;
+  outline-offset: 2px;
+}
+
+input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: 0.5rem 0;
+}
+
+button {
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #0b5fff;
+  border-radius: 0.25rem;
+  background: #0b5fff;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.counts span {
+  border: 1px solid #c5cad3;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+}
+
+.counts .error,
+.findings .error {
+  border-left: 0.35rem solid #b00020;
+}
+
+.counts .warning,
+.findings .warning {
+  border-left: 0.35rem solid #8a5a00;
+}
+
+.findings {
+  list-style: none;
+  padding: 0;
+}
+
+.findings li {
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  background: #f5f6f8;
+}
+
+.findings p {
+  margin: 0.25rem 0 0;
+}

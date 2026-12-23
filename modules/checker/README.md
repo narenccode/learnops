@@ -204,6 +204,21 @@ commands change nothing.
 
 Nothing to undo: `checker check` only reads the package and prints.
 
+## Mentor page (FR-C-09)
+
+`modules/checker/frontend` (React) shows the upload form, the report grouped by severity and the
+course's earlier checks. Build it with `npm ci && npm run build` in that folder and set
+`CHECKER_STATIC_DIR` to its `dist`; the web service then serves it at `/app/`. It accepts a `.mbz`
+only. Not yet: a Studio package zip, and the role-test matrix.
+
+### Deploy
+
+`docker compose up checker-web checker-worker` (root `compose.yaml`) builds the page and runs the web
+service on `127.0.0.1:8050` and the worker. First apply the `checker` migrations
+(`libs/db_migrate`) and give the service its own database account (decision 0024). Put a reverse
+proxy with https in front, register the tool in Moodle and set the gateway's `CHECKER_APP_URL`.
+Undo: stop the two services; `python -m db_migrate down checker` removes the tables and their data.
+
 ## The check worker (FR-C-09, part)
 
 `PYTHONPATH=modules/checker:libs python -m checker.worker` takes the queued runs of `checker.run`

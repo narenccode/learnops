@@ -23,7 +23,7 @@ import psycopg
 from audit_log import AuditEntry, AuditError, record
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from gateway_session import (
     MESSAGE_CODES,
     SESSION_COOKIE,
@@ -33,6 +33,7 @@ from gateway_session import (
     SessionSource,
 )
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
+from page_server import Pages, content_security_policy
 from python_multipart.exceptions import MultipartParseError
 from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException
@@ -62,6 +63,7 @@ class WebSettings:
     )
     max_upload_bytes: int = uploads.DEFAULT_MAX_UPLOAD_MB * _MB
     gateway_timeout_seconds: float = 5.0
+    static_dir: Path | None = None  # the built pages, served at /app/
 
     def __repr__(self) -> str:  # the database address holds a password
         return "WebSettings(...)"
@@ -89,7 +91,9 @@ def load_settings(environ: Mapping[str, str]) -> WebSettings:
     upload_dir = Path(need(UPLOAD_DIR_VARIABLE))
     if not upload_dir.is_dir():
         raise UsageError(messages.WEB_SETTING_FOLDER.format(name=UPLOAD_DIR_VARIABLE))
+    static = environ.get("CHECKER_STATIC_DIR", "").strip()
     return WebSettings(
+        static_dir=Path(static) if static else None,
         database_url=need(DATABASE_VARIABLE),
         upload_dir=upload_dir,
         gateway_url=address("CHECKER_LTI_GATEWAY_URL"),
@@ -327,7 +331,22 @@ def create_app(
             await form.close()
         return {"id": str(run_id), "status": "queued"}
 
+    if config.static_dir and (config.static_dir / "index.html").is_file():
+        _serve_pages(app, config.static_dir)
     return app
+
+
+def _serve_pages(app: FastAPI, folder: Path) -> None:
+    """The mentor page (FR-C-09). The files are the same for everyone: the data they load comes from
+    the routes above, which check the session."""
+
+    @app.get("/app", include_in_schema=False)
+    def pages_without_the_slash() -> RedirectResponse:
+        # Relative, so a path prefix and https set by the proxy in front are kept (OPS-01).
+        return RedirectResponse("app/", status_code=308)
+
+    pages = Pages(directory=str(folder), policy=content_security_policy())
+    app.mount("/app", pages, name="pages")
 
 
 def log_line(event: str, **fields: object) -> None:
