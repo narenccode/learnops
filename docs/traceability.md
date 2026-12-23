@@ -3847,7 +3847,9 @@ running a call; a reservation in the database is a later change. The 1024-token 
 **Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
 **Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
 on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
-paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+paid run if the measure is larger. **Measured on 23 Dec 2026** (free key, `gemini-3.5-flash-lite`, two requests): 69 input tokens reported for 370 bytes counted and 847 for 4,214;
+the allowance held and was not raised (README). **NOT VERIFIED:** other models (`gemini-3.8-flash` answered 503, `gemini-2.5-flash` 404);
+no paid call has been made.
 
 ## Model interface: the hosted spending-cap guard, part 2 of 2, the database side (FR-M-03, FR-M-01; PRD A15.5; design §4.2), Release 4
 
