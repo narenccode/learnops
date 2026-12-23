@@ -653,3 +653,61 @@ WORKER_HEALTH_STALE: Final = (
     "See `docker compose logs` for this worker."
 )
 WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"
+
+# The timed grading study, `python -m grading.timing` (PRD G-4, acceptance A2; design §11.2, Q46).
+TIMING_SHEET_UNREADABLE: Final = "The recording sheet {path} could not be read ({error}). Check the path and try again."
+TIMING_SHEET_TOO_BIG: Final = "The recording sheet {path} is larger than {limit} bytes. Give the CSV of one study, not another file."
+TIMING_SHEET_NOT_TEXT: Final = (
+    "The recording sheet {path} is not UTF-8 text. Save it as a CSV and try again."
+)
+TIMING_SHEET_COLUMNS: Final = "The recording sheet lacks the column(s): {missing}. Use the header in the protocol (docs/grading-timing-protocol.md)."
+TIMING_SHEET_EMPTY: Final = "The recording sheet {path} has a header and no rows. Add one row per timed submission."
+TIMING_UNKNOWN_COLUMNS: Final = "The sheet has unknown column(s): {names}. They are ignored; remove them so nothing private is kept in the sheet."
+TIMING_ROW_PROBLEM: Final = "Line {line}: {why} The row is left out."
+TIMING_WHY_EMPTY_LABEL: Final = "mentor and submission must not be empty."
+TIMING_WHY_MODE: Final = "mode must be `manual` or `assisted`."
+TIMING_WHY_SESSION: Final = "session must be 1 or 2."
+TIMING_WHY_TIME: Final = (
+    "start and end must be ISO 8601 times such as 2026-12-28T10:05:00."
+)
+TIMING_WHY_ZONE: Final = "start and end must both have a time zone, or both have none."
+TIMING_WHY_ORDER: Final = "end must be after start."
+TIMING_WHY_IDLE_NUMBER: Final = (
+    "idle_gaps must be a whole number and idle_seconds a number, both 0 or more."
+)
+TIMING_WHY_IDLE_SHORT: Final = "{gaps} idle gap(s) must add up to at least {seconds} s each (a gap under 3 minutes is working time)."
+TIMING_WHY_IDLE_ALL: Final = (
+    "idle_seconds is not less than the whole time, so nothing was worked."
+)
+TIMING_WHY_MACHINE: Final = "machine_seconds must be a number of 0 or more, or empty."
+TIMING_DUPLICATE: Final = "Line {line}: {submission} ({mode}) was already recorded on line {first}. The later row is left out."
+TIMING_UNPAIRED: Final = "{submission} has only a {mode} time. It is left out: the pass rule is on the same submissions."
+TIMING_SAME_SESSION: Final = "{submission} has its manual and assisted times in the same session. It is left out: the order cannot be told."
+TIMING_NO_PAIRS: Final = "No submission has both a manual and an assisted time, so there is nothing to compare. Add the missing rows."
+TIMING_CHECK_OK: Final = "ok: {rows} rows, {pairs} submissions with both times."
+TIMING_OUT_EXISTS: Final = "{path} already exists and is not overwritten. Choose a new --out file or delete the old one."
+TIMING_WROTE: Final = "Wrote {path}."
+TIMING_DRY_RUN: Final = "Dry run: nothing was written."
+TIMING_TITLE: Final = "# Grading time study (G-4, A2), PROVISIONAL"
+TIMING_SUMMARY: Final = (
+    "{pairs} submissions with a manual and an assisted time. Median manual {manual} min, "
+    "median assisted {assisted} min, a reduction of {reduction} (target: at least {target})."
+)
+TIMING_MET: Final = "By the pass rule the median assisted time is at least {target} below the median manual time."
+TIMING_NOT_MET: Final = "By the pass rule the median assisted time is **not** at least {target} below the median manual time."
+TIMING_INTERVAL: Final = "95 % interval of the reduction (resampling the submissions): {low} to {high}. It is wide when there are few submissions."
+TIMING_INTERVAL_BELOW_TARGET: Final = (
+    "The interval reaches below the target, so the result is not firm."
+)
+TIMING_NO_INTERVAL: Final = "No interval: it needs at least two submissions."
+TIMING_BALANCED: Final = (
+    "Counterbalanced: {m} submissions manual first, {a} assisted first."
+)
+TIMING_NOT_BALANCED: Final = "**Not counterbalanced:** {m} submissions manual first, {a} assisted first. The protocol asks for half each; the order can favour one mode."
+TIMING_BY_ORDER: Final = "Reduction when {order}: {reduction}."
+TIMING_IDLE: Final = (
+    "Idle gaps over 3 minutes left out: {gaps} gap(s), {minutes} min in total."
+)
+TIMING_MACHINE: Final = "Machine time (reported separately, not counted): median {minutes} min over {count} assisted submissions."
+TIMING_LEFT_OUT: Final = "Left out or ignored:"
+TIMING_PROVISIONAL: Final = "Definitions are provisional until the design is approved (Q46). This report holds numbers and ids only."
