@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from . import messages
-from .config import ConfigValue, load_config
+from .config import ConfigValue, load_config, repository_root
 from .errors import UsageError
 
 EXIT_OK = 0
@@ -30,7 +30,7 @@ EXIT_ERROR = 2
 MODES = ("dry-run", "check", "remove")
 URL_VARIABLE = "CHECKER_MOODLE53_URL"
 FILE_VARIABLE = "CHECKER_TEST_ACCOUNTS_FILE"
-REPOSITORY = Path(__file__).resolve().parents[3]
+REPOSITORY = repository_root(__file__)
 
 
 @dataclass(frozen=True)
