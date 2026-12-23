@@ -50,7 +50,7 @@ uses it to keep versions, the create route unpacks an upload with it, and `studi
 
 `studio.package_store` keeps a course's packages: rows in `studio.package` and `studio.package_version`, and one
 zip per version in the storage folder. The three read routes, the create route and the activity save route below call it. The Studio image copies `libs/media_storage`
-and `libs/media_paths`; **no image was built**, so that is checked only by a test that reads the Dockerfile.
+and `libs/media_paths`; a test reads the Dockerfile. (Written when no image was built yet; the image has since been built and run on the lab tools server on 21 and 22 December, see `docs/releases/r2.md`.)
 
 - `create_package(connection, store, course_link_id, slug, folder, author, *, limits, before_commit)` stores `folder` as version 1; the route passes a `before_commit` that writes the audit entry in the same transaction.
 - `save_version(..., base_number=N)` stores the next version. If someone saved after version `N`, nothing is
@@ -427,8 +427,9 @@ build worker calls it for each queued build.
 - **No user data and no site address.** Users, enrolments, grades, logs and badges are written empty, and `original_wwwroot`
   is the placeholder `http://localhost`.
 
-**Not verified:** that Moodle restores the file. Only the harness can show that (design row 16). It will also show whether
-`.ARCHIVE_INDEX` is required, whether the availability JSON needs a `nodeUID`, and whether the placeholder address is accepted.
+**Restore:** when this was written, Moodle's restore of the file was not verified; only the harness can show it (design row 16). Since then a
+Studio-built file was restored by hand on the lab Moodle 5.3 on 21 December, and the harness restored Studio-built files on 21 and 22 December (25 of 25 role
+tests); see `docs/releases/r2.md`. Not accepted by the guide yet.
 
 **Undo:** the function only returns bytes, so there is nothing to undo. A caller that writes the file undoes it by deleting it.
 
@@ -589,7 +590,7 @@ GRANT INSERT ON shared.audit_log TO studio_recorder;
 - A build is queued by `POST /api/packages/{id}/builds` (Build routes above); the command `studio build` makes one too,
   for a stored version.
 - `sections-only` in the worker and the route (FR-S-07: the library builds it, they do not yet) is later.
-- No build was restored in Moodle, and no worker ran on a second host.
+- No worker ran on a second host. (A build was restored in Moodle by hand on 21 December and by the harness on 21 and 22 December: `docs/releases/r2.md`.)
 
 **Undo.** Stop the worker (`docker compose stop studio-worker`): a running build keeps its lease and is taken again
 when a worker starts, or failed after 3 takes. To remove one build, delete its `studio.build` row and the file named in
@@ -796,9 +797,10 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **Packages** are pinned exactly; the licence check of #366 runs on this lock file. **CI:** the `checks` job runs
   `npm ci`, the vulnerability scan, format check, lint, type check, tests and build for these pages, as it does for
   Video's.
-- **NOT VERIFIED:** the Docker build, the pages against a running service and a real launch from Moodle, a
-  browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
-  reader (UI-03), the load time.
+- **Checked by hand on the lab, 21 and 22 December (single runs, not accepted by the guide):** the Docker build, the pages against a running service,
+  and a real launch from Moodle. The package list loaded in 244 and 264 ms (UI-06).
+- **NOT VERIFIED:** a browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
+  reader (UI-03), and the load time of the pages other than the package list.
 
 ## Run
 
