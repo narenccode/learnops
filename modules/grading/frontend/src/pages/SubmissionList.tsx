@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, getJson, postJson } from "../api";
 import { pageHref, submissionHref } from "../router";
@@ -209,6 +209,13 @@ function WriteApproved({ course, onDone }: { course: string; onDone: () => void 
   const [done, setDone] = useState("");
   const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
   const start = useRef<HTMLButtonElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+
+  // The confirm button is disabled while the request runs, which drops focus: once a refusal is shown
+  // and the button is enabled again, put focus back on it so the mentor can ask again.
+  useEffect(() => {
+    if (failure !== null && !busy) yes.current?.focus();
+  }, [failure, busy]);
 
   async function write() {
     setBusy(true);
@@ -222,6 +229,8 @@ function WriteApproved({ course, onDone }: { course: string; onDone: () => void 
           : strings.writeBulkNone(answer.waiting);
       setDone(refused ? `${said} ${strings.writeBulkRefusals(answer.refused)}` : said);
       setAsking(false);
+      // The confirmation unmounts: keep the keyboard user's place on the button that opened it.
+      start.current?.focus();
       onDone();
     } catch (error) {
       setFailure(
@@ -254,7 +263,7 @@ function WriteApproved({ course, onDone }: { course: string; onDone: () => void 
         <div role="group" id="write-confirm-group" aria-labelledby="write-confirm">
           <p id="write-confirm">{strings.writeBulkConfirmText}</p>
           <div className="buttons">
-            <button type="button" disabled={busy} onClick={() => void write()}>
+            <button type="button" ref={yes} disabled={busy} onClick={() => void write()}>
               {busy ? strings.saving : strings.writeBulkConfirm}
             </button>
             <button

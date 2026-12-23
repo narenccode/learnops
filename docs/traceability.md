@@ -3757,7 +3757,7 @@ already queues one write job per fully approved, not stale version; it never cal
 grade. Found on the lab on 23 December 2026: the page showed what would be written but no control queued it, so
 the first write was queued with `grading write --approved-only`. Vitest runs against the fake service (made-up
 data), whose new `/write` handler queues the approved rows as the service does. A deliberate break (the page
-posting to a wrong path) failed 7 of the 9 tests. Not run on the lab yet: the lab must pull `main` and rebuild the
+posting to a wrong path) failed 7 of the first 9 tests. Not run on the lab yet: the lab must pull `main` and rebuild the
 Grading image for the button to show.
 
 | What is checked | Requirement | Test(s) (`write.test.tsx`) |
@@ -3769,6 +3769,7 @@ Grading image for the button to show.
 | When nothing is ready it says so, and how many still wait for review; a version already queued or written is counted and not called queued | FR-G-06, UI-05 | `says plainly when nothing was ready...`, `counts a submission that was already written...` |
 | Each refusal is shown by its reason and how many | FR-G-06, UI-05 | `names each refusal by its reason and how many` |
 | The service's refusal is shown with its hint, nothing is said to be queued, and the mentor can ask again | UI-05 | `shows the service's refusal with its hint...`, `can be asked again after a refusal` |
+| Keyboard focus is not lost: after a successful write it returns to the button that opened the question, and after a refusal it returns to the confirm button so the mentor can ask again (review of #619) | UI-05, WCAG 2.4.3 | `puts focus back on the button that opened it after a successful write`, `keeps focus on the form, not lost, after a refusal` |
 
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 

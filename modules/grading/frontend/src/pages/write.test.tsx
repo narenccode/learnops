@@ -164,6 +164,22 @@ describe("writing the approved grades to Moodle", () => {
     expect(writing().getByRole("status").textContent).toBe("");
   });
 
+  it("puts focus back on the button that opened it after a successful write", async () => {
+    await ask();
+    confirm();
+    await screen.findByText(new RegExp(`^Queued ${String(APPROVED)} grade`));
+    expect(document.activeElement?.textContent).toBe(strings.writeBulkStart);
+  });
+
+  it("keeps focus on the form, not lost, after a refusal", async () => {
+    answerWrite(503, { code: "database_unavailable", message: "Down.", hint: "Try again." });
+    await ask();
+    confirm();
+    await screen.findByText("Down.");
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.textContent).not.toBe("");
+  });
+
   it("can be asked again after a refusal", async () => {
     answerWrite(503, { code: "database_unavailable", message: "Down.", hint: "Try again." });
     await ask();
