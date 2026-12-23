@@ -3,19 +3,34 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
-## Release 3 (in preparation; not tagged) — Video
+## Release 3 (in preparation; not tagged or accepted) — Video
+
+Updated 22 December 2026 after the lab runs. Contents, measured results and every open point are in
+`docs/releases/r3.md`; only the guide freezes and tags (PRD D2).
 
 ### Added
 
-- Video pipeline steps: transcode, captions, chapters, summary, slide index and lesson file, run by a job queue.
-- `libs/media_storage`: local folder or S3-compatible bucket.
-- Upload file checks, lesson status and retry routes, re-processing, chapter title edits, the embed snippet,
-  and retention with remove and restore.
-- Lesson folder names and the lesson record; backup and restore steps.
+- Video pipeline steps run by a job queue and a worker: transcode (720p, poster), captions and transcript through
+  the speech interface, chapters and summary through the model interface, slide index, lesson file (`lesson.json`).
+- A lab speech service and a lab model service in Compose (decisions 0031 and 0032), with a call log and audit rows
+  that hold no text.
+- Resumable uploads (tusd, hooks, upload checks), the lesson list and lesson pages for mentors and administrators,
+  chapter title edits, re-processing with approve or discard of the waiting version, retry, and the embed snippet.
+- Storage: a local folder or an S3-compatible bucket (`libs/media_storage`); retention on a timer, `video remove`
+  and restore; backup and restore steps.
+- BigBlueButton intake (off by default): a poller that downloads the recording's video file.
+- `python -m video.smoke`, the ten-step smoke test.
 
 ### Known limitations
 
-See `docs/releases/r3.md`: no upload, no web pages, and nothing verified on the lab.
+See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
+only with the condensed chapters input at a budget of 4000 (merged, but the default budget is 20,000 and took 44 minutes); caption word error rate is not measured;
+the BigBlueButton course link is now written by the gateway (#592, live on the lab), but the intake has not yet been checked end to end with a row the gateway wrote (the one lab check used a hand-made row); learners do not see the AI summary,
+chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
+
+### Upgrade steps
+
+First release of this module: apply the migrations in `modules/video/migrations` in order.
 
 ## Release 2 (in preparation; not tagged) — Course Studio
 

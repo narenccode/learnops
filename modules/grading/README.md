@@ -248,7 +248,8 @@ and `course_assignment` (each fetch replaces a course's list) can be deleted fro
 and lease, a version's `state`, a write attempt's outcome, the heartbeat's `last_seen`, a similarity flag's acknowledgement, a saved
 assignment's name, status, maximum grade, criteria and `seen_at`); `assignment_key` is insert-only (a
 confirmation is made once; an administrator undoes it); `shared.course_link` is read-only; `shared.audit_log` is insert-only; `shared.model_calls` is
-insert-only, plus its `id` (the call logger reads back the id of its own row). No TRUNCATE, REFERENCES,
+insert-only, plus its `id` (the call logger reads back the id of its own row), and the role may call two functions,
+`shared.hosted_spend_usd()` (the spending cap's sum; it cannot read any cost) and `shared.hosted_unreconciled_attempts()` (how many hosted attempts have an unknown cost not yet reconciled). No TRUNCATE, REFERENCES,
 TRIGGER, CREATE or ownership: the migrations run as the owner, a separate account. The role cannot read the
 model call log or the audit log, so `worker draft --check` asks PostgreSQL whether the account may add to
 the log (`has_table_privilege`) instead of reading it. A new table needs its line in the file, or a
@@ -528,8 +529,9 @@ PYTHONPATH=../../libs python -m grading.worker draft --check     # model setting
   `DRAFT_MAX_RUN_S` (300 s), which covers the library's two attempts at the transport's 120 s timeout.
 - **Settings:** `MODEL_PROVIDER` (`local` or `hosted`), `MODEL_NAME`, `MODEL_LOCAL_URL` and the database. **Not
   yet:** the library has no real transport to the lab model (Q19; decision 0032 is proposed), so outside tests a draft cannot be made yet;
-  the budget guard (`MODEL_BUDGET_USD`, design §4.2) is not built, so the worker has no spending cap: run it only
-  against the local model. The review pages that show drafts are not built.
+  the worker sets the spending cap's spend source (design §4.2): with `MODEL_PROVIDER=hosted` it needs `MODEL_BUDGET_USD`, prices,
+  shared migration `0004` and the role file's `EXECUTE` grant (`--check` asks for the grant), and a hosted call is refused once the
+  recorded spend reaches the cap. **NOT VERIFIED:** a real hosted call. The review pages that show drafts are not built.
 - **Undo:** stop the worker. A draft set is removed with
   `DELETE FROM grading.draft WHERE draft_set_id = '<id>'; DELETE FROM grading.draft_set WHERE id = '<id>';`
   (a test or lab database only). To draft the version again, set its state back with
@@ -780,7 +782,7 @@ PYTHONPATH=../../libs python -m grading.bench compare ../../out/local/report.jso
   are counted on their own, never as wrong answers. Cost is the sum of `cost_estimate` of the call that gave
   each draft, so retries are not counted twice; calls without a cost are counted separately.
 - **Not measured:** mentor review time needs the timed session (Q46). The judged part of the wrong-answer rate
-  needs a blinded mentor. `model_interface` has no spend cap yet (PRD A15.5), so agree a budget before a
+  needs a blinded mentor. The bench sets the same spend source, so a hosted run stops at `MODEL_BUDGET_USD` (PRD A15.5); the cap is the guide's, agree it before a
   hosted run.
 - **Provider:** `--provider` must match `MODEL_PROVIDER`. There is no silent switch. Every call is logged to
   `shared.model_calls` through `GRADING_DATABASE_URL`, like a draft worker's call.
@@ -975,6 +977,24 @@ A path that could leave the folder, also through a symlink, gives `error` / `pat
 The exit status is 0 when every check passes, 1 when any check fails or errors (the JSON says which),
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
+
+## Sandbox database functions (FR-G-02 in part; design 9.2.6)
+
+The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
+`check` job with a random lease token, or nothing once the cap is reached) and
+`grading.sandbox_extend(job, token)`. There is no sandbox worker yet, so nothing calls them, and results
+cannot be submitted yet.
+
+Set up, as a database superuser after the migrations, then set the password at the prompt:
+
+```
+psql "<owner connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_sandbox_role.sql
+```
+
+The cap (`GRADING_SANDBOX_MAX_CONCURRENT` in the design, default 2) and the lease length (120 s) are
+kept in the database, not in the environment. The owner changes them with
+`UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120;`. A cap of 0 stops all claims.
+Undo: `db/grading_sandbox_role_undo.sql`, then `python -m db_migrate down grading`.
 
 ## Tests
 

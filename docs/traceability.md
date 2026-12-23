@@ -3821,9 +3821,7 @@ A hosted call is refused before it is sent when the recorded hosted spend, the c
 this call can cost (its ceiling: the bytes of the text the transports send, a framing allowance and the output limit, priced) would pass `MODEL_BUDGET_USD`; a local or fake call is
 never checked. A hosted call's cost is what the transport reports, else the token counts times `MODEL_PRICE_INPUT_USD_PER_M` and
 `MODEL_PRICE_OUTPUT_USD_PER_M`; a hosted call with no cost is an error, never 0. No contract changes (`cost_estimate` was already an
-optional number in US dollars, decision 0001 #2). **Part 2** (a separate pull request): the `shared` migration with the
-`SECURITY DEFINER` function that sums the spend, the PostgreSQL spend source, the `grading_app` grant, and the Grading worker and
-`model-bench` using the guard. Until part 2 is merged, no service has a spend source and a hosted call is refused.
+optional number in US dollars, decision 0001 #2). **Part 2** is the next section (the database side). Until part 2 is merged, no service has a spend source and a hosted call is refused.
 Tests in `libs/model_interface/tests/test_budget.py`.
 
 | What is checked | Requirement | Test |
@@ -3850,6 +3848,38 @@ running a call; a reservation in the database is a later change. The 1024-token 
 **Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
 on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
 paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+
+## Model interface: the hosted spending-cap guard, part 2 of 2, the database side (FR-M-03, FR-M-01; PRD A15.5; design §4.2), Release 4
+
+Shared migration `0004_hosted_spend` adds `shared.hosted_spend_usd()`: the sum of `cost_estimate` over every recorded hosted attempt
+(failed ones too; an unknown cost adds nothing), `STABLE`, `SECURITY DEFINER` with a fixed `search_path`, `EXECUTE` revoked from
+`PUBLIC`. A second function, `shared.hosted_unreconciled_attempts()`, counts hosted attempts logged with an unknown cost since the last row in
+`shared.hosted_reconciliation` (a table services cannot touch; an operator adds a row after comparing those attempts with the provider's bill).
+`PostgresSpendSource` asks that first and refuses every hosted call (`UnreconciledSpend`, nothing sent) while the count is above 0 (review by shraddha0103
+on #586); it reads the sum and **fails closed** (`SpendUnavailable`, nothing sent). `grading_app` gets `EXECUTE` on that
+two functions (role file and its undo); it still cannot read `cost_estimate`. The Grading draft worker and the bench set the source;
+`grading.worker draft --check` with the hosted provider asks for the grant. No contract changes. Owner: Module 3, which also owns
+`shared.model_calls`. Video's role has no grant yet (a hosted call there is refused). Tests: `libs/model_interface/tests/test_postgres_spend.py`,
+`test_spend_db.py` (PostgreSQL 16, skipped without `TEST_DATABASE_URL`), `modules/grading/tests/test_spend_wiring.py`, and the role tests.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The source calls the one function and returns dollars as a float; zero is zero | FR-M-03 | `test_it_calls_the_one_function_and_returns_dollars_as_a_float`, `test_zero_spend_is_zero` |
+| A failing read, or an answer that is not a spend, refuses the call; the error holds no database text | A15.5 | `test_a_failing_read_raises_spend_unavailable_with_no_database_text`, `test_an_answer_that_is_not_a_spend_is_refused_not_trusted`, `test_a_call_is_not_sent_when_the_spend_cannot_be_read` |
+| The migration goes up, down and up; the function is `SECURITY DEFINER` with a fixed search path | OPS-07 | `test_the_migration_goes_up_down_and_up_again`, `test_the_function_runs_with_the_owners_rights_and_a_fixed_search_path` |
+| Only hosted rows are summed; failed billed attempts count; unknown cost adds nothing; empty is 0 | A15.5 | `test_only_hosted_rows_are_summed`, `test_a_failed_attempt_that_was_billed_counts`, `test_a_hosted_row_with_unknown_cost_adds_nothing`, `test_an_empty_log_is_zero_spend` |
+| A granted role gets the sum and still cannot read costs or update rows; an ungranted role cannot call it | Design §5.3 | `test_a_granted_role_gets_the_sum_but_still_cannot_read_the_costs`, `test_a_role_without_the_grant_cannot_call_it` |
+| End to end on PostgreSQL: refused at the cap with nothing sent; under the cap sent and its cost counts next time | A15.5 | `test_a_hosted_call_is_refused_once_the_recorded_spend_reaches_the_cap`, `test_a_hosted_call_under_the_cap_is_sent_and_its_cost_counts_next_time` |
+| The role holds exactly two function grants (the sum and the unknown-cost count), PUBLIC none; the real role reads the sum, not the costs; `--check` fails when either function is not granted and names both | Design §5.3 | `test_the_two_functions_the_role_may_call_are_the_hosted_spend_sum_and_its_unknown_cost_count`, `test_the_catalogue_holds_exactly_the_reviewed_privileges`, `test_the_hosted_draft_check_asks_for_the_spend_function_and_the_role_can_read_the_sum`, `test_the_hosted_draft_check_fails_when_either_spend_function_is_not_granted` |
+| Unknown-cost hosted attempts are counted since the last reconciliation; while any is unreconciled every hosted call is refused before it is sent; a reconciliation clears older ones only; services cannot write or read the table | A15.5, design §4.2 | `test_no_unknown_cost_attempts_is_zero`, `test_only_hosted_rows_with_no_cost_are_counted`, `test_the_guard_refuses_every_call_while_an_unknown_cost_attempt_is_unreconciled`, `test_a_reconciliation_lets_calls_through_again_and_only_older_attempts_are_cleared`, `test_a_service_role_cannot_write_or_read_the_reconciliation_table`, `test_the_count_function_is_security_definer_and_not_callable_without_the_grant`, `test_unreconciled_unknown_cost_attempts_refuse_the_call_and_nothing_is_sent`, `test_a_count_that_is_not_a_count_is_refused_not_trusted` |
+| The draft worker and the bench set the source; a database that is down sets nothing | FR-M-03 | `test_spend_wiring.py` |
+
+**Verified on a laptop, 22 Dec 2026**, on top of #586 as merged (PostgreSQL 16 in a throwaway container, Python 3.14): `libs` and `modules/grading`
+plus the repository-rule tests, 8,624 passed, 6 skipped; the one failure is the Windows file-name check in `libs/contracts` that also fails on `main`.
+`ruff` clean; `mypy --strict` clean in the files of the guard. **NOT VERIFIED:** on the lab database (apply `0004`, then the role file);
+with a real provider and key; Video's account. **Known limits:** the total is a lower bound when a hosted attempt has an unknown cost, which is why such attempts block calls until reconciled; a reconciliation is a manual row, with no command yet;
+no time window; the check adds the call's own worst case and the in-process holds (part 1), so only calls running in other
+processes can pass the cap, by up to one worst case each.
 
 ## LTI gateway: the `shared.course_link` writer (decision 0015 item 5, B3 ADR §13 and §14.2), Release 1
 
@@ -3938,3 +3968,18 @@ design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | PRD OPS-05 exit status: 0 all pass, 1 any fail or error, 2 wrong command; a folder that cannot be listed is an error | `test_the_exit_status_says_whether_every_check_passed`, `test_a_folder_that_cannot_be_listed_is_an_error`, `test_a_readme_that_cannot_be_examined_is_an_error`, `test_a_folder_that_cannot_be_examined_is_a_usage_error` |
 | Command output and exit codes | `test_the_command_prints_one_json_result`, `test_the_command_exits_2_when_the_folder_is_missing` |
+
+## FR-G-02 (part): sandbox database functions, claim and extend (design 9.2.6, row 18)
+
+Tests in `modules/grading/tests/test_grading_sandbox_claim_postgres.py` (PostgreSQL 16, CI's `database`
+job). **FR-G-02 is not complete** and T54 is only partly covered: no submit function, worker or network
+route yet, and the independent review (Q30, Q64) has not happened.
+
+| Requirement | Tests |
+|---|---|
+| The sandbox role reaches no table | `test_the_sandbox_role_has_no_table_access` |
+| Claim: the oldest due `check` job under a random token | `test_a_claim_leases_the_oldest_check_job_under_a_token`, `test_only_check_jobs_are_given_out` |
+| Claim cap, also with two sessions, rollback or another isolation level | `test_the_cap_holds_and_an_expired_lease_frees_its_place`, `test_two_sessions_cannot_both_take_the_last_place`, `test_a_rolled_back_claim_gives_the_same_job_again`, `test_a_claim_outside_read_committed_is_refused` |
+| Only the holder extends a live lease | `test_only_the_holder_extends_a_live_lease` |
+| No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
+| Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |

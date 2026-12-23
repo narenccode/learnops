@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLE_SQL = (ROOT / "db" / "grading_app_role.sql").read_text(encoding="utf-8")
 UNDO_SQL = (ROOT / "db" / "grading_app_role_undo.sql").read_text(encoding="utf-8")
 GRANT = re.compile(r"^GRANT (.+) ON (?:SCHEMA )?([a-z_.]+) TO grading_app;$")
+FUNCTION_GRANT = re.compile(
+    r"^GRANT EXECUTE ON FUNCTION ([a-z_.]+\(\)) TO grading_app;$"
+)
 
 
 def code(text: str) -> str:
@@ -21,11 +24,19 @@ def code(text: str) -> str:
 def grants() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for line in code(ROLE_SQL).splitlines():
-        if line.startswith("GRANT"):
+        if line.startswith("GRANT") and not FUNCTION_GRANT.match(line):
             match = GRANT.match(line)
             assert match, f"one grant per line, to grading_app only: {line}"
             found.setdefault(match.group(2), []).append(match.group(1))
     return found
+
+
+def function_grants() -> list[str]:
+    return [
+        m.group(1)
+        for line in code(ROLE_SQL).splitlines()
+        if (m := FUNCTION_GRANT.match(line))
+    ]
 
 
 def not_granted_yet() -> set[str]:
@@ -75,6 +86,26 @@ def test_nothing_forbidden_is_granted() -> None:
     }  # retention, and the fetch replacing a course's saved assignment list
     # A confirmation is added once and never changed or deleted by the role.
     assert table_grants["grading.assignment_key"] == ["SELECT, INSERT"]
+
+
+def test_the_two_functions_the_role_may_call_are_the_hosted_spend_sum_and_its_unknown_cost_count() -> (
+    None
+):
+    # The budget guard (design §4.2) reads the spend through it; the role cannot read the costs itself.
+    assert function_grants() == [
+        "shared.hosted_spend_usd()",
+        "shared.hosted_unreconciled_attempts()",
+    ]
+    assert "REVOKE ALL ON FUNCTION shared.hosted_spend_usd() FROM grading_app;" in code(
+        ROLE_SQL
+    )
+    assert (
+        "REVOKE ALL ON FUNCTION shared.hosted_spend_usd() FROM grading_app;" in UNDO_SQL
+    )
+    assert (
+        "REVOKE ALL ON FUNCTION shared.hosted_unreconciled_attempts() FROM grading_app;"
+        in UNDO_SQL
+    )
 
 
 def test_the_role_can_log_in_and_nothing_more() -> None:
