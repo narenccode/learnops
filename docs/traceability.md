@@ -1221,7 +1221,7 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
 **Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the normalisation rules and the WER target are not decided, and ADR 0002 (T8) is not approved.
+the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; the owner and peer confirm its spoken-form conventions.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -1232,12 +1232,14 @@ the normalisation rules and the WER target are not decided, and ADR 0002 (T8) is
 | B5.4 JSON transcripts are read in order of `start`; an empty hypothesis is all deletions with a warning; an empty reference is refused | PRD B5.4 | `test_out_of_order_segments_are_sorted_by_start`, `test_segments_need_numeric_start_and_string_text`, `test_an_empty_hypothesis_is_all_deletions_with_a_warning`, `test_an_empty_reference_is_still_refused`, `test_cli_shows_the_empty_hypothesis_warning` |
 | The report escapes pipe characters and newlines in table cells; the CLI prints a message, not a traceback, when no reference words remain | UI-05 | `test_report_escapes_table_cells`, `test_cli_prints_a_message_not_a_traceback_when_a_normaliser_empties_the_reference` |
 | Reports say synthetic or official, and keep target and acceptance PENDING | G-6, App-C 7 | `test_a_valid_synthetic_run_loads_and_reports` |
+| `official-v1` normalises both sides alike; a digit form the conventions do not name is left as written | ADR 0002 section 7.7 | `test_official_v1_conventions`, `test_other_digit_forms_are_left_as_written`, `test_both_sides_are_normalised_alike` |
+| The report lists left-over digit forms with the errors they cause, gives a repeatable 95% interval over lectures, and names what it did not compute | ADR 0002 sections 7.3 and 7.7 | `test_errors_caused_by_leftover_forms_are_counted_apart`, `test_interval_is_repeatable_and_holds_the_pooled_wer`, `test_interval_needs_two_lectures`, `test_report_states_what_was_and_was_not_computed` |
 
 ### Not verified
 
 - Any speech model's accuracy; the synthetic tests use made-up text only.
 - That an approval cited in an official run exists (a reviewer checks it).
-- Text normalisation, confidence intervals, timing accuracy and speed: not decided, not built.
+- The Whisper-normaliser figure, WER with and without domain terms, timing accuracy and speed: not built.
 
 ## Video lesson processor demo (`modules/video/demo/lesson_processor`), partial and local only
 

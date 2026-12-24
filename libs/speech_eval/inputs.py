@@ -62,9 +62,10 @@ APPROVAL_FIELDS = (
     "speech_engine_confirmed",
     "audio_use_permitted",
 )
-# Normalisers the guide has approved for an official run. None yet: the rules are decided with the
-# first baseline run (App-C 7). Adding a name here needs that decision, cited in the PR.
-OFFICIAL_NORMALISERS: frozenset[str] = frozenset()
+# Normalisers approved for an official run. Adding a name needs the decision, cited in the PR.
+# official-v1: decision 0002 section 7.7; the guide accepted the method on Issue #112 (23 December
+# 2026), and the owner and peer confirm the spoken-form conventions in review.
+OFFICIAL_NORMALISERS: frozenset[str] = frozenset({"official-v1"})
 # PRD B8.5 and decision 0004: five lectures stay mandatory; the guide's temporary exceptions (four
 # lectures, no 1800 s total) are for interim demonstration and testing, not for an official run.
 MIN_OFFICIAL_LECTURES = 5
@@ -318,8 +319,8 @@ def load_run(description: Path, repo_root: Path | None = None) -> EvalRun:
         _check_date(result.run.get("date"), errors)
         if normaliser not in OFFICIAL_NORMALISERS:
             errors.append(
-                "official run: no normaliser is approved yet (rules are decided with the first "
-                "baseline run, App-C 7)"
+                f"official run: the normaliser must be one of {sorted(OFFICIAL_NORMALISERS)} "
+                "(decision 0002 section 7.7)"
             )
         root = repo_root or Path(__file__).resolve().parents[2]
         result.dataset_status = dataset_status(root)
