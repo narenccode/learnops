@@ -29,9 +29,12 @@
 2. **Media signing is `none`:** anyone who knows or guesses a media path can open the file (design section 9).
 3. **The speech and model services have no sign-in.** Their protection is an internal network that only the worker shares, with no published port.
 4. **`video-upload-hooks` must never be published.** It publishes no port in `compose.yaml`; its finish and stop calls carry no session.
-5. **Database permissions:** the account and grants in the README are read from the code and not tried. On the lab, a
-   database Compose file was readable by other users until 22 December; whether to change the password is for the Video
-   owner and peer to decide.
+5. **Database permissions:** the account and grants in the README are read from the code and not tried. On the lab, the
+   database Compose file holds the password of the database account in use. It was readable by other users on that server
+   until 22 December, and the password had also appeared in two screenshots (issue 112). **Done:** the file is now `chmod 600`.
+   **Not done:** the password has not been changed, and whether anyone read it is not known. This is an open risk, not an
+   accepted one. The Video owner and peer decide; the guide suggested changing it now if the same password opens anything
+   else (issue 112, 23 December).
 6. **Not checked at all:** rate limits and a penetration test.
 
 Also in place: programs are started as argument lists with a time limit, never through a shell; each job step receives only
