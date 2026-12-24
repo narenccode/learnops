@@ -5,9 +5,9 @@ total errors over all lectures divided by the total reference words (not the mea
 per-lecture WERs). Only the total error count is the metric: when several alignments are equally
 good, the split into S/D/I may differ between implementations.
 
-Text normalisation is NOT decided yet (testdata/b8-5-lecture-videos/README.md: "decided with the
-first baseline run, App-C 7"). The only normaliser here is `unnormalised-whitespace` (split on
-whitespace; case and punctuation kept). It is for software tests, not for an official result.
+`official-v1` (decision 0002 section 7.7, speech_eval/normalise.py) is the only normaliser for an
+official result. `unnormalised-whitespace` (split on whitespace; case and punctuation kept) is for
+software tests.
 """
 
 from __future__ import annotations
@@ -15,8 +15,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from speech_eval.normalise import official_v1
+from speech_eval.stats import Leftover, leftover_errors
+
 NORMALISERS: dict[str, Callable[[str], list[str]]] = {
     "unnormalised-whitespace": lambda text: text.split(),
+    "official-v1": official_v1,
 }
 
 # Pure-Python edit distance is O(n*m). Refuse inputs that would take minutes, with a clear message.
@@ -46,6 +50,7 @@ class LectureResult:
     lecture_id: str
     counts: EditCounts
     hypothesis_words: int
+    leftover: Leftover | None = None  # only for official-v1
 
 
 @dataclass(frozen=True)
@@ -106,5 +111,7 @@ def evaluate(
     results = []
     for lecture_id, ref_text, hyp_text in pairs:
         ref, hyp = tokenise(ref_text), tokenise(hyp_text)
-        results.append(LectureResult(lecture_id, edit_counts(ref, hyp), len(hyp)))
+        counts = edit_counts(ref, hyp)  # first: it refuses oversized inputs
+        leftover = leftover_errors(ref, hyp) if normaliser == "official-v1" else None
+        results.append(LectureResult(lecture_id, counts, len(hyp), leftover))
     return RunResult(tuple(results))
