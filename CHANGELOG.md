@@ -84,7 +84,7 @@ merged, not accepted: the state of each requirement and criterion is in `docs/re
   place and fix. No Studio package upload and no role-test results yet.
 - **One client id per tool** in the gateway, and an optional writer of `shared.course_link` (off by default).
 - **`libs/lti`, `libs/gateway_session`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway
-  with server-side sessions. Launches from the live lab Moodle were checked on 17 and 18 December: a mentor is accepted, a learner is refused.
+  with server-side sessions. Launches from the live lab Moodle were checked on 17, 18, 21 and 22 December: a mentor is accepted, a learner is refused.
 - **Shared database** (OPS-07): a reversible migration runner, `shared.course_link` and `shared.audit_log`,
   and `libs/audit_log` to write an entry (OPS-06).
 
