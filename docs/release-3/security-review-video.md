@@ -35,8 +35,11 @@
    password had also appeared in two screenshots (issue 112). **Done:** the file is `chmod 600`, and the owner account's
    password was changed on 24 December. Checked: the old password, taken from the database container's settings, worked
    before the change and is refused after it. None of the module containers connects as that account, so no service was
-   updated or restarted. The file still holds the old, dead password. **Not known:** whether anyone used the old password
-   before the change, and whether the screenshots also showed Video's own account password.
+   updated or restarted. The file still holds the old, dead password. Video's own
+   account (`video`) password was also changed on 24 December, whether or not the screenshots showed it: the old one is
+   refused, the new one is accepted, the four Video containers that use it were restarted, and the lesson list loads from
+   the database. No other module uses that account. **Not known:** whether anyone used either old password before the
+   changes.
 6. **Not checked at all:** rate limits and a penetration test.
 
 Also in place: programs are started as argument lists with a time limit, never through a shell; each job step receives only
