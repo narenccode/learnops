@@ -278,3 +278,10 @@ def test_a_path_the_console_cannot_show_does_not_crash() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith(b"Dry run:")
+
+
+def test_the_command_starts_from_the_shallow_layout_of_the_image() -> None:
+    from checker.config import repository_root
+
+    assert repository_root("/app/checker/accounts.py").name == "app"
+    assert (repository_root(__file__) / "modules" / "checker").is_dir()

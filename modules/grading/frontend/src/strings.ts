@@ -152,6 +152,32 @@ export const strings = {
   bulkSimilar: (n: number) =>
     `${n} of them ${n === 1 ? "has" : "have"} a similarity flag nobody has looked at yet: open ${n === 1 ? "it" : "them"} and acknowledge the flag first.`,
 
+  // Asking for the approved grades to be written (FR-G-06; design §6.1, §10.1). Nothing is released.
+  writeBulkTitle: "Write approved grades to Moodle",
+  writeBulkIntro:
+    "Send the grades and feedback you have approved to Moodle. They arrive as ready for release: nothing is released, and learners see nothing until you release them in Moodle.",
+  writeBulkStart: "Write approved grades to Moodle…",
+  writeBulkConfirm: "Yes, write them",
+  writeBulkCancel: "Cancel",
+  writeBulkConfirmText:
+    "Write every approved grade of this course to Moodle now? Only submissions where you approved or edited every criterion are sent, as ready for release. Learners see nothing until you release the grades in Moodle, and submissions you have not finished reviewing are left alone.",
+  writeBulkNext:
+    "Open the Status page to follow them: each grade appears in Moodle as ready for release when its write finishes.",
+  writeBulkDone: (queued: number, waiting: number, already: number) =>
+    `Queued ${queued} grade${queued === 1 ? "" : "s"} for writing.` +
+    (waiting > 0
+      ? ` ${waiting} still wait${waiting === 1 ? "s" : ""} for you to finish reviewing.`
+      : "") +
+    (already > 0 ? ` ${already} ${already === 1 ? "was" : "were"} already queued or written.` : ""),
+  writeBulkNone: (waiting: number) =>
+    waiting > 0
+      ? `Nothing was queued: no submission has every criterion approved yet. ${waiting} still wait${waiting === 1 ? "s" : ""} for you to finish reviewing.`
+      : "Nothing was queued: no submission has every criterion approved yet.",
+  writeBulkRefusals: (refused: Record<string, number>) =>
+    `Not queued: ${Object.entries(refused)
+      .map(([code, n]) => `${n} ${code}`)
+      .join(", ")}. Open those submissions and check them in Moodle.`,
+
   // Similarity flags (FR-G-04; PRD C3.11): a prompt to look, never a plagiarism decision.
   writeTitle: "Writing to Moodle",
   writeStatuses: {

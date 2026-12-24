@@ -505,6 +505,40 @@ services:
       retries: 3
     restart: unless-stopped
 
+  checker-web:
+    build:
+      context: .
+      dockerfile: modules/checker/Dockerfile
+    environment:
+      CHECKER_DATABASE_URL: ${CHECKER_DATABASE_URL:-}
+      CHECKER_LTI_GATEWAY_URL: ${CHECKER_LTI_GATEWAY_URL:-}
+      CHECKER_MAX_UPLOAD_MB: ${CHECKER_MAX_UPLOAD_MB:-50}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-}
+      SITE_TIMEZONE: ${SITE_TIMEZONE:-}
+    volumes:
+      - checker-uploads:/srv/learnops-checker
+    ports:
+      # Localhost only: a reverse proxy decides what is public.
+      - "127.0.0.1:${CHECKER_WEB_PORT:-8050}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  checker-worker:
+    build:
+      context: .
+      dockerfile: modules/checker/Dockerfile
+    command: ["python", "-m", "checker.worker"]
+    environment:
+      CHECKER_DATABASE_URL: ${CHECKER_DATABASE_URL:-}
+      SITE_TIMEZONE: ${SITE_TIMEZONE:-}
+    volumes:
+      - checker-uploads:/srv/learnops-checker
+    restart: unless-stopped
+
 networks:
   # No route out of the VM, and no other service on it (decision 0031, gate 3).
   video-speech:
@@ -517,3 +551,5 @@ networks:
 volumes:
   # Package zips and built .mbz files; `docker compose down` keeps it, `down -v` deletes it.
   studio-packages:
+  # Backups waiting to be checked; each is deleted after its check.
+  checker-uploads:
