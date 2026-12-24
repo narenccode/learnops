@@ -15,7 +15,7 @@ Sources:
 - Reviewer: shraddha0103, alternate named by the guide ([issue 112, comment 7990322355](https://github.com/narenccode/learnops/issues/112#issuecomment-7990322355)); part one was looked at with Harshitha beside the reviewer
 - Design revision / commit: `c8fc91e1`
 - Dedicated sandbox VM: provided; inspected on 24 December 2026 through a read-only reviewer account (not in the docker or sudo group). Host details are not written here.
-- Pinned Docker version: not approved yet. Installed: Docker 29.9.3 (server commit 70efc0e, built 3 November 2026), containerd 2.4.3, runc 1.5.3.
+- Pinned Docker version: 29.9.3 with the packages held, approved by the guide ([issue 112, comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)). Installed: Docker 29.9.3 (server commit 70efc0e, built 3 November 2026), containerd 2.4.3, runc 1.5.3.
 - Approved Git source / destination list: pending (Q69).
 - Evidence location: command output was read during the session and is not committed. Use sanitized evidence only. Do not put credentials, learner data, private repository URLs, or secrets here.
 - Overall status: **NOT CLEARED** for learner code (part two is not done)
@@ -53,7 +53,7 @@ Record the evidence reference and result for every Q64 item. Redact addresses wh
 | Firewall | Deny-by-default rules and only the reviewed routes | Pending | IPv4 and IPv6 default DROP. Clone network: TCP 443 to one destination only. Host outbound: loopback, replies, TCP 443 to that destination. No rule for the database port, DNS resolver or time server. See the finding below. |
 | Docker API | Local socket only; no remote API and no socket mounted in a container | Pass | Unix socket only (`root:docker`, 0660); no Docker network listener; no containers, so no socket mounted. |
 | Daemon settings | Effective settings match §9.2.1, including cgroups, user namespaces, ICC, no-new-privileges, IPv6 and socket access | Pass | userns-remap, icc off, no-new-privileges, IPv6 and ip6tables off, log driver none, live-restore off, cgroup v2, seccomp, AppArmor. Host IPv6 disabled, no IPv6 address or TCP listener, chrony command port IPv4 only. Time sync **not passed**: chrony reports not synchronised. |
-| Pinned Docker version | Exact version/build recorded and used for configuration review and later tests | Pending | 29.9.3 installed, packages held (Harshitha). Not an approved pin; the question is with the guide. |
+| Pinned Docker version | Exact version/build recorded and used for configuration review and later tests | Pass | 29.9.3 installed, packages held (Harshitha). Approved by the guide as the pin for the review and the tests; any change of version is a new decision for the guide. |
 | Image identity | Reviewed image digest matches the digest list | Blocked | No images on the VM and no digest list. |
 | Test boundary | The selected tests can run only on this dedicated VM with fictional/malicious test repositories; no learner code is used | Pending | The test plan limits the tests to this VM with test repositories. The tests and repositories are not written. |
 
@@ -69,6 +69,8 @@ Use this sequence so the authorization boundary is auditable:
 6. Confirm the test plan covers only the Q64 list and uses fictional or malicious test repositories.
 7. Akshita records the part-one outcome and reviewed commit below.
 8. Only the exact restricted authorization outcome permits the listed security tests to start.
+
+Part one may be signed with open conditions, as the guide allowed ([issue 112, comment 7973518460](https://github.com/narenccode/learnops/issues/112#issuecomment-7973518460)), and each open condition blocks only the tests it names.
 
 A desk review can be reported while VM details are pending, but it is not a part-one pass and does not authorize tests.
 
@@ -96,12 +98,12 @@ The VM clock is not synchronised, so times from this session are not exact.
 
 ### Part-one open conditions
 
-The guide said a reviewer's conditions go on the sign-off as open items ([issue 112, comment 7973518460](https://github.com/narenccode/learnops/issues/112#issuecomment-7973518460)). Part one is signed on that basis, although rows above are still Pending or Blocked and the readiness sequence says a pending item blocks it. Each condition must be met before the tests it names.
+The guide accepts this record as sign-off 1 under Q64 ([comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)). The guide said a reviewer's conditions go on the sign-off as open items ([issue 112, comment 7973518460](https://github.com/narenccode/learnops/issues/112#issuecomment-7973518460)). Part one is signed on that basis, although rows above are still Pending or Blocked. Each condition must be met before the tests it names.
 
 | # | Condition | Before |
 |---|---|---|
 | 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run |
-| 2 | Docker version approved by the guide | any test run |
+| 2 | Docker version approved by the guide | any test run. Met: guide, 24 December 2026 ([comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)) |
 | 3 | Images built and an approved digest list; the reviewer rechecks them | any container test |
 | 4 | DNS resolver rule set up | any clone or network test |
 | 5 | Database route installed and reviewed | any database test |
