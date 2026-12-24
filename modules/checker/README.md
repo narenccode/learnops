@@ -20,7 +20,7 @@ is not seen.
 
 `checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
 `not checked` are both counted, and only an error finding gives exit code `1`. `checker check` prints it;
-there is no web report yet.
+the mentor page shows the same findings.
 
 ## Install
 
@@ -49,7 +49,8 @@ PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 
 ## Configure
 
-No environment variable is read yet. Every command takes (PRD OPS-05):
+`check` needs `SITE_TIMEZONE`; the settings of the other commands are named in their sections and in
+`.env.example`. Every command takes (PRD OPS-05):
 
 - `--dry-run`: print what would be done; read no input and change nothing. Exit `0`.
 - `--check`: read-only status; exit `0` = OK, `1` = problems found, `2` = error. Until a command is built it exits `2`.
@@ -71,7 +72,7 @@ than 64 KiB is refused.
 
 ## Role tests (FR-C-06)
 
-Needs the three test accounts above, and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
+Needs the three [test accounts](#test-accounts-fr-c-06), and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
 
 ```
 PYTHONPATH=modules/checker python -m checker roles --expectations modules/checker/expectations/b8-2-sample-course.yaml --dry-run
@@ -188,12 +189,13 @@ Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, 
 `X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
 an hour old and no waiting run names it. Nothing limits how many uploads a course may have
 waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
-the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
+the process. The page is described under [Mentor page](#mentor-page-fr-c-09). Not built: package zip uploads,
+role-test results, the reference model for CK-07.
 
 ## Stored runs
 
-`checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
-command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m db_migrate up`
+`checker.runs` keeps check runs in the `checker` schema; the mentor web API and the worker use it (FR-C-09).
+Create the table with `PYTHONPATH=libs python -m db_migrate up`
 (`libs/db_migrate`). `python -m db_migrate down checker` removes it **and every stored run**.
 
 ## Undo
