@@ -1,6 +1,6 @@
 # Grading sandbox independent review
 
-**Status: draft; review not started.** This document is the sign-off checklist for the Q30/Q64 review. It does not itself approve the design, authorize a test, or clear the sandbox for learner code.
+**Status: part one signed on 24 December 2026 with open conditions; part two not started.** This document is the sign-off checklist for the Q30/Q64 review. It does not itself approve the design, authorize a test, or clear the sandbox for learner code.
 
 **Independent reviewer:** Akshita (Student 1, Course Studio), named by the guide and accepted by Akshita. She is outside Module 3 and owns no grading paths. This is an independent review, not code-owner approval.
 
@@ -12,13 +12,13 @@ Sources:
 
 ## Review record
 
-- Reviewer: Akshita21-09
-- Design revision / commit: pending
-- Dedicated sandbox VM: pending; the guide provides the host details when Release 4 needs them (Q23).
-- Pinned Docker version: pending; record the exact version and build.
+- Reviewer: shraddha0103, alternate named by the guide ([issue 112, comment 7990322355](https://github.com/narenccode/learnops/issues/112#issuecomment-7990322355)); part one was looked at with Harshitha beside the reviewer
+- Design revision / commit: `c8fc91e1`
+- Dedicated sandbox VM: provided; inspected on 24 December 2026 through a read-only reviewer account (not in the docker or sudo group). Host details are not written here.
+- Pinned Docker version: not approved yet. Installed: Docker 29.9.3 (server commit 70efc0e, built 3 November 2026), containerd 2.4.3, runc 1.5.3.
 - Approved Git source / destination list: pending (Q69).
-- Evidence location: pending; use sanitized evidence only. Do not put credentials, learner data, private repository URLs, or secrets here.
-- Overall status: **NOT CLEARED**
+- Evidence location: command output was read during the session and is not committed. Use sanitized evidence only. Do not put credentials, learner data, private repository URLs, or secrets here.
+- Overall status: **NOT CLEARED** for learner code (part two is not done)
 
 The review has two separately recorded parts. Part one covers the design and the actual configuration on the dedicated sandbox VM. Part two covers the results from the authorized security tests. Do not run any test listed here until part one is signed. Do not run real learner code until part two is signed.
 
@@ -30,18 +30,18 @@ Akshita reviews every §9.2 subsection against the proposed implementation, conf
 
 | Design section | Review evidence | Result | Reviewer notes |
 |---|---|---|---|
-| §9.2.1 Host | Dedicated host inventory, isolation from other LearnOps services, swap, Docker socket, daemon configuration, patching and image digest process | Pending | |
-| §9.2.2 Submission lifecycle | Job claim, clone, host-side check that the execution container has no network, checks, result collection and destruction | Pending | |
-| §9.2.3 Container settings | Exact image and effective security, identity and resource settings | Pending | |
-| §9.2.4 Network | Firewall rules, approved clone destinations, database route, IPv4/IPv6 behavior and the execution container without a network | Pending | |
-| §9.2.5 Limits and timeouts | CPU, memory, process, storage, output and wall-clock limits; enforcement | Pending | |
-| §9.2.6 Results and database access | Restricted functions, lease-token checks, result validation and audit path | Pending | |
-| §9.2.7 Cleanup and recovery | Container/volume cleanup, interrupted-worker recovery, retries and orphan handling | Pending | |
-| §9.2.8 Threat model | Threats, attacker capabilities, controls and assumptions | Pending | |
-| §9.2.9 Residual risk | Remaining risks and the boundary of v1 claims | Pending | |
-| §9.2.10 Logging and learner data | Redaction, minimization, retention and host-side artifacts | Pending | |
-| §9.2.11 Operational dependencies | Host, database, Git source, image distribution and operational ownership | Pending | |
-| §9.2.12 Dependency policy | Pre-baked dependencies, no package mirror in v1, missing-dependency behavior | Pending | |
+| §9.2.1 Host | Dedicated host inventory, isolation from other LearnOps services, swap, Docker socket, daemon configuration, patching and image digest process | Pending | Host settings inspected and match the design. Open: time sync, patch schedule (no patch source is reachable now), images and digest list. |
+| §9.2.2 Submission lifecycle | Job claim, clone, host-side check that the execution container has no network, checks, result collection and destruction | Pending | Sound on paper: learner code runs only in a container that never had a network. Not seen running. Open: the volume helper with higher rights (Q59). |
+| §9.2.3 Container settings | Exact image and effective security, identity and resource settings | Pending | Daemon defaults match. Per-run settings and images are not built, so not checked. |
+| §9.2.4 Network | Firewall rules, approved clone destinations, database route, IPv4/IPv6 behavior and the execution container without a network | Pending | Firewall rules match after the `docker0` fix below. Open: DNS resolver, reboot check. No network test run. |
+| §9.2.5 Limits and timeouts | CPU, memory, process, storage, output and wall-clock limits; enforcement | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
+| §9.2.6 Results and database access | Restricted functions, lease-token checks, result validation and audit path | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
+| §9.2.7 Cleanup and recovery | Container/volume cleanup, interrupted-worker recovery, retries and orphan handling | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
+| §9.2.8 Threat model | Threats, attacker capabilities, controls and assumptions | Pending | Threats stated clearly. |
+| §9.2.9 Residual risk | Remaining risks and the boundary of v1 claims | Pending | Stated clearly. The database-route risk is not accepted or closed here: it depends on T54 and a review of the route once installed. |
+| §9.2.10 Logging and learner data | Redaction, minimization, retention and host-side artifacts | Pending | Docker logging is off. Worker logging is not built. |
+| §9.2.11 Operational dependencies | Host, database, Git source, image distribution and operational ownership | Pending | Open: time source, code server reachability (not tested from the VM), patch schedule. |
+| §9.2.12 Dependency policy | Pre-baked dependencies, no package mirror in v1, missing-dependency behavior | Pending | Decided in the design. Images are not built. |
 
 ### B. Dedicated VM configuration review
 
@@ -49,13 +49,13 @@ Record the evidence reference and result for every Q64 item. Redact addresses wh
 
 | Q64 control | Evidence to inspect on the dedicated VM | Result | Reviewer notes |
 |---|---|---|---|
-| Dedicated host boundary | Host service inventory shows no other LearnOps service | Pending | |
-| Firewall | Deny-by-default rules and only the reviewed routes | Pending | |
-| Docker API | Local socket only; no remote API and no socket mounted in a container | Pending | |
-| Daemon settings | Effective settings match §9.2.1, including cgroups, user namespaces, ICC, no-new-privileges, IPv6 and socket access | Pending | |
-| Pinned Docker version | Exact version/build recorded and used for configuration review and later tests | Pending | |
-| Image identity | Reviewed image digest matches the digest list | Pending | |
-| Test boundary | The selected tests can run only on this dedicated VM with fictional/malicious test repositories; no learner code is used | Pending | |
+| Dedicated host boundary | Host service inventory shows no other LearnOps service | Pass | Running services are system services, Docker, containerd and SSH. No containers. TCP listeners: SSH and the local DNS resolver. Swap off. VM: 6 CPUs, 7.75 GiB. |
+| Firewall | Deny-by-default rules and only the reviewed routes | Pending | IPv4 and IPv6 default DROP. Clone network: TCP 443 to one destination only. Host outbound: loopback, replies, TCP 443 to that destination. No rule for the database port, DNS resolver or time server. See the finding below. |
+| Docker API | Local socket only; no remote API and no socket mounted in a container | Pass | Unix socket only (`root:docker`, 0660); no Docker network listener; no containers, so no socket mounted. |
+| Daemon settings | Effective settings match §9.2.1, including cgroups, user namespaces, ICC, no-new-privileges, IPv6 and socket access | Pass | userns-remap, icc off, no-new-privileges, IPv6 and ip6tables off, log driver none, live-restore off, cgroup v2, seccomp, AppArmor. Host IPv6 disabled, no IPv6 address or TCP listener, chrony command port IPv4 only. Time sync **not passed**: chrony reports not synchronised. |
+| Pinned Docker version | Exact version/build recorded and used for configuration review and later tests | Pending | 29.9.3 installed, packages held (Harshitha). Not an approved pin; the question is with the guide. |
+| Image identity | Reviewed image digest matches the digest list | Blocked | No images on the VM and no digest list. |
+| Test boundary | The selected tests can run only on this dedicated VM with fictional/malicious test repositories; no learner code is used | Pending | The test plan limits the tests to this VM with test repositories. The tests and repositories are not written. |
 
 ### Part-one readiness sequence
 
@@ -85,6 +85,33 @@ Use one result label consistently in the tables:
 
 Each evidence reference should identify the sanitized artifact, test ID, host/runtime version and run date. Do not attach learner submissions, credentials, private repository URLs or unredacted network details. Preserve failed results; do not replace them with a later pass without linking both runs.
 
+### Part-one finding and change during the review (24 December 2026)
+
+1. **Found:** `DOCKER-USER` dropped only the clone network, and `DOCKER-FORWARD` accepted traffic leaving `docker0`. From the rules, a container on the default network could forward anywhere.
+2. **Changed by Harshitha during the review:** a final drop rule was added to `DOCKER-USER` and saved.
+3. **Rechecked:** the rule is present in the running firewall. Not tested after a reboot or with a container.
+4. A safety-net reload also dropped the reviewer's unsaved inbound SSH rule; Harshitha added it back. Running and saved rules can differ.
+
+The VM clock is not synchronised, so times from this session are not exact.
+
+### Part-one open conditions
+
+The guide said a reviewer's conditions go on the sign-off as open items ([issue 112, comment 7973518460](https://github.com/narenccode/learnops/issues/112#issuecomment-7973518460)). Part one is signed on that basis, although rows above are still Pending or Blocked and the readiness sequence says a pending item blocks it. Each condition must be met before the tests it names.
+
+| # | Condition | Before |
+|---|---|---|
+| 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run |
+| 2 | Docker version approved by the guide | any test run |
+| 3 | Images built and an approved digest list; the reviewer rechecks them | any container test |
+| 4 | DNS resolver rule set up | any clone or network test |
+| 5 | Database route installed and reviewed | any database test |
+| 6 | Time sync stays "not passed"; test evidence is marked as from an unsynchronised clock | any test run |
+| 7 | T28 and T55 reworded for the two-container design | any test run. Met: #625, merged 24 December 2026 |
+| 8 | A numbered test (T46) for symlink escape, git-hook payload and writing outside the work directory | any test run. Met: #625, merged 24 December 2026 |
+| 9 | T27 extended so a container on `docker0` reaches nothing | any test run. Met: #625, merged 24 December 2026 |
+
+Also noted, not conditions: no patch schedule is stated (Q63), and the code server was not tested from the VM.
+
 ### C. Part-one decision
 
 Choose one and record the commit, date and reviewer:
@@ -95,9 +122,9 @@ Choose one and record the commit, date and reviewer:
 
 | Decision | Reviewer | Date | Reviewed design commit | Notes / follow-up |
 |---|---|---|---|---|
-| Part one | Pending | Pending | Pending | |
+| **Passed; restricted test authorization granted**, with the open conditions above | shraddha0103 | 24 December 2026 | `c8fc91e1` | Only T27–T32, T43–T55 and T57, on this VM, with test data and malicious test repositories, each after its conditions are met. No learner code. |
 
-No test authorization exists until Akshita records **Passed; restricted test authorization granted** above.
+No test authorization exists until the reviewer (Akshita, or the alternate shraddha0103) records **Passed; restricted test authorization granted** above.
 
 ## Part two — security-test results and final gate
 
