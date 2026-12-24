@@ -29,12 +29,14 @@
 2. **Media signing is `none`:** anyone who knows or guesses a media path can open the file (design section 9).
 3. **The speech and model services have no sign-in.** Their protection is an internal network that only the worker shares, with no published port.
 4. **`video-upload-hooks` must never be published.** It publishes no port in `compose.yaml`; its finish and stop calls carry no session.
-5. **Database permissions:** the account and grants in the README are read from the code and not tried. On the lab, the
-   database Compose file holds the password of the database account in use. It was readable by other users on that server
-   until 22 December, and the password had also appeared in two screenshots (issue 112). **Done:** the file is now `chmod 600`.
-   **Not done:** the password has not been changed, and whether anyone read it is not known. This is an open risk, not an
-   accepted one. The Video owner and peer decide; the guide suggested changing it now if the same password opens anything
-   else (issue 112, 23 December).
+5. **Database permissions:** the account and grants in the README are read from the code and not tried. On the lab, a
+   database Compose file held the password of the database owner account (`learnops`, not the account Video connects with,
+   which has a different password). It was readable by other users on that server until 22 December, and a lab database
+   password had also appeared in two screenshots (issue 112). **Done:** the file is `chmod 600`, and the owner account's
+   password was changed on 24 December. Checked: the old password, taken from the database container's settings, worked
+   before the change and is refused after it. None of the module containers connects as that account, so no service was
+   updated or restarted. The file still holds the old, dead password. **Not known:** whether anyone used the old password
+   before the change, and whether the screenshots also showed Video's own account password.
 6. **Not checked at all:** rate limits and a penetration test.
 
 Also in place: programs are started as argument lists with a time limit, never through a shell; each job step receives only
