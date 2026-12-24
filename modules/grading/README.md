@@ -659,7 +659,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `requested_by` set to the mentor, and moves it to `write_queued`; the jobs and one `write.queue` audit entry
   (ids and counts) are saved together or not at all. It never calls Moodle and never sends a grade (OPS-10):
   the write worker checks every precondition, Moodle's included, before its one call, and nothing is ever
-  released. Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
+  released. **The Submissions page calls this route** with its button "Write approved grades to Moodle…" (it asks
+  first; every sentence is in `frontend/src/strings.ts`). Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
   `run`, `queued`, `jobs`, `waiting` (not yet approved), `already_queued` (the same approval was queued before;
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for

@@ -3738,8 +3738,8 @@ FR-G-06, PRD C3.8, design §6.1, §10.1, SEC-09, UI-05. The submission detail ga
 attempt and whether it can be retried); the page shows it and the button, which posts the retry route of "the
 write retry". Vitest runs against the fake service (made-up data); PostgreSQL 16 tests (skipped without
 `TEST_DATABASE_URL`) cover the field. A deliberate break (the fake offering the button for a grade Moodle
-already holds) failed a test. Not run in the lab. There is still no page button for writing the grades
-(`POST /write`); it is not part of this change.
+already holds) failed a test. Not run in the lab. The page button for writing the grades (`POST /write`) was
+not part of this change; it came later (see "The Submissions page: write the approved grades to Moodle").
 
 | What is checked | Requirement | Test(s) |
 |---|---|---|
@@ -3748,6 +3748,28 @@ already holds) failed a test. Not run in the lab. There is still no page button 
 | No button when Moodle already holds the grade (the mentor confirms it there), or for a written grade; no panel when none was written | B4 R14, FR-G-06 | `retry.test.tsx`: `does not offer it when Moodle already holds the grade...`, `does not offer it for a written grade...` |
 | It asks first and sends nothing until confirmed; confirming posts with the CSRF token and shows the retry waiting | SEC-09, B4 R8, R11 | `retry.test.tsx`: `asks first and sends nothing until the mentor confirms`, `posts with the CSRF token, then shows the retry waiting and no button` |
 | The service's refusal is shown in its own words | UI-05 | `retry.test.tsx`: `shows the service's refusal in its own words when another tab already sent it` |
+
+### The Submissions page: write the approved grades to Moodle (FR-G-06)
+
+FR-G-06, SEC-09, UI-05, PRD A7 rule 5, design §6.1, §10.1. The Submissions page gains the button "Write approved
+grades to Moodle…", which asks first and then posts `POST /api/courses/{course}/write`. The route is unchanged and
+already queues one write job per fully approved, not stale version; it never calls Moodle and never releases a
+grade. Found on the lab on 23 December 2026: the page showed what would be written but no control queued it, so
+the first write was queued with `grading write --approved-only`. Vitest runs against the fake service (made-up
+data), whose new `/write` handler queues the approved rows as the service does. A deliberate break (the page
+posting to a wrong path) failed 7 of the first 9 tests. Not run on the lab yet: the lab must pull `main` and rebuild the
+Grading image for the button to show.
+
+| What is checked | Requirement | Test(s) (`write.test.tsx`) |
+|---|---|---|
+| The page says, before it asks, that the grades arrive as ready for release and that learners see nothing until the mentor releases them in Moodle | PRD A7 rule 5, UI-05 | `says what it sends and that nothing is released, before it asks` |
+| It asks first, and cancelling sends nothing and returns focus to the button | FR-G-06, UI-05 | `asks first, and cancelling sends nothing` |
+| Confirming posts to the course's write route with the CSRF token and no body, and says how many were queued and where to follow them | FR-G-06, SEC-09 | `queues the approved submissions with the CSRF token and says how many` |
+| The list loads again and shows the queued state on a row that was approved | FR-G-06 | `loads the list again and shows the queued state on a row that was approved` |
+| When nothing is ready it says so, and how many still wait for review; a version already queued or written is counted and not called queued | FR-G-06, UI-05 | `says plainly when nothing was ready...`, `counts a submission that was already written...` |
+| Each refusal is shown by its reason and how many | FR-G-06, UI-05 | `names each refusal by its reason and how many` |
+| The service's refusal is shown with its hint, nothing is said to be queued, and the mentor can ask again | UI-05 | `shows the service's refusal with its hint...`, `can be asked again after a refusal` |
+| Keyboard focus is not lost: after a successful write it returns to the button that opened the question, and after a refusal it returns to the confirm button so the mentor can ask again (review of #619) | UI-05, WCAG 2.4.3 | `puts focus back on the button that opened it after a successful write`, `keeps focus on the form, not lost, after a refusal` |
 
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
@@ -3847,7 +3869,9 @@ running a call; a reservation in the database is a later change. The 1024-token 
 **Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
 **Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
 on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
-paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+paid run if the measure is larger. **Measured on 23 Dec 2026** (free key, `gemini-3.5-flash-lite`, two requests): 69 input tokens reported for 370 bytes counted and 847 for 4,214;
+the allowance held and was not raised (README). **NOT VERIFIED:** other models (`gemini-3.8-flash` answered 503, `gemini-2.5-flash` 404);
+no paid call has been made.
 
 ## Model interface: the hosted spending-cap guard, part 2 of 2, the database side (FR-M-03, FR-M-01; PRD A15.5; design §4.2), Release 4
 
@@ -3994,6 +4018,12 @@ complete** and T54 is only partly covered: no worker, network route or draft que
 | Results, README excerpt, fingerprint and one clone audit row (host name only) in one call | `test_results_are_stored_once_and_the_job_is_done` |
 | Only the listed check keys; row, evidence and excerpt limits; refusals audited | `test_a_wrong_call_stores_nothing_and_is_audited` |
 | Only the holder of a live lease; the job's own check run | `test_only_the_holder_of_a_live_lease_can_submit`, `test_a_check_run_of_another_job_is_refused` |
+
+## Video worker settings in Compose (`compose.yaml`), Release 3
+
+| What | Requirement | Tests |
+|---|---|---|
+| `video-worker` gets `FEATURE_SUMMARIES`, `FEATURE_SLIDE_INDEX`, `FEATURE_LOWRES_360P` and `VIDEO_STEP_TIMEOUT_SECONDS` from `.env`, with the code's defaults when unset or empty | FR-V-06, FR-V-07, B6.2, OPS-01 | `modules/video/tests/test_video_compose_flags.py`: `test_the_worker_passes_the_setting_with_the_codes_default` |
 
 ## Course checker mentor page (FR-C-09, part)
 

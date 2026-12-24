@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, getJson, postJson } from "../api";
 import { pageHref, submissionHref } from "../router";
@@ -7,8 +7,9 @@ import type { SubmissionPage, SubmissionRow } from "../types";
 import { Problem } from "./Problem";
 import { useLoad } from "./useLoad";
 
-/** The course's submissions, 50 a page, and approving the unchanged drafts in bulk (design §6.1,
- * PRD C3.4, FR-G-07). The list loads again after a bulk approval, to show the new states. */
+/** The course's submissions, 50 a page, approving the unchanged drafts in bulk, and asking for the approved
+ * grades to be written (design §6.1, PRD C3.4, FR-G-07, FR-G-06). The list loads again after either, to
+ * show the new states. */
 export function SubmissionList({ course, page }: { course: string; page: number }) {
   const [round, setRound] = useState(0);
   const state = useLoad(
@@ -25,6 +26,7 @@ export function SubmissionList({ course, page }: { course: string; page: number 
       <h2 id="submissions-title">{strings.submissionsTitle}</h2>
       <p className="hint">{strings.submissionsIntro}</p>
       <ApproveUnchanged course={course} onDone={() => setRound((n) => n + 1)} />
+      <WriteApproved course={course} onDone={() => setRound((n) => n + 1)} />
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <Problem message={state.message} hint={state.hint} />}
       {state.status === "ready" && <Table data={state.data} />}
@@ -188,5 +190,99 @@ function ApproveUnchanged({ course, onDone }: { course: string; onDone: () => vo
       </p>
       {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
     </div>
+  );
+}
+
+interface Queued {
+  queued: number;
+  waiting: number;
+  already_queued: number;
+  refused: Record<string, number>;
+}
+
+/** Ask for every fully approved submission of the course to be written to Moodle (FR-G-06). The route only
+ * queues the jobs: the write worker checks Moodle again and sends each grade as ready for release, and
+ * nothing here releases a grade. A second, explicit step confirms it. */
+function WriteApproved({ course, onDone }: { course: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const [failure, setFailure] = useState<{ message: string; hint: string } | null>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+
+  // The confirm button is disabled while the request runs, which drops focus: once a refusal is shown
+  // and the button is enabled again, put focus back on it so the mentor can ask again.
+  useEffect(() => {
+    if (failure !== null && !busy) yes.current?.focus();
+  }, [failure, busy]);
+
+  async function write() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      const answer = await postJson<Queued>(`courses/${encodeURIComponent(course)}/write`);
+      const refused = Object.keys(answer.refused).length > 0;
+      const said =
+        answer.queued > 0
+          ? `${strings.writeBulkDone(answer.queued, answer.waiting, answer.already_queued)} ${strings.writeBulkNext}`
+          : strings.writeBulkNone(answer.waiting);
+      setDone(refused ? `${said} ${strings.writeBulkRefusals(answer.refused)}` : said);
+      setAsking(false);
+      // The confirmation unmounts: keep the keyboard user's place on the button that opened it.
+      start.current?.focus();
+      onDone();
+    } catch (error) {
+      setFailure(
+        error instanceof ApiError
+          ? { message: error.message, hint: error.hint }
+          : { message: strings.somethingWentWrong, hint: "" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="bulk" aria-labelledby="write-approved-title">
+      <h3 id="write-approved-title">{strings.writeBulkTitle}</h3>
+      <p className="hint">{strings.writeBulkIntro}</p>
+      <button
+        type="button"
+        ref={start}
+        aria-expanded={asking}
+        aria-controls="write-confirm-group"
+        onClick={() => {
+          setDone("");
+          setAsking(true);
+        }}
+      >
+        {strings.writeBulkStart}
+      </button>
+      {asking && (
+        <div role="group" id="write-confirm-group" aria-labelledby="write-confirm">
+          <p id="write-confirm">{strings.writeBulkConfirmText}</p>
+          <div className="buttons">
+            <button type="button" ref={yes} disabled={busy} onClick={() => void write()}>
+              {busy ? strings.saving : strings.writeBulkConfirm}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAsking(false);
+                start.current?.focus();
+              }}
+            >
+              {strings.writeBulkCancel}
+            </button>
+          </div>
+        </div>
+      )}
+      <p role="status" className="saved">
+        {done}
+      </p>
+      {failure !== null && <Problem message={failure.message} hint={failure.hint} />}
+    </section>
   );
 }

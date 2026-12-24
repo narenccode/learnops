@@ -340,7 +340,12 @@ transcript.meta      # provider, model, duration_s, latency_ms, cost_estimate
 - **The guide accepted this risk for the study** ([#112, 22 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
   with the cap at **$10** (his maximum is $30): the 1024-token framing allowance is not measured, and calls in other processes can
   pass the cap by up to one worst case each. His condition: measure the framing on the free-key run and record the figure here;
-  **if it is larger than the allowance, raise `FRAMING_ALLOWANCE_TOKENS` before the paid run.** Measured framing: **not measured yet**.
+  **if it is larger than the allowance, raise `FRAMING_ALLOWANCE_TOKENS` before the paid run.** **Measured on 23 December 2026** (free key, `gemini-3.5-flash-lite`, made-up text, from a laptop): a request the guard counts as 370 bytes
+  was reported by Gemini as **69** input tokens, and one counted as 4,214 bytes as **847**. Both are below the bytes alone, so the
+  allowance held with a wide margin and was **not raised**. The hidden framing cannot be separated from the text in such a count, and
+  the one-token-per-byte rule overestimates by itself. Limits: two requests, one model, one day; `gemini-3.8-flash` answered 503
+  (high demand) and `gemini-2.5-flash` 404 (closed to new users), so neither was measured. Repeat this on the model the study uses
+  before the paid run if it is another one.
 - **Calls at the same time** in one process each hold their ceiling from the check until the call is logged, so two calls cannot
   both pass a check that their sum would fail. An attempt whose cost is in the call log (an answer, or an answer that failed the
   schema) drops its hold.
