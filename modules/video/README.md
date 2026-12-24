@@ -112,12 +112,8 @@ land on `.../app/`. Never publish `video-upload-hooks`.
 
 ### What this setup cannot change yet
 
-`compose.yaml` does not pass these to the web service or the worker, so setting them in `.env` has no effect there:
-
-- `FEATURE_SUMMARIES`: summaries (FR-V-06) stay **off**. The lab turned them on with a private Compose override.
-- `FEATURE_SLIDE_INDEX` and `FEATURE_LOWRES_360P`: their defaults apply (slides on, 360p off).
-- `VIDEO_STEP_TIMEOUT_SECONDS`: the default applies.
-- `MEDIA_STORAGE=s3`: the web service, upload service and worker are fixed to the local folder.
+- `MEDIA_STORAGE=s3`: `compose.yaml` fixes the web service, upload service and worker to the local folder, so setting it
+  in `.env` has no effect there.
 
 ## Configure
 
