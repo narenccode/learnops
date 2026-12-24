@@ -12,7 +12,7 @@ course, and a lesson that is already `ready` exists, because a long recording ta
 | 2 | Upload a short recording; reload the page during the upload and choose the file again | The upload carries on and the lesson is queued | Upload seen; 700 MB through a 100 MB proxy **not run** (no proxy) |
 | 3 | Watch the lesson list and the lesson page | Queued, the current step, then ready; a failed job offers retry | Ready seen; retry worked on 24 December |
 | 4 | Open a ready lesson; change a chapter title; approve | Captions, chapters, slide index and, if `FEATURE_SUMMARIES=true`, the summary draft; approval recorded | Seen; one slide only on talking-head lectures |
-| 5 | Copy the snippet into a Moodle Page | The video plays; captions switch on and off | Seen by hand; a learner's view not checked |
+| 5 | Copy the snippet into a Moodle Page | The video plays; captions switch on and off | Seen by hand, also in a learner's view (role switch, 24 December) |
 | 6 | Record a BigBlueButton meeting from the test course, then run the intake | A lesson appears under the course's live-class folder | Shown only with a hand-made course link row |
 | 7 | Process an approved lesson again (administrator) | The old version stays until the new one is approved | Seen |
 | 8 | `python -m video.retention`, then `video.remove` and `--restore` on a test lesson | What is due is listed; the lesson is removed and comes back | Remove seen; restore and a deleting pass not seen |
