@@ -91,34 +91,72 @@ BEGIN
         END IF;
     END IF;
 
+    IF refusal IS NULL THEN
+        -- A block of its own: a conflict takes back every insert made here.
+        BEGIN
+        -- Name and argument come from the job, never from the caller; all evidence is learner-controlled.
+        INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, result,
+                                              reason_code, evidence, learner_originated, duration_ms)
+        SELECT run, l.item ->> 'key', l.item ->> 'name', l.item ->> 'arg', r.item ->> 'result',
+               r.item ->> 'reason_code', r.item ->> 'evidence', true, (r.item ->> 'duration_ms')::integer
+        FROM pg_catalog.jsonb_array_elements(listed) AS l(item)
+        JOIN pg_catalog.jsonb_array_elements(p_results) AS r(item) ON r.item ->> 'key' = l.item ->> 'key'
+        ON CONFLICT (check_run_id, check_key) DO NOTHING;
+
+        IF p_readme IS NOT NULL THEN
+            INSERT INTO grading.submission_excerpt (version_id, source, text, truncated, expires_at)
+            VALUES (held.version_id, 'readme', p_readme ->> 'text', (p_readme ->> 'truncated')::boolean,
+                    pg_catalog.now() + pg_catalog.make_interval(days => cap.retention_days))
+            ON CONFLICT (version_id, source) DO NOTHING;
+        END IF;
+        IF p_fingerprint IS NOT NULL THEN
+            INSERT INTO grading.similarity_fingerprint (version_id, kind, method_version, fingerprint, status)
+            VALUES (held.version_id, 'code', p_fingerprint ->> 'method_version', p_fingerprint -> 'value',
+                    p_fingerprint ->> 'status')
+            ON CONFLICT (version_id, kind, method_version) DO NOTHING;
+        END IF;
+
+            -- A row that was already there is accepted only if it says what this call says. Looked at
+            -- after the inserts, so a row added at the same moment is seen too.
+            IF EXISTS (
+                SELECT FROM pg_catalog.jsonb_array_elements(listed) AS l(item)
+                JOIN pg_catalog.jsonb_array_elements(p_results) AS r(item)
+                    ON r.item ->> 'key' = l.item ->> 'key'
+                WHERE NOT EXISTS (
+                    SELECT FROM grading.submission_check AS s
+                    WHERE s.check_run_id = run AND s.check_key = l.item ->> 'key'
+                      AND s.check_name = l.item ->> 'name'
+                      AND s.check_arg IS NOT DISTINCT FROM l.item ->> 'arg'
+                      AND s.result = r.item ->> 'result'
+                      AND s.reason_code IS NOT DISTINCT FROM r.item ->> 'reason_code'
+                      AND s.evidence = r.item ->> 'evidence'
+                      AND s.learner_originated
+                      AND s.duration_ms = (r.item ->> 'duration_ms')::integer)
+            ) OR (p_readme IS NOT NULL AND NOT EXISTS (
+                SELECT FROM grading.submission_excerpt AS e
+                WHERE e.version_id = held.version_id AND e.source = 'readme'
+                  AND e.text = p_readme ->> 'text'
+                  AND e.truncated = (p_readme ->> 'truncated')::boolean)
+            ) OR (p_fingerprint IS NOT NULL AND NOT EXISTS (
+                SELECT FROM grading.similarity_fingerprint AS f
+                WHERE f.version_id = held.version_id AND f.kind = 'code'
+                  AND f.method_version = p_fingerprint ->> 'method_version'
+                  AND f.fingerprint = p_fingerprint -> 'value'
+                  AND f.status = p_fingerprint ->> 'status')
+            ) THEN
+                RAISE SQLSTATE 'GS001';
+            END IF;
+        EXCEPTION WHEN SQLSTATE 'GS001' THEN
+            refusal := 'conflict';
+        END;
+    END IF;
+
     -- A refusal returns, not raises: an exception would roll the audit row back with everything else.
     IF refusal IS NOT NULL THEN
         INSERT INTO shared.audit_log (module, actor, action, object_ids)
         VALUES ('grading', 'system:sandbox', 'sandbox.submit_refused',
                 pg_catalog.jsonb_build_object('job', p_job, 'reason', refusal));
         RETURN refusal;
-    END IF;
-
-    -- Name and argument come from the job, never from the caller; all evidence is learner-controlled.
-    INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, result,
-                                          reason_code, evidence, learner_originated, duration_ms)
-    SELECT run, l.item ->> 'key', l.item ->> 'name', l.item ->> 'arg', r.item ->> 'result',
-           r.item ->> 'reason_code', r.item ->> 'evidence', true, (r.item ->> 'duration_ms')::integer
-    FROM pg_catalog.jsonb_array_elements(listed) AS l(item)
-    JOIN pg_catalog.jsonb_array_elements(p_results) AS r(item) ON r.item ->> 'key' = l.item ->> 'key'
-    ON CONFLICT (check_run_id, check_key) DO NOTHING;
-
-    IF p_readme IS NOT NULL THEN
-        INSERT INTO grading.submission_excerpt (version_id, source, text, truncated, expires_at)
-        VALUES (held.version_id, 'readme', p_readme ->> 'text', (p_readme ->> 'truncated')::boolean,
-                pg_catalog.now() + pg_catalog.make_interval(days => cap.retention_days))
-        ON CONFLICT (version_id, source) DO NOTHING;
-    END IF;
-    IF p_fingerprint IS NOT NULL THEN
-        INSERT INTO grading.similarity_fingerprint (version_id, kind, method_version, fingerprint, status)
-        VALUES (held.version_id, 'code', p_fingerprint ->> 'method_version', p_fingerprint -> 'value',
-                p_fingerprint ->> 'status')
-        ON CONFLICT (version_id, kind, method_version) DO NOTHING;
     END IF;
 
     -- The host name only, taken from the job: never the URL, which can carry the learner's user name.

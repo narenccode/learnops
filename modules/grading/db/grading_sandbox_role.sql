@@ -61,11 +61,13 @@ GRANT SELECT ON grading.job TO grading_sandbox_fn;
 GRANT UPDATE (status, attempts, lease_owner, lease_expires_at, started_at, finished_at, error_code) ON grading.job TO grading_sandbox_fn;
 GRANT SELECT ON grading.sandbox_limit TO grading_sandbox_fn;
 GRANT INSERT ON shared.audit_log TO grading_sandbox_fn;
--- Submit: add results, never read, change or delete them (the SELECT columns serve ON CONFLICT).
+-- Submit: add results, never change or delete them. The SELECT columns serve ON CONFLICT and the
+-- check that a row already there says the same as the call.
 GRANT SELECT (id, version_id) ON grading.check_run TO grading_sandbox_fn;
-GRANT INSERT, SELECT (check_run_id, check_key) ON grading.submission_check TO grading_sandbox_fn;
-GRANT INSERT, SELECT (version_id, source) ON grading.submission_excerpt TO grading_sandbox_fn;
-GRANT INSERT, SELECT (version_id, kind, method_version) ON grading.similarity_fingerprint TO grading_sandbox_fn;
+GRANT INSERT, SELECT (check_run_id, check_key, check_name, check_arg, result, reason_code, evidence,
+                     learner_originated, duration_ms) ON grading.submission_check TO grading_sandbox_fn;
+GRANT INSERT, SELECT (version_id, source, text, truncated) ON grading.submission_excerpt TO grading_sandbox_fn;
+GRANT INSERT, SELECT (version_id, kind, method_version, fingerprint, status) ON grading.similarity_fingerprint TO grading_sandbox_fn;
 
 ALTER FUNCTION grading.sandbox_claim() OWNER TO grading_sandbox_fn;
 ALTER FUNCTION grading.sandbox_extend(uuid, uuid) OWNER TO grading_sandbox_fn;

@@ -197,3 +197,60 @@ def test_a_check_run_of_another_job_is_refused(
     )
 
     assert _submit(sandbox, held) == "bad_payload"
+
+
+README = {"text": "# Setup", "truncated": False}
+FINGERPRINT = {"method_version": "v1", "status": "ok", "value": {"marks": []}}
+
+
+def _store_first(db: Any, table: str, changed: bool) -> None:
+    """A row that is already there when the host submits, equal to it or not."""
+    if table == "grading.submission_check":
+        db.execute(
+            "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, check_arg, "
+            "result, evidence, learner_originated, duration_ms) "
+            "SELECT id, '1.1', 'repo_file', 'README.md', 'pass', %s, true, 3 FROM grading.check_run",
+            ["older" if changed else "found"],
+        )
+    elif table == "grading.submission_excerpt":
+        db.execute(
+            "INSERT INTO grading.submission_excerpt (version_id, source, text, expires_at) "
+            "VALUES (%s, 'readme', %s, now() + interval '1 day')",
+            [VERSION, "# Older" if changed else README["text"]],
+        )
+    else:
+        db.execute(
+            "INSERT INTO grading.similarity_fingerprint "
+            "(version_id, kind, method_version, fingerprint, status) "
+            "VALUES (%s, 'code', 'v1', %s::jsonb, 'ok')",
+            [VERSION, json.dumps({"marks": [1] if changed else []})],
+        )
+
+
+@pytest.mark.parametrize("table", STORED)
+def test_a_different_row_already_there_refuses_the_whole_call(
+    db: Any, sandbox: Any, held: Any, table: str
+) -> None:
+    _store_first(db, table, changed=True)
+
+    assert _submit(sandbox, held, readme=README, fingerprint=FINGERPRINT) == "conflict"
+
+    assert [_count(db, name) for name in STORED] == [
+        int(name == table) for name in STORED
+    ]
+    assert db.execute("SELECT status FROM grading.job").fetchone() == ("running",)
+    assert db.execute(
+        "SELECT action, object_ids ->> 'reason' FROM shared.audit_log"
+    ).fetchall() == [("sandbox.submit_refused", "conflict")]
+
+
+@pytest.mark.parametrize("table", STORED)
+def test_the_same_row_already_there_is_accepted(
+    db: Any, sandbox: Any, held: Any, table: str
+) -> None:
+    _store_first(db, table, changed=False)
+
+    assert _submit(sandbox, held, readme=README, fingerprint=FINGERPRINT) == "ok"
+
+    assert [_count(db, name) for name in STORED] == [2, 1, 1]
+    assert db.execute("SELECT status FROM grading.job").fetchone() == ("done",)
