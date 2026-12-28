@@ -59,7 +59,9 @@ First release of this module: apply the migrations in `modules/video/migrations`
 
 See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
 autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 was measured once
-(about 2 minutes, by the checker owner, for a ready-made package).
+(about 2 minutes, by the checker owner, for a ready-made package). The guide waived these on 28 December 2026 (issue 112),
+each with its end: FR-S-01 in a later release, FR-S-07 and FR-S-11 when design test row 500 passes, G-1 when the full
+15-minute workflow is measured on the deployed Studio.
 
 ## Release 1 (in preparation; not tagged or accepted)
 
