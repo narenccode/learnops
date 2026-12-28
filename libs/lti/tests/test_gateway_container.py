@@ -6,6 +6,9 @@ These read the files; the image itself is built by hand (libs/lti/README.md).
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -44,3 +47,32 @@ def test_compose_takes_the_settings_and_the_ca_from_outside_the_repository() -> 
     assert service["environment"] == {"SSL_CERT_FILE": "/run/certs/moodle-ca.crt"}
     [mount] = service["volumes"]
     assert "GATEWAY_CA_FILE" in mount and mount.endswith(":/run/certs/moodle-ca.crt:ro")
+
+
+def test_the_image_holds_what_the_gateway_imports(tmp_path: Path) -> None:
+    """The course-link writer imports `moodle_ws` only when it is turned on, so a missing library
+    would not show at start-up. Lay the files out as the COPY lines say and import from them."""
+    assert "\nWORKDIR /app\n" in DOCKERFILE
+    assert "\nRUN pip install --no-cache-dir -r requirements.txt\n" in DOCKERFILE
+    app = tmp_path / "app"
+    app.mkdir()
+    for line in DOCKERFILE.splitlines():
+        words = line.split()
+        if len(words) == 3 and words[0] == "COPY" and words[1] != "requirements.txt":
+            shutil.copytree(
+                LTI.parents[1] / words[1],
+                app / words[2],
+                ignore=shutil.ignore_patterns("__pycache__", "tests"),
+            )
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1])\n"
+        "import lti.gateway.app, lti.gateway.course_link, moodle_ws\n"
+        "assert all(m.__file__.startswith(sys.argv[1]) for m in (lti, moodle_ws))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code, str(app)],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stderr[-800:]

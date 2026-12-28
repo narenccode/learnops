@@ -74,7 +74,7 @@ Moodle's keys, and every launch answers `401` "could not be verified".
 
 Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
 Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
-only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: pending logins and sessions are held in memory.
 
 ### In a container, on the machine that runs the reverse proxy
 

@@ -18,5 +18,5 @@ USER learnops
 
 # Loopback only: the reverse proxy on the same machine serves HTTPS, and only its forwarded headers
 # are believed. --no-access-log: the raw query string of a login can identify a person (OPS-04).
-# One worker: sessions are in memory until the PostgreSQL store is connected.
+# One worker: pending logins are held in memory.
 CMD ["uvicorn", "--factory", "lti.gateway.app:app_from_env", "--no-access-log", "--host", "127.0.0.1", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1"]
