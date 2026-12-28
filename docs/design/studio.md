@@ -38,7 +38,7 @@ Requirement wording is copied from PRD §C1.3. The "approach" and "components" c
 | FR-S-09: Keep every generated `.mbz` with a version number and the package hash; allow download of any previous version. | R2 | `studio.build` rows link a package version (with its hash) to a stored `.mbz`; download route serves any build. A failed build, including one that fails the harness restore (module rule 1, §5), never replaces the last good one. | Data model, storage adapter, web API |
 | FR-S-10: Mentor sees and edits only packages linked to courses where they are Instructor (A5). | R2 | Every route checks the LTI session role and context against `shared.course_link`; administrators may access all courses. | Auth middleware, web API |
 | FR-S-11: CLI: `studio validate`, `studio build --mode full\|sections-only`, `studio import-mbz`, each with `--dry-run`/`--check`. | R2 | Thin CLI over the same library the web service uses; exit codes 0/1/2 (OPS-05). | CLI |
-| FR-S-12: *(Stretch)* Practice step: AI drafts (via B5) of checkpoint questions, drag-and-drop/ordering and one branching scenario; review cards (question, correct answer, distractors, explanation; keep / edit / regenerate / drop); preview with an open-source H5P player; approved items packed as ungraded H5P (B7). | R5 | **Not designed in detail now.** Starts only after Releases 1–4 meet their exit criteria and after the guide's go (PRD §C5, `modules/studio/CLAUDE.md`). Behind the `STUDIO_PRACTICE_ENABLED` feature flag (EXT-05, default off). Direction only: AI calls through `libs/model_interface`, review cards in the editor, output as ungraded `.h5p` plus a `course.yaml` entry. A separate design addendum is required before any code. | Future: practice drafter, review UI, H5P packer |
+| FR-S-12: *(Stretch)* Practice step: AI drafts (via B5) of checkpoint questions, drag-and-drop/ordering and one branching scenario; review cards (question, correct answer, distractors, explanation; keep / edit / regenerate / drop); preview with an open-source H5P player; approved items packed as ungraded H5P (B7). | R5 | **Not designed in detail now.** May start at any time, after the guide's go (PRD §C5, `modules/studio/CLAUDE.md`). Behind the `STUDIO_PRACTICE_ENABLED` feature flag (EXT-05, default off). Direction only: AI calls through `libs/model_interface`, review cards in the editor, output as ungraded `.h5p` plus a `course.yaml` entry. A separate design addendum is required before any code. | Future: practice drafter, review UI, H5P packer |
 
 Deferrals: none inside Release 2. FR-S-12 is deferred to Release 5 by the PRD, not by me.
 
@@ -605,7 +605,7 @@ One requirement (or one tightly related group) per pull request. Feature work st
 | 15 | CLI: `validate`, `build`, `import-mbz` with `--dry-run`/`--check` and documented undo | FR-S-11 | 7, 8, 10, 13; §12 item 20 | |
 | 16 | Harness extension: build → check → restore on 5.3; timed-load measurement | Release 2 exit criteria | 10, 11, 13, harness (R1) | Harness code is Module 2's; coordinate, and say so in the PR |
 | 17 | README, `.env.example`, `docs/data-map.md`, `docs/traceability.md`, release notes | PRD §D2 items 5–6 | all | Also updated in every earlier PR as needed |
-| 18 | *(R5, stretch)* addendum design, then FR-S-12 | FR-S-12 | Releases 1–4 exit criteria, guide's go | Do not start before then |
+| 18 | *(R5, stretch)* addendum design, then FR-S-12 | FR-S-12 | Guide's go for the addendum | May start at any time; frozen after Release 2 is frozen (§D1) |
 
 ## 14. Review and approval
 
