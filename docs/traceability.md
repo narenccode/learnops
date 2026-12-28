@@ -570,7 +570,7 @@ Test names are in `test_moodle_ws_v1.py`.
 | A grade write uses workflow state `readyforrelease`, never `released`, and counts as done only when both the state and the grade value are confirmed; the grade value is read with `mod_assign_get_grades` (R1); `libs/moodle_ws` enforces the write rules in `write_draft_grade`, the only grade-write path (see the `libs/moodle_ws` section below); only approved drafts are written | B4, C-09 |
 | B4 lab checks are recorded in decision 0019: fifteen pass, check 5 is partly covered, and check 18 is closed; Moodle 4.5 is out of scope. A manual transport read run and report-file download are also recorded in the library README. The full grading fetch flow has not been verified end to end against the lab. | B4, App-C 1 |
 
-B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path. The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
+B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path (done on the lab on 28 Dec 2026, section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"). The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
 
 ## `libs/moodle_ws` client and transport, FR-G-01 / FR-G-06 support
 
@@ -620,7 +620,7 @@ not recorded: lab checks 4 and 12 to 16 are open.
 
 Not covered: these automated grade-write tests run against a scripted fake transport. Separately,
 `libs/moodle_ws/README.md` records one manual 5.3 draft-grade write and direct reads. The remaining
-FR-G-01 lab gap is the full grading fetch workflow; automated responses are fictional rather than
+FR-G-01 lab gap was the full grading fetch workflow (closed on the lab on 28 Dec 2026, see the section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"); automated responses are fictional rather than
 captured lab fixtures.
 
 ## B7 H5P practice output contract (v1), Release 0 foundation
@@ -4119,3 +4119,29 @@ the lab steps in the Week 3 plan.
 |---|---|---|
 | Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
 | A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
+
+## Grading: FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026 (Release 4)
+
+By hand on the tools VM, test data only (course DEMO-GRADING, the Week 3 task), through the queued fetch worker and the review pages.
+No code changed; this records a lab result. It closes the lab gap named under "Not covered" for the fetch command and in the B4 note
+above (the full grading fetch workflow, including the persisted worker path).
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-01, B1.3, EXT-09: the marking table is read from the assignment description | Week 3 task: 5 criteria, 100 points; Weeks 1 and 2: 2 criteria, 100 points | `test_fetch.py`, `test_fetch_cli.py` | Apply |
+| FR-G-01, design §4.1: assignments that cannot be graded are skipped with the reason | a team submission, a marking workflow that is off, and a description with no marking table were each listed with why | `test_fetch.py` | Apply |
+| FR-G-01, B4 R3: work already ready for release in Moodle is listed and not graded | two Week 1 learners listed "already ready for release (not written)" | `test_fetch_cli.py` | Apply |
+| FR-G-01, B1.5 rule 7: a submission whose text has no labels is fetched, and the three parts are reported `field_missing` | two Week 3 learners: fetched, each part `field_missing` | `test_submission_content.py` | Apply |
+| FR-G-01, design §5.4: the mentor confirms an assignment by slug before its submissions are stored | `week-3-task` confirmed on the Assignments page; the fetch then stored both Week 3 submissions | `test_fetch_job_postgres.py` | Apply |
+| FR-G-01, design §5.2: a real fetch queues the fetch worker, which stores | fetch jobs Done on attempt 1 of 5; the Submissions page lists the rows as "Fetched" | `test_fetch_job_postgres.py` | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, read from the dry-run output and the Assignments, Submissions and Status pages
+(screenshots kept by the owner; no addresses or credentials in this file).
+
+**Seen, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
+`not_checked`). The draft worker, started with the free Gemini key, claimed both Week 3 draft jobs and they ended Done, but every criterion
+was stored `unavailable` with "nothing to judge it on" (`no_evidence`), because the two submissions had no `Report:` section and so no
+excerpt (FR-G-03, design §4.3d). **NOT VERIFIED:** a model draft with evidence.
+
+**NOT VERIFIED:** repository, demo and report parts found on Week 3 data (the Week 3 texts had no labels; the parts were found on Week 1 and
+Week 2 submissions in the dry run), a third Week 3 learner (one never submitted), pages with drafts and the write-back for Week 3.
