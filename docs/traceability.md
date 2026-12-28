@@ -2092,7 +2092,7 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 
 ## Course Checker integration harness (`modules/checker/checker/integration.py`, `harness_browser.py`), Release 1
 
-FR-C-08, part: **not complete** (the grading and video smoke stages are wired to the modules' commands but take a mentor session set by hand and are not yet run on the lab; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
+FR-C-08, part: **not complete** (the grading and video smoke stages are wired to the modules' commands but take a mentor session set by hand; lab run on the branch 28 December 2026, `integration-20261228T094840Z-e7b972`: Video smoke pass, Grading smoke not run; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
 run and reported by the module owner, on the branch before merge. 11 December 2026 (before the check stage
 was added): restore, enrol and 25 of 25 role checks passed, and `--undo` deleted a restored course.
 **15 December 2026**, over https with the temporary merged-baseline backup (v3): the check, restore, enrol and

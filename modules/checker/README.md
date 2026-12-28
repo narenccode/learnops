@@ -144,7 +144,9 @@ never `-e VIDEO_SMOKE_SESSION=<value>`). The command is split into words and sta
 `smoke-<name>.json`; other output is not kept. **For now you sign in for them yourself:** set `VIDEO_SMOKE_SESSION`
 and `GRADING_SMOKE_SESSION` from a mentor launch, and for Grading set `GRADING_SMOKE_COURSE` to the course of that
 launch (without it the restored course's id is used, which that session cannot open). **Undo:** each module's smoke
-test documents its own; `--undo` does not remove what they made. Not yet run on the lab.
+test documents its own; `--undo` does not remove what they made. Lab run on the branch, 28 December 2026
+(`integration-20261228T094840Z-e7b972`): check, restore, enrol, 25 of 25 role checks and the Video smoke test passed, then the
+run was undone; the Grading smoke test was not run (no command set).
 
 ## Test accounts (FR-C-06)
 
