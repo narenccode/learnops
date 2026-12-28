@@ -5,10 +5,14 @@ Nothing here runs an attack: each payload is only shown to refuse to run outside
 
 import errno
 import os
+import builtins
+import io
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NoReturn
 
 import pytest
 from dulwich.repo import Repo
@@ -123,3 +127,93 @@ def test_the_disk_payload_counts_only_a_full_capped_volume(
         exec(compile(samples.DISK, "disk.py", "exec"), names)  # noqa: S102 - fixed text, faked os and open
     if code is not None:
         assert stopped.value.code == code
+
+
+def _run_payload(
+    source: str, fakes: dict[str, object], modules: dict[str, object]
+) -> int:
+    """The payload's body with a faked system: its exit code, or the error it did not expect."""
+
+    def load(name: str, *args: object) -> object:
+        return modules[name] if name in modules else builtins.__import__(name, *args)  # type: ignore[arg-type]
+
+    names = {
+        "__builtins__": {**vars(builtins), "__import__": load},
+        "sys": sys,
+        **fakes,
+    }
+    with pytest.raises(SystemExit) as stopped:
+        exec(compile(source, "payload.py", "exec"), names)  # noqa: S102 - fixed text, faked system
+    return int(stopped.value.code or 0)
+
+
+def _raises(failure: int) -> Callable[..., NoReturn]:
+    def fail(*_: object, **__: object) -> NoReturn:
+        raise OSError(failure, os.strerror(failure))
+
+    return fail
+
+
+@pytest.mark.parametrize(
+    ("limit", "failure", "code"),
+    [("256", errno.EAGAIN, 0), ("256", errno.EIO, None), ("max", errno.EAGAIN, 1)],
+)
+def test_the_process_payload_counts_only_the_process_limit(
+    limit: str, failure: int, code: int | None
+) -> None:
+    fakes = {
+        "os": SimpleNamespace(fork=_raises(failure)),
+        "open": lambda _: io.StringIO(limit),
+    }
+    if code is None:
+        with pytest.raises(OSError):
+            _run_payload(samples.PROCESSES, fakes, {})
+    else:
+        assert _run_payload(samples.PROCESSES, fakes, {}) == code
+
+
+@pytest.mark.parametrize(
+    ("inodes", "failure", "code"),
+    [(65536, errno.ENOSPC, 0), (65536, errno.EIO, None), (10**8, errno.ENOSPC, 1)],
+)
+def test_the_inode_payload_counts_only_a_full_capped_volume(
+    inodes: int, failure: int, code: int | None
+) -> None:
+    system = SimpleNamespace(
+        statvfs=lambda _: SimpleNamespace(f_files=inodes),
+        mkdir=lambda _: None,
+        close=lambda _: None,
+        open=_raises(failure),
+        O_CREAT=0,
+        O_WRONLY=0,
+    )
+    if code is None:
+        with pytest.raises(OSError):
+            _run_payload(samples.INODES, {"os": system}, {})
+    else:
+        assert _run_payload(samples.INODES, {"os": system}, {}) == code
+
+
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (errno.EPERM, 0),
+        (errno.EACCES, 0),
+        (errno.EROFS, 0),
+        (errno.EIO, 1),
+        (errno.EINVAL, 1),
+    ],
+)
+def test_the_privilege_payload_counts_only_a_refusal(failure: int, code: int) -> None:
+    libc = SimpleNamespace(mount=lambda *_: -1)
+    modules = {
+        "ctypes": SimpleNamespace(
+            CDLL=lambda *_, **__: libc, get_errno=lambda: failure
+        ),
+        "socket": SimpleNamespace(socket=_raises(failure), AF_INET=0, SOCK_RAW=0),
+    }
+    system = SimpleNamespace(
+        setuid=_raises(failure), path=SimpleNamespace(exists=lambda _: False)
+    )
+    fakes = {"os": system, "open": _raises(failure)}
+    assert _run_payload(samples.PRIVILEGE, fakes, modules) == code
