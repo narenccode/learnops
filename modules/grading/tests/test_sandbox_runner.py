@@ -121,7 +121,9 @@ class FakeBackend:
         self.calls.append("isolated")
         return self.no_network
 
-    def run(self, job_id: str, argv: Sequence[str], *, timeout_s: float) -> ExecResult:
+    def run(
+        self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
+    ) -> ExecResult:
         if "grading.sandbox.file_check_helper" in argv:
             self.calls.append("helper")
             return ExecResult(1, HELPER_OUTPUT)
@@ -313,9 +315,15 @@ def test_the_fixed_helpers_run_in_isolated_mode() -> None:
 
     class Recording(FakeBackend):
         def run(
-            self, job_id: str, argv: Sequence[str], *, timeout_s: float
+            self,
+            job_id: str,
+            argv: Sequence[str],
+            *,
+            timeout_s: float,
+            data: bool = False,
         ) -> ExecResult:
             seen.append(list(argv))
+            assert data == any(w.startswith("grading.sandbox.") for w in argv)
             return super().run(job_id, argv, timeout_s=timeout_s)
 
     _run(Recording())

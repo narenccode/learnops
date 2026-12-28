@@ -1,0 +1,265 @@
+"""The worker's `Backend` on a Docker Engine (FR-G-02; design 9.2.2 to 9.2.4).
+
+Two containers per job, one after the other. Both are started with an idle command and every step is an
+exec, so the host sees each exit code. Stopping processes restarts the container: that needs no rights
+on the host, and leaves only the init process and the idle command.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+from docker.errors import APIError, NotFound
+from docker.types import LogConfig, Ulimit
+
+from grading.sandbox.backend import ExecResult
+from grading.sandbox.fixed_helpers import FixedSettings
+
+LOG = logging.getLogger(__name__)
+IDLE = ["sleep", "infinity"]
+USER = "10001:10001"
+ENV = {"HOME": "/work/home", "LANG": "C.UTF-8"}
+FILE_SIZE_SIGNAL = 128 + 25  # SIGXFSZ: a file passed the size limit
+KILLED = 128 + 9
+# A helper's answer (a code fingerprint can be 256 KiB) must not be cut like a command's log.
+DATA_BYTES = FixedSettings.max_output_bytes
+PROBE = (
+    "import socket,sys\n"
+    "try:\n socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)\n"
+    "except OSError:\n sys.exit(0)\n"
+    "sys.exit(1)\n"
+)
+
+
+class Volumes(Protocol):
+    """The per-job work volume. The capped volume helper (Q59) implements it; it is not built yet."""
+
+    def create(self, job_id: str) -> str:
+        """A new, empty volume writable by the containers' user; its Docker name."""
+        ...
+
+    def delete(self, job_id: str) -> bool:
+        """True only when the volume is confirmed gone; safe to repeat."""
+        ...
+
+
+@dataclass(frozen=True)
+class DockerSettings:
+    clone_image: str  # pinned by digest, from the approved list
+    clone_network: str = "grading-clone"
+    # Approved git host -> its address: there is no DNS on the clone network (design 9.2.4).
+    hosts: Mapping[str, str] = field(default_factory=dict)
+    ca_file: str | None = None  # a path inside the clone image
+    clone_max_mb: int = 200
+    cpus: float = 2
+    memory: str = "2g"
+    pids: int = 256
+    nofile: int = 1024
+    file_mb: int = 512
+    tmpfs_mb: int = 64
+    output_kb: int = 64
+    probe: tuple[str, int] = ("192.0.2.1", 443)
+
+
+def _pinned(image: str) -> str:
+    if "sha256:" not in image:
+        raise ValueError("image is not pinned by digest")
+    return image
+
+
+class DockerBackend:
+    def __init__(
+        self,
+        client: Any,  # docker.DockerClient; the SDK has no types
+        settings: DockerSettings,
+        volumes: Volumes,
+        pids_events: Path = Path("/sys/fs/cgroup/system.slice"),
+    ) -> None:
+        self.client, self.settings, self.volumes = client, settings, volumes
+        self._pids_events = pids_events
+        self._names: dict[str, str] = {}  # job -> volume name
+
+    # -- containers --
+
+    def _get(self, name: str) -> Any | None:
+        try:
+            return self.client.containers.get(name)
+        except NotFound:
+            return None
+
+    def _remove(self, name: str) -> bool:
+        container = self._get(name)
+        if container is not None:
+            try:
+                container.remove(force=True)
+            except NotFound:
+                pass
+            except APIError:
+                LOG.warning("sandbox_remove_failed container=%s", name)
+        return self._get(name) is None
+
+    def _start(self, name: str, job_id: str, image: str, **options: Any) -> None:
+        s = self.settings
+        container = self.client.containers.create(
+            _pinned(image),
+            name=name,
+            entrypoint=IDLE,
+            command=[],
+            user=USER,
+            environment=ENV,
+            labels={"learnops.sandbox.job": job_id},
+            volumes={self._names[job_id]: {"bind": "/work", "mode": "rw"}},
+            read_only=True,
+            tmpfs={"/tmp": f"rw,nosuid,nodev,noexec,size={s.tmpfs_mb}m"},
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges"],
+            nano_cpus=int(s.cpus * 1_000_000_000),
+            mem_limit=s.memory,
+            memswap_limit=s.memory,
+            pids_limit=s.pids,
+            init=True,
+            ipc_mode="private",
+            ulimits=[
+                Ulimit(name="nofile", soft=s.nofile, hard=s.nofile),
+                Ulimit(name="fsize", soft=s.file_mb << 20, hard=s.file_mb << 20),
+                Ulimit(name="core", soft=0, hard=0),
+            ],
+            log_config=LogConfig(type="none"),
+            restart_policy={"Name": "no"},
+            **options,
+        )
+        container.start()
+
+    # -- Backend --
+
+    def create_volume(self, job_id: str) -> None:
+        if not self.destroy(job_id):  # left over from an earlier try of this job
+            raise RuntimeError("leftovers of an earlier run could not be removed")
+        self._names[job_id] = self.volumes.create(job_id)
+
+    def clone(self, job_id: str, url: str, *, timeout_s: float) -> ExecResult:
+        s = self.settings
+        name = f"sbx-prep-{job_id}"
+        self._start(
+            name,
+            job_id,
+            s.clone_image,
+            network=s.clone_network,
+            extra_hosts=dict(s.hosts),
+        )
+        argv = ["python", "-m", "grading.sandbox.clone_helper", url, "/work/repo"]
+        argv += ["--timeout-s", str(timeout_s), "--max-mb", str(s.clone_max_mb)]
+        for host in sorted(s.hosts):
+            argv += ["--allow-host", host]
+        if s.ca_file:
+            argv += ["--ca-file", s.ca_file]
+        return self._exec(name, argv, timeout_s, data=True)
+
+    def remove_preparation(self, job_id: str) -> bool:
+        return self._remove(f"sbx-prep-{job_id}")
+
+    def create_execution(self, job_id: str, image: str) -> None:
+        self._start(f"sbx-exec-{job_id}", job_id, image, network_mode="none")
+
+    def isolated(self, job_id: str) -> bool:
+        container = self._get(f"sbx-exec-{job_id}")
+        if container is None:
+            return False
+        container.reload()
+        mode = container.attrs["HostConfig"]["NetworkMode"]
+        attached = set(container.attrs["NetworkSettings"]["Networks"] or {})
+        if mode != "none" or attached - {"none"}:
+            return False
+        host, port = self.settings.probe
+        probe = ["python", "-I", "-c", PROBE, host, str(port)]
+        return self._exec(container.name, probe, 15).exit_code == 0
+
+    def run(
+        self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
+    ) -> ExecResult:
+        return self._exec(f"sbx-exec-{job_id}", list(argv), timeout_s, data=data)
+
+    def kill_processes(self, job_id: str) -> bool:
+        return self._restart(f"sbx-exec-{job_id}")
+
+    def destroy(self, job_id: str) -> bool:
+        gone = self.remove_preparation(job_id)
+        gone = self._remove(f"sbx-exec-{job_id}") and gone
+        # Containers first: a volume in use cannot be deleted.
+        gone = gone and self.volumes.delete(job_id)
+        if gone:
+            self._names.pop(job_id, None)
+        return gone
+
+    # -- exec --
+
+    def _restart(self, name: str) -> bool:
+        """Every process dies with the container; only the init and idle processes come back."""
+        container = self._get(name)
+        if container is None:
+            return False
+        try:
+            container.reload()
+            if container.status == "running":
+                container.kill()
+            container.wait(timeout=30)
+            container.start()
+            return len(container.top()["Processes"]) <= 2
+        except APIError:
+            LOG.warning("sandbox_restart_failed container=%s", name)
+            return False
+
+    def _pids_hits(self, container_id: str) -> int:
+        """Times the process limit refused a process; 0 where the host's counter cannot be read."""
+        file = self._pids_events / f"docker-{container_id}.scope" / "pids.events"
+        try:
+            return int(file.read_text(encoding="ascii").split()[1])
+        except (OSError, ValueError, IndexError):
+            return 0
+
+    def _exec(
+        self, name: str, argv: list[str], timeout_s: float, *, data: bool = False
+    ) -> ExecResult:
+        api = self.client.api
+        container = self.client.containers.get(name)
+        before = self._pids_hits(container.id)
+        exec_id = api.exec_create(container.id, argv, user=USER, stderr=not data)["Id"]
+        cap = DATA_BYTES + 1 if data else self.settings.output_kb * 1024
+        output = bytearray()
+        errors: list[Exception] = []
+
+        def read() -> None:
+            try:
+                for chunk in api.exec_start(exec_id, stream=True):
+                    output.extend(chunk)
+                    del output[:-cap]  # the end says why it failed
+            except Exception as error:  # reported to the caller's thread below
+                errors.append(error)
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        reader.join(max(timeout_s, 0))
+        timed_out = reader.is_alive()
+        if timed_out:
+            if not self._restart(name):
+                raise RuntimeError("a timed-out command could not be stopped")
+            reader.join(10)
+        elif errors:
+            raise errors[0]
+        code = KILLED if timed_out else api.exec_inspect(exec_id)["ExitCode"]
+        if code is None:
+            raise RuntimeError("the exit code could not be read")
+        container.reload()
+        return ExecResult(
+            exit_code=code,
+            output=bytes(output).decode("utf-8", "replace"),
+            timed_out=timed_out,
+            out_of_memory=bool(container.attrs["State"].get("OOMKilled")),
+            pids_limit=self._pids_hits(container.id) > before,
+            disk_full=code == FILE_SIZE_SIGNAL,
+        )

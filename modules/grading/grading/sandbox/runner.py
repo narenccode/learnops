@@ -163,7 +163,7 @@ class _Job:
 
         def run(argv: Sequence[str], timeout_s: float) -> fixed_helpers.ExecResult:
             limit = min(timeout_s, self.deadline - self.clock())
-            done = self.backend.run(self.claim.job_id, argv, timeout_s=limit)
+            done = self.backend.run(self.claim.job_id, argv, timeout_s=limit, data=True)
             return fixed_helpers.ExecResult(
                 done.exit_code, done.output.encode(), done.timed_out
             )
