@@ -238,6 +238,13 @@ def test_a_file_that_is_too_large_is_refused_without_parsing_it() -> None:
     assert str(MAX_BYTES // 1024) in error.problems[0].what
 
 
+def test_text_with_a_lone_surrogate_is_refused_with_a_message() -> None:
+    # A lone surrogate cannot be written as UTF-8; only a lenient decode produces one.
+    error = refused("schema: learnops.checks/v1\nimage: a\udc80\n")
+    assert error.problems[0].field == "file"
+    assert "UTF-8" in error.problems[0].what
+
+
 def test_a_file_just_inside_the_size_limit_is_read() -> None:
     padding = "# " + "x" * 100 + "\n"
     base = read(EXAMPLES / "valid" / "minimal.yaml")

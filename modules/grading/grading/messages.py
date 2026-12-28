@@ -440,6 +440,7 @@ CHECK_CONFIG_FILE: Final = "file"
 CHECK_CONFIG_FILE_TOO_LARGE: Final = (
     "it is larger than {limit} KiB; keep only the commands the course needs"
 )
+CHECK_CONFIG_NOT_UTF8: Final = "it contains a character that cannot be written as UTF-8; read the file as UTF-8 and try again"
 CHECK_CONFIG_NOT_YAML: Final = "it is not valid YAML (line {line})"
 CHECK_CONFIG_NOT_YAML_NO_LINE: Final = "it is not valid YAML"
 CHECK_CONFIG_DUPLICATE_KEY: Final = (

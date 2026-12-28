@@ -59,6 +59,9 @@ PLATFORM_CPUS: Final = 2
 PLATFORM_MEMORY_MB: Final = 2048
 PLATFORM_TOTAL_TIMEOUT_S: Final = 600
 
+# These patterns end in `$` and rely on pydantic's Rust regex engine, where `$` matches only at the
+# true end of the text (Python's `re` would also accept a final newline). Do not change them to
+# `\Z`: that engine does not support it. The tests with a newline suffix guard this.
 _COMMAND_NAME: Final = r"^[a-z][a-z0-9_-]{0,63}$"
 _IMAGE_NAME: Final = (
     r"^[a-z0-9][a-z0-9._-]{0,63}$"  # no "/", ":" or "@": not an address
@@ -144,7 +147,11 @@ class CheckConfigError(Exception):
 
 def parse_check_config(text: str) -> CheckConfig:
     """The check config in `text`, or `CheckConfigError` saying what to fix."""
-    if len(text.encode("utf-8")) > MAX_BYTES:
+    try:
+        size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:  # a lone surrogate, which only a lenient decode produces
+        raise _file(messages.CHECK_CONFIG_NOT_UTF8) from None
+    if size > MAX_BYTES:
         raise _file(
             messages.CHECK_CONFIG_FILE_TOO_LARGE.format(limit=MAX_BYTES // 1024)
         )

@@ -275,6 +275,7 @@ Settings (not secrets; provisional until the calibration set fixes them; a wrong
 the setting): `GRADING_SIMILARITY_K` (default 7, 3 to 50), `GRADING_SIMILARITY_WINDOW` (4, 1 to 100),
 `GRADING_SIMILARITY_THRESHOLD_CODE` (0.5) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
 most 1. **Undo:** nothing is stored by this code; remove the settings to go back to the defaults.
+
 ## Database (design §5)
 
 `migrations/` holds the `grading` schema, `grading.job` (the job queue), `grading.worker_heartbeat`, and the
