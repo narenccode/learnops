@@ -4111,6 +4111,15 @@ to the draft worker only. All four were already in `.env.example`.
 **Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
 the lab steps in the Week 3 plan.
 
+## FR-G-02 (part): clone-helper image (design 9.2.1, 9.2.3, row 17)
+
+Static checks only. **T45 is not run**: it needs a built image and is gated by the sandbox review.
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_clone_image.py` |
+|---|---|
+| Base pinned by the listed digest; only the clone helper and its two pinned packages | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_clone_helper_is_copied_in`, `test_the_packages_come_from_the_pinned_requirements` |
+| No package manager or setuid file; non-root user | `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4119,3 +4128,12 @@ the lab steps in the Week 3 plan.
 |---|---|---|
 | Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
 | A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
+
+## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
+|---|---|---|
+| Listens on loopback only and believes forwarded headers from the local proxy only | SEC-01, OPS-01 | `test_it_listens_on_loopback_and_believes_only_the_local_proxy` |
+| No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
+| The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
+| Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |

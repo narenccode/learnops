@@ -35,6 +35,8 @@
 /CLAUDE.md              @narenccode
 /.claude/               @narenccode
 /.github/               @narenccode
+# The sandbox's allowed image digests change only with the guide's approval (grading design 9.2.1).
+/modules/grading/sandbox-images/digests.txt @narenccode
 # After the Release 0 freeze a contract changes only additively, with the guide's approval (PRD B.0 rules 2-3).
 /contracts/             @narenccode
 /contracts/CLAUDE.md    @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags
