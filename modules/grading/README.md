@@ -189,6 +189,50 @@ operating system's name lookup has no timeout of its own, so the watchdog covers
 not a slow lookup. Nothing here has been run against a real demo site; HTTPS is tested against a
 local server with a certificate authority made for the test.
 
+## The check config (FR-G-02 in part, design §4.3(c), Q33; library only)
+
+`grading.check_config.parse_check_config(text)` turns the text of a course's check config into a `CheckConfig`, or
+raises `CheckConfigError` saying which field to fix. The file is `GRADING_CHECKS_DIR/<site>/<course_shortname>.yaml`
+on the tools host; the course staff or the operator write it, and it is never read from a learner's repository. The
+schema is **private to Grading** (the guide's ruling on #112, 17 December 2026): not a contract, so B1 and
+`contracts/` are unchanged. Examples that a reviewer can read are in `tests/check_config_examples/valid/` and
+`invalid/` (the invalid ones end in `.txt`, so the YAML check of pre-commit passes over files that are broken on purpose; each names the field of its first problem in its first line).
+
+```yaml
+schema: learnops.checks/v1
+image: python312                 # a name from the list of check images, never an image address
+commands:
+  setup:                         # used by `command:setup` in a marking table
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+    requires: ["bin:python"]     # optional
+starter_hashes: []               # optional
+limits:                          # optional; can only lower the platform limits
+  memory_mb: 1024
+```
+
+- `schema` is exactly `learnops.checks/v1`. `image` is 1 to 64 lower-case letters, digits and `. _ -`, so an image
+  address (`/`, `:` or `@`) is refused. Whether the name is in `GRADING_SANDBOX_IMAGE_DIGESTS` is the loader's check.
+- `commands` has at least one entry. A name starts with a lower-case letter, then lower-case letters, digits, `-`
+  and `_` (at most 64). `argv` is a list of 1 to 32 non-empty words without a NUL, never a shell string.
+  `timeout_s` is a whole number from 1 to 600. `requires` entries are `bin:<program>` or `python:<package>`.
+- `starter_hashes` are the SHA-256 of a starter file's **raw bytes** (so a line-ending change gives another hash), each
+  64 lower-case hexadecimal characters. `limits` has `cpus` (1 or 2),
+  `memory_mb` (1 to 2048) and `total_timeout_s` (1 to 600): the platform's own limits (PRD C3.5) are the ceiling.
+- **Nothing is repaired or converted:** `"120"` and `true` are not 120. Fields this version does not know are
+  ignored. A YAML anchor or alias, a name written twice, a second document, a file over 64 KiB and more than 500
+  `[` or `{` characters are refused (a repeated command name would silently replace the first; deep nesting makes
+  the parser take tens of seconds).
+- **The message names the field and what is allowed, and never repeats a value from the file**, which may hold a
+  secret pasted by mistake. The one exception is a bad command name, which the field path has to show: a
+  newline or other control character in it is shown as `?` and a name over 64 characters is cut. At most 10
+  problems are shown. With a bad file the `command:` checks of the course
+  cannot run and need grading by hand; other checks still run.
+- **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
+  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
+  tests both `bin:` and `python:` entries (another kind only if B8.4 needs one), and `starter_hashes` hash raw bytes.
+  There is nothing to undo: the module only reads text.
+
 ## Similarity fingerprints (FR-G-04 groundwork; design §3.1)
 
 `grading/similarity/fingerprint.py` computes report fingerprints and the pair score. The fetch worker stores each
@@ -659,7 +703,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `requested_by` set to the mentor, and moves it to `write_queued`; the jobs and one `write.queue` audit entry
   (ids and counts) are saved together or not at all. It never calls Moodle and never sends a grade (OPS-10):
   the write worker checks every precondition, Moodle's included, before its one call, and nothing is ever
-  released. Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
+  released. **The Submissions page calls this route** with its button "Write approved grades to Moodle…" (it asks
+  first; every sentence is in `frontend/src/strings.ts`). Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
   `run`, `queued`, `jobs`, `waiting` (not yet approved), `already_queued` (the same approval was queued before;
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
@@ -791,6 +836,48 @@ PYTHONPATH=../../libs python -m grading.bench compare ../../out/local/report.jso
   `testdata/b8-6-model-comparison/results/` until `rubric.yaml` says `frozen: true`. Exit **0** done, **1**
   `--check` found a problem (or `compare` found different prompts), **2** a setting or the set is wrong.
 - **Undo:** delete the report folder. The `shared.model_calls` rows stay: they record what was called.
+
+## Timed grading study (PRD G-4, acceptance A2; design §11.2, Q46)
+
+`python -m grading.timing` reads the recording sheet of the timed study and reports the G-4 figures. **PROVISIONAL and NOT RUN
+with mentors:** the definitions are the guide's pilot ones (Q46) and no real session has been timed. The steps for the mentors are in
+[docs/grading-timing-protocol.md](../../docs/grading-timing-protocol.md).
+
+```
+PYTHONPATH=../../libs python -m grading.timing times.csv --check                      # validates the sheet, prints no figures
+PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --dry-run    # prints the report, writes nothing
+PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --out report.md   # prints and writes a new file
+```
+
+- **The sheet (recording sheet v2)** is a CSV with **one row per grading attempt**, valid or not: `mentor`, `submission`, `mode` (`manual` or
+  `assisted`), `session` (1 or 2, the sitting), `attempt` (1, 2, ...), `status` (`valid` or `invalid`), `reason` and `authorised_by` (both empty for a
+  valid attempt), `start`, `end` (ISO 8601), `idle_gaps`, `idle_seconds`, and optionally `machine_seconds`. An invalid attempt needs one of
+  `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted`, and an `authorised_by` that is not its own mentor. `mentor` and
+  `authorised_by` must be labels (`mentor-01`, `peer-01`: lower-case letters, digits and `-`, at most 32), never a name, and `submission` must be a B8.4
+  id such as `s001`; anything else is refused, so the sheet cannot hold a name or text from a submission. An unknown column is ignored and reported so
+  nobody keeps notes in it. The older nine-column sheet is refused with a message saying what to add.
+- **The plan** (`--plan`) is a second small CSV, `submission,first`, written before session 1: the assigned order. Without it the report says the
+  assigned order is not known and shows only the actual order.
+- **Active time** is `end` minus `start` minus `idle_seconds`. Each idle gap is a pause of more than 3 minutes (Q46), so `idle_seconds` must be at
+  least 180 times `idle_gaps`. Machine time (the assisted job's own time) is reported on its own and never counted.
+- **Pairing:** only `valid` attempts are timed. An `invalid` attempt never pairs but is kept and listed with its reason and who authorised it. A
+  submission with two valid attempts in one mode, with no valid attempt in a mode, with times both with and without a time zone, with the same start
+  in both modes, or missing from the plan is left out and named.
+- **Order:** the actual order is which valid attempt started first, read from `start`, not from `session`. The assigned order is the plan. The report
+  gives the counterbalance and the reduction by assigned order as the main result, and the same by actual order as a check, never mixed. It gives the
+  gap between the two assigned-order reductions in percentage points, and names the submissions where the assigned and actual order differ.
+- **A wrong row stops the figures:** a row or plan line that is dropped (a malformed invalid attempt, a bad label) would change the exposure and
+  invalid-attempt counts, so no figures are printed until it is fixed (`--check` lists them, exit 1). An unknown column is only a warning.
+- **Pass rule:** the median assisted time is at least 50 % below the median manual time, on the **same submissions**. The report also shows a 95 %
+  interval (the submissions resampled with a fixed seed, so the same sheet gives the same interval) and whether the order was counterbalanced (the
+  numbers done manual first and assisted first differ by at most one). It counts the submissions with an earlier
+  invalid attempt (an exposure the plan did not count on) and shows the reduction without them, counts the reruns and shows the reduction without the
+  pairs that include one, and says how many pairs had the same mentor in both modes. The interval is wide with few submissions, and the report says when it reaches below the target.
+- **No contact:** it reads the sheet and the plan and writes at most `--out` (never overwriting). It does not call Moodle, the database or a model, and
+  it logs nothing. Exit **0** done, **1** `--check` found a problem or nothing could be paired, **2** a file cannot be used.
+- **Not built:** the tool does not record when a mentor opens a submission in the review view; the assisted start comes from the mentor's
+  recorded time for the pilot (a view event is a separate change for the guide).
+- **Undo:** delete the report file. Nothing else changes.
 
 ## Docker (OPS-01, OPS-10)
 
@@ -982,8 +1069,13 @@ It changes nothing, so there is nothing to undo. There is no image or worker yet
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
 `check` job with a random lease token, or nothing once the cap is reached) and
-`grading.sandbox_extend(job, token)`. There is no sandbox worker yet, so nothing calls them, and results
-cannot be submitted yet.
+`grading.sandbox_extend(job, token)`, and `grading.sandbox_submit(job, token, results, clone_outcome,
+readme, fingerprint)`, which returns `ok` or why it stored nothing. There is no sandbox worker yet, so
+nothing calls them.
+
+The README excerpt limit (4000) and retention (30 days) used by submit are also in
+`grading.sandbox_limit`: keep them equal to `GRADING_EXCERPT_MAX_CHARS_README` and
+`GRADING_RETENTION_DAYS`. Submit does not scrub text (the worker must) and does not queue a draft.
 
 Set up, as a database superuser after the migrations, then set the password at the prompt:
 

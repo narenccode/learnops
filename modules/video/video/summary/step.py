@@ -28,8 +28,12 @@ TASK: Final = "video_summary"
 SUMMARY_FILE: Final = "summary.en.md"
 MAX_CHARS: Final = 4000
 # Like the chapters step: a transcript larger than this many estimated tokens is condensed (first words
-# of each time block), so a 90-minute lesson fits the model's window. Empty means the chapters default.
+# of each time block), so a 90-minute lesson fits the model's window. Empty means this step's own
+# default below, not the chapters one.
 INPUT_TOKENS_VARIABLE: Final = "VIDEO_SUMMARY_INPUT_BUDGET"
+DEFAULT_INPUT_TOKENS: Final = (
+    20_000  # fits the model window; the summary is off by default
+)
 # HTML, Markdown links and images, and bare web addresses. The prompt forbids them, but spoken
 # words can steer a model and the file will later be shown as Markdown.
 UNSAFE: Final = re.compile(r"<[a-z/!?]|\]\(|\]:|://|\bwww\.", re.IGNORECASE)
@@ -88,7 +92,7 @@ def refuse_published(store: MediaStore, lesson: str) -> None:
 def input_budget(env: Mapping[str, str] | None = None) -> int:
     """The most estimated tokens of transcript the summary call may carry (VIDEO_SUMMARY_INPUT_BUDGET)."""
     try:
-        return chapters.input_budget(env, INPUT_TOKENS_VARIABLE)
+        return chapters.input_budget(env, INPUT_TOKENS_VARIABLE, DEFAULT_INPUT_TOKENS)
     except chapters.StepError as error:
         raise StepError(str(error)) from None
 

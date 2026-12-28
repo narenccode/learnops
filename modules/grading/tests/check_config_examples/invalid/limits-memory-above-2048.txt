@@ -1,0 +1,9 @@
+# field: limits.memory_mb
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+limits:
+  memory_mb: 4096

@@ -5,7 +5,8 @@
 
 One run restores the sample backup into a new empty course, enrols the learner and mentor test
 accounts, runs the role tests on it and writes one report. Stages that cannot run in this release
-are listed as "not run", never left out. Every course is written to the run record before it is
+are listed as "not run", never left out. The Video and Grading smoke tests run when their
+command is set (`smoke.py`). Every course is written to the run record before it is
 made, and `--undo` deletes only courses in that record whose short name the harness gave.
 
 With `--build-id <id>` the backup is one that Course Studio built (design 12 item 40). The check stage
@@ -24,9 +25,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from . import messages, roles
+from . import messages, roles, smoke
 from .accounts import ACCOUNTS, lab_address
-from .config import ConfigValue
+from .config import ConfigValue, repository_root
 from .errors import UsageError
 from .expectations import Expectations, load_expectations
 from .roles import RoleBrowser, site_answers
@@ -48,7 +49,7 @@ SAMPLE_EXPECTATIONS = (
 )
 # The sample course that the check stage reads. It is committed test data, so this stage needs no lab.
 SAMPLE_PACKAGE = (
-    Path(__file__).resolve().parents[3] / "testdata" / "b8-2-sample-course" / "package"
+    repository_root(__file__) / "testdata" / "b8-2-sample-course" / "package"
 )
 # The course role each test account gets, as Moodle names it. The non-member is never enrolled.
 ENROLMENTS = (("learner", "Student"), ("mentor", "Teacher"))
@@ -228,10 +229,11 @@ def _run(
         ]
     if build_id:
         stages[0] = _build_stage(folder, build_id, stages, rejected)
-    stages += [
-        Stage("grading smoke test", NOT_RUN, messages.STAGE_GRADING),
-        Stage("video smoke test", NOT_RUN, messages.STAGE_VIDEO),
-    ]
+    for test in (smoke.GRADING, smoke.VIDEO):
+        status, detail = smoke.run_stage(
+            test, folder, course_id=entry["id"], timeout=_timeout()
+        )
+        stages.append(Stage(f"{test.name} smoke test", status, detail))
     return _report(folder, run_id, stages)
 
 

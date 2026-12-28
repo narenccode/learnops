@@ -1,6 +1,6 @@
 # Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21 and 22 December 2026;
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21, 22 and 28 December 2026;
 the results and every open point are in `docs/releases/r3.md`.
 
 - **Built and connected:** the processing steps with their job queue and worker (transcode, captions, chapters, summary,
@@ -10,8 +10,8 @@ the results and every open point are in `docs/releases/r3.md`.
   `video remove` and restore, and the Video smoke test (`python -m video.smoke`).
 - **Built, tried on the lab only in part:** the BigBlueButton intake (the commands and the `video-bbb-poll` service). A
   recording is matched to a course through `shared.course_link`; the gateway now writes that row after a verified
-  mentor launch (#592). The one lab check of the intake used a hand-made row and a one-minute test meeting, so it has not
-  been repeated with a row the gateway wrote.
+  mentor launch (#592). On 28 December 2026 the intake passed on the lab with a row the gateway wrote,
+  with a short test meeting only; no real class recording has been tried.
 - **Still missing:** emptying the replaced-files folders under `.trash/` (FR-V-15), and a learner player that shows the
   chapters, slides and summary (Release 6). **NOT VERIFIED:** everything on the lab host except what a section says was run there.
 
@@ -21,15 +21,104 @@ The lesson processor demo in `modules/video/demo` is separate and unchanged.
 
 ## Install
 
-```powershell
-pip install -r requirements.txt -r requirements-dev.txt
+These steps install the Video service with Docker Compose on a Linux host, from a checkout of the release. **NOT VERIFIED
+as a whole:** nobody has followed them on a clean host. The lab of 21 and 22 December 2026 was set up by hand.
+
+### What you need first
+
+- Docker with Compose, Git, and Python 3.12 (for the database migrations, which are not in the image).
+- PostgreSQL 16, reachable from containers. `compose.yaml` has **no** database service.
+- The LTI gateway with the Video tool registered in Moodle 5.3 ([`libs/lti/README.md`](../../libs/lti/README.md)).
+  Compose does not start it. BigBlueButton recordings also need its course link writer (same file).
+- One HTTPS reverse proxy that serves the gateway, Video and the media folder. It is not part of Compose.
+- For captions and chapters: room for the speech and model services (the model needs 8 GiB of memory and about
+  4.4 GiB of weights). See "Speech service" and "Model service" below.
+
+### 1. Get the code
+
+```bash
+git clone https://github.com/narenccode/learnops.git
+cd learnops
+git checkout <release tag>
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-Or with Docker, from the repository root: `docker compose up video-web video-worker`.
+### 2. Create the tables
+
+Create an empty database and an owner account that may create schemas. Set `DATABASE_URL` to that account in your shell,
+then:
+
+```bash
+PYTHONPATH=libs python -m db_migrate up --dry-run
+PYTHONPATH=libs python -m db_migrate up
+PYTHONPATH=libs python -m db_migrate status
+```
+
+This applies the shared tables and **every** module's migrations ([`libs/db_migrate`](../../libs/db_migrate/README.md)).
+
+### 3. Create the Video database account
+
+No migration creates it, and who creates database accounts is still open (decision 0024). This is the smallest set of
+rights we read from the code, **NOT VERIFIED** on a database. Run it in `psql` as the owner:
+
+```sql
+CREATE ROLE video LOGIN;
+GRANT USAGE ON SCHEMA video, shared TO video;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA video TO video;
+GRANT SELECT ON shared.course_link TO video;
+GRANT INSERT ON shared.audit_log TO video;
+GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
+\password video
+```
+
+### 4. Settings
+
+`cp .env.example .env`, then set at least these (never commit `.env`):
+
+| Variable                                  | Value                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------- |
+| `VIDEO_DATABASE_URL`                      | the `video` account of step 3, with a host name containers can reach   |
+| `VIDEO_LTI_GATEWAY_URL`                   | where the containers reach the gateway                                 |
+| `GATEWAY_BASE_URL`                        | the address users open                                                 |
+| `MEDIA_BASE_URL`                          | the https address that serves the media folder                         |
+| `VIDEO_MEDIA_DIR`                         | the media folder on the host                                           |
+| `VIDEO_UID`, `VIDEO_GID`                  | the owner of that folder                                               |
+| `SPEECH_PROVIDER`, `SPEECH_LOCAL_URL`     | `local`, `http://video-speech:8080`                                    |
+| `MODEL_PROVIDER`, `MODEL_LOCAL_URL`       | `local`, `http://video-model:8080`                                     |
+| `MODEL_NAME`, `SPEECH_MODEL`              | the names of the weights you use                                       |
+| `MODEL_TIMEOUT_S`                         | `3600` on a CPU host                                                   |
+| `VIDEO_CHAPTERS_INPUT_BUDGET`             | empty (means 4000); raise it on a faster host: `docs/releases/r3.md`   |
+
+Create the media folder and give it to that user. Put the speech and model weights in place as their sections say.
+
+### 5. Build and start
+
+Name the services, so that the other modules in `compose.yaml` are not started:
+
+```bash
+docker compose --profile speech --profile model build video-web video-upload-hooks video-worker video-speech video-model
+docker compose --profile speech --profile model up -d video-web video-upload-hooks video-tusd video-worker video-speech video-model
+```
+
+Optional: `docker compose --profile retention up -d video-retention` ("Retention") and
+`docker compose --profile bbb up -d video-bbb-poll` ("BigBlueButton intake").
+
+### 6. Connect the proxy
+
+Follow "Uploads" (the `/uploads/` check) and "Pages" (serving under a path prefix). Users launch Video from Moodle and
+land on `.../app/`. Never publish `video-upload-hooks`.
+
+### What this setup cannot change yet
+
+- `MEDIA_STORAGE=s3`: `compose.yaml` fixes the web service, upload service and worker to the local folder, so setting it
+  in `.env` has no effect there.
 
 ## Configure
 
-Copy `.env.example` to `.env` (never commit `.env`). The Video variables start with `VIDEO_`:
+The Video variables start with `VIDEO_`; `.env.example` lists them all. The ones every service needs are in the
+install table above. The service and worker basics:
 
 | Variable                     | Default | Meaning                                                                                                             |
 | ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +136,7 @@ the same way and says which variable to change. All log lines, uvicorn's include
 access log is off because it prints the raw path and query string. Compose passes `VIDEO_WORKER_HEALTH_PORT`
 through to the worker and to its health check, so a value in `.env` takes effect.
 
-## Run
+## Run without Docker (development)
 
 ```powershell
 # from the repository root, with modules/video on the path
@@ -58,15 +147,27 @@ python -m video.worker
 
 ## Check
 
-- `GET /health` on the web service returns `{"status": "ok", "service": "video-web", "version": "..."}`.
+- `curl http://127.0.0.1:8010/health` returns `{"status": "ok", "service": "video-web", "version": "..."}`.
   The worker answers the same route on its own port, for the container health check only.
-- Tests: `python -m pytest modules/video/tests`.
+- `docker compose ps` shows the Video services running and healthy.
+- A whole lesson: the "Smoke test" section below.
+- Tests: `pip install -r requirements.txt -r requirements-dev.txt`, then `python -m pytest modules/video/tests`.
 
 ## Undo
 
-Nothing is stored yet, so there is nothing to undo besides stopping the services:
-`docker compose down` (or Ctrl+C). Later commands (`video process`, `video remove`, and the others in
-design section 6) each come with `--dry-run`, `--check`, `--config` and their own documented undo.
+```bash
+docker compose --profile speech --profile model --profile bbb --profile retention rm --stop video-web video-upload-hooks video-tusd video-worker video-speech video-model video-bbb-poll video-retention
+```
+
+That removes the containers and keeps the media folder, the database and the weights. To remove the data as well
+(**this cannot be undone; back up first**, "Backup and restore"):
+
+- Tables: `PYTHONPATH=libs python -m db_migrate down video --dry-run`, then `down video` once for each Video migration
+  until `status` shows none applied. Entries in the shared tables stay.
+- Account: in `psql` as the owner, `DROP OWNED BY video;` then `DROP ROLE video;`.
+- Files: delete the media folder, the weights folder and `.env`.
+
+The step commands, `video.remove` and the others each have `--dry-run`, `--check` and their own undo.
 
 ## ffmpeg helper (part of FR-V-03 only)
 
@@ -164,12 +265,15 @@ does not list it, and `video process` will call this step once the pipeline exis
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
 - **Long lessons are condensed.** The segments are sent as they are while their estimated size (characters
-  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 20000, which keeps a lesson inside the lab model's
-  32,768-token window). A longer transcript is cut into equal time blocks and each block keeps only its first
+  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 4000, the budget that met the 90-minute target on
+  the CPU lab). A longer transcript is cut into equal time blocks and each block keeps only its first
   30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
   the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
-  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. For the 90-minute
-  timing test the setting is lowered (about 4000) so the call fits the time budget; the results say so.
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. **At 4000 most
+  ordinary lessons are condensed:** it starts at about 8 to 10 minutes. Up to about 10 minutes little or no text is
+  lost; at 20 minutes the model sees only about half to 60% of the words, at 30 minutes a third to 40%. (From the
+  condensing code run on made-up lessons at 110 and 150 words a minute, not measured on real transcripts.) Chapter
+  quality at this budget has not been judged. A faster host can raise it; 20000 still fits the lab model's 32,768-token window.
   `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
@@ -177,7 +281,8 @@ does not list it, and `video process` will call this step once the pipeline exis
   `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
-  `--duration-s` when given, otherwise the transcript's `duration_s`. `model.run()` already retries
+  `--duration-s` when given, otherwise the shorter of the transcript's `duration_s` and the
+  length of `720p.mp4` (the sound can run a few milliseconds past the picture). `model.run()` already retries
   once when the answer breaks the schema; this step runs the model once more when the chapter rules
   fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
   needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
@@ -356,7 +461,7 @@ calls it.** **Undo:** delete the lesson row; no file is written.
 
 ## Uploads (FR-V-01, part of FR-V-02)
 
-Resumable chunked uploads use the tus protocol. Three pieces work together; **no browser page uses them yet**.
+Resumable chunked uploads use the tus protocol. Three pieces work together; the upload page uses them.
 
 - **`video-tusd`** (`tusproject/tusd`, pinned, MIT) receives the chunks and keeps the unfinished file under
   `tus/` in the media folder. Published on `127.0.0.1` only (`VIDEO_TUSD_PORT`).
@@ -776,8 +881,7 @@ and the service was started and exercised on the lab on 19 and 21 December with 
 services busy, the memory kill and its fix, a 48-minute soak, and the network checks (decision 0032, "Lab evidence, 21 December 2026").
 The three gates of the decision (resources, prompt and text handling, network) are recorded `VERIFIED` there **for the peer to confirm in
 review**. **Still not verified:** a real transcript, the real chapters prompt with the interface's own validation, the call log through
-the worker, and the 97-minute timing. Nothing calls the service yet (the transport for the `local` model provider is a separate pull
-request), and no real transcript is sent until the peer has confirmed the gates.
+the worker, and the 97-minute timing. The text above records the gate state of 21 December; what has run since is in `docs/releases/r3.md`.
 
 ```
 docker compose --profile model build video-model       # downloads the source at the pinned commit; checks it
@@ -840,8 +944,8 @@ after the third the recording is **given up on** and left alone, and its part-wr
   lab. Cohort falls back to `all`.
 - A recording is matched to a course through `shared.course_link`. The gateway writes that row after a verified
   mentor launch from the course (#592, decision 0015 item 5), so a course gets its row the first time a mentor opens
-  Video from it. A recording of a course with no row is left until there is one. The intake has not yet been checked
-  with a row the gateway wrote (see `docs/releases/r3.md`).
+  Video from it. A recording of a course with no row is left until there is one. On 28 December 2026 the intake passed on
+  the lab with such a row, with a short test meeting only (see `docs/releases/r3.md`).
 - While BigBlueButton cannot be read, `--watch` doubles the wait, up to an hour. The last successful poll is kept
   in one `video.job` row of kind `bbb_poll`.
 - **Status page:** the lesson list shows "Last check for new BigBlueButton recordings" (or that nothing has been checked yet),
@@ -892,8 +996,10 @@ WHERE id = '<lesson id>' AND state = 'uploading';` then delete `raw/<lesson id>/
 ## Smoke test (OPS-01)
 
 `python -m video.smoke` runs one lesson through a running Video service the way a mentor would, for the
-integration harness. **NOT VERIFIED:** it has only run against a fake service; the first real run is on the lab
-tools host.
+integration harness. It passed once on the lab tools host on 22 December 2026 (`docs/releases/r3.md`); it is not yet
+inside the harness. Inside the Compose setup, run it with
+`docker compose exec -e VIDEO_SMOKE_BASE_URL -e VIDEO_SMOKE_SESSION -e VIDEO_SMOKE_VIDEO video-worker python -m video.smoke`,
+with the three values set in your shell (the video path is a path inside the container).
 
 Steps: `/health` answers; a lesson is created; the test video uploads; transcode finishes; captions, chapters,
 slides and `lesson.json`; the lesson is in the status list; the lesson it created is removed with `video remove`

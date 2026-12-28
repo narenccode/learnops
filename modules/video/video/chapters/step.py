@@ -36,8 +36,9 @@ TRANSCRIPT_MAX_BYTES: Final = (
 RUNS: Final = 2  # one more run when the chapter rules fail
 INPUT_TOKENS_VARIABLE: Final = "VIDEO_CHAPTERS_INPUT_BUDGET"
 # The lab model's window is 32,768 tokens, and the answer and the prompt text need room too (Run 6, 22 Dec 2026:
-# a 63,532-token prompt was refused). 20,000 estimated tokens keeps any lesson inside it.
-DEFAULT_INPUT_TOKENS: Final = 20_000
+# a 63,532-token prompt was refused), so any budget should stay near 20,000 or under. The default is lower
+# for time, not size: on the CPU lab only 4,000 met G-7 for a 90-minute recording (44 min 17 s at 20,000).
+DEFAULT_INPUT_TOKENS: Final = 4_000
 MIN_INPUT_TOKENS: Final = 500
 CHARS_PER_TOKEN: Final = (
     3  # English text is nearer 4; 3 overestimates, which is the safe side
@@ -154,21 +155,23 @@ def read_transcript(store: MediaStore, lesson: str) -> Transcript:
 
 
 def input_budget(
-    env: Mapping[str, str] | None = None, variable: str = INPUT_TOKENS_VARIABLE
+    env: Mapping[str, str] | None = None,
+    variable: str = INPUT_TOKENS_VARIABLE,
+    default: int = DEFAULT_INPUT_TOKENS,
 ) -> int:
     """The most estimated tokens of transcript one model call may carry (VIDEO_CHAPTERS_INPUT_BUDGET for the
-    chapters; the summary step names its own). Empty or unset means DEFAULT_INPUT_TOKENS (Compose passes an
-    empty value when it is not set)."""
+    chapters; the summary step names its own setting and default). Empty or unset means `default` (Compose passes
+    an empty value when it is not set)."""
     raw = (os.environ if env is None else env).get(variable, "").strip()
     if not raw:
-        return DEFAULT_INPUT_TOKENS
+        return default
     if not (raw.isascii() and raw.isdigit()) or int(raw) < MIN_INPUT_TOKENS:
         raise StepError(
             messages.BAD_INPUT_TOKENS.format(
                 variable=variable,
                 value=raw[:40],
                 minimum=MIN_INPUT_TOKENS,
-                default=DEFAULT_INPUT_TOKENS,
+                default=default,
             )
         )
     return int(raw)
