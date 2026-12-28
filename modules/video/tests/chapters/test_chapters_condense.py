@@ -91,12 +91,14 @@ def test_blank_segments_do_not_count_and_a_lecture_without_speech_is_still_refus
         model_inputs(blanks, 5.0, budget=4_000)
 
 
-def test_the_budget_defaults_to_the_models_window_and_comes_from_the_setting() -> None:
-    assert step.input_budget({}) == 20_000
+def test_the_budget_has_a_default_and_comes_from_the_setting() -> None:
     assert (
-        step.input_budget({VARIABLE: ""}) == 20_000
+        step.input_budget({}) == 4_000
+    )  # G-7 was met only at this budget on the CPU lab
+    assert (
+        step.input_budget({VARIABLE: ""}) == 4_000
     )  # Compose passes an empty value when unset
-    assert step.input_budget({VARIABLE: " 4000 "}) == 4_000
+    assert step.input_budget({VARIABLE: " 20000 "}) == 20_000
 
 
 @pytest.mark.parametrize("value", ["abc", "0", "-5", "499", "1.5", "4e3"])

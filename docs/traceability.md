@@ -1600,8 +1600,9 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 |---|---|---|
 | Chapters come from the transcript through the model interface and are written as `[{start, end, title}]` only; the output says it is an AI draft | FR-V-05, B5.1, B6.2, C-09 | `modules/video/tests/chapters/test_chapters_step.py`: `test_writes_valid_chapters_as_a_draft` |
 | Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. The call shape is **decided by owner and peer** (below) | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
-| A transcript whose estimated size is over `VIDEO_CHAPTERS_INPUT_BUDGET` (default 20000; empty means default; under 500 or not a whole number is refused in words) is sent as equal time blocks with their first 30 words, in order, without overlap, deterministic; one that fits is sent unchanged; `--dry-run` says "condensed"; the worker passes the variable | FR-V-05, G-7, UI-05 | `modules/video/tests/chapters/test_chapters_condense.py` (all tests), `test_video_compose_model.py` |
+| A transcript whose estimated size is over `VIDEO_CHAPTERS_INPUT_BUDGET` (default 4000; empty means default; under 500 or not a whole number is refused in words) is sent as equal time blocks with their first 30 words, in order, without overlap, deterministic; one that fits is sent unchanged; `--dry-run` says "condensed"; the worker passes the variable | FR-V-05, G-7, UI-05 | `modules/video/tests/chapters/test_chapters_condense.py` (all tests), `test_video_compose_model.py` |
 | The same for the summary call: over `VIDEO_SUMMARY_INPUT_BUDGET` (default 20000) the transcript is condensed to time blocks; its own setting is not read by the chapters step; the worker passes each setting to its own step only; the dry-run says "condensed" | FR-V-06, G-7, UI-05 | `modules/video/tests/summary/test_summary_condense.py` (all tests), `test_video_compose_model.py` |
+| Without `--duration-s`, no chapter ends after the shorter of the transcript's length and the length of `720p.mp4`, so a lecture whose sound runs a little past the picture still gets `lesson.json`; an unreadable video leaves the transcript's length | FR-V-05, B6.2 | `test_the_video_length_limits_the_chapters` |
 | Segments are sorted by `start`, blank ones left out, no word timings sent | B5.4 | `test_segments_are_sorted_and_blank_ones_left_out_before_sending` |
 | An empty, missing or invalid transcript stops the step before any model call | FR-V-05, B5.4, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call`, `test_a_bad_transcript_stops_before_any_model_call`, `test_a_missing_transcript_is_an_error` |
 | Chapters that break the B6.2 rules, end past the video length or are an empty list: one more run, then a clear error; nothing written, old file kept | B5.2, B6.2 | `test_broken_chapter_rules_get_one_more_run`, `test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays`, `test_duration_option_is_the_limit_instead_of_the_transcript` |
@@ -2433,6 +2434,13 @@ Data routes only; no page yet. Fake gateway and store in the route tests; `test_
 | A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
 | Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
 
+## Video pages: wording and phone width (`modules/video/frontend/`), UI-02, FR-V-13, Release 3
+
+| Rule | PRD | Test(s) in `modules/video/frontend/src/` |
+|---|---|---|
+| The approved message does not say learners see chapters: the pasted snippet is a video with captions | FR-V-13 | `pageFixes.test.ts` |
+| "Open" and "Retry" in the lesson list are not broken inside a word on a narrow screen (the test reads the style rule; the layout was looked at in a headless browser at 375 and 683 px) | UI-02 | `pageFixes.test.ts` |
+
 ## Video embed snippet (`modules/video/video/snippet/`), FR-V-13 (part), Release 3
 
 No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
@@ -3036,6 +3044,23 @@ overwriting the result, no checks started, a failing demo retried) each failed a
 | PRD C3.5, T33, design §9.3: the worker runs `check_http_ok` once per job and stores one row per `http_ok` check: pass, fail or error, the reason code, the tool's own evidence (`learner_originated` false); a demo that does not work is a result, not a retry | `test_a_working_demo_is_a_pass_with_the_tools_own_evidence`, `test_a_demo_that_does_not_work_is_stored_as_a_result_not_retried`, `test_each_http_ok_check_of_the_table_gets_its_row`, `test_the_evidence_never_holds_page_content`; live: `test_the_worker_tests_the_link_and_stores_the_result` | — | Apply |
 | Design §5.3: the check key is `<criterion>.<check>`; a job that runs twice keeps the first result; a lost lease stores nothing; a payload the fetch did not write fails the job without a request; a database that drops is retried | `test_the_check_key_is_criterion_and_check_counted_from_one`, `test_a_lost_lease_stores_nothing`, `test_a_payload_the_fetch_did_not_write_fails_the_job_without_checking`, `test_a_database_that_cannot_be_reached_asks_for_a_retry`; live: `test_a_job_that_runs_twice_keeps_the_first_result` | — | Analyse |
 | OPS-05, design §6.2: `python -m grading.worker http_check` has `--dry-run` (claims nothing, prints no link) and `--check` (settings and database; never Moodle) | live: `test_the_worker_command_lists_checks_and_reports_without_moodle` | — | Apply |
+
+## Grading: the check-config schema (`modules/grading/grading/check_config.py`), Release 4
+
+**FR-G-02 is not complete:** this is only the format of the course's check config (design §4.3(c), Q33, test T03).
+There is no loader, no `GRADING_CHECKS_DIR` reading, no image list check and no sandbox. The schema is private to
+Grading, so no contract changed (the guide's ruling on #112, 17 December 2026). Demo step: take `valid/full.yaml`,
+change `timeout_s` to `"120"`, and show the message that names `commands.setup.timeout_s`. Bloom level: Apply.
+**NOT VERIFIED:** nothing was run against a real course file, a lab or a sandbox. Settled with Student 3 on 17 December: the `requires`
+pre-check tests both kinds (another only if B8.4 needs one) and `starter_hashes` hash raw bytes. Tests: `modules/grading/tests/test_check_config.py`; examples:
+`modules/grading/tests/check_config_examples/`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every valid example is read into the fields of the proposal; optional parts default to empty; unknown fields are ignored; the largest allowed values pass; a loaded config cannot be changed | C3.5, design §4.3(c) | `test_a_valid_example_is_accepted`, `test_the_full_example_is_read_into_its_fields`, `test_what_is_optional_is_empty_when_left_out`, `test_unknown_fields_are_ignored_and_not_kept`, `test_the_largest_allowed_values_are_accepted`, `test_a_loaded_config_cannot_be_changed` |
+| Every invalid example is refused at the field it names: schema, image address, command name, shell-string or empty `argv`, timeout range and type, `requires`, hashes, limits above the platform, a name written twice, anchors, a second document, a file that is not YAML or not a mapping | C3.5, design §4.3(c), SEC-05 | `test_an_invalid_example_is_refused_at_the_field_it_names` (one case per file) |
+| The message names the field and what to do, lists several problems, stops at 10, and never repeats a value from the file | UI-05 | `test_the_message_names_the_field_and_what_to_do`, `test_several_problems_are_all_listed`, `test_every_problem_is_reported_up_to_a_limit`, `test_a_value_from_the_file_is_never_repeated`, `test_a_command_word_is_not_repeated_either`, `test_a_bad_command_name_is_made_safe_before_it_is_shown` |
+| A file over 64 KiB (counted in bytes) or with too many brackets is refused quickly; nothing but `CheckConfigError` leaves the parser; nothing is converted | SEC-05 | `test_a_file_that_is_too_large_is_refused_without_parsing_it`, `test_the_size_limit_counts_bytes_not_characters`, `test_nesting_far_deeper_than_the_parser_can_follow_is_refused_quickly`, `test_no_other_kind_of_error_leaves_the_parser`, `test_text_with_a_lone_surrogate_is_refused_with_a_message`, `test_the_file_is_never_repaired` |
 
 ## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
 
@@ -4011,6 +4036,36 @@ route yet, and the independent review (Q30, Q64) has not happened.
 | No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
 | Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |
 
+## Grading: the timed grading study tool (PRD G-4, acceptance A2; design §11.2, Q46), Release 4
+
+`python -m grading.timing` reads a recording sheet v2 (one row per attempt) and an optional plan of the assigned order, and reports the median manual and
+assisted times, the reduction against the 50 % target, a fixed-seed 95 % interval, the counterbalance and the reduction by assigned and by actual order
+(never mixed, with the gap in percentage points), the idle time left out, prior exposure and reruns (each with the result without them) and the invalid
+attempts. A dropped row stops the figures. Standard library only; it contacts nothing. Owner: Module 3. **PROVISIONAL:**
+the definitions are the pilot ones, and the exclusion and rerun rules are proposed by the owner and peer, not decided by the guide (decision 0034).
+Protocol for mentors: `docs/grading-timing-protocol.md`.
+
+| What is checked | Requirement | Test (`modules/grading/tests/test_timing.py`) |
+|---|---|---|
+| Medians, reduction and the order split are right; exactly 50 % meets the target, 40 % does not | G-4, A2 | `test_the_medians_the_reduction_and_the_balance`, `test_a_reduction_below_half_does_not_meet_the_target`, `test_exactly_half_meets_the_target` |
+| The median decides, not the mean | Q46 | `test_the_median_not_the_mean_decides` |
+| Idle gaps over 3 minutes come off and are counted; machine time is separate and not counted | Q46 | `test_idle_time_is_taken_off_and_counted`, `test_machine_time_is_reported_separately_and_not_counted` |
+| An unbalanced order is flagged; unpaired and duplicate-attempt rows are left out and named | Q46 | `test_an_unbalanced_order_is_flagged`, `test_unpaired_and_duplicate_rows_are_left_out_and_said` |
+| The interval is the same every time; one submission has none | A2 | `test_the_interval_is_the_same_every_time`, `test_one_submission_has_no_interval` |
+| Each bad row is named by line and left out (attempt, status, reason and authoriser included) | PRD UI-05 | `test_each_bad_row_is_named_by_line_and_left_out` |
+| A dropped row or plan line stops the figures (an unknown column does not); mentor, authoriser and submission must be labels and ids, never names or text | UI-05, A9 | `test_a_dropped_row_stops_the_figures_but_an_unknown_column_does_not`, `test_a_bad_line_in_the_plan_also_stops_the_figures`, `test_names_and_text_cannot_be_written_as_identifiers` |
+| An invalid attempt never pairs and its rerun does; every invalid attempt is listed with reason and authoriser; two valid attempts in a mode, or none, leave the submission out | Protocol sections 3 to 5 | `test_an_invalid_attempt_never_pairs_and_its_rerun_does`, `test_the_report_lists_every_invalid_attempt_with_reason_and_authoriser`, `test_two_valid_attempts_in_one_mode_are_an_error_and_the_submission_is_left_out`, `test_a_submission_with_only_invalid_attempts_in_a_mode_is_named` |
+| The actual order comes from the start times, not the session; the assigned order (plan) is the main result and the differences are named; no plan is said; a submission missing from the plan is left out; a bad plan is named by line | Protocol sections 4 to 6 | `test_the_actual_order_comes_from_the_start_times_not_the_session`, `test_both_modes_in_one_sitting_are_ordered_by_their_start_times`, `test_with_a_plan_the_assigned_order_is_the_main_result_and_differences_are_named`, `test_the_counterbalance_is_reported_for_the_assigned_and_the_actual_order_apart`, `test_without_a_plan_only_the_actual_counterbalance_is_reported`, `test_the_gap_between_the_assigned_orders_is_given_in_percentage_points`, `test_without_a_plan_only_the_actual_order_is_shown_and_it_says_so`, `test_a_plan_that_matches_says_so_and_a_submission_missing_from_it_is_left_out`, `test_a_bad_plan_is_named_by_line_and_a_missing_one_is_refused` |
+| Prior exposure and reruns are counted and the result is shown without each; same and different mentor pairs are counted; mixed time zones and equal starts leave a submission out | Protocol section 6 | `test_an_earlier_invalid_attempt_is_an_exposure_shown_with_and_without`, `test_a_clean_sheet_has_no_exposure`, `test_the_result_is_also_shown_without_the_pairs_that_include_a_rerun`, `test_when_every_pair_includes_a_rerun_there_is_no_result_without_them`, `test_same_and_different_mentor_pairs_are_counted`, `test_times_with_and_without_a_zone_for_one_submission_are_left_out`, `test_the_same_start_in_both_modes_cannot_be_ordered` |
+| `--check` lists every problem and prints no figures; `--dry-run` writes nothing; `--out` never overwrites | A7 rule 9 | `test_check_lists_every_problem_and_exits_one`, `test_check_passes_on_a_clean_sheet_and_prints_no_figures`, `test_dry_run_prints_the_report_and_writes_nothing`, `test_out_writes_the_report_and_never_overwrites` |
+| A missing column or file, the older nine-column sheet, an empty sheet and an oversized file are refused with a next step; the report names the layout | UI-05 | `test_a_missing_column_or_file_is_exit_two_with_a_next_step`, `test_the_older_nine_column_sheet_is_refused_with_a_next_step`, `test_a_header_with_no_rows_and_an_oversized_file_are_refused`, `test_nothing_to_compare_is_a_problem`, `test_the_report_names_the_sheet_layout` |
+| The report holds numbers and ids only; unknown columns are ignored and reported | A9 | `test_the_report_holds_numbers_and_ids_only`, `test_unknown_columns_are_ignored_and_reported` |
+
+**Verified on a laptop, 28 Dec 2026:** 68 tests passed; seven planted breaks (an invalid attempt counted as valid; the order read from the session
+instead of the start times; the assigned counterbalance taken from the actual counts; no result without reruns; a dropped row no longer stopping the
+figures; labels accepting anything; no gap) each failed tests; `ruff` clean. `mypy --strict` was not run (not installed on that machine). **NOT VERIFIED:** a real timed
+session with mentors; the review view's own timing (it records no "opened" event).
+
 ## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
 
 Tests in `modules/grading/tests/test_grading_sandbox_submit_postgres.py` (PostgreSQL 16). **FR-G-02 is not
@@ -4037,6 +4092,22 @@ Part of FR-C-09: **not complete** (no package zip, no role-test results).
 | Findings grouped by severity with rule ID, place and fix; not-checked rules apart | FR-C-09, UI-05 | `App.test.tsx` (checker front end): findings |
 | A `.mbz` is uploaded with the CSRF token and followed until it ends | FR-C-09, SEC-09, UI-04 | `App.test.tsx`: upload |
 | The built page is served at `/app/` with security headers | FR-C-09, SEC-05 | `test_the_built_page_is_served_with_security_headers`, `test_without_a_page_folder_there_is_no_page` |
+
+## Grading: Compose passes the hosted-model settings to the draft worker (`compose.yaml`), FR-G-03, OPS-01, Release 4
+
+No requirement is added or changed and no contract changes. The draft worker (`grading-worker-draft`, profile `model`) listed only
+`MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL` and `MODEL_HOSTED_API_KEY`. Compose gives a container only the variables listed under
+`environment`, so a hosted run on the lab (`MODEL_PROVIDER=hosted`) could not get `MODEL_HOSTED_VENDOR`, `MODEL_BUDGET_USD` or the two prices
+from `.env`: `draft --check` would fail, or every call would be refused before it is sent. `compose.yaml` now passes those four variables
+to the draft worker only. All four were already in `.env.example`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The draft worker gets the vendor, the key, the budget and both prices | FR-G-03, OPS-01 | `test_the_draft_worker_gets_every_setting_a_hosted_run_needs` |
+| Model settings stay out of every other service; every value only passes a variable through; every variable is in `.env.example` | OPS-01 | the existing tests in `test_grading_compose.py` |
+
+**Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
+the lab steps in the Week 3 plan.
 
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 

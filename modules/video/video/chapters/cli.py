@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Hashable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,10 @@ from model_interface.config import ConfigError as ModelConfigError
 
 from video.chapters import messages, step
 from video.model_calls import CallLogError, model_calls_logged
+from video.transcode.errors import TranscodeError
+from video.transcode.probe import probe
+from video.transcode.runner import Runner, SubprocessRunner
+from video.transcode.settings import FfmpegSettings
 from media_storage.base import (
     InvalidKeyError,
     MediaStore,
@@ -69,7 +74,8 @@ def _parser() -> _Parser:
     parser = _Parser(prog="python -m video.chapters", description=__doc__)
     parser.add_argument("lesson", nargs="?", help="lesson folder in the media store")
     parser.add_argument(
-        "--duration-s", help="video length in seconds; default: transcript"
+        "--duration-s",
+        help="video length in seconds; default: the shorter of video and transcript",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="show the plan, change nothing"
@@ -134,22 +140,52 @@ def _lesson(value: object) -> str:
     return lesson
 
 
-def _limit(store: MediaStore, lesson: str, duration: float | None) -> tuple[float, str]:
+def _video_length(
+    store: MediaStore, lesson: str, runner: Runner | None
+) -> float | None:
+    """The length of 720p.mp4, or None when there is none or it cannot be read (the manifest step
+    reports a broken video)."""
+    key = f"{lesson}/720p.mp4"
+    if not store.exists(key):
+        return None
+    try:
+        settings = FfmpegSettings.from_env(os.environ)
+        with tempfile.TemporaryDirectory(prefix="chapters-") as scratch:
+            video = Path(scratch) / "video.mp4"
+            store.get_file(key, video)
+            used = runner or SubprocessRunner(settings.timeout_seconds)
+            return probe(used, settings.ffprobe, video).duration_s
+    except TranscodeError:
+        return None
+
+
+def _limit(
+    store: MediaStore,
+    lesson: str,
+    duration: float | None,
+    transcript: step.Transcript,
+    runner: Runner | None,
+) -> tuple[float, str]:
+    """No chapter may end after this. The sound can run a few milliseconds past the picture, and
+    lesson.json refuses any time past the video's length, so the shorter of the two counts."""
     if duration is not None:
         return duration, messages.LIMIT_FROM_OPTION
-    return step.read_transcript(
-        store, lesson
-    ).duration_s, messages.LIMIT_FROM_TRANSCRIPT
+    video = _video_length(store, lesson, runner)
+    if video is not None and video < transcript.duration_s:
+        return video, messages.LIMIT_FROM_VIDEO
+    return transcript.duration_s, messages.LIMIT_FROM_TRANSCRIPT
 
 
-def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str) -> int:
+def _dry_run(
+    store: MediaStore,
+    lesson: str,
+    duration: float | None,
+    stamp: str,
+    runner: Runner | None,
+) -> int:
     step.refuse_published(store, lesson)
     transcript = step.read_transcript(store, lesson)
-    limit, source = (
-        (duration, messages.LIMIT_FROM_OPTION)
-        if duration is not None
-        else (transcript.duration_s, messages.LIMIT_FROM_TRANSCRIPT)
-    )
+    limit, source = _limit(store, lesson, duration, transcript, runner)
     inputs = step.model_inputs(transcript.segments, limit)
     full = len(step.spoken_segments(transcript.segments))
     condensed = ""
@@ -177,7 +213,9 @@ def _dry_run(store: MediaStore, lesson: str, duration: float | None, stamp: str)
     return 0
 
 
-def _check(store: MediaStore, lesson: str, duration: float | None) -> int:
+def _check(
+    store: MediaStore, lesson: str, duration: float | None, runner: Runner | None
+) -> int:
     target = f"{lesson}/{step.CHAPTERS_FILE}"
     if not store.exists(target):
         print(messages.CHECK_MISSING.format(target=target))
@@ -189,7 +227,12 @@ def _check(store: MediaStore, lesson: str, duration: float | None) -> int:
         return 1
     try:
         limit: float | None
-        limit, source = _limit(store, lesson, duration)
+        if duration is None:
+            limit, source = _limit(
+                store, lesson, None, step.read_transcript(store, lesson), runner
+            )
+        else:
+            limit, source = duration, messages.LIMIT_FROM_OPTION
     except step.StepError:
         limit, source = None, ""
     issues = step.chapter_issues(chapters, limit)
@@ -225,10 +268,11 @@ def _run(
     stamp: str,
     connect: Callable[[str], Any],
     log_calls: bool | None,
+    runner: Runner | None,
 ) -> int:
     step.refuse_published(store, lesson)
     transcript = step.read_transcript(store, lesson)
-    limit = duration if duration is not None else transcript.duration_s
+    limit, _ = _limit(store, lesson, duration, transcript, runner)
     # The call is logged to shared.model_calls (PRD B5.3); without a logger no model is called.
     with model_calls_logged(os.environ, connect, enabled=log_calls):
         chapters = step.draft_chapters(transcript, limit)
@@ -254,6 +298,7 @@ def main(
     connect: Callable[[str], Any] = _connect,
     log_calls: bool
     | None = None,  # None: log, except in a test run (tests turn it on to check it)
+    runner: Runner | None = None,
 ) -> int:
     try:
         args = _parser().parse_args(list(argv))
@@ -269,10 +314,10 @@ def main(
         if store is None:
             store = create_store(StorageSettings.from_env(os.environ))
         if check:
-            return _check(store, lesson, duration)
+            return _check(store, lesson, duration, runner)
         if dry_run:
-            return _dry_run(store, lesson, duration, now())
-        return _run(store, lesson, duration, now(), connect, log_calls)
+            return _dry_run(store, lesson, duration, now(), runner)
+        return _run(store, lesson, duration, now(), connect, log_calls, runner)
     except (_Refused, step.StepError, StorageConfigError, CallLogError) as error:
         print(str(error), file=sys.stderr)
     except StorageError:
