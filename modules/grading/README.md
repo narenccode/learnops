@@ -844,25 +844,35 @@ with mentors:** the definitions are the guide's pilot ones (Q46) and no real ses
 [docs/grading-timing-protocol.md](../../docs/grading-timing-protocol.md).
 
 ```
-PYTHONPATH=../../libs python -m grading.timing times.csv --check               # validates the sheet, prints no figures
-PYTHONPATH=../../libs python -m grading.timing times.csv --dry-run             # prints the report, writes nothing
-PYTHONPATH=../../libs python -m grading.timing times.csv --out report.md       # prints and writes a new file
+PYTHONPATH=../../libs python -m grading.timing times.csv --check                      # validates the sheet, prints no figures
+PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --dry-run    # prints the report, writes nothing
+PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --out report.md   # prints and writes a new file
 ```
 
-- **The sheet** is a CSV with one row per timed submission: `mentor`, `submission`, `mode` (`manual` or `assisted`), `session` (1 or 2),
-  `start`, `end` (ISO 8601), `idle_gaps`, `idle_seconds`, and optionally `machine_seconds`. A mentor is a label such as `mentor-01`, never a name;
-  a submission is its B8.4 id. It holds no submission text, and an unknown column is ignored and reported so nobody keeps notes in it.
+- **The sheet (recording sheet v2)** is a CSV with **one row per grading attempt**, valid or not: `mentor`, `submission`, `mode` (`manual` or
+  `assisted`), `session` (1 or 2, the sitting), `attempt` (1, 2, ...), `status` (`valid` or `invalid`), `reason` and `authorised_by` (both empty for a
+  valid attempt), `start`, `end` (ISO 8601), `idle_gaps`, `idle_seconds`, and optionally `machine_seconds`. An invalid attempt needs one of
+  `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted`, and an `authorised_by` that is not its own mentor. A mentor is a label such as
+  `mentor-01`, never a name; a submission is its B8.4 id. It holds no submission text, and an unknown column is ignored and reported so nobody keeps
+  notes in it. The older nine-column sheet is refused with a message saying what to add.
+- **The plan** (`--plan`) is a second small CSV, `submission,first`, written before session 1: the assigned order. Without it the report says the
+  assigned order is not known and shows only the actual order.
 - **Active time** is `end` minus `start` minus `idle_seconds`. Each idle gap is a pause of more than 3 minutes (Q46), so `idle_seconds` must be at
   least 180 times `idle_gaps`. Machine time (the assisted job's own time) is reported on its own and never counted.
-- **Pass rule:** the median assisted time is at least 50 % below the median manual time, on the **same submissions**. A submission with only one
-  time, two rows for the same mode, or both times in one session is left out and named. The report also shows a 95 % interval (the
-  submissions resampled with a fixed seed, so the same sheet gives the same interval), the reduction for each order, and whether the order was
-  counterbalanced (the number of submissions done manual first and assisted first differ by at most one). The interval is wide with few submissions, and the report says
-  when it reaches below the target.
-- **No contact:** it reads one file and writes at most `--out` (never overwriting). It does not call Moodle, the database or a model, and it
-  logs nothing. Exit **0** done, **1** `--check` found a problem or nothing could be paired, **2** the file cannot be used.
+- **Pairing:** only `valid` attempts are timed. An `invalid` attempt never pairs but is kept and listed with its reason and who authorised it. A
+  submission with two valid attempts in one mode, with no valid attempt in a mode, with times both with and without a time zone, with the same start
+  in both modes, or missing from the plan is left out and named.
+- **Order:** the actual order is which valid attempt started first, read from `start`, not from `session`. The assigned order is the plan. The report
+  gives the reduction by assigned order as the main result, by actual order as a check, and names the submissions where the two differ.
+- **Pass rule:** the median assisted time is at least 50 % below the median manual time, on the **same submissions**. The report also shows a 95 %
+  interval (the submissions resampled with a fixed seed, so the same sheet gives the same interval) and whether the order was counterbalanced (the
+  numbers done manual first and assisted first differ by at most one; by the plan when there is one). It counts the submissions with an earlier
+  invalid attempt (an exposure the plan did not count on) and shows the reduction without them, counts the reruns, and says how many pairs had the
+  same mentor in both modes. The interval is wide with few submissions, and the report says when it reaches below the target.
+- **No contact:** it reads the sheet and the plan and writes at most `--out` (never overwriting). It does not call Moodle, the database or a model, and
+  it logs nothing. Exit **0** done, **1** `--check` found a problem or nothing could be paired, **2** a file cannot be used.
 - **Not built:** the tool does not record when a mentor opens a submission in the review view; the assisted start comes from the mentor's
-  recorded session or stopwatch for the pilot (a view event is a separate change for the guide).
+  recorded time for the pilot (a view event is a separate change for the guide).
 - **Undo:** delete the report file. Nothing else changes.
 
 ## Docker (OPS-01, OPS-10)

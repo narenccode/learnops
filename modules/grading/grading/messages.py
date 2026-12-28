@@ -722,12 +722,28 @@ TIMING_SHEET_NOT_TEXT: Final = (
     "The recording sheet {path} is not UTF-8 text. Save it as a CSV and try again."
 )
 TIMING_SHEET_COLUMNS: Final = "The recording sheet lacks the column(s): {missing}. Use the header in the protocol (docs/grading-timing-protocol.md)."
-TIMING_SHEET_EMPTY: Final = "The recording sheet {path} has a header and no rows. Add one row per timed submission."
+TIMING_SHEET_EMPTY: Final = "The recording sheet {path} has a header and no rows. Add one row per grading attempt."
+TIMING_SHEET_OLD_LAYOUT: Final = (
+    "This is the older nine-column sheet. The tool now reads recording sheet v2 (one row per attempt, 13 columns): "
+    "add attempt, status, reason and authorised_by. See section 4 of docs/grading-timing-protocol.md."
+)
 TIMING_UNKNOWN_COLUMNS: Final = "The sheet has unknown column(s): {names}. They are ignored; remove them so nothing private is kept in the sheet."
 TIMING_ROW_PROBLEM: Final = "Line {line}: {why} The row is left out."
 TIMING_WHY_EMPTY_LABEL: Final = "mentor and submission must not be empty."
 TIMING_WHY_MODE: Final = "mode must be `manual` or `assisted`."
 TIMING_WHY_SESSION: Final = "session must be 1 or 2."
+TIMING_WHY_ATTEMPT: Final = "attempt must be a whole number from 1."
+TIMING_WHY_STATUS: Final = "status must be `valid` or `invalid`."
+TIMING_WHY_VALID_HAS_REASON: Final = (
+    "a valid attempt has no reason and no authorised_by; leave both empty."
+)
+TIMING_WHY_REASON: Final = "an invalid attempt needs a reason: {reasons}."
+TIMING_WHY_AUTHORISER: Final = (
+    "an invalid attempt needs authorised_by, the label of who decided."
+)
+TIMING_WHY_SELF_AUTHORISED: Final = (
+    "authorised_by must not be the mentor of that attempt."
+)
 TIMING_WHY_TIME: Final = (
     "start and end must be ISO 8601 times such as 2026-12-28T10:05:00."
 )
@@ -741,15 +757,23 @@ TIMING_WHY_IDLE_ALL: Final = (
     "idle_seconds is not less than the whole time, so nothing was worked."
 )
 TIMING_WHY_MACHINE: Final = "machine_seconds must be a number of 0 or more, or empty."
-TIMING_DUPLICATE: Final = "Line {line}: {submission} ({mode}) was already recorded on line {first}. The later row is left out."
-TIMING_UNPAIRED: Final = "{submission} has only a {mode} time. It is left out: the pass rule is on the same submissions."
-TIMING_SAME_SESSION: Final = "{submission} has its manual and assisted times in the same session. It is left out: the order cannot be told."
-TIMING_NO_PAIRS: Final = "No submission has both a manual and an assisted time, so there is nothing to compare. Add the missing rows."
+TIMING_DUPLICATE: Final = "Line {line}: {submission} ({mode}) attempt {attempt} was already recorded on line {first}. The later row is left out."
+TIMING_UNPAIRED: Final = "{submission} has no valid {mode} attempt. It is left out: the pass rule is on the same submissions."
+TIMING_TWO_VALID: Final = "{submission} has more than one valid {mode} attempt. It is left out: a rerun replaces an invalid attempt only; mark the one that does not count invalid, with its reason."
+TIMING_MIXED_ZONES: Final = "{submission} has times with a time zone and times without. It is left out: the order cannot be told."
+TIMING_SAME_START: Final = "{submission} has the same start time in both modes. It is left out: the order cannot be told."
+TIMING_NOT_IN_PLAN: Final = (
+    "{submission} is not in the plan. It is left out: its assigned order is not known."
+)
+TIMING_NO_PAIRS: Final = "No submission has both a valid manual and a valid assisted attempt, so there is nothing to compare. Add the missing rows."
 TIMING_CHECK_OK: Final = "ok: {rows} rows, {pairs} submissions with both times."
 TIMING_OUT_EXISTS: Final = "{path} already exists and is not overwritten. Choose a new --out file or delete the old one."
 TIMING_WROTE: Final = "Wrote {path}."
 TIMING_DRY_RUN: Final = "Dry run: nothing was written."
 TIMING_TITLE: Final = "# Grading time study (G-4, A2), PROVISIONAL"
+TIMING_LAYOUT: Final = (
+    "Sheet layout: recording sheet v2 (one row per attempt, 13 columns)."
+)
 TIMING_SUMMARY: Final = (
     "{pairs} submissions with a manual and an assisted time. Median manual {manual} min, "
     "median assisted {assisted} min, a reduction of {reduction} (target: at least {target})."
@@ -765,7 +789,43 @@ TIMING_BALANCED: Final = (
     "Counterbalanced: {m} submissions manual first, {a} assisted first."
 )
 TIMING_NOT_BALANCED: Final = "**Not counterbalanced:** {m} submissions manual first, {a} assisted first. The protocol asks for half each; the order can favour one mode."
-TIMING_BY_ORDER: Final = "Reduction when {order}: {reduction}."
+TIMING_BY_ORDER: Final = "Reduction by actual order (a check), {order}: {reduction} over {count} submissions."
+TIMING_BY_ASSIGNED: Final = "Reduction by assigned order (the main result), {order}: {reduction} over {count} submissions."
+TIMING_NO_PLAN: Final = "No plan was given (--plan), so the assigned order is not known; only the actual order is shown."
+TIMING_DIFFERING: Final = "Assigned and actual order differ for: {names}."
+TIMING_SAME_ORDER: Final = (
+    "Assigned and actual order are the same for every submission."
+)
+TIMING_EXPOSURE: Final = "{count} submission(s) had an earlier invalid attempt before their last valid one (an exposure the plan did not count on). {without}"
+TIMING_EXPOSURE_WITHOUT: Final = (
+    "Reduction without them: {reduction} over {pairs} submissions."
+)
+TIMING_EXPOSURE_NONE_LEFT: Final = (
+    "Every submission had one, so there is nothing to compare without them."
+)
+TIMING_NO_EXPOSURE: Final = "No submission had an earlier invalid attempt."
+TIMING_RERUNS: Final = "{count} submission(s) include a rerun."
+TIMING_MENTORS: Final = (
+    "The same mentor did both modes for {same} submission(s); a different mentor for {different}. A different mentor "
+    "adds a difference of speed between people that this design cannot separate from the effect of the assistant."
+)
+TIMING_INVALID_HEADER: Final = (
+    "Invalid attempts (kept in the record, not in the figures):"
+)
+TIMING_INVALID_ROW: Final = (
+    "- {submission} {mode} attempt {attempt}: {reason}, authorised by {authorised_by}"
+)
+# The plan file of the study: one line per submission, the mode to do first.
+TIMING_PLAN_COLUMNS: Final = (
+    "The plan lacks the column(s): {missing}. Use the header `submission,first`."
+)
+TIMING_PLAN_EMPTY: Final = "The plan {path} has a header and no rows."
+TIMING_PLAN_PROBLEM: Final = "Plan line {line}: {why} The line is left out."
+TIMING_PLAN_WHY_EMPTY: Final = "submission must not be empty."
+TIMING_PLAN_WHY_FIRST: Final = "first must be `manual` or `assisted`."
+TIMING_PLAN_WHY_DUPLICATE: Final = (
+    "{submission} is already in the plan on line {first}."
+)
 TIMING_IDLE: Final = (
     "Idle gaps over 3 minutes left out: {gaps} gap(s), {minutes} min in total."
 )

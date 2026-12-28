@@ -4038,24 +4038,30 @@ route yet, and the independent review (Q30, Q64) has not happened.
 
 ## Grading: the timed grading study tool (PRD G-4, acceptance A2; design §11.2, Q46), Release 4
 
-`python -m grading.timing` reads a recording sheet and reports the median manual and assisted times, the reduction against the 50 % target, a
-fixed-seed 95 % interval, the counterbalance and the idle time left out. Standard library only; it contacts nothing. Owner: Module 3. **PROVISIONAL:**
-the definitions are the pilot ones. Protocol for mentors: `docs/grading-timing-protocol.md`.
+`python -m grading.timing` reads a recording sheet v2 (one row per attempt) and an optional plan of the assigned order, and reports the median manual and
+assisted times, the reduction against the 50 % target, a fixed-seed 95 % interval, the counterbalance, the idle time left out, the reduction by assigned and
+by actual order, prior exposure, reruns and the invalid attempts. Standard library only; it contacts nothing. Owner: Module 3. **PROVISIONAL:**
+the definitions are the pilot ones, and the exclusion and rerun rules are proposed by the owner and peer, not decided by the guide (decision 0034).
+Protocol for mentors: `docs/grading-timing-protocol.md`.
 
 | What is checked | Requirement | Test (`modules/grading/tests/test_timing.py`) |
 |---|---|---|
 | Medians, reduction and the order split are right; exactly 50 % meets the target, 40 % does not | G-4, A2 | `test_the_medians_the_reduction_and_the_balance`, `test_a_reduction_below_half_does_not_meet_the_target`, `test_exactly_half_meets_the_target` |
 | The median decides, not the mean | Q46 | `test_the_median_not_the_mean_decides` |
 | Idle gaps over 3 minutes come off and are counted; machine time is separate and not counted | Q46 | `test_idle_time_is_taken_off_and_counted`, `test_machine_time_is_reported_separately_and_not_counted` |
-| An unbalanced order is flagged; unpaired, duplicate and same-session rows are left out and named | Q46 | `test_an_unbalanced_order_is_flagged`, `test_unpaired_duplicate_and_same_session_rows_are_left_out_and_said` |
+| An unbalanced order is flagged; unpaired and duplicate-attempt rows are left out and named | Q46 | `test_an_unbalanced_order_is_flagged`, `test_unpaired_and_duplicate_rows_are_left_out_and_said` |
 | The interval is the same every time; one submission has none | A2 | `test_the_interval_is_the_same_every_time`, `test_one_submission_has_no_interval` |
-| Each bad row is named by line and left out (ten kinds) | PRD UI-05 | `test_each_bad_row_is_named_by_line_and_left_out` |
+| Each bad row is named by line and left out (attempt, status, reason and authoriser included) | PRD UI-05 | `test_each_bad_row_is_named_by_line_and_left_out` |
+| An invalid attempt never pairs and its rerun does; every invalid attempt is listed with reason and authoriser; two valid attempts in a mode, or none, leave the submission out | Protocol sections 3 to 5 | `test_an_invalid_attempt_never_pairs_and_its_rerun_does`, `test_the_report_lists_every_invalid_attempt_with_reason_and_authoriser`, `test_two_valid_attempts_in_one_mode_are_an_error_and_the_submission_is_left_out`, `test_a_submission_with_only_invalid_attempts_in_a_mode_is_named` |
+| The actual order comes from the start times, not the session; the assigned order (plan) is the main result and the differences are named; no plan is said; a submission missing from the plan is left out; a bad plan is named by line | Protocol sections 4 to 6 | `test_the_actual_order_comes_from_the_start_times_not_the_session`, `test_both_modes_in_one_sitting_are_ordered_by_their_start_times`, `test_with_a_plan_the_assigned_order_is_the_main_result_and_differences_are_named`, `test_without_a_plan_only_the_actual_order_is_shown_and_it_says_so`, `test_a_plan_that_matches_says_so_and_a_submission_missing_from_it_is_left_out`, `test_a_bad_plan_is_named_by_line_and_a_missing_one_is_refused` |
+| Prior exposure is counted and shown with and without; reruns and same or different mentor pairs are counted; mixed time zones and equal starts leave a submission out | Protocol section 6 | `test_an_earlier_invalid_attempt_is_an_exposure_shown_with_and_without`, `test_a_clean_sheet_has_no_exposure`, `test_same_and_different_mentor_pairs_are_counted`, `test_times_with_and_without_a_zone_for_one_submission_are_left_out`, `test_the_same_start_in_both_modes_cannot_be_ordered` |
 | `--check` lists every problem and prints no figures; `--dry-run` writes nothing; `--out` never overwrites | A7 rule 9 | `test_check_lists_every_problem_and_exits_one`, `test_check_passes_on_a_clean_sheet_and_prints_no_figures`, `test_dry_run_prints_the_report_and_writes_nothing`, `test_out_writes_the_report_and_never_overwrites` |
-| A missing column or file, an empty sheet and an oversized file are refused with a next step | UI-05 | `test_a_missing_column_or_file_is_exit_two_with_a_next_step`, `test_a_header_with_no_rows_and_an_oversized_file_are_refused`, `test_nothing_to_compare_is_a_problem` |
+| A missing column or file, the older nine-column sheet, an empty sheet and an oversized file are refused with a next step; the report names the layout | UI-05 | `test_a_missing_column_or_file_is_exit_two_with_a_next_step`, `test_the_older_nine_column_sheet_is_refused_with_a_next_step`, `test_a_header_with_no_rows_and_an_oversized_file_are_refused`, `test_nothing_to_compare_is_a_problem`, `test_the_report_names_the_sheet_layout` |
 | The report holds numbers and ids only; unknown columns are ignored and reported | A9 | `test_the_report_holds_numbers_and_ids_only`, `test_unknown_columns_are_ignored_and_reported` |
 
-**Verified on a laptop, 23 Dec 2026:** 29 tests passed; a planted break (the mean instead of the median) failed one test; `ruff` and `mypy --strict`
-clean. **NOT VERIFIED:** a real timed session with mentors; the review view's own timing (it records no "opened" event).
+**Verified on a laptop, 28 Dec 2026:** 56 tests passed; two planted breaks (an invalid attempt counted as valid, and the order read from the session
+instead of the start times) each failed tests; `ruff` clean. `mypy --strict` was not run (not installed on that machine). **NOT VERIFIED:** a real timed
+session with mentors; the review view's own timing (it records no "opened" event).
 
 ## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
 
