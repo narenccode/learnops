@@ -114,19 +114,19 @@ The analysis tool (`python -m grading.timing`) reads exactly these columns. It r
    is an error (a rerun replaces an invalid attempt only); a submission without one valid attempt in each mode is named and left out.
 
    Run the commands below from `modules/grading` (the tool lives there). Write the plan from section 2, step 3, as `plan.csv` with the header
-   `submission,first`, where `first` is `manual` or `assisted`, and keep `times.csv` and `plan.csv` outside the repository.
+   `submission,first`, where `first` is `manual` or `assisted`, and keep `times.csv`, `plan.csv` and the report outside the repository. The commands below use `/path/to/` for your study folder; replace it with the real folder, so no file is read from or written to `modules/grading`.
 
 3. **Validate the sheet** (this prints no figures):
 
    ```
-   PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --check
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --check
    ```
 
 4. **Print the report** (writes nothing), then write it to a new file:
 
    ```
-   PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --dry-run
-   PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --out report.md
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --dry-run
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --out /path/to/report.md
    ```
 
 5. **Record** the data set (ids), the method (this document and its date), the date, the mentors' labels, the model and who measured, as design §11.2
