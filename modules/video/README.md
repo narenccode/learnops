@@ -1,6 +1,6 @@
 # Video service (`modules/video`), Release 3 (in progress)
 
-Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21 and 22 December 2026;
+Part of Release 3 (PRD C4, design `docs/design/video.md`). Not tagged or accepted. Run on the lab on 21, 22 and 28 December 2026;
 the results and every open point are in `docs/releases/r3.md`.
 
 - **Built and connected:** the processing steps with their job queue and worker (transcode, captions, chapters, summary,
