@@ -4034,6 +4034,59 @@ migration), a decision for the guide.
 a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
 `not_checked` saying `ok`, a wrong default `k`) each failed tests.
 
+## FR-G-04 (part): code similarity from the helper's output to a flag (design 3.1, 9.2.6)
+
+Tests in `modules/grading/tests/test_code_similarity_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`,
+and CI has no PostgreSQL). **Synthetic repositories only: no learner code, sandbox image or worker exists, and
+nothing has run on a real submission or on the lab.** The helper's output goes through the real
+`grading.sandbox_submit` as the sandbox role, then the similarity job, the review query and the bulk-approve rule.
+The step found a gap: the job read code fingerprints under the report method version (`winnow1-k7-w4`), but code
+ones are stored under `winnow1-k7-w4-code1`, so a code flag could never have been made. The job now reads and flags
+each kind under its own method version (`kind_method`). The flag's `method_version` for code is therefore the code one.
+
+| Requirement | Tests |
+|---|---|
+| A renamed copy is flagged (score 0.9 or more), an unrelated program is not, and the flag is stored smaller id first | `test_a_renamed_copy_is_flagged_and_an_unrelated_program_is_not` |
+| The code method version (`winnow1-k7-w4-code1`) is stored with the fingerprint | `test_the_code_method_version_is_stored_with_the_fingerprint` |
+| A starter file is no match when listed by hash, and is one when not listed | `test_a_file_shared_by_everyone_is_not_a_match_when_it_is_a_starter_file`, `test_the_same_shared_file_is_a_match_when_it_is_not_listed_as_a_starter` |
+| A repository that could not be fingerprinted is stored `not_checked` and is left out, never "no similarity" | `test_a_repository_that_could_not_be_fingerprinted_is_not_checked_never_clean` |
+| The review query lists the code flag from either side, not yet acknowledged | `test_the_review_query_lists_the_code_flag_from_either_side` |
+| An unacknowledged code flag keeps both versions out of bulk approve; acknowledging releases them (the rule is the route's SQL, run here directly) | `test_an_unacknowledged_code_flag_keeps_both_versions_out_of_bulk_approve` |
+| A value of exactly 262,144 bytes is accepted by the real function and one byte more is `bad_fingerprint`; PostgreSQL measures it as the helper does, also with non-ASCII paths | `test_a_value_of_exactly_the_limit_is_accepted_and_one_byte_more_is_refused`, `test_the_helper_value_is_measured_like_the_database_for_non_ascii_paths` |
+| Each kind is read under its own method version, and each kind keeps its own threshold | `test_each_kind_uses_its_own_threshold` (now stores code under the code version and checks both kinds were read) |
+
+**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container:** 9 new tests and the three
+neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; four planted breaks in the job
+(code read under the report version, flag stored under it, one version for all kinds, the code version for report)
+each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
+the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
+are not calibrated (step 4).
+
+## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
+
+Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
+**Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
+125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
+thresholds (0.5 code, 0.4 report) and k=7, window=4 stay provisional until the guide decides. **The test split has
+not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+
+| Requirement | Tests |
+|---|---|
+| At least 10 pairs per class (25 here: 15 development, 10 test) in the five classes of design 3.1; the split is fixed by the seed | `test_each_class_has_25_pairs_15_development_and_10_test`, `test_the_split_follows_the_seed_only` |
+| The set is reproducible: the same seed gives the digest in `manifest.yaml`, another seed does not | `test_the_set_is_the_one_in_the_manifest_digest`, `test_the_same_seed_gives_the_same_files_and_another_seed_does_not` |
+| Each class is what it says: unrelated share nothing; boilerplate share only the starter file; partial share one file; renamed keep no original identifier; reordered keep every block in another order | `test_the_classes_are_built_as_they_are_defined`, `test_a_renamed_copy_keeps_none_of_the_original_identifiers`, `test_a_reordered_copy_has_the_same_blocks_in_another_order`, `test_every_reference_is_valid_and_lists_only_identifiers_it_uses` |
+| A starter file that is not listed scores as a copy (so starter hashes must be configured) | `test_a_starter_file_that_is_not_listed_scores_as_a_copy` |
+| Thresholds are found on the development pairs only: the lowest value at which no unrelated and no boilerplate pair is flagged, with the share of copies found | `test_the_development_report_flags_no_negative_pair_at_its_threshold`, `test_the_lowest_clean_threshold_is_one_step_above_the_highest_negative`, `test_the_development_default_reports_three_values_of_k` |
+| The test split is used once: it needs the frozen threshold and one k, writes a marker, and a second run is refused | `test_the_test_split_needs_a_threshold_and_one_k_and_writes_a_marker_once`, `test_the_development_split_refuses_a_threshold` |
+| A pair that cannot be fingerprinted is "not checked" and never counts as found | `test_a_pair_that_could_not_be_fingerprinted_is_not_checked_and_never_counts_as_found` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` score and write nothing; the script writes only the marker; `--config` (decision 0020); a wrong index or k is a usage error | `test_dry_run_and_check_write_and_score_nothing`, `test_the_script_only_reads_and_writes_the_marker`, `test_the_config_file_supplies_the_options_and_the_command_line_wins`, `test_a_wrong_index_is_a_usage_error_not_a_traceback`, `test_check_sees_a_missing_pair_folder`, `test_a_pair_folder_outside_the_folder_is_refused`, `test_a_bad_k_is_a_usage_error` |
+
+**Verified on a laptop, 28 Dec 2026:** 37 tests passed; twelve planted breaks (marker not written, a second test
+run allowed, a float rounding error in the threshold, boilerplate left out of the negatives, the starter list
+ignored, the test split reading development pairs, the folder-escape check removed, a split that ignores the
+seed, a reordered copy in the same order, a partial copy sharing nothing, a rename that skips a name, a not
+checked pair counted as found) each failed tests.
+
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
