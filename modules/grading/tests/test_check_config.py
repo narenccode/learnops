@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from grading.check_config import (
     MAX_BRACKETS,
@@ -72,21 +73,52 @@ def test_the_full_example_is_read_into_its_fields() -> None:
     assert config.schema_id == SCHEMA_ID == "learnops.checks/v1"
     assert config.image == "python312"
     assert list(config.commands) == ["setup", "tests"]
-    assert config.commands["setup"].argv == ["python", "-m", "compileall", "-q", "."]
+    assert config.commands["setup"].argv == ("python", "-m", "compileall", "-q", ".")
     assert config.commands["setup"].timeout_s == 120
-    assert config.commands["setup"].requires == ["bin:python"]
-    assert config.commands["tests"].requires == ["bin:python", "python:pytest"]
-    assert config.starter_hashes == ["a" * 64, "0123456789abcdef" * 4]
+    assert config.commands["setup"].requires == ("bin:python",)
+    assert config.commands["tests"].requires == ("bin:python", "python:pytest")
+    assert config.starter_hashes == ("a" * 64, "0123456789abcdef" * 4)
     assert config.limits is not None
     assert (config.limits.cpus, config.limits.memory_mb) == (1, 1024)
     assert config.limits.total_timeout_s == 300
 
 
+def test_a_loaded_config_cannot_be_changed_afterwards() -> None:
+    # `frozen=True` alone stops only `config.image = ...`; the lists and the dict inside stayed open
+    # to `append` and `clear` (Shraddha's review of #448), so a consumer could change a validated
+    # config without another validation. The collections are tuples and a read-only mapping.
+    config = parse_check_config(read(EXAMPLES / "valid" / "full.yaml"))
+    command = config.commands["setup"]
+    with pytest.raises(ValidationError):
+        config.image = "other"
+    with pytest.raises(ValidationError):
+        command.timeout_s = 1
+    with pytest.raises(AttributeError):
+        command.argv.append("--bad")  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        command.requires.clear()  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        config.starter_hashes.append("0" * 64)  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        config.commands.clear()  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        config.commands["extra"] = command  # type: ignore[index]
+    with pytest.raises(TypeError):
+        del config.commands["setup"]  # type: ignore[attr-defined]
+    assert list(config.commands) == ["setup", "tests"]
+    assert command.argv == ("python", "-m", "compileall", "-q", ".")
+
+
+def test_the_same_text_gives_equal_configs() -> None:
+    text = read(EXAMPLES / "valid" / "full.yaml")
+    assert parse_check_config(text) == parse_check_config(text)
+
+
 def test_what_is_optional_is_empty_when_left_out() -> None:
     config = parse_check_config(read(EXAMPLES / "valid" / "minimal.yaml"))
-    assert config.starter_hashes == []
+    assert config.starter_hashes == ()
     assert config.limits is None
-    assert config.commands["setup"].requires == []
+    assert config.commands["setup"].requires == ()
 
 
 def test_unknown_fields_are_ignored_and_not_kept() -> None:
@@ -115,7 +147,7 @@ def test_the_largest_allowed_values_are_accepted() -> None:
 def test_a_loaded_config_cannot_be_changed() -> None:
     config = parse_check_config(read(EXAMPLES / "valid" / "minimal.yaml"))
     with pytest.raises(Exception):
-        config.image = "other"  # type: ignore[misc]
+        config.image = "other"
 
 
 # --- what the mentor or operator is told (PRD UI-05) ----------------------------------------------

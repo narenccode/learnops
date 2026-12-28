@@ -30,12 +30,16 @@ value from the file, which may hold a secret pasted by mistake.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Annotated, Any, Final, Literal
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -69,16 +73,31 @@ Requirement = Annotated[str, StringConstraints(pattern=_REQUIRES)]
 Sha256 = Annotated[str, StringConstraints(pattern=_SHA256)]
 
 
+def _list_to_tuple(value: object) -> object:
+    """YAML gives lists and strict mode wants tuples. Only a list is converted, so a string, a number
+    or a mapping where a list belongs is still refused, and every item is still checked strictly."""
+    return tuple(value) if isinstance(value, list) else value
+
+
+def _read_only(value: dict[str, Any]) -> Mapping[str, Any]:
+    return MappingProxyType(value)
+
+
 class _Strict(BaseModel):
     # strict: "120" is not 120 and true is not 1; the file is never repaired. Unknown fields are
-    # ignored (a reader ignores what a newer writer adds); frozen: a loaded config is a fact.
+    # ignored (a reader ignores what a newer writer adds); frozen: a loaded config is a fact. `frozen`
+    # alone stops only `config.image = ...`, so the lists are tuples and the commands a read-only mapping.
     model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
 
 
 class Command(_Strict):
-    argv: Annotated[list[Word], Field(min_length=1, max_length=32)]
+    argv: Annotated[
+        tuple[Word, ...],
+        BeforeValidator(_list_to_tuple),
+        Field(min_length=1, max_length=32),
+    ]
     timeout_s: Annotated[int, Field(ge=1, le=600)]
-    requires: list[Requirement] = Field(default_factory=list)
+    requires: Annotated[tuple[Requirement, ...], BeforeValidator(_list_to_tuple)] = ()
 
 
 class Limits(_Strict):
@@ -93,8 +112,10 @@ class CheckConfig(_Strict):
     # `schema` is the name in the file; BaseModel already has an attribute of that name.
     schema_id: Literal["learnops.checks/v1"] = Field(alias="schema")
     image: Annotated[str, StringConstraints(pattern=_IMAGE_NAME)]
-    commands: Annotated[dict[CommandName, Command], Field(min_length=1)]
-    starter_hashes: list[Sha256] = Field(default_factory=list)
+    commands: Annotated[
+        Mapping[CommandName, Command], Field(min_length=1), AfterValidator(_read_only)
+    ]
+    starter_hashes: Annotated[tuple[Sha256, ...], BeforeValidator(_list_to_tuple)] = ()
     limits: Limits | None = None
 
 
