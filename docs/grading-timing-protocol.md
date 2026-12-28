@@ -68,7 +68,7 @@ Every attempt that was started stays in the study record. **Nothing is deleted, 
 
 ## 4. The recording sheet
 
-A CSV file with this header and **one row per grading attempt**, valid or invalid (see `modules/grading/README.md`, "Timed grading study"):
+This is **recording sheet v2**. A CSV file with this header and **one row per grading attempt**, valid or invalid (see `modules/grading/README.md`, "Timed grading study"):
 
 ```
 mentor,submission,mode,session,attempt,status,reason,authorised_by,start,end,idle_gaps,idle_seconds,machine_seconds
@@ -76,14 +76,14 @@ mentor,submission,mode,session,attempt,status,reason,authorised_by,start,end,idl
 
 | Column | Meaning |
 |---|---|
-| `mentor` | a label such as `mentor-01`, never a name |
-| `submission` | the B8.4 id, such as `s001` |
+| `mentor` | a label such as `mentor-01` (lower-case letters, digits and `-`, at most 32), never a name |
+| `submission` | the B8.4 id, such as `s001`; text from a submission is refused |
 | `mode` | `manual` or `assisted` |
 | `session` | `1` or `2`: the sitting the attempt was made in. It is **not** the order: a rerun can be made in a later sitting than the first try |
 | `attempt` | `1` for the first try of this submission in this mode, `2` for the first rerun, and so on |
 | `status` | `valid` or `invalid` |
 | `reason` | empty for `valid`; for `invalid`, one of `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted` |
-| `authorised_by` | empty for `valid`; for `invalid`, the label of who decided (never the mentor of that attempt) |
+| `authorised_by` | empty for `valid`; for `invalid`, the label of who decided, in the same form as `mentor` (never the mentor of that attempt) |
 | `start`, `end` | ISO 8601, to the second, for example `2026-12-28T10:05:00`; both with a time zone or both without. For an invalid attempt, `end` is when it stopped |
 | `idle_gaps`, `idle_seconds` | how many pauses over 3 minutes, and their total seconds (0 and 0 if none) |
 | `machine_seconds` | assisted rows only: the time the assistant took to make the draft (optional) |
@@ -101,7 +101,7 @@ mentor-01,s001,assisted,2,1,invalid,tool-failed,peer-01,2026-12-29T10:00:00,2026
 mentor-01,s001,assisted,2,2,valid,,,2026-12-29T10:06:00,2026-12-29T10:10:10,0,0,95
 ```
 
-The analysis tool must read these columns. It is a separate pull request (the timing tool), and until it does, `--check` refuses a sheet with columns it does not know.
+The analysis tool (`python -m grading.timing`) reads exactly these columns. It refuses the older nine-column sheet, and it refuses a row whose label or id is not in the form above: a row it would drop stops the figures, so nothing is reported from an incomplete sheet.
 
 ## 5. After the sessions (owner)
 
@@ -110,22 +110,23 @@ The analysis tool must read these columns. It is a separate pull request (the ti
    with a note.
 2. **Compare the plan with the sheet.** For each submission, the mode first in the plan (the assigned order) against the valid attempt that started
    first (the actual order). Write down every submission where they differ, and keep the plan with the study record.
-   **The next two steps need the updated analysis tool.** The tool as first written reads the older nine-column sheet (`mentor, submission, mode, session, start, end, idle_gaps,
-   idle_seconds` and the optional `machine_seconds`) and refuses the 13 columns of section 4. Until the pull request that updates it has merged, do not run these commands on a sheet of this layout. The tool must select pairs by
-   this rule: only `valid` attempts count; an `invalid` attempt never pairs; a submission with two `valid` attempts in one mode is an error (a rerun
-   replaces an invalid attempt only); a submission without one valid attempt in each mode is named and left out.
+   The tool selects pairs by this rule: only `valid` attempts count; an `invalid` attempt never pairs; a submission with two `valid` attempts in one mode
+   is an error (a rerun replaces an invalid attempt only); a submission without one valid attempt in each mode is named and left out.
+
+   Run the commands below from `modules/grading` (the tool lives there). Write the plan from section 2, step 3, as `plan.csv` with the header
+   `submission,first`, where `first` is `manual` or `assisted`, and keep `times.csv`, `plan.csv` and the report outside the repository. The commands below use `/path/to/` for your study folder; replace it with the real folder, so no file is read from or written to `modules/grading`.
 
 3. **Validate the sheet** (this prints no figures):
 
    ```
-   PYTHONPATH=libs python -m grading.timing times.csv --check
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --check
    ```
 
 4. **Print the report** (writes nothing), then write it to a new file:
 
    ```
-   PYTHONPATH=libs python -m grading.timing times.csv --dry-run
-   PYTHONPATH=libs python -m grading.timing times.csv --out report.md
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --dry-run
+   PYTHONPATH=../../libs python -m grading.timing /path/to/times.csv --plan /path/to/plan.csv --out /path/to/report.md
    ```
 
 5. **Record** the data set (ids), the method (this document and its date), the date, the mentors' labels, the model and who measured, as design §11.2
