@@ -62,7 +62,7 @@ its own tool; a tool without its own settings uses `LTI_CLIENT_ID` and `LTI_DEPL
 ## Run it
 
 ```bash
-uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
+uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --no-access-log --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
 
 Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
@@ -75,6 +75,21 @@ Moodle's keys, and every launch answers `401` "could not be verified".
 Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
 Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
 only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: pending logins are held in memory, and so are sessions without `GATEWAY_DATABASE_URL`.
+
+### In a container, on the machine that runs the reverse proxy
+
+Put the `LTI_*` and `GATEWAY_*` settings (see `.env.example`) in a file outside the repository, then,
+from the repository root:
+
+```bash
+export GATEWAY_ENV_FILE=<path of the settings file> GATEWAY_CA_FILE=<path of the CA certificate>
+docker compose -f libs/lti/compose.gateway.yaml up --build -d
+```
+
+The container uses the host's network and listens on `127.0.0.1:8000` only, so nothing else on that
+machine may use port 8000 (Course Studio's web service defaults to it: set `STUDIO_WEB_PORT`).
+`GATEWAY_CA_FILE` is the certificate of the private authority that signed Moodle's HTTPS certificate;
+the gateway trusts it when it fetches Moodle's keys. Undo: `docker compose -f libs/lti/compose.gateway.yaml down`.
 
 Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`; first run
 `PYTHONPATH=libs python -m db_migrate up`). Sessions then survive a restart. Without it the gateway

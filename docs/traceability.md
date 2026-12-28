@@ -4178,3 +4178,12 @@ key's project. No code changed in this entry. The Week 3 submissions were resubm
 
 **NOT VERIFIED:** a write for Moodle users 15 and 16; an undo by LearnOps itself (none exists); a hosted run on a billed key; a result for the
 `word_count` check, so Reflection stays "decide yourself" for every learner until a worker runs it.
+
+## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
+|---|---|---|
+| Listens on loopback only and believes forwarded headers from the local proxy only | SEC-01, OPS-01 | `test_it_listens_on_loopback_and_believes_only_the_local_proxy` |
+| No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
+| The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
+| Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |

@@ -1196,8 +1196,8 @@ rate, processing time, upload robustness.
 ## C5. Practice activities (stretch, Release 5)
 
 Specified inside C1 (FR-S-12) and C4 (FR-V-14), using B5 and B7. Rules: AI-drafted only,
-mentor-approved, ungraded; no points, levels or leaderboards. Starts only when Releases 1–4 meet
-their exit criteria.
+mentor-approved, ungraded; no points, levels or leaderboards. May start at any time, in parallel with the other
+releases (D1); it is frozen only after Releases 2 and 3 are frozen.
 
 ## C6. Extension F-1/F-2 — Dual-stream lecture player (owner: whoever continues after Release 5)
 
@@ -1445,7 +1445,7 @@ requests; report chapter; final-demo segment.
 | AI drafts wrong | Draft-only (C-09); measured agreement and wrong-answer rate |
 | Browser tests brittle across Moodle versions | Expectations as data (FR-C-07); retry once; screenshots |
 | Lab downtime | VM images backed up; tools rebuildable with `docker compose` |
-| Scope pressure | Releases are independent; stretch only after Releases 1–4 |
+| Scope pressure | Releases are independent; stretch work runs in parallel and is judged only by its own exit criteria (D2); the baseline never waits for it |
 
 ## App-E. Glossary
 
