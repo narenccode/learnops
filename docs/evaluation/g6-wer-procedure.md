@@ -1,7 +1,7 @@
 # G-6 caption WER: evaluation procedure (preparation)
 
-**Status: PENDING.** No official G-6 evaluation has been run. Nothing in this file is a result, a
-target, a provider choice or an approval.
+**Status:** the first official run was made on 28 December 2026 (decision 0035). No target is set, so G-6 is not
+judged. The table in section 1 shows the state before that run.
 
 Requirements: PRD G-6, §C4.7 (third acceptance box), App-C 7, B8.5, FR-V-04, C-10.
 Tool: `libs/speech_eval/` (software only; no provider is called, no model is run).

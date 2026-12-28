@@ -1220,8 +1220,9 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `libs/speech_eval/tests/test_speech_eval.py`, `docs/evaluation/g6-wer-procedure.md`,
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
-**Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; its spoken-form conventions are **still to be confirmed** by the owner and the peer.
+**Status: measured, not judged.** The first official run was made on 28 December 2026: pooled WER 16.66 %
+(decision 0035). The WER target is not set (the guide fixes it from this run), so acceptance stays PENDING. The method
+`official-v1` (ADR 0002 section 7.7) was accepted on Issue #112 and its conventions were confirmed by the peer there.
 
 | Rule | Source | Test(s) |
 |---|---|---|
