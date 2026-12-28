@@ -23,9 +23,10 @@ Updated 22 December 2026 after the lab runs. Contents, measured results and ever
 
 ### Known limitations
 
-See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
-only with the condensed chapters input at a budget of 4000 (merged, but the default budget is 20,000 and took 44 minutes); caption word error rate is not measured;
-the BigBlueButton course link is now written by the gateway (#592, live on the lab), but the intake has not yet been checked end to end with a row the gateway wrote (the one lab check used a hand-made row); learners do not see the AI summary,
+See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met twice (25 min 54 s and 29 min 25 s),
+only with the condensed chapters input at a budget of 4000 (now the default; a budget of 20,000 took 44 minutes), both on a
+looped recording already at 720p, with upload time not counted and chapter quality not yet evaluated; the caption word error rate (16.66 % on the first run, decision 0035) has no target yet;
+the BigBlueButton course link is now written by the gateway (#592, live on the lab), and the intake passed end to end with it on 28 December, with a short test meeting only (no real class recording); learners do not see the AI summary,
 chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
 
 ### Upgrade steps
