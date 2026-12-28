@@ -1,7 +1,8 @@
 """Gateway configuration, read only from environment variables (root CLAUDE.md §2.3).
 
-Every variable is listed in `.env.example`. No secret is read here: launches are checked with
-Moodle's public keys, the session token is random, and only the tool's *public* key is loaded.
+Every variable is listed in `.env.example`. The one secret read here is the password inside
+`GATEWAY_DATABASE_URL`, which is never printed. Launches are checked with Moodle's public keys,
+and only the tool's *public* key is loaded.
 """
 
 from __future__ import annotations
@@ -68,6 +69,7 @@ class GatewayConfig:
     destinations: Mapping[Tool, str]
     public_key_path: Path | None = None
     allow_memory_store: bool = False
+    database_url: str | None = field(default=None, repr=False)  # holds a password
     tool_clients: Mapping[Tool, ToolClient] = field(default_factory=dict)
 
     def launch_url(self, tool: Tool) -> str:
@@ -171,6 +173,7 @@ def config_from_env(env: Mapping[str, str]) -> GatewayConfig:
         tool_clients=tool_clients,
         allow_memory_store=env.get(ALLOW_MEMORY_STORE_VARIABLE, "").strip().lower()
         == "true",
+        database_url=env.get("GATEWAY_DATABASE_URL", "").strip() or None,
     )
 
 

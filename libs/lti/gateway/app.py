@@ -35,12 +35,14 @@ from lti.gateway.config import (
 from lti.gateway.course_link import WAIT_SECONDS, CourseLinkRecorder, writer_from_env
 from lti.gateway.csrf import csrf_token
 from lti.gateway.jwks import load_keyset
+from lti.gateway.pg_sessions import PostgresSessionStore
 from lti.gateway.routing import Tool, parse_tool, role_allowed
 from lti.gateway.sessions import (
     IDLE_LIMIT_SECONDS,
     InMemorySessionStore,
     SessionRefused,
     SessionStore,
+    SessionStoreUnavailable,
     authorise,
 )
 from lti.gateway.verifier import LaunchRefused, LaunchResult, LaunchVerifier
@@ -87,6 +89,8 @@ def create_app(
     gateway never creates a session from an unverified launch.
 
     The in-memory store (also the default) is refused unless the lab setting is on."""
+    if store is None and config.database_url:
+        store = PostgresSessionStore(config.database_url, clock)
     in_memory = store is None or isinstance(store, InMemorySessionStore)
     if in_memory and not config.allow_memory_store:
         raise GatewayConfigError(
@@ -104,6 +108,14 @@ def create_app(
         openapi_url=None,
         redirect_slashes=False,
     )
+
+    @app.exception_handler(SessionStoreUnavailable)
+    async def store_down(
+        _request: Request, error: SessionStoreUnavailable
+    ) -> JSONResponse:
+        # the class of the driver error only: its text can hold the address and password
+        _log("session_store_unavailable", cause=str(error))
+        return _error(503, "session_store_unavailable", messages.STORE_DOWN)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -177,8 +189,10 @@ def create_app(
 
         old_token = request.cookies.get(SESSION_COOKIE)
         if old_token:
-            sessions.end(old_token)  # a new launch replaces any earlier session
-        token = sessions.create(result, tool)
+            # a new launch replaces any earlier session
+            await run_in_threadpool(sessions.end, old_token)
+        # In a thread: the database store waits on the network, and one worker serves everyone.
+        token = await run_in_threadpool(sessions.create, result, tool)
         _log(
             "launch_accepted",
             tool=tool.value,

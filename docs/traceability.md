@@ -4110,3 +4110,12 @@ to the draft worker only. All four were already in `.env.example`.
 
 **Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
 the lab steps in the Week 3 plan.
+
+## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
+
+**The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_pg_sessions.py`) |
+|---|---|---|
+| Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
+| A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
