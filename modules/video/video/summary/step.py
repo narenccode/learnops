@@ -28,7 +28,8 @@ TASK: Final = "video_summary"
 SUMMARY_FILE: Final = "summary.en.md"
 MAX_CHARS: Final = 4000
 # Like the chapters step: a transcript larger than this many estimated tokens is condensed (first words
-# of each time block), so a 90-minute lesson fits the model's window. Empty means the chapters default.
+# of each time block), so a 90-minute lesson fits the model's window. Empty means this step's own
+# default below, not the chapters one.
 INPUT_TOKENS_VARIABLE: Final = "VIDEO_SUMMARY_INPUT_BUDGET"
 DEFAULT_INPUT_TOKENS: Final = (
     20_000  # fits the model window; the summary is off by default

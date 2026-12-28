@@ -269,9 +269,11 @@ does not list it, and `video process` will call this step once the pipeline exis
   the CPU lab). A longer transcript is cut into equal time blocks and each block keeps only its first
   30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
   the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
-  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. At 4000,
-  lectures of roughly 15 to 20 minutes and longer are condensed (an estimate), and chapter quality at this budget has
-  not been judged. A faster host can raise it; 20000 still fits the lab model's 32,768-token window.
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. **At 4000 most
+  ordinary lessons are condensed:** it starts at about 8 to 10 minutes. Up to about 10 minutes little or no text is
+  lost; at 20 minutes the model sees only about half to 60% of the words, at 30 minutes a third to 40%. (From the
+  condensing code run on made-up lessons at 110 and 150 words a minute, not measured on real transcripts.) Chapter
+  quality at this budget has not been judged. A faster host can raise it; 20000 still fits the lab model's 32,768-token window.
   `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
