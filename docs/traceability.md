@@ -3719,6 +3719,36 @@ Bloom level: Apply.
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
 
 
+## Where a flagged pair matches (`web/matches_route.py`), FR-G-04 (part)
+
+Tests in `modules/grading/tests/test_web_matches_route.py` (fakes), `test_web_matches_route_postgres.py`, one
+test in `test_grading_app_role_postgres.py` (as the application role, which already has `SELECT` on both tables),
+and `frontend/src/pages/similarity.test.tsx`. Design §3.1 says the review view shows "matched files and line
+ranges"; this is that part. **Synthetic only:** no real submission has a code fingerprint yet (the sandbox is not
+built), so it has been seen on made-up fingerprints and the front end's fake service, never on the lab. The route
+is not in the design's route table (§6.1); adding the row needs the guide's approval of the design.
+
+| Requirement | Tests |
+|---|---|
+| The answer is paths and line ranges for each side, the course comes from the link, and it is never cached | `test_the_answer_has_paths_and_line_ranges_for_each_side_and_nothing_else`, `test_the_files_and_lines_of_each_side_come_from_the_stored_fingerprints` |
+| Each side gets its own lines of the shared hashes, not the other side's | `test_each_side_gets_its_own_lines_of_the_shared_hashes` |
+| A gone, damaged or not-checked fingerprint is "not available", never "no match"; nothing shared is an empty list | `test_a_flag_whose_fingerprints_are_gone_is_not_available_never_no_match`, `test_a_missing_or_damaged_fingerprint_is_not_available`, `test_a_side_with_no_fingerprint_row_is_not_available_never_no_match`, `test_a_not_checked_row_on_either_side_is_not_available_too`, `test_nothing_shared_is_an_empty_list_on_each_side_not_unavailable` |
+| Only the flag's own kind and method version are read, on both sides | `test_a_fingerprint_of_another_method_on_either_side_is_not_read`, `test_a_report_flag_reads_the_report_fingerprints_not_the_code_ones` |
+| The answer is cut (20 files, 20 ranges, 200 characters of a path) and says so; exactly the limit is not cut | `test_files_are_capped_and_the_answer_says_so`, `test_ranges_per_file_are_capped_and_the_answer_says_so`, `test_exactly_the_caps_is_not_truncated`, `test_a_long_path_is_cut_and_the_answer_says_so` |
+| No hash and no text in the answer | `test_the_answer_never_carries_a_hash`, `test_the_files_and_lines_of_each_side_come_from_the_stored_fingerprints` |
+| SEC-02: course access; another course's flag is 404; a bad id is 404 without asking the store; no database or a down one is 503 | `test_a_flag_of_another_course_is_not_found`, `test_another_courses_flag_is_not_found`, `test_a_flag_id_that_cannot_exist_is_not_found_and_the_store_is_not_asked`, `test_another_course_in_the_url_is_refused_before_the_store`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks_and_changes_nothing` |
+| It reads only: the route's own connection cannot write | `test_the_routes_own_connection_cannot_write` |
+| The web application's database role can run it | `test_a_mentor_reads_the_matched_lines_as_the_role` |
+| The page loads nothing until asked, lists files and ranges for each side, names the report as "Report text", says "cannot be shown" (not "nothing matches") for a gone fingerprint, hides again, and shows the service's message when refused | the "where a flagged pair matches" tests in `similarity.test.tsx` |
+
+**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container (Node 20, the project asks for 22 or newer):**
+35 new Python tests and 5 new front-end tests passed; the neighbouring files (app role 51, flag route 5, review
+route 27) and the whole front-end suite (89) passed; typecheck, ESLint and Prettier are clean; thirteen planted
+breaks (the course check, each of the three caps, sides swapped, unavailable shown as empty, the method not
+checked on either side, a writable connection, no `no-store`, a gone fingerprint shown as none, loading at once,
+the report shown by path) each failed tests. One more (reading `not_checked` rows) is equivalent: such a row
+holds `{}`, which the parser already refuses.
+
 ## Similarity flags in the review view, and their acknowledgement (`web/flag_route.py`), FR-G-04 (part)
 
 Design §3.1, §6.1, §6.4; PRD C3.11 (flags only, never a decision). Tests in

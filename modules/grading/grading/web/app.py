@@ -45,6 +45,7 @@ from .review_route import PostgresReviews, Reviews, add_review_read_routes
 from .redraft_route import PostgresRedrafts, Redrafts, add_redraft_route
 from .write_route import PostgresWrites, Writes, add_write_route
 from .flag_route import Flags, PostgresFlags, add_flag_route
+from .matches_route import Matches, PostgresMatches, add_matches_route
 from .retry_route import PostgresRetries, Retries, add_retry_route
 from .course_access import (
     CourseAccess,
@@ -104,6 +105,7 @@ def create_app(
     redrafts: Redrafts | None = None,
     assignments: Assignments | None = None,
     flags: Flags | None = None,
+    matches: Matches | None = None,
     retries: Retries | None = None,
 ) -> FastAPI:
     """`sessions`, `heartbeats`, `course_links` and `fetches` are for tests; the service builds
@@ -154,6 +156,10 @@ def create_app(
         )
     if flags is None and settings.database_url:
         flags = PostgresFlags(settings.database_url, settings.database_timeout_seconds)
+    if matches is None and settings.database_url:
+        matches = PostgresMatches(
+            settings.database_url, settings.database_timeout_seconds
+        )
     if retries is None and settings.database_url:
         retries = PostgresRetries(
             settings.database_url, settings.database_timeout_seconds, settings.queue
@@ -256,6 +262,7 @@ def create_app(
     add_redraft_route(app, redrafts)
     add_assignment_routes(app, assignments)
     add_flag_route(app, flags)
+    add_matches_route(app, matches)
     add_retry_route(app, retries)
 
     @app.get("/health", response_model=Health)

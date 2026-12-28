@@ -754,6 +754,15 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
   **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
   `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
+- **`GET /api/courses/{course}/flags/{flag}/matches`** (FR-G-04; design §3.1, §6.1; `web/matches_route.py`):
+  for one similarity flag, the files and line ranges of each submission whose stored hashes the other one
+  shares: paths and numbers only, never source text or hashes. The mentor asks for it with "Show where" on the
+  flag; it is a separate route because a fingerprint can be 262,144 bytes and one version can have many flags.
+  It reads only (a read-only connection) and changes nothing, so there is nothing to undo. Cut at 20 files a
+  side, 20 ranges a file and 200 characters of a path, with `truncated: true`. If a fingerprint of the pair is
+  gone or damaged, the answer is `available: false`: "could not look", never "no match". Refused:
+  `flag_not_found` (404; not a flag of this course). A report flag's file is the report, and its lines are lines
+  of the report text.
 - The pages are in section "Review pages" and are built into the image (section "Docker"). The Compose service is `grading-web`. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.

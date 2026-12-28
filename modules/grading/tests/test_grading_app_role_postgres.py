@@ -615,3 +615,47 @@ def test_the_updates_it_needs_are_allowed_column_by_column(app: Any) -> None:
         "acknowledged_at = acknowledged_at WHERE false",
     ):
         app.execute(statement)
+
+
+def test_a_mentor_reads_the_matched_lines_as_the_role(db: Any, app: Any) -> None:
+    from grading.web.matches_route import Matched, PostgresMatches
+
+    ids = []
+    for learner in (31, 32):
+        table = db.execute(
+            "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, "
+            "assignment_idnumber, table_hash, parsed) VALUES ('moodle53', 6, 'week-2-project', "
+            "%s, '{}'::jsonb) RETURNING id",
+            (f"{learner:064d}",),
+        ).fetchone()[0]
+        ids.append(
+            db.execute(
+                "INSERT INTO grading.submission_version (site_id, moodle_course_id, "
+                "assignment_idnumber, learner_ref, version_key, moodle_snapshot, "
+                "marking_table_snapshot_id, state) VALUES ('moodle53', 6, 'week-2-project', %s, "
+                "'0:1', '{}'::jsonb, %s, 'fetched') RETURNING id",
+                (learner, table),
+            ).fetchone()[0]
+        )
+    a, b = sorted(ids)
+    for version_id, path in ((a, "src/a.py"), (b, "lib/b.py")):
+        db.execute(
+            "INSERT INTO grading.similarity_fingerprint (version_id, kind, method_version, "
+            "fingerprint, status) VALUES (%s, 'code', 'k7w4', %s::jsonb, 'ok')",
+            (version_id, '{"hashes": [[1, "%s", 3], [2, "%s", 4]]}' % (path, path)),
+        )
+    flag_id = db.execute(
+        "INSERT INTO grading.similarity_flag (version_a, version_b, score, threshold, kind, "
+        "method_version) VALUES (%s, %s, 0.9, 0.5, 'code', 'k7w4') RETURNING id",
+        (a, b),
+    ).fetchone()[0]
+    mentor = Principal(
+        "https://moodle.test", "mentor-sub-1", "mentor", "6", "Demo course"
+    )
+    access = CourseAccess(mentor, CourseLink("moodle53", 6, "DEMO"))
+    found = PostgresMatches(_role_url(), 5.0).matches(access, flag_id)
+    assert isinstance(found, Matched) and found.sides is not None
+    assert [side.files for side in found.sides] == [
+        (("src/a.py", ((3, 4),)),),
+        (("lib/b.py", ((3, 4),)),),
+    ]
