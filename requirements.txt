@@ -42,3 +42,15 @@ playwright==1.65.2                 # Apache-2.0
 markdown-it-py==4.2.0              # MIT
 mdurl==0.1.2                       # MIT. Needed by markdown-it-py
 nh3==0.3.7                         # MIT
+
+# Hosted model providers (libs/model_interface/hosted_transports.py; PRD B5.2, guide 21 Dec 2026). Each SDK is
+# imported only when MODEL_HOSTED_VENDOR names it. Licences read from the installed packages on 2026-12-21:
+# google-auth Apache-2.0, requests Apache-2.0, websockets BSD-3-Clause, tenacity Apache-2.0, distro Apache-2.0,
+# anyio MIT, httpcore BSD-3-Clause, h11 MIT, sniffio MIT OR Apache-2.0, pyasn1 BSD-2-Clause, pyasn1-modules
+# BSD-2-Clause, urllib3 MIT, charset-normalizer MIT, certifi MPL-2.0 (unmodified), typing-extensions PSF-2.0.
+groq==1.7.0                        # Apache-2.0. Groq's official SDK
+google-genai==3.12.0               # Apache-2.0. Google's official Gemini SDK
+mistralai==3.12.0                  # Apache-2.0. Mistral's official SDK. Brings eval-type-backport MIT, jsonpath-python MIT,
+                                   # opentelemetry-semantic-conventions Apache-2.0 (licences read 2026-12-21)
+openai==3.74.1                     # Apache-2.0. For OpenRouter, whose docs use the OpenAI SDK with its own base URL. Brings jiter MIT
+httpx==0.28.1                      # BSD-3-Clause. Needed by both SDKs; same pin as requirements-dev.txt, the two must change together

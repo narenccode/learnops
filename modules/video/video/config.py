@@ -17,6 +17,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_WEB_PORT = 8010
 DEFAULT_WORKER_HEALTH_PORT = 8001
 DEFAULT_WORKER_POLL_SECONDS = 5.0
+DEFAULT_STEP_TIMEOUT_SECONDS = 9000.0  # above the 2 h an ffmpeg step may take
 
 
 class ConfigError(ValueError):
@@ -60,6 +61,7 @@ class Settings:
     web_port: int
     worker_poll_seconds: float
     worker_health_port: int
+    step_timeout_seconds: float = DEFAULT_STEP_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -78,6 +80,9 @@ class Settings:
             ),
             worker_health_port=_port(
                 env, "VIDEO_WORKER_HEALTH_PORT", DEFAULT_WORKER_HEALTH_PORT
+            ),
+            step_timeout_seconds=_seconds(
+                env, "VIDEO_STEP_TIMEOUT_SECONDS", DEFAULT_STEP_TIMEOUT_SECONDS
             ),
         )
 

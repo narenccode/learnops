@@ -9,8 +9,8 @@ import pytest
 
 from checker import __version__
 from checker.report import Report, build_report, to_json, to_text
-from checker.rules import Result, State, parse_model, run_rules
-from checker.rules.result import Item
+from course_rules import Result, State, parse_model, run_rules
+from course_rules.result import Item
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "contracts/examples/course-model.v1"
 TASK = Item(section=2, idnumber="wk-02-task", title="Week 2 task")

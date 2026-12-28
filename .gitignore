@@ -48,3 +48,6 @@ Thumbs.db
 
 # Lesson processor demo output (generated media)
 processed-lessons/
+
+# The two model weight files (about 4.4 GiB; VIDEO_MODEL_DIR and the speech weights default to ./models)
+/models/

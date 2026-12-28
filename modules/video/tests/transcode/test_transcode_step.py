@@ -243,7 +243,7 @@ def test_earlier_files_are_kept_when_they_cannot_be_put_back(
 
 @pytest.mark.parametrize("bad", ["720p.mp4", "360p.mp4"])
 @pytest.mark.parametrize(
-    ("source_audio", "made_audio"), [("aac", None), ("aac", "mp3"), (None, "aac")]
+    ("source_audio", "made_audio"), [("aac", None), ("aac", "mp3")]
 )
 def test_an_output_with_the_wrong_audio_is_rejected(
     tmp_path: Path, bad: str, source_audio: str | None, made_audio: str | None
@@ -261,17 +261,6 @@ def test_an_output_with_the_wrong_audio_is_rejected(
     assert names(out) == []
 
 
-def test_a_source_without_audio_gives_outputs_without_audio(tmp_path: Path) -> None:
-    probes = {
-        "upload.mov": probe_json(audio=None),
-        "720p.mp4": probe_json(width=1280, height=720, audio=None),
-        "360p.mp4": probe_json(width=640, height=360, audio=None),
-    }
-    out = tmp_path / "lesson"
-    run_transcode(FakeRunner(probes), settings(lowres=True), source(tmp_path), out)
-    assert names(out) == ["360p.mp4", "720p.mp4", "poster.jpg"]
-
-
 def test_a_compliant_matroska_source_is_rewritten_as_mp4(tmp_path: Path) -> None:
     upload = tmp_path / "upload.mkv"
     upload.write_bytes(b"matroska")
@@ -287,3 +276,14 @@ def test_a_compliant_matroska_source_is_rewritten_as_mp4(tmp_path: Path) -> None
     assert remux[remux.index("-i") + 1] == str(upload)
     assert Path(remux[-1]).name == "720p.mp4" and "+faststart" in remux
     assert (out / "720p.mp4").read_bytes() != b"matroska"
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_video_without_sound_is_refused_before_anything_is_made(
+    tmp_path: Path, dry_run: bool
+) -> None:
+    runner = FakeRunner({"upload.mov": probe_json(audio=None)})
+    out = tmp_path / "lesson"
+    with pytest.raises(TranscodeError, match="no sound"):
+        run_transcode(runner, settings(), source(tmp_path), out, dry_run=dry_run)
+    assert not out.exists()

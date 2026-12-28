@@ -47,7 +47,7 @@ contract B4") go through `/contract-change`, not through this file.
 | 7 | Markers and online text | The marker comment lines and `data-marking-table="v1"` **survive** in the stored description. Online text arrives as HTML (format 1). Typed with Enter, each line is its own `<p>`; typed with Shift+Enter, lines are separated by `<br />`; no-break spaces appear at the end of lines (in the saved output they are the character U+00A0, not the `&nbsp;` entity). Plain text **pasted** into the editor lost its line structure (one paragraph, runs of no-break spaces). |
 | 8 | Suspended users, group submissions, draft or submitted | Statuses seen: `new`, `draft`, `submitted`, and no row for a learner who never opened the assignment. For a group assignment (`teamsubmission` = 1) the text sits on a **group row** (`userid` 0, `groupid` 1); the members' own rows say `submitted` with empty text; a default-group row says `new`. |
 | 9 | The capability list is enough | With exactly the six capabilities of section 4, all eight functions of section 2 worked. The only refusal was the status call for a suspended learner, by design (rule R5). Sufficiency was shown; the need for each capability was not tested. |
-| 10 | How the file download authenticates | A submitted file was downloaded with the token in the site's own file address (`demo.txt`, 125 bytes). |
+| 10 | How the file download authenticates | A submitted file was downloaded with the token in the site's own file address (`demo.txt`, 125 bytes). **Corrected on 8 December 2026:** the 125 bytes were most likely Moodle's error answer, not the file; see "Correction to check 10" below. |
 | 11 | Suspended learners without `moodle/course:viewsuspendedusers` | `mod_assign_get_submissions` **leaves the suspended learner's row out, with no error**. `mod_assign_get_submission_status` is refused (`required_capability_exception`, `nopermission`). `core_enrol_get_enrolled_users` still lists the learner and carries no suspended flag. |
 | 12 | Read-back `lastattempt.gradingstatus` = `readyforrelease` | Confirmed. `lastattempt` is returned, so the student role holds `mod/assign:viewownsubmissionsummary` on this site (rule R6). |
 | 13 | `mod_assign_get_grades` read-back | Returns the stored unreleased grade and the attempt number written. The grade text has **five decimals** (`8.00000`). With marking workflow on, `feedback` is absent from the status answer, so `get_grades` is the grade read-back. |
@@ -181,6 +181,22 @@ grade" would have refused the cleared grade. The two cases are therefore no long
 - Learner A is back to grade 8 with its feedback comment, state Ready for release, nothing released. (A's grader field
   reads 2, the admin, because the grade was saved through the screen.)
 - The guide does not need to act on this addendum. It changes no contract.
+
+## Correction to check 10 (lab run L4, 8 December 2026)
+
+Check 10 above records `demo.txt` as 125 bytes. On 8 December 2026, on the same Moodle 5.3 lab site:
+
+- With "Can download files" **off** on the service, the same download answered HTTP 200 with
+  `{"error":"Access control exception","errorcode":"accessexception",...}`, which is **exactly 125 bytes**, and the
+  code of that time saved it as the file.
+- With "Can download files" **on**, `demo.txt` came back as **66 bytes**, the size Moodle lists for it.
+
+So the 125 bytes recorded for check 10 were most likely that error answer, and the download in check 10 most likely
+did not get the file. What check 10 was about still holds: the token in the site's own file address is how the
+download authenticates, and it works once the service has "Can download files". Two things followed from this:
+`libs/moodle_ws` now treats a JSON answer with `errorcode` as Moodle's error, not the file (#322, and an answer of
+exactly the listed size is the file, #403), and the service needs "Can download files" (recorded in the
+`libs/moodle_ws` README). This correction changes no contract and no other check.
 
 ## Where it was decided
 

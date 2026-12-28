@@ -24,7 +24,7 @@ A Moodle course backup with the protected items (PRD B1.4), course completion an
 | Source | Fictional, original content written for LearnOps. No real learner data, real course content or third-party material |
 | Licence or consent | Apache-2.0, the same as the repository (PRD C-11, root `LICENSE`); confirmed by the guide on PR #61. No consent needed: no real person's work is included |
 
-## B8.3 Planted-error courses (owner: Student 2), built; not asserted
+## B8.3 Planted-error courses (owner: Student 2), built; asserted
 
 Variants based on B8.2, each with one known error from the checker catalogue (PRD C2.3), for testing
 the Course Checker in Release 1. CK-07 and the proposed CK-08 case instead use the merged course with
@@ -34,9 +34,9 @@ the B8.1 template as their baseline.
 |---|---|
 | Folder | `testdata/b8-3-planted-errors/`; the answer file is `expected-findings.yaml` |
 | Source and licence | Fictional, derived from B8.2 (Apache-2.0, the same as the repository). No real learner data |
-| Status | **Built, not yet asserted.** All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). The guide answered the three questions on #256 on 30 November 2026 (decision 0022) |
-| Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v1`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
-| What the tests prove | The dataset is well formed and every entry maps to a valid CK rule (the tests do not read the `.mbz` files, which are in the release). **They do not show that the checker detects anything.** No checker exists yet; the 100 % target (PRD C2.7) is measured in Release 1 |
+| Status | **Built and asserted** (`modules/checker/tests/test_planted_errors.py`; the backup variants only where `CHECKER_B83_DIR` is set). All 14 variants exist: 4 package variants (CK-02, CK-03, CK-09, CK-12) and 10 `.mbz` variants made on Moodle 5.3 (8 with Moodle's own screens, 2 synthetic: CK-06 duplicate and CK-08). Each Moodle-built `.mbz` was compared with its baseline by idnumber: the planted change is the only difference apart from Moodle's own new ids. This is a hand comparison; the lab results are in [decision 0022](../docs/decisions/0022-b8-3-lab-results-moodle-5-3.md). The guide answered the three questions on #256 on 30 November 2026 (decision 0022) |
+| Storage | The `.mbz` files are **not committed** (`*.mbz` is gitignored). They are published as one GitHub release, `testdata-b8-3-v3`, with the SHA-256 of each file in its notes. The files carry the lab's private address and nothing else about the lab: never put it in the repository |
+| What the tests prove | `libs/contracts` checks the dataset is well formed. `modules/checker/tests/test_planted_errors.py` checks that the checker reports each planted error (PRD C2.7); without `CHECKER_B83_DIR` that covers the package variants only |
 
 **Layout.** `<variant-id>/package/` is a full copy of the B8.2 package with exactly one file changed.
 B8.2 is never changed. The folders `missing-body`, `duplicate-id`, `protected-id` and `invalid-mode`
@@ -52,11 +52,11 @@ test the B1 validator, not CK rules, and are listed in `answer.yaml`, with a `la
 | `ck-06-duplicate-idnumber` | CK-06 | mbz | built (synthetic) | two activities share `wk-01-task` (scripted: Moodle refuses a second equal ID number) |
 | `ck-06-invalid-idnumber` | CK-06 | mbz | built | idnumber `Week 1 Task` |
 | `ck-07-protected-item-changed` | CK-07 | mbz | built | Final project max grade 100 to 80 |
-| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved by the guide, issue #232 point 4); merged B8.1 + B8.2 v2 baseline; built 30 Nov 2026, labelled synthetic; the hand comparison by idnumber shows CK-07 has nothing to report on it; no checker run |
+| `ck-08-completion-criteria-missing-item` | CK-08 | mbz | built (synthetic) | scripted, repeatable `.mbz` completion-criterion XML edit to a dangling `cmid` (approved by the guide, issue #232 point 4); built 30 Nov 2026 from the merged B8.1 + B8.2 v2 baseline, rebuilt from the v3 baseline in December 2026 (the file in the release `testdata-b8-3-v3`), labelled synthetic; on the v3 file the checker reports exactly one error; the v2 file was only compared by hand by idnumber (CK-07 has nothing to report on it) and never run through a checker |
 | `ck-09-marking-table-sum` | CK-09 | package | built | table adds to 20, task worth 25 |
 | `ck-10-no-marking-workflow` | CK-10 | mbz | built | marking workflow off |
 | `ck-11-graded-practice-h5p` | CK-11 | mbz | built | practice H5P `wk-01-practice` with grade 10 |
-| `ck-12-full-url-media` | CK-12 | package | built (finding not asserted) | image at `https://example.invalid/diagram.png`; the v1 media scope is decided (issue #232, point 6), but the shared extractor (FR-C-01) is not implemented, so the finding is not asserted |
+| `ck-12-full-url-media` | CK-12 | package | built | image at `https://example.invalid/diagram.png`; the v1 media scope is decided (issue #232, point 6), and the finding is asserted |
 | `ck-13-unlock-without-completion` | CK-13 | mbz | built | unlocking task has completion tracking off |
 
 **How the `.mbz` variants were made** (Moodle 5.3 lab site, shared administrator account, Moodle's own Backup and Restore screens; no role, setting or plugin was changed):
@@ -81,10 +81,12 @@ It gives the activity `--source-idnumber` the idnumber of `--duplicate-of` in it
 item), keeps both activities, updates the sizes of the edited files in `.ARCHIVE_INDEX`, copies every other byte
 unchanged and records the SHA-256 of each edited file before and after. Choose a source nothing depends on by
 idnumber (a Page that nothing unlocks from), so that only CK-06 can fire. The tests use a synthetic backup. The
-fixture was built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
-`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes) and is in the release `testdata-b8-3-v1`; a peer
-rebuilt it from the released baseline and got the same SHA-256. No checker has been run on it, so "only CK-06 fires"
-is not shown.
+fixture was first built on 30 November 2026 from the approved temporary B8.2 v2 baseline (`wk-01-guide` takes the idnumber
+`wk-01-task`; one `module.xml`, 906 to 905 bytes; `--check` passes); a peer rebuilt that v2 file from the released
+baseline and got the same SHA-256. The file in the release `testdata-b8-3-v3` is a different file: it was rebuilt from
+the v3 baseline in December 2026 (size and SHA-256 in the B8.2 README, section 5a). The peer's match was for the v2
+build and has not been repeated for v3. On the v3 file the checker reports exactly one error; the v2 file was never
+run through a checker.
 
 **CK-08 fixture maker** (`b8-3-planted-errors/make_ck08_fixture.py`, PRD B8.3, C2.3; scripted edit approved
 by the guide, issue #232 point 4). It makes the synthetic CK-08 `.mbz` from a **copy** of the merged
@@ -119,7 +121,7 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
   ENTITY (found by a byte search, so it covers ASCII and UTF-8 XML only; UTF-16 XML is not
   detected). It never overwrites a file. **Undo:** delete `<output>` and `<output>.report.json`; the
   input is never modified.
-- **Run on the real backup (30 Nov 2026).** On the merged B8.2 + B8.1 v2 backup, with `--target-idnumber course-feedback`: the feedback criterion goes from cmid 149 to 158 (no activity has 158; the highest is 157), only `completion.xml` differs, its size is unchanged (1876 bytes) so `.ARCHIVE_INDEX` is identical to the input's, and `--check` passes. By idnumber, `final-project` and `course-feedback` are identical in the released B8.1 backup and in the merged backup (a hand comparison), so CK-07 has nothing to report on this file. **Restored as a new course** (observation), Moodle dropped the criterion without a warning and kept the one for the Final project. **Not verified:** whether Moodle checks `.ARCHIVE_INDEX` on restore (the index here did not change), and that the checker reports CK-08 and not CK-07: no checker exists yet. Design §12 item 25 (a) and (c) are still open for the guide. CK-08 stays `assertable: false`, and its expected `also_expected: []` depends on the guide's answer about CK-10 on the template's `tpl-sample-task` (issue #256, question 1). **The checker reads the `.synthetic.mbz` file itself**, so a restored course tests Moodle's restore behaviour, not what the checker reads. The earlier read-only check of the released B8.1 backup (28 Nov 2026, SHA-256 `d8869a01…585d`) found the same layout: `completion.xml` at the archive root, `moduleinstance` holding the cmid, and `.ARCHIVE_INDEX` listing `completion.xml` once with its real size.
+- **Run on the real backup (30 Nov 2026).** On the merged B8.2 + B8.1 v2 backup, with `--target-idnumber course-feedback`: the feedback criterion goes from cmid 149 to 158 (no activity has 158; the highest is 157), only `completion.xml` differs, its size is unchanged (1876 bytes) so `.ARCHIVE_INDEX` is identical to the input's, and `--check` passes. By idnumber, `final-project` and `course-feedback` are identical in the released B8.1 backup and in the merged backup (a hand comparison), so CK-07 has nothing to report on this file. **Restored as a new course** (observation), Moodle dropped the criterion without a warning and kept the one for the Final project. **Not verified:** whether Moodle checks `.ARCHIVE_INDEX` on restore (the index here did not change), and that the checker reports CK-08 and not CK-07: no checker exists yet. Design §12 item 25 (a) and (c) are still open for the guide. At that date CK-08 stayed `assertable: false` (it is `true` now and asserted in `modules/checker/tests/test_planted_errors.py`), and its expected `also_expected: []` depends on the guide's answer about CK-10 on the template's `tpl-sample-task` (issue #256, question 1). **The checker reads the `.synthetic.mbz` file itself**, so a restored course tests Moodle's restore behaviour, not what the checker reads. The earlier read-only check of the released B8.1 backup (28 Nov 2026, SHA-256 `d8869a01…585d`) found the same layout: `completion.xml` at the archive root, `moduleinstance` holding the cmid, and `.ARCHIVE_INDEX` listing `completion.xml` once with its real size.
 - **A trusted, offline tool, not a model for the checker.** A person runs it once on a copy of the
   approved backup. It uses the standard-library XML parser, which is acceptable only because it also
   refuses any XML with a DOCTYPE or ENTITY declaration and refuses unsafe archive paths, links,
@@ -128,9 +130,9 @@ python testdata/b8-3-planted-errors/make_ck08_fixture.py --input merged.mbz \
   restrictions must not be weakened.
 - The generated `.mbz` and its report are not committed. When the real fixture is made, its SHA-256
   values (input, `completion.xml` before and after, output) are recorded in this B8.3 section and in the
-  notes of the `testdata-b8-3-v1` release, not only in the uncommitted `<output>.report.json`.
+  notes of the `testdata-b8-3-v3` release, not only in the uncommitted `<output>.report.json`.
 
-**The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. CK-08 remains `assertable: false` until its scripted fixture is created and verified not to trigger CK-07. CK-12 remains `assertable: false` until the shared extractor is implemented and tested.
+**The mapping is confirmed by the design owner.** Shraddha (@shraddha0103) approved all 14 planted-error variant-to-rule mappings on 2026-11-26 in [PR #148](https://github.com/narenccode/learnops/pull/148#issuecomment-7194780768). The confirmation is recorded in `expected-findings.yaml` and checked by `test_mapping_is_confirmed_by_design_owner`. This confirms the expected-finding mapping only; the checker design remains `Draft`, no checker detection is claimed, and the 100 % target is not yet measured. Since 14 December 2026 all 14 are asserted by `modules/checker/tests/test_planted_errors.py`: the 4 package variants always, the 10 `.mbz` variants when `CHECKER_B83_DIR` names the folder with the release files. The v2 backups carry no marking table in Moodle, so CK-09 also reports the four tasks on them; the files are to be built again in the Release 1 lab.
 
 **CK-03 is expected on two variants (guide, issue #256, answer 2).** `ck-07-protected-item-changed` changes the merged course total from 200 to 180 (Final project 100 to 80), and `ck-11-graded-practice-h5p` adds a 10-point item (100 to 110). Both totals differ from the target given to the builder, so CK-03 reports them as a separate finding, and `also_expected` is `[CK-03]` for both. The Moodle files are not changed to hide it. `ck-11` also carries Moodle's default display name for the shared admin account and user id 2 in its content-bank file; there is no username, no e-mail and no `users.xml`. The guide accepted this and said not to rebuild it (answer 3).
 

@@ -16,17 +16,25 @@ validation (signature, claims, state, nonce; PRD SEC-01) is plugged in through
 | `POST /lti/launch/video`, `POST /lti/launch/grading` | Verified launch → session cookie → `303` to `VIDEO_APP_URL` or `GRADING_APP_URL` |
 | `GET /lti/session[?tool=video\|grading][&context_id=42]` | For the tools: the current session's tool and B3 launch result, or `401`/`403`. Counts as activity |
 
+A tool behind this gateway reads `/lti/session` with `libs/gateway_session`, whose contract test
+(`libs/gateway_session/tests/test_gateway_contract.py`) runs against this app.
+
 ## Moodle tool registration
 
-Register one tool in Moodle (Site administration → Plugins → Manage tools) with:
+Register **one tool per LearnOps tool** in Moodle (Site administration → Plugins → Manage tools). In
+Moodle 5.3 an activity cannot set its own launch URL, so every activity launches its registration's
+Tool URL (the lab, 11 December). For the Video tool:
 
-- Tool URL / initiate login URL: `<GATEWAY_BASE_URL>/lti/login`
-- Redirection URI(s): `<GATEWAY_BASE_URL>/lti/launch/video` and `<GATEWAY_BASE_URL>/lti/launch/grading`
+- Tool URL: `<GATEWAY_BASE_URL>/lti/launch/video`
+- Initiate login URL: `<GATEWAY_BASE_URL>/lti/login`
+- Redirection URI(s): `<GATEWAY_BASE_URL>/lti/launch/video`
 - Public key type: Keyset URL `<GATEWAY_BASE_URL>/lti/jwks` (only if the tool key pair is set up)
 - Launch container: **new window**. The session cookie is `SameSite=Lax` (ADR 0001 §8.2), which
   browsers do not send inside a Moodle iframe.
 
-Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/grading`.
+Do the same for each other tool with its own launch path, then give the gateway each client id and
+deployment id: `LTI_CLIENT_ID_VIDEO` and `LTI_DEPLOYMENT_ID_VIDEO`, and so on. A client id opens only
+its own tool; a tool without its own settings uses `LTI_CLIENT_ID` and `LTI_DEPLOYMENT_ID`.
 
 ## Rules the gateway enforces
 
@@ -57,8 +65,16 @@ Each activity's launch URL picks the tool: `/lti/launch/video` or `/lti/launch/g
 uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
 ```
 
-Put it behind the HTTPS reverse proxy that also serves the Video and Grading applications, so
-the `__Host-` cookie reaches them. Run **one** worker: sessions are in memory.
+Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
+the `LTI_*` settings. Pending logins are held in memory too.
+
+If Moodle's HTTPS certificate comes from a private authority, as the lab's does, start the gateway
+with `SSL_CERT_FILE` set to that authority's certificate file. Without it the gateway cannot fetch
+Moodle's keys, and every launch answers `401` "could not be verified".
+
+Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
+Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
 
 Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`; first run
 `PYTHONPATH=libs python -m db_migrate up`). Sessions then survive a restart. Without it the gateway
@@ -66,20 +82,41 @@ Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`;
 OI-07); set that only for local tests and the lab. To undo, unset the variable and run
 `python -m db_migrate down shared` (it ends every session).
 
+## Checker and Studio launches, and CSRF
+
+`CHECKER_APP_URL` and `STUDIO_APP_URL` are optional; register `/lti/launch/checker` or
+`/lti/launch/studio` in Moodle for the tools you set. `GET /lti/session` also returns
+`csrf_token`. A tool's page sends it back in the `X-LearnOps-CSRF` header, and its web API checks
+it, and the `Origin`, with `lti.gateway.csrf.csrf_ok` (SEC-09, ADR 0001 OI-20).
+
+## The course link (decision 0015 item 5)
+
+With `LTI_COURSE_LINK_WRITER=true` the gateway records `shared.course_link` after a verified launch by a
+mentor or administrator. Settings: `LTI_COURSE_LINK_SITE_ID` (for example `moodle53`),
+`LTI_COURSE_LINK_DATABASE_URL` and the site's `MOODLE53_URL` and `MOODLE53_WS_TOKEN`; a half-set writer stops
+the gateway at start, and the messages never repeat the token or the database address.
+
+- The course is the LTI context id (B3 section 3.1); Moodle is asked for it with `libs/moodle_ws`
+  (`core_course_get_courses_by_field`, read only). No answer, or a course Moodle does not show: no row.
+- A row for the same issuer and context is kept as it is, without a Moodle call; nothing is updated.
+  Another issuer for the same site and course is refused by the table and logged as `conflict`.
+- It runs in a worker thread and never stops a launch. A launch waits for it at most 4 seconds (Moodle 3 s,
+  database 3 s, fixed in `course_link.py`; `MOODLE_WS_TIMEOUT_S` does not apply); after that the outcome is
+  `timeout`. A missing `psycopg` stops the gateway at start. The log line `course_link` carries only the outcome
+  (`written`, `exists`, `conflict`, `course_not_found`, `lookup_failed`, `store_failed`, `timeout`, `skipped_*`);
+  a failure also logs the exception class name, never its text.
+- Only with the writer on, the gateway image also needs `psycopg`, `psycopg-binary` and `jsonschema`
+  (`libs/moodle_ws` reads its allow-list with it); `libs/moodle_ws` itself uses the standard library
+  for HTTP.
+- Undo: set `LTI_COURSE_LINK_WRITER` to anything but `true` and restart; rows already written stay and are
+  removed with `DELETE FROM shared.course_link WHERE ...` by the operator.
+
 ## Not done yet
 
-- The launch verifier is not plugged in: `app_from_env` creates the gateway without one, so login
-  and launch answer `503`. The validation code is in `libs/lti/launch.py`; connecting it is the next piece.
-- Pending logins and used nonces are still held in memory, so run **one** process even with the
-  database session store.
-- CSRF protection for state-changing requests after the launch. Decided (ADR 0001 section 0,
-  OI-20): a token tied to the server session, sent in a header, with the `SameSite=Lax` session
-  cookie and an Origin check. Not built; the gateway has no such request yet.
-- A launch route for the course checker (only Video and Grading exist).
+- No tool calls `csrf_ok` yet; each web API must, on every request that changes something.
 - A rate limit on `/lti/login`. Moodle's issuer and client id are public, so a script could fill
   the 10,000 pending logins and push out a real one.
-- Both tools allow the same two roles, so the per-tool role check refuses nobody yet. Review it
-  before a third tool is added.
+- Every tool allows the same two roles, so the per-tool role check refuses nobody yet.
 - A launch from a live Moodle is **not verified**. ADR 0001 is not `Approved`, and its
   implementation is not approved until the lab check is recorded.
 

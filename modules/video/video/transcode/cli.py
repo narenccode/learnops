@@ -15,6 +15,8 @@ from typing import Any, NoReturn
 
 import yaml
 
+from video.step_audit import NotRecorded, record_start
+
 from . import messages
 from .config import ConfigError, TranscodeSettings
 from .errors import TranscodeError
@@ -111,9 +113,12 @@ def main(
         out_dir = arguments.out_dir or config.get("out-dir")
         if not source or not out_dir:
             raise ConfigError(messages.ERR_NO_PATHS)
-        settings = TranscodeSettings.from_env(os.environ if env is None else env)
+        environment = os.environ if env is None else env
+        settings = TranscodeSettings.from_env(environment)
         if check:
             return _check(settings, Path(out_dir))
+        if not dry_run:
+            record_start(environment, "transcode", Path(out_dir).parts)
         result = run_transcode(
             runner or SubprocessRunner(settings.timeout_seconds),
             settings,
@@ -124,7 +129,7 @@ def main(
         template = messages.OUT_WOULD if result.dry_run else messages.OUT_WROTE
         print(template.format(names=", ".join(result.written)))
         return 0
-    except (ConfigError, TranscodeError) as error:
+    except (ConfigError, TranscodeError, NotRecorded) as error:
         text = str(error)
     except Exception as error:  # a crash must never look like "files missing" (exit 1)
         text = messages.ERR_UNEXPECTED.format(kind=type(error).__name__)

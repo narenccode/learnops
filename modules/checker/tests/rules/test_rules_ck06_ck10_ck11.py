@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from checker.rules import InvalidModel, Result, State, run_rules
+from course_rules import InvalidModel, Result, State, run_rules
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 EXAMPLES = REPO_ROOT / "contracts" / "examples" / "course-model.v1"

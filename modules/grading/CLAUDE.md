@@ -20,3 +20,9 @@ FR-G-01…08; FR-M-01…03.
 
 ## Typical commands
 `grading fetch --course <id> [--dry-run]` · `grading draft --assignment <id>` · `grading write --approved-only [--dry-run]` · `model-bench run --set b8.6 --provider local|hosted`
+
+## Gotchas found on the lab (21 Dec 2026)
+- `GATEWAY_BASE_URL` must start with `https://` (or `http://`). Without the scheme `grading-web` logs a configuration error and restarts in a loop, while the workers stay healthy and look fine.
+- `db_migrate up` applies **every** module's pending migrations, not only Grading's. On a shared database run `up --dry-run` first and read the list.
+- On the shared tools VM the pages are at `/grading/app/` and the session at `/grading/api/session`. The same address without `/grading` reaches another module's service and answers `{"detail":"Not Found"}`, which looks like a Grading fault and is not one.
+- The lab's Grading project is started with **three** Compose files: `compose.yaml`, `modules/grading/compose.lab-ca.yaml` and `compose.tools.yaml`. A plain `docker compose up` recreates the container without the DNS and CA settings, and `/health` then says `database: unreachable` while Docker still shows `healthy`. Pass all three with `-f`, in that order, and add every new setting to the `environment` list of `grading-web` in `compose.yaml`, because Compose passes only the variables listed there.

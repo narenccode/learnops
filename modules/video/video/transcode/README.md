@@ -1,7 +1,7 @@
 # Video transcode step (FR-V-03)
 
 Makes `720p.mp4` (H.264/AAC, 1280x720), the optional `360p.mp4` (640x360) and `poster.jpg` from one
-uploaded video. A source that already is 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC or no audio is not
+uploaded video. A source that already is 1280x720 H.264 (yuv420p, square pixels, not rotated) with AAC audio is not
 encoded again: its streams are copied into a new MP4 with faststart.
 
 **Status: tested against a fake ffmpeg only. NOT VERIFIED on a real ffmpeg, and not connected to the
@@ -10,7 +10,7 @@ build) is answered.
 
 ## Install
 Needs ffmpeg and ffprobe. They run as separate programs and are not linked or added to
-`requirements.txt`. Use the build the guide approves (Q10); `libx264` is GPL and is not approved.
+`requirements.txt`. Use the build the guide approves (decision 0026, in the Docker image); `libx264` is GPL and is not approved.
 
 ## Configure
 Environment variables: `FFMPEG_H264_ENCODER` (required, no default), `FFMPEG_PATH`, `FFPROBE_PATH`,
@@ -44,3 +44,8 @@ A published lesson (`lesson.json` in the folder) is refused. No audit entry is w
 writer (`libs/audit_log`) exists but this command does not call it.
 Local folders only; it moves into object storage through the storage adapter (FR-V-12) once the job
 step wires the two together. It does not write `lesson.json` (FR-V-08 does, last).
+
+## Recordings without sound
+
+A source with no audio track is refused before anything is made: captions and chapters need speech, and the
+lesson file needs AAC audio.

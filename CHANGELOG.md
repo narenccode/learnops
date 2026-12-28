@@ -3,6 +3,103 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
+## Release 3 (in preparation; not tagged or accepted) — Video
+
+Updated 22 December 2026 after the lab runs. Contents, measured results and every open point are in
+`docs/releases/r3.md`; only the guide freezes and tags (PRD D2).
+
+### Added
+
+- Video pipeline steps run by a job queue and a worker: transcode (720p, poster), captions and transcript through
+  the speech interface, chapters and summary through the model interface, slide index, lesson file (`lesson.json`).
+- A lab speech service and a lab model service in Compose (decisions 0031 and 0032), with a call log and audit rows
+  that hold no text.
+- Resumable uploads (tusd, hooks, upload checks), the lesson list and lesson pages for mentors and administrators,
+  chapter title edits, re-processing with approve or discard of the waiting version, retry, and the embed snippet.
+- Storage: a local folder or an S3-compatible bucket (`libs/media_storage`); retention on a timer, `video remove`
+  and restore; backup and restore steps.
+- BigBlueButton intake (off by default): a poller that downloads the recording's video file.
+- `python -m video.smoke`, the ten-step smoke test.
+
+### Known limitations
+
+See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
+only with the condensed chapters input at a budget of 4000 (merged, but the default budget is 20,000 and took 44 minutes); caption word error rate is not measured;
+the BigBlueButton course link is now written by the gateway (#592, live on the lab), but the intake has not yet been checked end to end with a row the gateway wrote (the one lab check used a hand-made row); learners do not see the AI summary,
+chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
+
+### Upgrade steps
+
+First release of this module: apply the migrations in `modules/video/migrations` in order.
+
+## Release 2 (in preparation; not tagged) — Course Studio
+
+### Added
+
+- Course packages: zip import and export, stored versions, and routes to list, read, export and create a package from an uploaded zip.
+- `studio validate`: checks a package against B1.
+- The marking table as HTML, and safe HTML for Page and Assignment bodies.
+- A mentor reaches only the packages of the launch course; changes carry the gateway's CSRF token.
+- The front-end setup: session, package list and package page, served at `/app/`.
+- The outline of a package with keyboard move, the week preview in a sandboxed frame, the item form with a Markdown box and preview of unsaved text, and saving one activity's text as a new version.
+- The `.mbz` writer (Moodle 5.3 format, `full` mode), the build worker, and routes to request, view, list and download builds.
+- Validation of every stored version by the worker (B1 and the checker's rules).
+- Reading a Moodle backup back into a course package (library).
+- `sections-only` mode in the `.mbz` writer (library).
+- A page that shows the validation result of a package, and a page that imports a Moodle backup.
+- `studio build` (a stored version, with a build record), `studio import-mbz` and `studio record-restore`
+  (records the harness's restore result).
+- The Studio front-end checks in CI.
+- Import of a Moodle backup runs in the worker through a queue, with `POST /api/imports` answering 202 and a page that polls.
+- Studio runs on the lab tools server behind the gateway. `/app` without the slash redirects to a relative `app/`, so a
+  path prefix and https are kept (#590: merged, **not yet deployed on the lab**; a temporary nginx line stands in).
+
+### Known limitations
+
+See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
+autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 was measured once
+(about 2 minutes, by the checker owner, for a ready-made package).
+
+## Release 1 (in preparation; not tagged or accepted)
+
+Module 2, the course quality release. Written 15 December 2026 and updated on 24 December 2026. "On main" means
+merged, not accepted: the state of each requirement and criterion is in `docs/releases/r1.md`.
+
+### Added
+
+- **`checker check`** for a course package folder and for a Moodle backup (`.mbz`), with a text or JSON
+  report and the standard exit codes (FR-C-01, FR-C-04). All thirteen rules CK-01 to CK-13 (FR-C-03) and
+  the learner-path simulation (FR-C-02).
+- **`checker diff`** compares two course models (FR-C-05).
+- **Role tests** (FR-C-06, FR-C-07): `checker roles` runs the 5 roles × 3 screen profiles from a checked
+  YAML expectations file; `checker runs delete` removes a stored run; a script creates and removes the
+  fixed test accounts. Run on the Moodle 5.3 lab: 25 of 25 on 15 December and again on merged `main` on 18 December.
+- **Integration harness** (FR-C-08): `checker integration` checks a backup, restores it on Moodle 5.3, enrols
+  the test accounts, runs the role tests and removes the course (`--undo`), with one report. Run on the lab
+  on `main` on 18 December. The planted-error assertions (B8.3, CK-01 to CK-13) are merged.
+- **Mentor web service for the checker** (FR-C-09, part): upload intake, a check worker and a web API
+  behind the LTI gateway, with run storage per course, CSRF checks and an audit entry per run
+  (SEC-02, SEC-05, SEC-09, OPS-10).
+- **Mentor web page** (FR-C-09, part): upload a `.mbz`, follow the check, read findings by severity with their
+  place and fix. No Studio package upload and no role-test results yet.
+- **One client id per tool** in the gateway, and an optional writer of `shared.course_link` (off by default).
+- **`libs/lti`, `libs/gateway_session`** (B3, SEC-01, SEC-02, EXT-07): LTI 1.3 launch validation and a gateway
+  with server-side sessions. Launches from the live lab Moodle were checked on 17, 18, 21 and 22 December: a mentor is accepted, a learner is refused.
+- **Shared database** (OPS-07): a reversible migration runner, `shared.course_link` and `shared.audit_log`,
+  and `libs/audit_log` to write an entry (OPS-06).
+
+### Changed
+
+- Contract B2: `grade_item` is `null` for an assignment whose grade type is None (additive); the optional
+  `grade_item.type` (#335); CK-12 flags every URI scheme except `data:` (#320). The last two were merged with
+  the guide's approval.
+
+### Known limitations
+
+The mentor web page of FR-C-09 is partial. The acceptance criteria (PRD C2.7) are met on the lab, not yet
+accepted by the guide. Build, grading and video smoke stages of the harness are not run (Releases 2 to 4).
+See `docs/releases/r1.md`.
+
 ## Release 0 (in preparation; not tagged or accepted)
 
 Written 28 November 2026 from the contents of `main` (`8ac213e`) and updated on 1 December 2026 after decision 0023. "On main" means merged, not accepted: the

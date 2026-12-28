@@ -40,6 +40,10 @@ ERR_PUBLISHED = (
 ERR_NO_SOURCE = "The uploaded video was not found. Upload it again, then run the step."
 ERR_PROBE = "The file could not be read as a video. Choose a different recording."
 ERR_NO_VIDEO = "The file has no video track. Choose a different recording."
+ERR_NO_AUDIO = (
+    "The video has no sound, so captions and chapters cannot be made from it. Upload a recording "
+    "with sound."
+)
 ERR_NO_DURATION = "The video has no length. Choose a different recording."
 ERR_FFMPEG_START = "ffmpeg could not be started. Check FFMPEG_PATH and try again."
 # Used by every ffmpeg step (transcode, captions), so it names no single step.

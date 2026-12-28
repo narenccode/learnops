@@ -21,6 +21,7 @@ from .client import MoodleClient, create_client
 from .config import Site, SiteSettings, load_site
 from .courses import Course, find_course
 from .errors import (
+    FileNotFound,
     FunctionNotAllowed,
     GradeWriteNotAllowed,
     InvalidParameters,
@@ -34,9 +35,13 @@ from .errors import (
     WorkflowStateNotAllowed,
 )
 from .grade_write import (
+    GradeBefore,
     Outcome,
+    WriteContext,
     WriteResult,
     grading_status,
+    read_grade_before,
+    read_write_context,
     result_for,
     stored_grade_matches,
     write_draft_grade,
@@ -54,7 +59,9 @@ __all__ = [
     "Submission",
     "SubmittedFile",
     "Course",
+    "FileNotFound",
     "FunctionNotAllowed",
+    "GradeBefore",
     "GradeWriteNotAllowed",
     "HttpTransport",
     "InvalidParameters",
@@ -74,6 +81,7 @@ __all__ = [
     "TransportLimits",
     "UnexpectedResponse",
     "WorkflowStateNotAllowed",
+    "WriteContext",
     "WriteResult",
     "create_client",
     "find_course",
@@ -86,6 +94,8 @@ __all__ = [
     "load_site",
     "messages",
     "parse_grade",
+    "read_grade_before",
+    "read_write_context",
     "redact",
     "result_for",
     "safe_url",

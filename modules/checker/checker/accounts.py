@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from . import messages
-from .config import ConfigValue, load_config
+from .config import ConfigValue, load_config, repository_root
 from .errors import UsageError
 
 EXIT_OK = 0
@@ -30,7 +30,7 @@ EXIT_ERROR = 2
 MODES = ("dry-run", "check", "remove")
 URL_VARIABLE = "CHECKER_MOODLE53_URL"
 FILE_VARIABLE = "CHECKER_TEST_ACCOUNTS_FILE"
-REPOSITORY = Path(__file__).resolve().parents[3]
+REPOSITORY = repository_root(__file__)
 
 
 @dataclass(frozen=True)
@@ -124,7 +124,7 @@ def write_record(path: Path, record: Record) -> None:
     os.replace(temporary, path)
 
 
-def _record_path() -> Path:
+def record_path() -> Path:
     text = os.environ.get(FILE_VARIABLE, "")
     if not text:
         raise UsageError(messages.ACCOUNTS_NO_VARIABLE.format(name=FILE_VARIABLE))
@@ -134,7 +134,7 @@ def _record_path() -> Path:
     return path
 
 
-def _address() -> str:
+def lab_address() -> str:
     address = os.environ.get(URL_VARIABLE, "")
     parts = urlsplit(address)
     if (
@@ -240,7 +240,7 @@ def _modes(argv: Sequence[str] | None) -> dict[str, ConfigValue]:
 def _run(modes: dict[str, ConfigValue]) -> int:
     removing = bool(modes.get("remove"))
     if modes.get("dry-run"):
-        record = read_record(_record_path()) if removing else {}
+        record = read_record(record_path()) if removing else {}
         chosen = [a for a in ACCOUNTS if not removing or a.role in record]
         plan = (
             messages.ACCOUNTS_PLAN_REMOVE if removing else messages.ACCOUNTS_PLAN_CREATE
@@ -248,12 +248,12 @@ def _run(modes: dict[str, ConfigValue]) -> int:
         names = ", ".join(a.username for a in chosen) or messages.ACCOUNTS_NONE
         print(plan.format(names=names))
         return EXIT_OK
-    path = _record_path()
+    path = record_path()
     if removing and modes.get("check"):
         left = read_record(path)
         print(messages.ACCOUNTS_RECORDED.format(count=len(left)))
         return EXIT_PROBLEMS if left else EXIT_OK
-    site = open_site(_address())
+    site = open_site(lab_address())
     try:
         if removing:
             return remove(site, path)

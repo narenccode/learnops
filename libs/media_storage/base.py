@@ -66,6 +66,9 @@ class MediaStore(Protocol):
     def put_file(self, key: str, source: Path) -> None:
         """Copy a local file into the store, streaming it. Replaces an existing key."""
 
+    def read_head(self, key: str, length: int) -> bytes:
+        """The first `length` bytes of a file (fewer if it is shorter), however large the file is."""
+
     def get_file(self, key: str, destination: Path) -> None:
         """Copy a stored file to a local path, streaming it. Leaves nothing behind on failure."""
 

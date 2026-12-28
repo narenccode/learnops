@@ -7,6 +7,8 @@ test run it falls back to an in-memory logger. Failed attempts are recorded with
 
 from __future__ import annotations
 
+import uuid
+
 import json
 from pathlib import Path
 from typing import Any
@@ -374,3 +376,54 @@ def test_repr_of_a_prompt_shows_no_text() -> None:
     prompt = load_prompt("example_echo", PROMPTS_DIR / "example_echo")
     assert "TEST-ONLY" not in repr(prompt)
     assert "example_echo/v1" in repr(prompt)
+
+
+# --- the row id comes back with the call (Shraddha's review of #482) ----------------------
+
+
+class NumberingLogger:
+    """Gives each record its own id, as PostgresCallLogger does with the row id."""
+
+    def __init__(self) -> None:
+        self.ids: list[tuple[str, uuid.UUID]] = []
+
+    def record(self, record: CallRecord) -> uuid.UUID:
+        self.ids.append((record.outcome, uuid.uuid4()))
+        return self.ids[-1][1]
+
+
+def test_the_result_names_the_row_of_its_own_successful_attempt(
+    registry: TaskRegistry, fake: FakeProvider
+) -> None:
+    logger = NumberingLogger()
+    fake.add_response("example_echo", INPUTS, "not json", {"echo": "ok"})
+    result = run("example_echo", INPUTS, ECHO_OUTPUT, registry=registry, logger=logger)
+    assert [outcome for outcome, _ in logger.ids] == ["invalid_output", "ok"]
+    assert result.call_id == logger.ids[1][1]
+    assert "call_id" not in result.meta  # not part of the B5 meta
+
+
+def test_two_calls_through_one_logger_each_get_their_own_id(
+    registry: TaskRegistry, fake: FakeProvider
+) -> None:
+    logger = NumberingLogger()
+    fake.add_response("example_echo", INPUTS, {"echo": "ok"})
+    first = run("example_echo", INPUTS, ECHO_OUTPUT, registry=registry, logger=logger)
+    fake.add_response("example_echo", INPUTS, {"echo": "ok"})
+    second = run("example_echo", INPUTS, ECHO_OUTPUT, registry=registry, logger=logger)
+    assert (first.call_id, second.call_id) == (logger.ids[0][1], logger.ids[1][1])
+    assert first.call_id != second.call_id
+
+
+def test_a_logger_without_ids_gives_no_call_id(
+    registry: TaskRegistry, fake: FakeProvider
+) -> None:
+    fake.add_response("example_echo", INPUTS, {"echo": "ok"})
+    result = run(
+        "example_echo",
+        INPUTS,
+        ECHO_OUTPUT,
+        registry=registry,
+        logger=InMemoryCallLogger(),
+    )
+    assert result.call_id is None

@@ -26,7 +26,6 @@ from model_interface.speech import Transcript, transcribe
 from model_interface.speech_providers import (
     FakeSpeechProvider,
     HostedSpeechProvider,
-    LocalSpeechProvider,
     SpeechReply,
     create_speech_provider,
 )
@@ -119,14 +118,11 @@ def test_fake_is_refused_outside_a_test_run(
         transcribe(audio)
 
 
-@pytest.mark.parametrize(
-    ("name", "cls"), [("local", LocalSpeechProvider), ("hosted", HostedSpeechProvider)]
-)
-def test_local_and_hosted_refuse_until_a_transport_exists(
-    monkeypatch: pytest.MonkeyPatch, audio: Path, name: str, cls: type
+def test_hosted_refuses_until_a_transport_exists(
+    monkeypatch: pytest.MonkeyPatch, audio: Path
 ) -> None:
-    monkeypatch.setenv("SPEECH_PROVIDER", name)
-    assert isinstance(create_speech_provider(), cls)
+    monkeypatch.setenv("SPEECH_PROVIDER", "hosted")
+    assert isinstance(create_speech_provider(), HostedSpeechProvider)
     with pytest.raises(ProviderUnavailable) as raised:
         transcribe(audio)
     assert "ADR 0002" in str(raised.value)

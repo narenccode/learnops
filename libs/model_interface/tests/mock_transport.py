@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from model_interface.config import Prices
 from model_interface.providers import TransportReply
+
+# For tests that run a hosted provider through run(): a hosted call with no cost is refused.
+TEST_PRICES = Prices(input_usd_per_m=0.1, output_usd_per_m=0.2)
 
 
 class MockTransport:
@@ -19,7 +23,11 @@ class MockTransport:
         reply: Any = None,
         error: Exception | None = None,
     ) -> None:
-        self.reply = reply if reply is not None else TransportReply('{"echo": "ok"}')
+        self.reply = (
+            reply
+            if reply is not None
+            else TransportReply('{"echo": "ok"}', input_tokens=10, output_tokens=5)
+        )
         self.error = error
         self.calls: list[dict[str, Any]] = []
 

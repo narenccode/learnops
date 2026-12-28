@@ -167,6 +167,24 @@ def test_workflow_off_and_team_submission_are_reported(settings: SiteSettings) -
     assert (found.marking_workflow, found.team_submission) == (False, True)
 
 
+@pytest.mark.parametrize(
+    ("value", "read"), [(0, 0), (1, 1), (True, None), ("0", None), (None, None)]
+)
+def test_marking_allocation_is_read_only_as_a_whole_number(
+    settings: SiteSettings, value: Any, read: int | None
+) -> None:
+    # Grading writes only when it is 0 (design §10.1, precondition 12): anything else is None.
+    moodle, _ = client(
+        settings, assignments_answer(assignment_row(markingallocation=value))
+    )
+    assert get_assignments(moodle, COURSE)[0].marking_allocation == read
+
+
+def test_marking_allocation_left_out_is_none(settings: SiteSettings) -> None:
+    moodle, _ = client(settings, assignments_answer(assignment_row()))
+    assert get_assignments(moodle, COURSE)[0].marking_allocation is None
+
+
 def test_a_course_with_no_assignments_is_an_empty_list(settings: SiteSettings) -> None:
     moodle, _ = client(settings, assignments_answer())
     assert get_assignments(moodle, COURSE) == []

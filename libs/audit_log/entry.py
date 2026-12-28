@@ -6,6 +6,7 @@ characters, and `object_ids` that hold identifiers only, never names or content.
 """
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -47,11 +48,17 @@ class AuditEntry:
 
 
 def _text(value: Any, longest: int) -> str:
-    """A non-empty string without control characters, at most `longest` long."""
+    """A non-empty string of at most `longest` characters, without control, format, unassigned,
+    private-use or surrogate characters, or line and paragraph separators."""
     if (
         not isinstance(value, str)
         or not 0 < len(value) <= longest
-        or any(ord(char) < 32 or ord(char) == 127 for char in value)
+        # C*: control, direction and zero-width characters; Zl, Zp: line and paragraph separators.
+        or any(
+            unicodedata.category(char)[0] == "C"
+            or unicodedata.category(char) in ("Zl", "Zp")
+            for char in value
+        )
     ):
         raise InvalidEntryError(messages.BAD_TEXT)
     return value

@@ -697,6 +697,8 @@ The guide owns provision of the lab certificate. The application deployment must
 
 Cookie attributes do not replace CSRF protection. State-changing application requests must have the CSRF protection required by SEC-09. The exact mechanism must be compatible with the new-window launch baseline and approved session design.
 
+**Update:** the mechanism is now recorded in the OI-20 row of section 0 (issue #146, 20 November 2026); the next paragraph is the earlier text.
+
 **Awaiting guide approval (OI-20): the CSRF mechanism is not decided.** This ADR proposes none. It must be chosen before any state-changing endpoint is built.
 
 ### 8.7 Library session-ID cookie (requires guide approval)

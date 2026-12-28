@@ -22,6 +22,7 @@ from studio.auth import (
     GatewaySessions,
     Principal,
 )
+from studio import messages
 from studio.config import Settings
 from studio.logs import configure_logging
 from studio.web import create_app
@@ -174,6 +175,25 @@ def test_a_gateway_that_does_not_know_studio_is_a_503(
     fake.status, fake.body = 404, {"error": "tool_unknown", "message": "x"}
     refused = refusal(url)
     assert (refused.status, refused.code) == (503, "gateway_not_set_up")
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "sentence"),
+    [
+        (401, None, messages.SESSION_ENDED),
+        (403, "session_wrong_tool", messages.WRONG_TOOL),
+        (403, None, messages.NOT_ALLOWED),
+        (404, "tool_unknown", messages.GATEWAY_NOT_SET_UP),
+        (500, None, messages.GATEWAY_DOWN),
+        (200, None, messages.GATEWAY_BAD_ANSWER),
+    ],
+)
+def test_each_refusal_shows_studio_s_own_sentence(
+    gateway: tuple[FakeGateway, str], status: int, error: str | None, sentence: str
+) -> None:
+    fake, url = gateway
+    fake.status, fake.body = status, {"error": error}
+    assert refusal(url).message == sentence
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 302, 204])

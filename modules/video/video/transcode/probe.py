@@ -7,6 +7,7 @@ from typing import Any
 
 from . import messages
 from .errors import TranscodeError
+from .limits import INPUT_LIMITS
 from .runner import Runner
 
 
@@ -57,7 +58,7 @@ def parse_probe(text: str) -> MediaInfo:
 
 def probe(runner: Runner, ffprobe: str, path: Path) -> MediaInfo:
     command = [
-        ffprobe, "-v", "error", "-print_format", "json",
+        ffprobe, "-v", "error", *INPUT_LIMITS, "-print_format", "json",
         "-show_streams", "-show_format", str(path),
     ]  # fmt: skip
     result = runner.run(command)
