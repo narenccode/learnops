@@ -2717,29 +2717,30 @@ Routes tested with a fake gateway and fake review, and the service on PostgreSQL
 
 ## Video: requirement, tests, demonstration step and Bloom level (E4), Release 3
 
-One row per Video requirement, as on `main` `60a02d9`; the sections above give the rule-by-rule tests. "Demo" is
+One row per Video requirement, as on `main` `c1aa83e5`; the sections above give the rule-by-rule tests. "Demo" is
 the step of PRD §E5. The PRD gives Bloom levels by topic (C4.12), not by requirement, so the levels here are
 **PROPOSED**. FR-V-10 follows the C4.12 topic "upload" (L3), FR-V-12 "processing pipeline" (L6) and FR-V-15
-"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
-real ffmpeg, model, BigBlueButton or Moodle.
+"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the
+release tag (E4). The tests use fakes for ffmpeg, the models, BigBlueButton and Moodle unless stated; what was run on the
+lab is in `docs/releases/r3.md`. Paths are under `modules/video/tests/`.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
-| FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form** | E5 step 3 | Develop (L3) |
-| FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
-| FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
-| FR-V-06 summary | `summary/test_summary_step.py` (fake model) | none | Survey (L2) |
-| FR-V-07 slide index | `slides/test_slides_step.py` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
-| FR-V-09 BigBlueButton intake | `bbb/` (#384; **not on `main` yet**) | E5 step 3 | Integrate (L3) |
-| FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`, `approval/`; **no route** | none | Develop (L3) |
-| FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
-| FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
+| FR-V-01 resumable upload | `uploads/`; upload page `frontend/src/pages/UploadPage.tsx` with `pages.test.tsx` | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-02 course, module, lesson | `lessons/`, `tracks/` | E5 step 3 | Develop (L3) |
+| FR-V-03 transcode, poster | `transcode/`, `test_video_image.py` | E5 step 3 | Develop (L3) |
+| FR-V-04 transcript, captions | `captions/` | E5 step 3 | Develop (L3), Evaluate (L5) |
+| FR-V-05 chapters | `chapters/`, `title_edits/`, `review/` | E5 step 3 | Develop (L3) |
+| FR-V-06 summary | `summary/`, `status/test_status_extras.py`, `test_video_compose_flags.py` | none | Survey (L2) |
+| FR-V-07 slide index | `slides/` | E5 step 3 | Develop (L3) |
+| FR-V-08 `lesson.json` last | `manifest/` | E5 step 3 | Design (L6) |
+| FR-V-09 BigBlueButton intake | `bbb/`, `test_video_compose_bbb.py` | E5 step 3 | Integrate (L3) |
+| FR-V-10 status page, retry | `jobs/`, `status/`; `frontend/src/pages/pages.test.tsx`, `lesson.test.tsx` | E5 step 3 | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/`, `review/` | none | Develop (L3) |
+| FR-V-12 storage adapter | `libs/media_storage/tests/`, `storage/` | none (configuration) | Design (L6) |
+| FR-V-13 embed snippet | `snippet/`, `review/` | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
-| FR-V-15 retention | `retention/` | none | Develop (L3) |
+| FR-V-15 retention | `retention/`, `test_video_compose_retention.py` | none | Develop (L3) |
 
 ## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
 
