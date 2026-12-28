@@ -11,9 +11,8 @@ the B8.5 table in `testdata/README.md`.
 488 s, 2380 s in total, from four speakers. Each has an outline and a reference transcript, the transcripts are
 marked `checked` (lecture 02, whose speaker is Harshitha, was checked by Nagashree V; the other four by
 Harshitha), and each speaker has written a consent line in decision 0004. The durations, hashes and file
-names were supplied by the owner and not re-verified by the reviewers. The files are not in Git. This record does
-not show a word error rate: no measurement has been run, and the method and normalisation are still to be
-approved (App-C 7).
+names were supplied by the owner and not re-verified by the reviewers. The files are not in Git. The first word error
+rate run on this set is recorded in decision 0035; no target is set yet (App-C 7).
 
 ## Folder layout
 
@@ -133,10 +132,9 @@ Before a speaker writes their line, tell them:
 - **Transcript:** word for word as spoken, as plain UTF-8 text. It is either typed by hand from
   the recording, or corrected by hand from a draft made by a model that is **not** part of our
   speech-to-text comparison. If a model draft is used, record which model in the PR and in the
-  decision record; the draft itself is never committed. Detailed typing rules for the word
-  error rate measurement (case, punctuation, fillers, numbers) are not fixed yet; they are
-  decided with the first baseline run (App-C 7). Until then, type what is said, in the order it
-  is said.
+  decision record; the draft itself is never committed. Type what is said, in the order it
+  is said. For the word error rate, case, punctuation, fillers and numbers are handled when the
+  texts are compared (`official-v1`, decision 0002 section 7.7).
 - **Check:** Harshitha (`Harshithamanjunatha`) checks the transcripts of lectures 01, 03, 04 and 05, and Nagashree checks lecture 02, whose speaker is Harshitha (acknowledged by the guide, decision 0004). Each checks against the recording. Only
   then does the inventory's Transcript review column change from `pending` to `checked`.
 
