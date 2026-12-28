@@ -5,7 +5,7 @@ are in `docs/releases/`.
 
 ## Release 3 (in preparation; not tagged or accepted) — Video
 
-Updated 22 December 2026 after the lab runs. Contents, measured results and every open point are in
+Updated 28 December 2026 after the lab runs. Contents, measured results and every open point are in
 `docs/releases/r3.md`; only the guide freezes and tags (PRD D2).
 
 ### Added
