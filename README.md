@@ -5,8 +5,21 @@ Open-source AI tools for course authoring, quality checks, grading and video, bu
 - Specification: [docs/PRD.md](docs/PRD.md)
 - New here: [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)
 - How pull requests are reviewed: [docs/REVIEW-PROCESS.md](docs/REVIEW-PROCESS.md)
-- How a release is frozen: [docs/RELEASING.md](docs/RELEASING.md); notes: [Release 1](docs/releases/r1.md), [Release 0](docs/releases/r0.md)
+- How a release is frozen: [docs/RELEASING.md](docs/RELEASING.md); notes: [Release 2](docs/releases/r2.md), [Release 1](docs/releases/r1.md), [Release 0](docs/releases/r0.md)
 - Rules for every contributor: [CLAUDE.md](CLAUDE.md). LearnOps never modifies Moodle or BigBlueButton.
+
+## What Release 2 is
+
+Release 2 is the **course building** release, Module 1, Course Studio (PRD §D1). A mentor writes a course as a folder of text files, or reads one from a Moodle backup, checks it, and gets a Moodle 5.3 backup (`.mbz`) that the administrator restores with Moodle's own Restore:
+
+| Part | What it does | Needs a Moodle site? |
+|---|---|---|
+| `studio validate` | Checks a course package (folder or zip) against the course-package contract (B1) | No |
+| `studio build` | Writes a Moodle 5.3 `.mbz` from a package. `--check` and `--dry-run` write nothing. A real build keeps a record, so it needs Studio's database | Only to restore the result (your own test copy) |
+| `studio import-mbz` | Reads a Moodle backup into a course package folder and lists what it left out or changed | No |
+| Studio pages | Upload a package or a backup, read the check, edit one activity's text with a week preview, build, download | Yes: a launch from a Moodle course (LTI 1.3), with a database and https |
+
+Partial: Studio cannot yet save a changed order of activities, add or remove an activity, or autosave. `sections-only` is a library only; the pages and the commands do not offer it. What was checked by hand and by whom, and the other limits, are in the [Release 2 notes](docs/releases/r2.md). Nothing in Release 2 is accepted, and the release is **not frozen until the guide tags it** (`r2-v1.0`).
 
 ## What Release 1 is
 
@@ -30,8 +43,9 @@ of Release 1. A release is **not frozen until the guide tags it** (`r1-v1.0`).
 - `git` and `curl`. `ffmpeg` and `ffprobe` only for the video demo tests (`requirements-video-demo.txt`).
 - For the role tests and the harness: a Moodle **5.3** test site you may restore courses into (never a site with
   real learners), an administrator login for it, and a desktop that can open a browser window.
-- For the mentor page as well: Docker with Compose, PostgreSQL 16 and a reverse proxy with https. Node is only
-  needed to build the page outside Docker (`.nvmrc`).
+- For the mentor page and Studio's pages as well: Docker with Compose, PostgreSQL 16, the LTI gateway (`libs/lti`)
+  and a reverse proxy with https, and a Moodle **5.3** test copy to restore a built file into. Node is only needed to
+  build the pages outside Docker (`.nvmrc`).
 
 ## Install
 
@@ -119,6 +133,26 @@ Follow [Mentor page](modules/checker/README.md#mentor-page-fr-c-09) and its **De
 [libs/db_migrate](libs/db_migrate/README.md) for the database and [libs/lti](libs/lti/README.md) for the LTI
 registration in Moodle.
 
+### Course Studio: command line (no database, no Moodle)
+
+Run from the repository root, in the virtual environment, with `SITE_TIMEZONE` set as above:
+
+```bash
+python testdata/b8-1-template-course/download.py       # the B8.1 template backup (not committed); skip it if you already have the file
+cd modules/studio
+export PYTHONPATH=.:../../libs
+python -m studio validate ../../testdata/b8-2-sample-course/package --check
+python -m studio build ../../testdata/b8-2-sample-course/package --output /tmp/sample.mbz --check
+python -m studio import-mbz ../../testdata/b8-1-template-course/b8-1-template-course.v1.mbz --output /tmp/template-package --check
+cd ../..
+```
+
+Expected: the first prints "no B1 errors found" and some "Not checked" lines (exit 0); the second prints "the package would validate and build. Nothing was written." (exit 0). The third exits `1` on purpose: the template has two problems (it has no tasks yet) and the report lists them. Exit `1` means "the package has problems", not a crash. A real `studio build` keeps a record of every file it makes, so it needs `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without them it refuses and tells you to use `--check` or `--dry-run`.
+
+### Course Studio: pages (needs a database, the gateway and a Moodle test copy)
+
+Follow [Course Studio](modules/studio/README.md): **Install**, **Configure**, **Database** and **Run**, with [libs/db_migrate](libs/db_migrate/README.md) for the database and [libs/lti](libs/lti/README.md) for the LTI registration in Moodle (`STUDIO_APP_URL`). A mentor then launches Studio from a Moodle course; a learner launch is refused.
+
 ### Release 0 foundation
 
 ```bash
@@ -148,7 +182,8 @@ pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo
 ```
 
 Everything above must pass. A test that is skipped is reported with its reason (`-rs`); a skip is not a pass.
-Security records: [Release 1](docs/releases/r1-security-review.md), [Release 0](docs/release-0/security-review.md).
+The Studio database tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database; otherwise they are skipped and reported. Studio's front-end checks and its `/health` check are in the module README under **Check**.
+Security records: [Release 2](docs/release-2/security-review-studio.md), [Release 1](docs/releases/r1-security-review.md), [Release 0](docs/release-0/security-review.md).
 
 ## Undo
 
@@ -158,6 +193,8 @@ Security records: [Release 1](docs/releases/r1-security-review.md), [Release 0](
 - **Mentor page:** `docker compose stop checker-web checker-worker`, then
   `PYTHONPATH=libs python -m db_migrate down checker` (removes the checker's tables **and their data**). Remove the
   tool registration on Moodle's own screens.
+- **Studio command line:** delete the file or folder you wrote with `--output`. A real `studio build` also has `studio build --undo <build id>`, which deletes the record and the stored file.
+- **Studio pages:** `docker compose stop studio-web studio-worker`. `docker compose down` keeps the volume `studio-packages`; `down -v` **deletes every package file**. `PYTHONPATH=libs python -m db_migrate down studio` undoes the newest Studio migration, and the last one **deletes every package, version and build row**: back up the database first (module README, **Database**). Remove the tool registration on Moodle's own screens and delete any test course you restored.
 - **This folder:** `deactivate; rm -rf .venv .r1-demo`, delete `.env`, and remove generated files (`__pycache__`,
   `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, a `processed-lessons/` folder, a downloaded `*.mbz`).
 - `checker check` and `checker diff` only read files, so they need no undo. Never rewrite `main`.
@@ -172,5 +209,6 @@ Security records: [Release 1](docs/releases/r1-security-review.md), [Release 0](
 | Traceability | `docs/traceability.md` |
 | Contracts | `contracts/*.schema.json`, `contracts/*.md`, `contracts/examples/` |
 | Test data | `testdata/README.md` (large files by download script) |
+| Release 2 notes and security record | `docs/releases/r2.md`, `docs/release-2/security-review-studio.md` |
 | Release 1 notes and security record | `docs/releases/r1.md`, `docs/releases/r1-security-review.md` |
 | Release 0 notes and records | `docs/releases/r0.md`, `docs/release-0/` |

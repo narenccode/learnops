@@ -61,10 +61,14 @@ drops the lecture); refuses placeholders, an empty reference, empty files, non-U
 or malformed lecture ids; labels every report as synthetic or official; keeps target and
 acceptance at PENDING.
 
-Does not: run any model; choose or approve a normaliser (only `unnormalised-whitespace` exists,
-for tests); set a target or judge acceptance; compute a confidence interval, timing accuracy or
-speed (proposed in ADR 0002 section 7, not approved); handle lectures longer than about 5,000
-words each (pure Python, refused with a message).
+For an official run set `"normaliser": "official-v1"` (ADR 0002 section 7.7). It applies the same
+rules to both texts, lists any digit form it leaves as written with the errors it causes, and reports
+a 95% bootstrap interval over the lectures (fixed seed). The pipeline's `transcript.en.json` can be
+given as the hypothesis as it is. Write the repository commit of the tool into the report by hand.
+
+Does not: run any model; approve a normaliser; set a target or judge acceptance; compute the figure
+with Whisper's English normaliser, WER with and without domain terms, timing accuracy or speed;
+handle lectures longer than about 5,000 words each (pure Python, refused with a message).
 
 ## 5. Blockers and approvals
 

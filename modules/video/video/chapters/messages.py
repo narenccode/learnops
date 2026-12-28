@@ -74,6 +74,7 @@ BAD_INPUT_TOKENS = (
 DRY_RUN_REPLACE = "; the current file would first be copied to {trash}"
 LIMIT_FROM_OPTION = "from --duration-s"
 LIMIT_FROM_TRANSCRIPT = "the transcript's duration_s"
+LIMIT_FROM_VIDEO = "the length of 720p.mp4"
 WRITTEN = (
     "Wrote {target}: {count} chapters. AI draft, not reviewed by a mentor: a mentor must check "
     "it before learners rely on it (title editing and approval are not built yet)."

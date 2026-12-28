@@ -278,7 +278,8 @@ does not list it, and `video process` will call this step once the pipeline exis
   `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
-  `--duration-s` when given, otherwise the transcript's `duration_s`. `model.run()` already retries
+  `--duration-s` when given, otherwise the shorter of the transcript's `duration_s` and the
+  length of `720p.mp4` (the sound can run a few milliseconds past the picture). `model.run()` already retries
   once when the answer breaks the schema; this step runs the model once more when the chapter rules
   fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
   needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
