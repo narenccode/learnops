@@ -29,7 +29,7 @@ include waiting for the model.
    Record the model and the date. No grade is released: the assistant only writes drafts for review.
 3. **Plan the order (counterbalancing).** Within each kind, sort the ids and alternate: the first is manual first, the second assisted
    first, the third manual first, and so on. Write the plan down **before session 1** as a short table in the study record (submission id and the mode to do
-   first); it is not a column of the sheet. The sheet's `session` column then shows what was done, and section 5 compares the two. The two orders
+   first); it is not a column of the sheet. This is the **assigned order**. The sheet records what was done: the actual order comes from the `start` times (section 4), and section 5 compares the two. The two orders
    must differ by at most one submission.
 4. **Choose the mentors and the sittings.** Session 1 and session 2 are two separate sittings. **(proposed)** The second is on another day, or by a
    second mentor, and the submissions are shuffled, so the mentor does not remember them. Record who is mentor-01, mentor-02 as labels only.
@@ -79,7 +79,7 @@ mentor,submission,mode,session,attempt,status,reason,authorised_by,start,end,idl
 | `mentor` | a label such as `mentor-01`, never a name |
 | `submission` | the B8.4 id, such as `s001` |
 | `mode` | `manual` or `assisted` |
-| `session` | `1` or `2`: the sitting. It also records the order: the mode done in session 1 is the one done first |
+| `session` | `1` or `2`: the sitting the attempt was made in. It is **not** the order: a rerun can be made in a later sitting than the first try |
 | `attempt` | `1` for the first try of this submission in this mode, `2` for the first rerun, and so on |
 | `status` | `valid` or `invalid` |
 | `reason` | empty for `valid`; for `invalid`, one of `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted` |
@@ -89,7 +89,9 @@ mentor,submission,mode,session,attempt,status,reason,authorised_by,start,end,idl
 | `machine_seconds` | assisted rows only: the time the assistant took to make the draft (optional) |
 
 The sheet holds **no submission text, no feedback and no names**. Keep it with the study record, not in a mentor's mailbox. Each submission has,
-in the end, one valid manual attempt and one valid assisted attempt, in different sessions; a pair is matched by the submission id.
+in the end, one valid manual attempt and one valid assisted attempt; a pair is matched by the submission id. **Two kinds of order are kept apart:** the
+**assigned order** is the plan made before session 1 (section 2, step 3); the **actual order** is which of the two valid attempts started first, read
+from `start` (both in the same time zone). They differ when a rerun is made after the other mode was done.
 
 Example (invented numbers, not a result): the first assisted try failed, and was run again.
 
@@ -106,8 +108,13 @@ The analysis tool must read these columns. It is a separate pull request (the ti
 1. **Cross-check the assisted times** against the approve and edit times in the assistant's own audit record for that submission (guide, 23 Dec).
    The start is the mentor's own recorded time. A difference of more than a few seconds is written down and the sheet value is kept as recorded,
    with a note.
-2. **Compare the plan with the sheet.** For each submission, the mode done first in the plan against the mode in `session` 1. Write down every
-   submission that differs, and keep the plan with the study record.
+2. **Compare the plan with the sheet.** For each submission, the mode first in the plan (the assigned order) against the valid attempt that started
+   first (the actual order). Write down every submission where they differ, and keep the plan with the study record.
+   **The next two steps need the updated analysis tool.** The tool as first written reads the older 8-column sheet and refuses the 13 columns of
+   section 4. Until the pull request that updates it has merged, do not run these commands on a sheet of this layout. The tool must select pairs by
+   this rule: only `valid` attempts count; an `invalid` attempt never pairs; a submission with two `valid` attempts in one mode is an error (a rerun
+   replaces an invalid attempt only); a submission without one valid attempt in each mode is named and left out.
+
 3. **Validate the sheet** (this prints no figures):
 
    ```
@@ -132,11 +139,15 @@ The analysis tool must read these columns. It is a separate pull request (the ti
 - **Attempts, order and pairing:** every attempt is counted, and every `invalid` attempt is listed with its reason and who authorised it. Figures use
   the valid attempts. A submission without one valid attempt in each mode is left out of the figures and named. Pairs are matched by submission id.
 - **Carryover, which alternating the order does not remove:** the same submission graded twice is easier the second time. The report shows the
-  reduction **separately for each order** (manual first, assisted first) and the gap between them, and says the pooled figure is read with that gap
-  in view. A separate group of comparable submissions would avoid it; this design does not, and says so.
-- **Reruns and a second mentor:** the report counts the reruns and shows the result with and without the pairs that include one. If the two sittings
-  were by different mentors, it says how many pairs had the same mentor twice and how many had two, and that a different mentor in session 2 brings a
-  difference of speed between people that this design cannot separate from the effect of the assistant.
+  reduction **separately for each assigned order** (manual first, assisted first), as the main result, and again for the **actual order** as a
+  check. It names every pair where the two differ (a rerun made after the other mode). It shows the gap between the orders, and says the pooled
+  figure is read with that gap in view. A separate group of comparable submissions would avoid carryover; this design does not, and says so.
+- **Prior exposure and reruns:** an earlier attempt on the same submission, valid or invalid, before its first valid attempt is an exposure the plan did
+  not count on (the planned second sight of the other mode is not one). The report counts the pairs with one, shows the result with and without them,
+  and counts the reruns.
+- **A second mentor:** if the two sittings were by different mentors, the report says how many pairs had the same mentor twice and how many had two, and
+  that a different mentor in the second sitting brings a difference of speed between people that this design cannot separate from the effect of the
+  assistant.
 - **Limits to state with any result:** **"student acting as mentor, not a mentor"**, if a student timed it (decision 0034; decision 0016 covers the
   Release 0 grades only), and that a mentor's time may differ; **the assisted start is self-recorded** (the mentor wrote it down; it is not taken from
   the tool); the number of submissions and their spread over the four kinds; the same mentor seeing a submission twice; one model; the drafts made
