@@ -108,6 +108,17 @@ def test_model_settings_go_only_to_the_draft_worker() -> None:
     assert "MODEL_PROVIDER" in env(WORKERS["draft"])
 
 
+def test_the_draft_worker_gets_every_setting_a_hosted_run_needs() -> None:
+    """Compose passes only listed variables: a hosted run without these is refused, or never starts."""
+    assert {
+        "MODEL_HOSTED_VENDOR",
+        "MODEL_HOSTED_API_KEY",
+        "MODEL_BUDGET_USD",
+        "MODEL_PRICE_INPUT_USD_PER_M",
+        "MODEL_PRICE_OUTPUT_USD_PER_M",
+    } <= set(env(WORKERS["draft"]))
+
+
 def test_no_service_can_turn_on_the_fake_model_or_plain_http() -> None:
     for name in [WEB, *WORKERS.values()]:
         names = set(env(name))

@@ -4062,3 +4062,19 @@ Part of FR-C-09: **not complete** (no package zip, no role-test results).
 | Findings grouped by severity with rule ID, place and fix; not-checked rules apart | FR-C-09, UI-05 | `App.test.tsx` (checker front end): findings |
 | A `.mbz` is uploaded with the CSRF token and followed until it ends | FR-C-09, SEC-09, UI-04 | `App.test.tsx`: upload |
 | The built page is served at `/app/` with security headers | FR-C-09, SEC-05 | `test_the_built_page_is_served_with_security_headers`, `test_without_a_page_folder_there_is_no_page` |
+
+## Grading: Compose passes the hosted-model settings to the draft worker (`compose.yaml`), FR-G-03, OPS-01, Release 4
+
+No requirement is added or changed and no contract changes. The draft worker (`grading-worker-draft`, profile `model`) listed only
+`MODEL_PROVIDER`, `MODEL_NAME`, `MODEL_LOCAL_URL` and `MODEL_HOSTED_API_KEY`. Compose gives a container only the variables listed under
+`environment`, so a hosted run on the lab (`MODEL_PROVIDER=hosted`) could not get `MODEL_HOSTED_VENDOR`, `MODEL_BUDGET_USD` or the two prices
+from `.env`: `draft --check` would fail, or every call would be refused before it is sent. `compose.yaml` now passes those four variables
+to the draft worker only. All four were already in `.env.example`.
+
+| What is checked | Requirement | Test |
+|---|---|---|
+| The draft worker gets the vendor, the key, the budget and both prices | FR-G-03, OPS-01 | `test_the_draft_worker_gets_every_setting_a_hosted_run_needs` |
+| Model settings stay out of every other service; every value only passes a variable through; every variable is in `.env.example` | OPS-01 | the existing tests in `test_grading_compose.py` |
+
+**Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
+the lab steps in the Week 3 plan.

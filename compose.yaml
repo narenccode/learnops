@@ -498,6 +498,11 @@ services:
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
       MODEL_HOSTED_API_KEY: ${MODEL_HOSTED_API_KEY:-}
+      # With MODEL_PROVIDER=hosted these four are required too; Compose passes only what is listed here.
+      MODEL_HOSTED_VENDOR: ${MODEL_HOSTED_VENDOR:-}
+      MODEL_BUDGET_USD: ${MODEL_BUDGET_USD:-}
+      MODEL_PRICE_INPUT_USD_PER_M: ${MODEL_PRICE_INPUT_USD_PER_M:-}
+      MODEL_PRICE_OUTPUT_USD_PER_M: ${MODEL_PRICE_OUTPUT_USD_PER_M:-}
     healthcheck:
       test: ["CMD", "python", "-m", "grading.worker_health", "draft"]
       interval: 30s
