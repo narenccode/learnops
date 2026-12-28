@@ -1,5 +1,5 @@
 """Similarity fingerprints (design §3.1; PRD FR-G-04): word shingles of a report, and the
-containment score of a pair. Code fingerprints follow in a later change.
+containment score of a pair. Code fingerprints are in `code_fingerprint.py`.
 
 This file imports only the standard library and nothing else from `grading`, so the sandbox image can
 copy it unchanged: code fingerprints will be computed inside the container, after its network is
