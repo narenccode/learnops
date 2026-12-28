@@ -4066,6 +4066,26 @@ migration), a decision for the guide.
 a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
 `not_checked` saying `ok`, a wrong default `k`) each failed tests.
 
+## FR-G-02, FR-G-04 (part): the check job's payload and the fixed-helpers step (design 5.3, 9.2.2 step 5)
+
+Tests in `modules/grading/tests/test_check_job.py`, `test_sandbox_fixed_helpers.py` and
+`test_check_job_postgres.py` (skipped without `TEST_DATABASE_URL`). **Not wired:** nothing queues a `check` job
+yet, because three things are open: the repository link is not in `SubmissionPlan`, no loader reads
+`GRADING_CHECKS_DIR`, and no rule says which of the `http_check` and `check` jobs queues the draft. No
+Docker call, image or worker exists, and no learner code was run.
+
+| Requirement | Tests |
+|---|---|
+| The payload has the check list with resolved commands, image, limits, starter hashes, the word count and the repository link; the key is `check:<version>:<check_run>`; the sandbox role claims exactly that payload | `test_the_payload_carries_everything_the_sandbox_host_needs`, `test_the_job_request_has_the_designs_key_and_the_version`, `test_the_sandbox_role_claims_the_payload_the_planner_made` |
+| A check that cannot run is stored as `fail` or `error`, never a pass: no link, two links, a link that is not plain https (credentials, spaces, a port that is not a number, over 2,048 characters), no course config, a command the config does not name | `test_no_usable_repository_link_stores_the_results_now_like_a_missing_demo`, `test_a_link_that_is_not_a_plain_https_link_is_not_cloned`, `test_a_course_without_a_check_config_runs_nothing_and_says_why`, `test_a_check_that_the_config_does_not_know_is_not_run_and_never_a_pass`, `test_unrun_checks_are_stored_in_the_table_the_draft_reads` |
+| What the fixed step returns is accepted by `sandbox_submit` and stored (results, README, fingerprint); a failure and a `not_checked` fingerprint are stored as they are; a `command` key left without a result is refused | `test_what_the_fixed_step_returns_is_what_submit_accepts`, `test_failures_and_not_checked_are_stored_as_they_are`, `test_a_command_check_needs_a_result_so_the_fixed_step_alone_is_refused` |
+| Damaged, oversized, timed-out or hostile helper output is never a pass and never "no similarity"; evidence is fixed wording | `test_damaged_file_check_output_makes_every_fixed_check_an_error`, `test_damaged_fingerprint_output_is_not_checked_never_an_empty_ok`, `test_a_helper_that_failed_or_timed_out_is_an_error_and_not_checked`, `test_learner_text_in_the_output_is_never_in_the_evidence` |
+| The README is scrubbed and cut again by the worker; the fingerprint is checked against the method version and the 262,144-byte limit | `test_the_scrub_and_the_cap_are_applied_by_the_worker_to_what_the_helper_sent`, `test_a_fingerprint_with_another_method_version_is_not_used`, `test_a_value_that_is_not_a_fingerprint_is_not_used_and_one_over_the_limit_is_not_used` |
+
+**Verified on a laptop, 28 Dec 2026:** 31 + 46 + 6 new tests passed with PostgreSQL 16 (116 with the related
+suites); planted breaks in `fixed_helpers.py` (22) and `check_job.py` (19) each failed a test, apart from one
+equivalent change (selecting "every name but http_ok" gives the same list, since the table has no other name).
+
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
