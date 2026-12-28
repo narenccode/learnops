@@ -10,9 +10,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from checker.rules import Result, State, parse_model, run_rules
-from checker.rules.ck01 import MAX_ITEMS
-from checker.rules.simulate import simulate
+from course_rules import Result, State, parse_model, run_rules
+from course_rules.ck01 import MAX_ITEMS
+from course_rules.simulate import simulate
 
 EXAMPLES = (
     Path(__file__).resolve().parents[4] / "contracts" / "examples" / "course-model.v1"

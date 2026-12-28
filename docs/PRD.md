@@ -690,7 +690,7 @@ result = model.run(
 ### B5.2 Providers
 
 - `local`: the lab LLM endpoint (default in the lab).
-- `hosted`: one hosted LLM API, through the provider's official SDK.
+- `hosted`: one hosted LLM API at a time, chosen from the supported providers (three or four popular ones) by `MODEL_PROVIDER` and `MODEL_NAME`, through that provider's official SDK. The vendor is a setting and the model is reported in `model_name`; operators can change both at any time. There is no automatic fallback: a failed provider gives a clear error that names the provider and the setting to change, and the call is never sent to another provider.
 - `fake`: a deterministic provider for automated tests that calls no model. The service refuses it unless an explicit test-only setting is on, and that setting is refused in the lab and in production.
 - Chosen by `MODEL_PROVIDER` and `MODEL_NAME`; keys from environment variables only.
 - Structured output is validated; on invalid output: one retry, then a clear error (never a silent partial result).
@@ -1047,14 +1047,29 @@ evidence, editable feedback; approve/reject buttons; similarity flags. Works on 
 exits 0), `http_ok:<field>` (URL from the submission returns HTTP 2xx within 10 s; run outside the
 sandbox), `word_count:<min>` (report). Unknown check names fail validation (CK-09 in M2).
 
-**Sandbox:** one container per submission; no network after the clone step; non-root; 2 CPU, 2 GB
-RAM, 10-minute limit; read-only base image; destroyed after the run; on a host with no other
-LearnOps service (SEC-04).
+**Sandbox:** two containers per submission, one after the other: a preparation container clones the
+repository and reaches only the approved git source, and learner code runs in an execution container
+created with no network; non-root; 2 CPU, 2 GB RAM; a 10-minute limit for the whole submission, clone
+included; read-only base image; both destroyed after the run; on a host with no other LearnOps service
+(SEC-04).
 
 Data: `grading.job`, `grading.submission_check`, `grading.draft` (per criterion), `grading.approval`,
 and the supporting tables of the grading design (marking-table snapshots, submission versions and
 excerpts, check runs, draft sets, write attempts, assignment keys, similarity fingerprints and flags,
 worker heartbeats).
+
+**What is kept:** no submission files and no cloned repositories. Grading stores capped excerpts of the
+learner's report (at most 8,000 characters) and README (at most 4,000 characters), scrubbed on a
+best-effort basis of email addresses, phone numbers and URLs that contain credentials; a cut excerpt is
+marked `truncated` and the criteria that depend on it are flagged for the mentor. Names in free text
+cannot be removed reliably, and the data map says so. Excerpts, check results and evidence, and
+similarity fingerprints are deleted after `GRADING_RETENTION_DAYS` (default 30, a setting). After the same
+period, a job's learner-identifying payload (the demo link of an `http_check` job, the repository URL of a
+`check` job) is removed: the payload of a job that has ended is emptied, the requesting mentor's
+pseudonymous id on the job is cleared with it, and the job row keeps only non-identifying audit
+information (ids, type, site and course, status, attempts, error code and times). A queued or running job
+is never changed, and the job row itself stays, so the records that refer to it remain valid. Drafts and
+approvals keep the project retention in the data map. In the lab this is test data only (C-07).
 
 **Similarity (FR-G-04):** submissions are compared only within the same cohort, using fingerprints of
 repository code and report text. A flag is an indicator for the mentor, never a plagiarism decision.

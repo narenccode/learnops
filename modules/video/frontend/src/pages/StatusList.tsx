@@ -3,6 +3,7 @@ import { useState } from "react";
 import { getJson, postJson, ApiError } from "../api";
 import { strings } from "../strings";
 import type { Lesson } from "../types";
+import { BbbPollNote } from "./BbbPollNote";
 import { StateLabel } from "./StateLabel";
 import { useLoad } from "./useLoad";
 
@@ -37,6 +38,7 @@ export function StatusList() {
       <p role="status" aria-live="polite" className="note">
         {note}
       </p>
+      <BbbPollNote />
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <p role="alert">{state.message}</p>}
       {state.status === "ready" && state.data.length === 0 && <p>{strings.lessonsEmpty}</p>}

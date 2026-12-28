@@ -161,9 +161,12 @@ class SmokeRun:
         )
         # Only the path of the Location is used: the answer cannot send the test to another host.
         path = urlsplit(started.headers.get("location", "")).path
-        if started.status != 201 or not path.startswith("/uploads/"):
+        prefix = self.s.prefix
+        if started.status != 201 or not path.startswith(f"{prefix}/uploads/"):
             self.fail("upload", messages.UPLOAD_FAILED)
             return
+        # The client puts the prefix in front of every path itself, so the Location's own one comes off.
+        path = path.removeprefix(prefix)
         offset = 0
         with self.s.video.open("rb") as handle:
             while offset < size:
@@ -282,16 +285,20 @@ class SmokeRun:
 
     def _cleanup(self, lesson: str, folder: str) -> None:
         removed = False
-        for attempt in range(
-            3
-        ):  # a job that has just stopped can still look busy for a moment
-            if attempt:
-                self.sleep(self.s.poll_seconds)
+        # A lesson whose last job is still waiting or retrying is refused as busy. Without a speech
+        # service the transcribe job retries for minutes, so wait for it, but not longer than the timeout.
+        give_up = self.now() + self.s.timeout_seconds
+        while True:
             try:
                 removed = self.remove(folder)
             except Exception:  # noqa: BLE001 - the text of the error is never shown (it can hold a path)
                 removed = False
-            if removed:
+            remaining = give_up - self.now()
+            if removed or remaining <= 0:
+                break
+            # Never sleep past the deadline, and never start an attempt after it.
+            self.sleep(min(self.s.poll_seconds, remaining))
+            if self.now() >= give_up:
                 break
         if not removed:
             self.fail("cleanup", messages.REMOVE_FAILED)

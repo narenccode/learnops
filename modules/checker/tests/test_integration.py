@@ -35,6 +35,11 @@ class FakeSite:
         self._step("admin")
 
     def restore(self, backup: Path, shortname: str) -> int:
+        if self.fail == "rejected":
+            self.events.append("restore")
+            raise integration.RestoreRejected(
+                "Moodle refused the backup at the step 'x'."
+            )
         self._step("restore")
         course_id = 10 + len(self.courses)
         self.courses[course_id] = shortname
@@ -141,7 +146,8 @@ def test_a_clean_run_restores_enrols_tests_and_writes_one_report(
     assert report(lab)["result"] == "pass"
     assert (run_folder(lab) / "report.txt").exists()
     out = capsys.readouterr().out
-    assert "build: not run" in out and "Release 2" in out
+    assert "build: not run" in out and "--build-id" in out
+    assert "Release 2" not in out
     assert "checker integration --undo" in out
 
 
@@ -334,3 +340,108 @@ def test_the_open_site_hook_gets_the_stage_time_limit(
     monkeypatch.setenv("CHECKER_HARNESS_TIMEOUT_SECONDS", "90")
     run(lab)
     assert seen == [90]
+
+
+BUILD = "0b6f2c1e-9d34-4a57-8e0a-5c1d7f3a9b42"
+
+
+def build_result(lab: dict[str, Any]) -> dict[str, Any]:
+    text = (run_folder(lab) / f"restore-{BUILD}-5.3.json").read_text(encoding="utf-8")
+    loaded: dict[str, Any] = json.loads(text)
+    return loaded
+
+
+@pytest.fixture
+def readable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake backup is not a zip, so the build's own check is answered with the sample's."""
+    monkeypatch.setattr(
+        integration, "check_build", lambda backup: (integration.check_sample(), "")
+    )
+
+
+def test_a_studio_build_that_restores_writes_one_json_with_four_fields(
+    lab: dict[str, Any], readable: None
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 0
+
+    assert stages(lab)["build"] == "pass"
+    saved = build_result(lab)
+    assert set(saved) == {"build_id", "moodle_version", "outcome", "message"}
+    assert saved["build_id"] == BUILD
+    assert saved["moodle_version"] == "5.3"
+    assert saved["outcome"] == "passed"
+    assert saved["message"].startswith("Course TMP-R1-h-")
+
+
+def test_a_build_that_moodle_rejects_is_reported_failed(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "rejected"
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert stages(lab)["build"] == "fail"
+    saved = build_result(lab)
+    assert saved["outcome"] == "failed"
+    assert "refused" in saved["message"] and "secret-lab" not in saved["message"]
+
+
+def test_a_harness_fault_writes_no_result_so_the_build_stays_pending(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "restore"  # a timeout: Moodle did not say the backup is bad
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert stages(lab)["build"] == "fail"
+    assert stages(lab)["restore"] == "fail"
+    assert not list(run_folder(lab).glob("restore-*.json"))
+
+
+def test_a_course_id_not_found_after_the_restore_writes_no_result(
+    lab: dict[str, Any], readable: None
+) -> None:
+    lab["site"].fail = "after-create"
+    assert run(lab, "--build-id", BUILD) == 1
+
+    assert not list(run_folder(lab).glob("restore-*.json"))
+
+
+def test_a_build_the_checker_cannot_read_fails_the_check_but_is_still_restored(
+    lab: dict[str, Any],
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 1
+
+    result = stages(lab)
+    assert result["check"] == "fail"
+    assert result["restore"] == result["build"] == "pass"
+    assert build_result(lab)["outcome"] == "passed"
+
+
+def test_a_run_without_a_build_id_writes_no_build_result(lab: dict[str, Any]) -> None:
+    assert run(lab) == 0
+    assert not list(run_folder(lab).glob("restore-*.json"))
+    assert stages(lab)["build"] == "not run"
+
+
+@pytest.mark.parametrize("bad", ["", "../x", "a/b", "_x", "x" * 65, "a b"])
+def test_a_build_id_that_is_not_a_plain_id_stops_the_run_before_any_sign_in(
+    lab: dict[str, Any], bad: str
+) -> None:
+    assert run(lab, "--build-id", bad) == 2
+    assert lab["site"].events == []
+    assert not (lab["artefacts"] / "integration").exists()
+
+
+def test_a_studio_build_run_names_the_backup_not_the_sample_package(
+    lab: dict[str, Any], readable: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(lab, "--build-id", BUILD) == 0
+    out = capsys.readouterr().out
+    assert "Studio backup:" in out
+    assert "sample package" not in out
+
+
+def test_a_run_without_a_build_id_still_names_the_sample_package(
+    lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(lab) == 0
+    assert "B8.2 sample package:" in capsys.readouterr().out

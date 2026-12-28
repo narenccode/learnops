@@ -19,6 +19,7 @@ from video.bbb.repository import MAX_DOWNLOAD_TRIES, Course, Lesson, Repository
 class Source(Protocol):
     def recordings(self) -> list[Recording]: ...
     def on_server(self, url: str) -> bool: ...
+    def video_file(self, url: str) -> str: ...
     def download(self, url: str, destination: Path) -> None: ...
 
 
@@ -134,7 +135,8 @@ def _fetch(
 ) -> None:
     with tempfile.TemporaryDirectory() as folder:
         local = Path(folder) / "recording.mp4"
-        source.download(url, local)
+        # The address BigBlueButton gives may be a player page; the download needs the file.
+        source.download(source.video_file(url), local)
         key = f"raw/{lesson.id}/main.mp4"
         store.put_file(key, local)
         repo.queue(lesson, record, key, local.stat().st_size)

@@ -12,6 +12,7 @@ def test_the_image_copies_the_shared_storage_adapter_and_its_key_rules() -> None
     assert "COPY libs/audit_log ./audit_log" in DOCKERFILE
     assert "COPY libs/gateway_session ./gateway_session" in DOCKERFILE
     assert "COPY libs/lti ./lti" in DOCKERFILE
+    assert "COPY libs/page_server ./page_server" in DOCKERFILE
 
 
 def test_the_libraries_are_copied_before_the_user_is_dropped() -> None:
@@ -42,6 +43,18 @@ def test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_
     assert "npm ci --ignore-scripts" in DOCKERFILE
     assert "COPY --from=pages /pages/dist /srv/video-pages" in DOCKERFILE
     assert "VIDEO_STATIC_DIR=/srv/video-pages" in DOCKERFILE
+
+
+def test_the_python_stages_use_the_bookworm_base_whose_openssl_the_lab_network_accepts() -> (
+    None
+):
+    """On the lab network a TLS handshake from OpenSSL 3.5 (the unpinned `python:3.12-slim`) timed out, so
+    `pip` and the ffmpeg download failed; the Bookworm image (OpenSSL 3.0) worked (17 Dec 2026)."""
+    froms = [line for line in DOCKERFILE.splitlines() if line.startswith("FROM python")]
+    assert froms == [
+        "FROM python:3.12-slim-bookworm AS ffmpeg",
+        "FROM python:3.12-slim-bookworm",
+    ]
 
 
 def final_stage() -> str:

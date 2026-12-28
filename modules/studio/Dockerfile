@@ -1,5 +1,14 @@
 # Course Studio: one image for the web service and the build worker (compose.yaml picks the command).
 # Build from the repository root:  docker build -f modules/studio/Dockerfile .
+# The pages are built in their own stage, so the final image holds only the built files, not Node.
+FROM node:22-slim AS pages
+WORKDIR /pages
+COPY modules/studio/frontend/package.json modules/studio/frontend/package-lock.json ./
+# Exactly what the lock file says, and no install scripts of any package.
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY modules/studio/frontend ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -18,13 +27,22 @@ COPY libs/audit_log ./audit_log
 # Shared libraries the module imports (storage adapter, FR-S-02, and the key rules it uses, C-06).
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
+# The security headers of the pages at /app/ (SEC-05), as in the Video image.
+COPY libs/page_server ./page_server
 # The package store and the zip import check a package against B1 with `contracts`. That library looks
 # for the schemas two folders above its own file, which is /contracts here (as in the Video image).
 COPY libs/contracts ./contracts
+# The checker's rules, run by the worker on a stored version (FR-S-03; design item 10).
+COPY libs/course_rules ./course_rules
 COPY contracts /contracts
 
+# The built pages, which studio-web serves at /app/ (STUDIO_STATIC_DIR).
+COPY --from=pages /pages/dist /srv/studio-pages
+ENV STUDIO_STATIC_DIR=/srv/studio-pages
+
 # Not root: the services need no privileges.
-RUN useradd --system --no-create-home studio
+RUN useradd --system --no-create-home studio \
+    && mkdir -p /srv/learnops-studio && chown studio /srv/learnops-studio
 USER studio
 
 EXPOSE 8000

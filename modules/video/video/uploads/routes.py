@@ -1,7 +1,7 @@
 """`GET /uploads-auth`: the check the reverse proxy makes before **every** request under `/uploads/`.
 
 The proxy sends the original method in `X-Original-Method` and the original path in `X-Original-URI`
-(README has an nginx example); the browser's cookie, `Origin`, CSRF header and `Upload-Metadata` come
+(README has an nginx example; behind a path prefix the address starts with the prefix, `VIDEO_ROOT_PATH`); the browser's cookie, `Origin`, CSRF header and `Upload-Metadata` come
 along unchanged. 204 lets the request through to `tusd`. Resuming, looking at or stopping an upload
 that is not the caller's is a 403, the same as for one that does not exist, so no one learns it exists
 (SEC-02, design section 5). It is 403 and not 404 because nginx's `auth_request` accepts only 2xx, 401 and 403
@@ -54,7 +54,10 @@ def add_upload_auth(
             refusal = _answer(403, "lesson_not_found", upload_messages.NO_LESSON)
         else:
             path = urlsplit(request.headers.get("X-Original-URI", "")).path
-            tus_id = path.removeprefix(PREFIX).strip("/")
+            # Behind a proxy that serves Video under a prefix (VIDEO_ROOT_PATH, e.g. /video) the proxy sends
+            # the browser's own address, so the prefix is part of what is stripped.
+            prefix = request.scope.get("root_path", "").rstrip("/") + PREFIX
+            tus_id = path.removeprefix(prefix).strip("/")
             allowed = bool(TUS_ID.match(tus_id)) and access.may_use(
                 who, uploads.by_tus(tus_id)
             )

@@ -11,7 +11,7 @@
   "$defs": {
     "provider": {
       "enum": ["local", "hosted", "fake"],
-      "description": "local: the lab endpoint; hosted: one hosted API through the provider's official SDK; fake: a deterministic provider for automated tests that calls no model (PRD B5.2, B5.4). The service refuses fake unless its test-only setting is on, and that setting is refused in the lab and in production, so lab and production records use local or hosted only."
+      "description": "local: the lab endpoint; hosted: one hosted API at a time, chosen from the supported providers by settings, through that provider's official SDK (the vendor is a setting, the model is in model_name; no automatic fallback to another provider); fake: a deterministic provider for automated tests that calls no model (PRD B5.2, B5.4). The service refuses fake unless its test-only setting is on, and that setting is refused in the lab and in production, so lab and production records use local or hosted only."
     },
     "model_name": {
       "type": "string",

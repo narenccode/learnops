@@ -145,3 +145,90 @@ def test_a_failed_request_does_not_repeat_the_signed_address() -> None:
     with pytest.raises(BbbError) as seen:
         Client(URL, "s", Broken()).recordings()
     assert "checksum" not in str(seen.value)
+
+
+# What the lab's BigBlueButton gave on 21 December 2026 for the video format: a player page with the file
+# named relative to it (made-up title, no recording text).
+PAGE_URL = "https://bbb.lab.invalid/playback/video/abc-1/"
+PLAYER_PAGE = b"""<!DOCTYPE html><html><head><title>Test meeting</title>
+<script src="video-js/video.min.js"></script></head><body>
+<video id="video" class="video-js"><source src="video-0.m4v" type="video/mp4"></video>
+</body></html>"""
+
+
+class Typed(Opener):
+    """An answer with a Content-Type header."""
+
+    def __init__(self, body: bytes, content_type: str) -> None:
+        super().__init__(body)
+        self.content_type = content_type
+
+    def open(self, url: str, timeout: float) -> Any:
+        self.urls.append(url)
+        reply = Response(self.body, None)
+        reply.headers = {"Content-Type": self.content_type}
+        return reply
+
+
+@pytest.mark.parametrize("kind", ["text/html", "text/html; charset=utf-8"])
+def test_a_web_page_is_never_saved_as_the_video(tmp_path: Path, kind: str) -> None:
+    with pytest.raises(BbbError, match="web page"):
+        Client(URL, "s", Typed(PLAYER_PAGE, kind)).download(
+            PAGE_URL, tmp_path / "v.mp4"
+        )
+    assert not (tmp_path / "v.mp4").exists()
+
+
+def test_a_video_answer_is_saved(tmp_path: Path) -> None:
+    Client(URL, "s", Typed(b"0123456789", "video/mp4")).download(
+        PAGE_URL + "video-0.m4v", tmp_path / "v.mp4"
+    )
+    assert (tmp_path / "v.mp4").read_bytes() == b"0123456789"
+
+
+def test_the_video_file_is_found_on_the_playback_page() -> None:
+    opener = Typed(PLAYER_PAGE, "text/html")
+    found = Client(URL, "s", opener).video_file(PAGE_URL)
+    assert found == "https://bbb.lab.invalid/playback/video/abc-1/video-0.m4v"
+    assert opener.urls == [PAGE_URL]
+
+
+@pytest.mark.parametrize("name", ["v.mp4", "v.m4v", "V.WEBM"])
+def test_an_address_that_is_already_a_video_file_is_used_as_it_is(name: str) -> None:
+    opener = Opener(b"")
+    assert Client(URL, "s", opener).video_file(URL + name) == URL + name
+    assert opener.urls == []
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        b"<html><body>nothing here</body></html>",
+        b'<video><source src="notes.txt"></video>',
+        b'<video><source src="https://other.invalid/v.mp4"></video>',
+        b'<video><source src="http://bbb.lab.invalid/v.mp4"></video>',
+    ],
+)
+def test_a_page_without_a_video_on_this_server_is_an_error(page: bytes) -> None:
+    with pytest.raises(BbbError):
+        Client(URL, "s", Typed(page, "text/html")).video_file(PAGE_URL)
+
+
+def test_a_page_on_another_server_is_not_even_asked_for() -> None:
+    opener = Opener(PLAYER_PAGE)
+    with pytest.raises(BbbError):
+        Client(URL, "s", opener).video_file("https://other.invalid/playback/x/")
+    assert opener.urls == []
+
+
+def test_a_huge_page_and_a_failed_request_are_errors_without_the_address() -> None:
+    with pytest.raises(BbbError, match="too large"):
+        Client(URL, "s", Opener(b"x" * (1024 * 1024 + 1))).video_file(PAGE_URL)
+
+    class Broken:
+        def open(self, url: str, timeout: float) -> Any:
+            raise OSError(url)
+
+    with pytest.raises(BbbError) as seen:
+        Client(URL, "s", Broken()).video_file(PAGE_URL)
+    assert "bbb.lab.invalid" not in str(seen.value)

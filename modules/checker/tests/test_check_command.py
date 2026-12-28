@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from checker import check
-from checker.builders import BuiltModel, build_package_model
+from course_rules import BuiltModel, build_package_model
 from checker.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[3]

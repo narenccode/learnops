@@ -1,7 +1,7 @@
 """The checker on the B8.3 planted errors and the B8.2 sample (PRD C2.7: 100 %, no false errors).
 
 The package variants are in the repository and always run. The `.mbz` variants are files of the
-GitHub release `testdata-b8-3-v1`, which are never committed: set CHECKER_B83_DIR to the folder
+GitHub release `testdata-b8-3-v3`, which are never committed: set CHECKER_B83_DIR to the folder
 that holds them, and put the B8.1 template where `testdata/b8-1-template-course/download.py` puts
 it. Without both, those tests are skipped and show nothing about detection from a backup.
 
@@ -39,12 +39,9 @@ COURSE_LEVEL = ("course.total_points", "course-completion-criteria")
 SECTION_TITLES = {"wk-02, wk-03": "Week 2", "wk-03": "Week 3"}
 # These two are compared with the B8.1 template, whose course has the merged total.
 MERGED_RULES = ("CK-07", "CK-08")
-# The v2 lab backups were built before assignments carried their marking table in Moodle, so
-# CK-09 rightly says each task has none. Remove this when the files are built again (R1 lab).
-UNMARKED = {("CK-09", f"wk-0{week}-task") for week in range(1, 5)}
 BASELINES = {
-    "b8-2-sample-course.temporary.v2.mbz": "100",
-    "b8-2-merged-with-b8-1.temporary.v2.mbz": "200",
+    "b8-2-sample-course.temporary.v3.mbz": "100",
+    "b8-2-merged-with-b8-1.temporary.v3.mbz": "200",
 }
 
 needs_backups = pytest.mark.skipif(
@@ -140,19 +137,14 @@ def test_a_planted_error_in_a_backup_is_found(
         "200" if merged else "100",
         reference if merged else None,
     )
-    found = [
-        (rule, item)
-        for rule, item in errors(capsys, *args)
-        if item is None or (rule, item["idnumber"]) not in UNMARKED
-    ]
-    assert_expected(variant, found)
+    assert_expected(variant, errors(capsys, *args))
 
 
 @needs_backups
 @pytest.mark.parametrize("name", BASELINES)
-def test_a_sample_course_backup_has_no_error_but_the_missing_tables(
+def test_a_sample_course_backup_has_no_error(
     name: str, reference: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     merged = "merged" in name
     args = backup_args(name, BASELINES[name], reference if merged else None)
-    assert names(errors(capsys, *args)) == UNMARKED
+    assert names(errors(capsys, *args)) == set()

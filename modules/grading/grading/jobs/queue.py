@@ -102,7 +102,14 @@ def load_queue_settings(environ: Mapping[str, str]) -> QueueSettings:
 
 
 def _whole_number(name: str, environ: Mapping[str, str]) -> int:
-    default, low, high = _SETTINGS[name]
+    return whole_number(name, environ, _SETTINGS)
+
+
+def whole_number(
+    name: str, environ: Mapping[str, str], table: Mapping[str, tuple[int, int, int]]
+) -> int:
+    """A whole-number setting from `table` (name: default, lowest, highest)."""
+    default, low, high = table[name]
     raw = environ.get(name)
     if raw is None:
         return default
@@ -271,6 +278,19 @@ _HELD: Final = (
     "id = %s AND status = 'running' AND lease_owner = %s AND attempts = %s "
     "AND lease_expires_at > now()"
 )
+
+
+def still_held(database: Database, claim: Job, *, lock: bool = False) -> bool:
+    """Reads only: does this claim still hold its job in the database? The same fence as every
+    update above. The keeper's `lease_lost` event is set only after a renewal fails, so a lease
+    can expire in the database before that event is set (review on #468). With `lock`, inside a
+    transaction, the job's row stays locked until it ends: `claim` skips locked rows, so no other
+    worker can take the job before the caller's writes commit (review on #485)."""
+    lock_row = " FOR UPDATE" if lock else ""
+    held = database.execute(
+        f"SELECT 1 FROM grading.job WHERE {_HELD}{lock_row}", _fence(claim)
+    )
+    return held.fetchone() is not None
 
 
 def _fence(claim: Job) -> tuple[UUID, str | None, int]:

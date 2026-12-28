@@ -168,3 +168,8 @@ textarea {
   border-color: #14213d;
   background: #eef1f6;
 }
+
+p.summary {
+  white-space: pre-wrap;
+  max-width: 70ch;
+}

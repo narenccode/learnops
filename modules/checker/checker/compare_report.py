@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from contracts import validate_course_model
+from course_rules.ck12 import shown_address
+from course_rules.numbers import parse_model
+from course_rules.result import Item
 
 from . import messages
 from .compare import Comparison, Difference, compare
 from .errors import UsageError
-from .rules.ck12 import shown_address
-from .rules.numbers import parse_model
-from .rules.result import Item
 
 VALUE_LIMIT = 120  # characters of one value in the text report
 

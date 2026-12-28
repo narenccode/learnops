@@ -2,10 +2,10 @@
 
 **State:** `checker check` (a Course Studio package folder or a `.mbz` backup) and `checker diff` are
 built. The other commands exit with `2`, so one that did nothing is never mistaken for a passed check.
-The rules are also a library (`checker.rules.run_rules`, which takes a B2 course model read with
-`checker.rules.parse_model`).
-`checker.builders.build_package_model` builds that model from a Course Studio package (FR-C-01), and
-`build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
+The rules are a shared library, [libs/course_rules](../../libs/course_rules/README.md) (`run_rules`, which takes
+a B2 course model read with `parse_model`).
+`course_rules.build_package_model` builds that model from a Course Studio package (FR-C-01), and
+`checker.builders.build_mbz_model` from a Moodle backup. It holds the backup's XML in memory while it reads, up to the unpacked-size limit (500 MB by default).
 
 ## Compare two course models
 
@@ -20,7 +20,7 @@ is not seen.
 
 `checker.report` turns those results into a text report and JSON (FR-C-04, design §3.6): errors and
 `not checked` are both counted, and only an error finding gives exit code `1`. `checker check` prints it;
-there is no web report yet.
+the mentor page shows the same findings.
 
 ## Install
 
@@ -49,7 +49,8 @@ PYTHONPATH=modules/checker:libs python -m checker check <input> --dry-run
 
 ## Configure
 
-No environment variable is read yet. Every command takes (PRD OPS-05):
+`check` needs `SITE_TIMEZONE`; the settings of the other commands are named in their sections and in
+`.env.example`. Every command takes (PRD OPS-05):
 
 - `--dry-run`: print what would be done; read no input and change nothing. Exit `0`.
 - `--check`: read-only status; exit `0` = OK, `1` = problems found, `2` = error. Until a command is built it exits `2`.
@@ -71,7 +72,7 @@ than 64 KiB is refused.
 
 ## Role tests (FR-C-06)
 
-Needs the three test accounts above, and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
+Needs the three [test accounts](#test-accounts-fr-c-06), and `CHECKER_ARTEFACT_DIR` (a folder outside the repository).
 
 ```
 PYTHONPATH=modules/checker python -m checker roles --expectations modules/checker/expectations/b8-2-sample-course.yaml --dry-run
@@ -109,8 +110,19 @@ PYTHONPATH=libs:modules/checker python -m checker integration --backup <file.mbz
 PYTHONPATH=libs:modules/checker python -m checker integration --undo <run-id>
 ```
 
-You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package
-(`check.json`; an error finding fails the run), then restores the backup into a **new** course
+**A backup that Course Studio built (FR-C-08, FR-S-06).** Add `--build-id <id>`, the id on the Studio build page
+(1 to 64 letters, digits, dots, dashes or underscores). The check stage then reads that backup instead of the sample
+package (a backup the checker cannot read fails the check stage; the restore still runs), and the build stage is
+`pass` only when the backup restored. The run folder gets `restore-<id>-5.3.json` with four fields: `build_id`,
+`moodle_version` (`5.3`), `outcome` (`passed` or `failed`) and `message`. Studio records it with its own command; the
+harness never opens Studio's database (design item 40). A result is written only when the backup restored or Moodle itself refused it (its own error notification was on
+the page). If the harness itself fails (a timeout, a missing control, no course id), no file is written, the build
+stays pending in Studio and the run says so: run it again. The error notification Moodle shows is not yet seen on
+the real lab; until a deliberately broken backup is run there, only the known notification styles count as a refusal.
+Without `--build-id` the build stage stays "not run".
+
+You sign in as administrator in the window that opens. The run first checks the committed B8.2 sample package, or the
+given backup with `--build-id` (`check.json`; an error finding fails the run), then restores the backup into a **new** course
 (`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
 it (default: the B8.2 expectations) and writes `report.json` and `report.txt` to
 `CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run yet are listed as "not run": the Studio
@@ -177,12 +189,13 @@ Routes (a Proposal, following Course Studio's `/api/...` style): `GET /health`, 
 `X-LearnOps-CSRF` header). Each mentor sees only the runs of the course they launched from. A file that a failed request left in the upload folder is removed at a later upload, once it is
 an hour old and no waiting run names it. Nothing limits how many uploads a course may have
 waiting, and each can be as large as `CHECKER_MAX_UPLOAD_MB`. Undo: stop
-the process. Not built: the page, package zip uploads, role-test results, the reference model for CK-07.
+the process. The page is described under [Mentor page](#mentor-page-fr-c-09). Not built: package zip uploads,
+role-test results, the reference model for CK-07.
 
 ## Stored runs
 
-`checker.runs` keeps check runs in the `checker` schema, for the mentor web view (FR-C-09). **No
-command or page uses it yet.** Create the table with `PYTHONPATH=libs python -m db_migrate up`
+`checker.runs` keeps check runs in the `checker` schema; the mentor web API and the worker use it (FR-C-09).
+Create the table with `PYTHONPATH=libs python -m db_migrate up`
 (`libs/db_migrate`). `python -m db_migrate down checker` removes it **and every stored run**.
 
 ## Undo
@@ -192,6 +205,21 @@ harness run made (design §6.3); `python -m checker.accounts --remove` deletes t
 commands change nothing.
 
 Nothing to undo: `checker check` only reads the package and prints.
+
+## Mentor page (FR-C-09)
+
+`modules/checker/frontend` (React) shows the upload form, the report grouped by severity and the
+course's earlier checks. Build it with `npm ci && npm run build` in that folder and set
+`CHECKER_STATIC_DIR` to its `dist`; the web service then serves it at `/app/`. It accepts a `.mbz`
+only. Not yet: a Studio package zip, and the role-test matrix.
+
+### Deploy
+
+`docker compose up checker-web checker-worker` (root `compose.yaml`) builds the page and runs the web
+service on `127.0.0.1:8050` and the worker. First apply the `checker` migrations
+(`libs/db_migrate`) and give the service its own database account (decision 0024). Put a reverse
+proxy with https in front, register the tool in Moodle and set the gateway's `CHECKER_APP_URL`.
+Undo: stop the two services; `python -m db_migrate down checker` removes the tables and their data.
 
 ## The check worker (FR-C-09, part)
 

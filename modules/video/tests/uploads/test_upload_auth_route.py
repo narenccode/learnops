@@ -45,12 +45,13 @@ def ask(
     csrf: bool = True,
     uploads: FakeUploads | None = None,
     lesson: str = LESSON,
+    root_path: str = "",
 ) -> int:
     uploads = uploads or FakeUploads()
     app = create_app(
         Settings.from_env({}), status=(Sessions(who), Lessons(), BASE), uploads=uploads
     )
-    client = TestClient(app, base_url="https://testserver")
+    client = TestClient(app, base_url="https://testserver", root_path=root_path)
     if cookie:
         client.cookies.set(SESSION_COOKIE, COOKIE)
     headers = {"X-Original-Method": method, "X-Original-URI": uri}
@@ -120,3 +121,30 @@ def test_only_a_32_character_lowercase_hex_id_is_looked_up(odd: str) -> None:
     uploads = FakeUploads()
     uploads.start(MENTOR, LESSON, "main", 10, odd)  # exists, but is not a possible id
     assert ask(method="HEAD", uri=f"/uploads/{odd}", uploads=uploads) == 403
+
+
+@pytest.mark.parametrize("method", ["HEAD", "PATCH", "DELETE"])
+def test_behind_a_prefix_the_owner_may_resume_look_at_or_stop_their_upload(
+    method: str,
+) -> None:
+    # The proxy serves Video under /video and sends the browser's own address in X-Original-URI.
+    uri = f"/video/uploads/{TUS}"
+    assert ask(method=method, uri=uri, uploads=with_upload(), root_path="/video") == 204
+    assert ask(uri="/video/uploads/", root_path="/video") == 204  # starting one
+
+
+@pytest.mark.parametrize("who", [OTHER_MENTOR, FOREIGN_ADMIN])
+def test_behind_a_prefix_someone_elses_upload_still_looks_like_no_upload(
+    who: Principal,
+) -> None:
+    uri = f"/video/uploads/{TUS}"
+    assert ask(who, "HEAD", uri, uploads=with_upload(), root_path="/video") == 403
+
+
+def test_the_prefix_is_part_of_the_address_that_is_checked() -> None:
+    # With a prefix set, the address without it is not an upload; with none set, a prefixed one is not.
+    bare = f"/uploads/{TUS}"
+    assert (
+        ask(method="HEAD", uri=bare, uploads=with_upload(), root_path="/video") == 403
+    )
+    assert ask(method="HEAD", uri=f"/video{bare}", uploads=with_upload()) == 403

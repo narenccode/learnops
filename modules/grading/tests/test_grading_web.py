@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gateway_session import MESSAGE_CODES, SESSION_COOKIE, AccessRefused, Principal
+from lti.gateway.csrf import csrf_token
 from grading import messages
 from grading.web.app import create_app
 from grading.web.auth import GatewaySessions
@@ -160,10 +161,20 @@ def test_a_mentor_sees_their_role_and_course_and_nothing_else() -> None:
     assert answer.json() == {
         "role": "mentor",
         "course": {"id": "6", "title": "Demo course"},
+        "csrf_token": csrf_token(COOKIE),
     }
     assert answer.headers["Cache-Control"] == "no-store"
     assert sessions.cookies == [COOKIE]
     assert "mentor-sub-1" not in answer.text
+    assert (
+        COOKIE not in answer.text
+    )  # the token is derived from the cookie, never the cookie
+
+
+def test_the_csrf_token_differs_per_session() -> None:
+    first = client(COOKIE, sessions=Sessions(MENTOR)).get("/api/session").json()
+    second = client("other-cookie_2", sessions=Sessions(MENTOR)).get("/api/session")
+    assert first["csrf_token"] != second.json()["csrf_token"]
 
 
 def test_no_cookie_is_a_401_in_the_error_shape() -> None:
@@ -272,6 +283,9 @@ def test_a_request_is_logged_with_its_route_user_and_course_only() -> None:
     assert (line["action"], line["status"]) == ("GET /api/session", 200)
     assert (line["user"], line["course"]) == ("mentor-sub-1", "6")
     assert COOKIE not in stream.getvalue() and "query-value" not in stream.getvalue()
+    assert (
+        csrf_token(COOKIE) not in stream.getvalue()
+    )  # the session answer's token is not logged
 
 
 def test_an_unmatched_path_is_logged_without_the_path() -> None:

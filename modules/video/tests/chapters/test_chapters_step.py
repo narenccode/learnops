@@ -324,8 +324,22 @@ def test_outside_a_test_run_the_missing_model_connection_is_a_clear_error(
     monkeypatch.setenv("LEARNOPS_ENV", "lab")
     monkeypatch.setenv("MODEL_ALLOW_FAKE", "false")
     monkeypatch.setenv("MODEL_PROVIDER", "local")
+    monkeypatch.setenv(
+        "VIDEO_DATABASE_URL", "postgresql://db.invalid/x"
+    )  # a real run logs its calls
     put_transcript(store, SEGMENTS)
-    assert run(store) == 2
+
+    class Connection:
+        def close(self) -> None:
+            pass
+
+    code = cli.main(
+        [LESSON],
+        store=store,
+        now=lambda: "20261207T100000Z",
+        connect=lambda url: Connection(),
+    )
+    assert code == 2
     assert not store.exists(f"{LESSON}/chapters.json")
     err = capsys.readouterr().err
     assert "nothing was written" in err and SECRET_WORDS not in err

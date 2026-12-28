@@ -1,6 +1,7 @@
 """The smoke test's settings. All come from the environment, never the command line (the session is a secret)."""
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,9 @@ from video.smoke import messages
 VIDEO_SUFFIXES = (".mp4", ".mov", ".mkv", ".webm")
 MAX_VIDEO_BYTES = 200 * 1024**2  # a smoke test uses a small clip
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
+PREFIX_PATH = re.compile(
+    r"^(/[A-Za-z0-9._~-]+)*$"
+)  # a proxy path prefix such as /video
 DEFAULT_TIMEOUT = 1800
 DEFAULT_POLL = 5
 
@@ -30,7 +34,14 @@ class SmokeSettings:
 
     @property
     def origin(self) -> str:
-        return self.base_url
+        """Scheme and host only: the `Origin` header carries no path."""
+        parts = urlsplit(self.base_url)
+        return f"{parts.scheme}://{parts.netloc}"
+
+    @property
+    def prefix(self) -> str:
+        """The path the proxy serves Video under (`/video`), or an empty string."""
+        return urlsplit(self.base_url).path
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "SmokeSettings":
@@ -49,7 +60,7 @@ class SmokeSettings:
             or any(c.isspace() for c in base)
             or parts.query
             or parts.fragment
-            or parts.path.strip("/")
+            or not PREFIX_PATH.match(parts.path)
         ):
             raise SettingError(messages.BAD_URL.format(name="VIDEO_SMOKE_BASE_URL"))
         session = _required(env, "VIDEO_SMOKE_SESSION")

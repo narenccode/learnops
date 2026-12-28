@@ -6,6 +6,7 @@ Every query is bound to one platform and course, so one course can never read or
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from contextlib import AbstractContextManager
 from typing import Any, Protocol
 
@@ -38,6 +39,8 @@ class Lessons(Protocol):
     def get(self, who: Principal, lesson_id: str) -> dict[str, Any] | None: ...
 
     def retry(self, who: Principal, lesson_id: str) -> bool: ...
+
+    def bbb_last_poll(self) -> datetime | None: ...
 
 
 def _view(row: Any) -> dict[str, Any]:
@@ -83,6 +86,17 @@ class PostgresLessons:
             ).fetchall()
         return [_view(row) for row in rows]
 
+    def bbb_last_poll(self) -> datetime | None:
+        """When the BigBlueButton poller last finished a poll without error (the one `bbb_poll` row
+        the poller keeps, design section 5); None before the first one."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT max(finished_at) FROM video.job "
+                "WHERE kind = 'bbb_poll' AND state = 'succeeded'"
+            ).fetchone()
+        polled: datetime | None = row[0]
+        return polled
+
     def get(self, who: Principal, lesson_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
             row = db.execute(
@@ -102,7 +116,12 @@ class PostgresLessons:
             ).fetchone()
         keys = ("name", "state", "attempts", "error")
         course, review_state, waiting = review
-        extras: dict[str, Any] = {"chapters": [], "slides": [], "captions_preview": []}
+        extras: dict[str, Any] = {
+            "chapters": [],
+            "slides": [],
+            "captions_preview": [],
+            "summary": "",
+        }
         try:
             store = self._media()
         except (StorageConfigError, StorageError, OSError):

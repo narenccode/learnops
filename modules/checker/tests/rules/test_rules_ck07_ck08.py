@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from checker.rules import InvalidModel, Result, State, run_rules
+from course_rules import InvalidModel, Result, State, run_rules
 
 Doc = dict[str, Any]
 TEMPLATE_FIRST_CMID = 500

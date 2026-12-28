@@ -85,3 +85,14 @@ def test_the_documented_one_off_check_puts_the_profile_before_run() -> None:
         "docker compose --profile bbb run --rm video-bbb-poll python -m video.bbb --check"
         in readme
     )
+
+
+def test_the_lab_add_on_only_touches_the_poller_and_requires_its_values() -> None:
+    text = (REPO / "modules/video/compose.lab-ca.yaml").read_text(encoding="utf-8")
+    data = yaml.safe_load(text)
+    assert list(data["services"]) == ["video-bbb-poll"]
+    service = data["services"]["video-bbb-poll"]
+    assert service["environment"] == {"SSL_CERT_FILE": "/lab-ca.crt"}
+    assert service["volumes"][0].endswith(":/lab-ca.crt:ro")
+    # Each value must be set in .env: compose stops with a message instead of mounting nothing.
+    assert text.count(":?") == 3

@@ -1,0 +1,16 @@
+# Optional add-on for the BigBlueButton poller (FR-V-09), for a lab whose BigBlueButton server has a
+# certificate from a private authority and a name that DNS does not know.
+#   docker compose -f compose.yaml -f modules/video/compose.lab-ca.yaml --profile bbb up -d video-bbb-poll
+# It changes nothing else. A hosted server with a public certificate and a DNS name does not need it.
+# Set both values in `.env` (placeholders in `.env.example`). Nothing secret is in this file or in the CA file.
+services:
+  video-bbb-poll:
+    environment:
+      # Python and urllib trust this file instead of the system list.
+      SSL_CERT_FILE: /lab-ca.crt
+    volumes:
+      # The authority's certificate (public half only) on the host, read-only in the container.
+      - "${VIDEO_BBB_CA_FILE:?set VIDEO_BBB_CA_FILE in .env to the CA certificate file}:/lab-ca.crt:ro"
+    extra_hosts:
+      # name:address, so the container can find the server by the name in BBB_URL.
+      - "${VIDEO_BBB_HOST_NAME:?set VIDEO_BBB_HOST_NAME in .env}:${VIDEO_BBB_HOST_IP:?set VIDEO_BBB_HOST_IP in .env}"

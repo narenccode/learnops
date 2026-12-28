@@ -696,3 +696,142 @@ def test_write_attempt_must_match_the_draft_set_version(conn: Any) -> None:
         )
         == "write_attempt_draft_set_version_fk"
     )
+
+
+# --- similarity fingerprints and flags (design §3.1, §5.2; FR-G-04) -----------------------------
+
+FINGERPRINT_INSERT = (
+    "INSERT INTO grading.similarity_fingerprint "
+    "(version_id, kind, method_version, fingerprint, status) VALUES (%s, %s, %s, %s, %s) "
+    "RETURNING id"
+)
+FLAG_INSERT = (
+    "INSERT INTO grading.similarity_flag "
+    "(version_a, version_b, score, threshold, kind, method_version, acknowledged_by, "
+    "acknowledged_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
+)
+HASHES = '{"hashes": [[123456, "report", 3]]}'
+
+
+def _pair(conn: Any) -> tuple[uuid.UUID, uuid.UUID]:
+    """Two versions of the same assignment, the smaller id first."""
+    first, second = _version(conn, learner_ref=31), _version(conn, learner_ref=32)
+    return (first, second) if str(first) < str(second) else (second, first)
+
+
+def _flag(conn: Any, **change: Any) -> list[Any]:
+    a, b = _pair(conn)
+    values: dict[str, Any] = {
+        "version_a": a,
+        "version_b": b,
+        "score": 0.6,
+        "threshold": 0.5,
+        "kind": "report",
+        "method_version": "w-k5-w4",
+        "acknowledged_by": None,
+        "acknowledged_at": None,
+    } | change
+    return list(values.values())
+
+
+def test_a_fingerprint_is_kept_once_per_version_kind_and_method(conn: Any) -> None:
+    version = _version(conn)
+    conn.execute(FINGERPRINT_INSERT, [version, "report", "w-k5-w4", HASHES, "ok"])
+    conn.execute(FINGERPRINT_INSERT, [version, "code", "w-k5-w4", HASHES, "ok"])
+    conn.execute(FINGERPRINT_INSERT, [version, "report", "w-k7-w4", HASHES, "ok"])
+    assert (
+        _rule_refusing(
+            conn, FINGERPRINT_INSERT, [version, "report", "w-k5-w4", HASHES, "ok"]
+        )
+        == "similarity_fingerprint_one_per_method"
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "method", "fingerprint", "status", "rule"),
+    [
+        ("readme", "w-k5-w4", HASHES, "ok", "similarity_fingerprint_kind_check"),
+        ("report", "w-k5-w4", "{}", "none", "similarity_fingerprint_status_check"),
+        (
+            "report",
+            "w-k5-w4",
+            HASHES,
+            "not_checked",
+            "similarity_fingerprint_empty_unless_ok",
+        ),
+        ("report", "", HASHES, "ok", "similarity_fingerprint_method_version_check"),
+        (
+            "report",
+            "w-k5-w4",
+            "[1, 2]",
+            "ok",
+            "similarity_fingerprint_fingerprint_check",
+        ),
+    ],
+)
+def test_a_bad_fingerprint_is_refused_by_its_rule(
+    conn: Any, kind: str, method: str, fingerprint: str, status: str, rule: str
+) -> None:
+    params = [_version(conn), kind, method, fingerprint, status]
+    assert _rule_refusing(conn, FINGERPRINT_INSERT, params) == rule
+
+
+def test_a_version_that_could_not_be_fingerprinted_keeps_nothing(conn: Any) -> None:
+    row = conn.execute(
+        FINGERPRINT_INSERT, [_version(conn), "code", "w-k5-w4", "{}", "not_checked"]
+    ).fetchone()
+    assert row[0]
+
+
+def test_a_flag_is_stored_once_per_pair_kind_and_method(conn: Any) -> None:
+    params = _flag(conn)
+    conn.execute(FLAG_INSERT, params)
+    code = [*params]
+    code[4] = "code"
+    conn.execute(FLAG_INSERT, code)
+    assert _rule_refusing(conn, FLAG_INSERT, params) == "similarity_flag_one_per_pair"
+
+
+def test_a_pair_is_stored_smaller_id_first_and_never_with_itself(conn: Any) -> None:
+    a, b = _pair(conn)
+    assert (
+        _rule_refusing(conn, FLAG_INSERT, _flag(conn, version_a=b, version_b=a))
+        == "similarity_flag_pair_ordered"
+    )
+    assert (
+        _rule_refusing(conn, FLAG_INSERT, _flag(conn, version_a=a, version_b=a))
+        == "similarity_flag_pair_ordered"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ({"score": 0.4}, "similarity_flag_reaches_threshold"),
+        ({"score": 1.5, "threshold": 0.5}, "similarity_flag_score_check"),
+        ({"threshold": 0.0, "score": 0.2}, "similarity_flag_threshold_check"),
+        ({"kind": "readme"}, "similarity_flag_kind_check"),
+        ({"acknowledged_by": "mentor-sub-1"}, "similarity_flag_acknowledged_together"),
+        ({"acknowledged_by": ""}, "similarity_flag_acknowledged_by_check"),
+    ],
+)
+def test_a_bad_flag_is_refused_by_its_rule(
+    conn: Any, change: dict[str, Any], rule: str
+) -> None:
+    assert _rule_refusing(conn, FLAG_INSERT, _flag(conn, **change)) == rule
+
+
+def test_a_flag_records_who_acknowledged_it_and_when(conn: Any) -> None:
+    row = conn.execute(
+        FLAG_INSERT,
+        _flag(conn, acknowledged_by="mentor-sub-1", acknowledged_at="now()"),
+    ).fetchone()
+    assert row[0]
+
+
+def test_a_flag_needs_versions_that_exist(conn: Any) -> None:
+    missing = uuid.UUID(
+        "ffffffff-ffff-4fff-bfff-ffffffffffff"
+    )  # sorts after any real id
+    params = _flag(conn, version_a=_version(conn), version_b=missing)
+    assert _rule_refusing(conn, FLAG_INSERT, params) == "similarity_flag_version_b_fkey"

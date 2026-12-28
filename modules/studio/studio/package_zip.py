@@ -16,7 +16,8 @@ import tempfile
 import unicodedata
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,13 +67,7 @@ def unpack_zip(archive: Path, target: Path, *, limits: Limits = Limits()) -> Non
     A refused zip raises `ZipRefused` and leaves nothing behind."""
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ZipRefused("target_not_empty", messages.ZIP_TARGET_NOT_EMPTY)
-    if archive.stat().st_size > limits.max_upload_bytes:
-        raise _upload_too_large(limits)
-    try:
-        handle = zipfile.ZipFile(archive)
-    except _UNREADABLE as error:
-        raise ZipRefused("not_a_zip", messages.ZIP_NOT_A_ZIP) from error
-    with handle:
+    with _opened(archive, limits) as handle:
         _unpack(handle, _entries(handle.infolist(), limits), target)
 
 
@@ -89,6 +84,62 @@ def import_zip(
     them. A refused zip raises `ZipRefused` and leaves nothing behind."""
     unpack_zip(archive, target, limits=limits)
     return validate_package(DirectorySource(target), config=config)
+
+
+class PackageReader:
+    """Single files of a zip that `open_package` has already checked. Nothing is written to disk."""
+
+    def __init__(
+        self, handle: zipfile.ZipFile, entries: dict[str, zipfile.ZipInfo]
+    ) -> None:
+        self._handle = handle
+        self._entries = entries
+
+    def has(self, name: str) -> bool:
+        return name in self._entries
+
+    def read(self, name: str, *, max_bytes: int | None = None) -> bytes:
+        """The file `name` (its path inside the package). A file larger than `max_bytes` is refused
+        before it is read; the declared size is trusted only as far as zipfile itself does, which
+        reads no more than that size."""
+        info = self._entries.get(name)
+        if info is None:
+            text = messages.ZIP_MEMBER_MISSING.format(entry=_shown(name))
+            raise ZipRefused("member_missing", text)
+        if max_bytes is not None and info.file_size > max_bytes:
+            text = messages.ZIP_MEMBER_TOO_LARGE.format(
+                entry=_shown(name), limit=_size(max_bytes)
+            )
+            raise ZipRefused("member_too_large", text)
+        try:
+            with self._handle.open(info) as source:
+                return source.read()
+        except (*_UNREADABLE, zlib.error, EOFError) as error:
+            raise ZipRefused("damaged", messages.ZIP_DAMAGED) from error
+
+
+@contextmanager
+def open_package(
+    archive: Path, *, limits: Limits = Limits()
+) -> Iterator[PackageReader]:
+    """Check the whole zip as `import_zip` does, then read single files from it (FR-S-05).
+
+    A zip that `import_zip` would refuse is refused here, with the same codes, before any file is
+    read. Nothing is unpacked, so a preview costs the files it shows, not the package."""
+    with _opened(archive, limits) as handle:
+        yield PackageReader(handle, _entries(handle.infolist(), limits))
+
+
+@contextmanager
+def _opened(archive: Path, limits: Limits) -> Iterator[zipfile.ZipFile]:
+    if archive.stat().st_size > limits.max_upload_bytes:
+        raise _upload_too_large(limits)
+    try:
+        handle = zipfile.ZipFile(archive)
+    except _UNREADABLE as error:
+        raise ZipRefused("not_a_zip", messages.ZIP_NOT_A_ZIP) from error
+    with handle:
+        yield handle
 
 
 def export_zip(folder: Path, archive: Path, *, limits: Limits = Limits()) -> None:

@@ -33,6 +33,17 @@ def test_an_approved_lesson_gets_its_path_and_a_video_with_captions() -> None:
     assert 'kind="captions"' in snippet.html
 
 
+def test_the_player_has_a_pixel_width_because_moodles_player_ignores_a_percentage() -> (
+    None
+):
+    """On the lab (22 Dec 2026) Moodle's Video.js player shrank a `width="100%"` video to about
+    125 px; `width="720"` gave a normal size. The maximum keeps a narrow column from overflowing."""
+    html = build(FOLDER, BASE).html
+    assert 'width="720"' in html
+    assert 'style="max-width:100%"' in html
+    assert 'width="100%"' not in html
+
+
 @pytest.mark.parametrize(
     ("row", "message"),
     [

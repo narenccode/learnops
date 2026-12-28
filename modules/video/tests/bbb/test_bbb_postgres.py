@@ -147,6 +147,9 @@ def test_two_polls_download_one_recording_once(db: Any, tmp_path: Path) -> None:
         def on_server(self, url: str) -> bool:
             return True
 
+        def video_file(self, url: str) -> str:
+            return url  # already a video file address, as the intake expects after the page lookup
+
         def download(self, url: str, destination: Path) -> None:
             downloads.append(url)
             started.set()

@@ -11,8 +11,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from course_rules import messages as rule_messages
+from course_rules.result import Item, Result, State
+
 from . import __version__, messages
-from .rules.result import Item, Result, State
 
 SEVERITIES = ("error", "warning")
 # Joiners that Indic scripts and emoji need; they are "format" characters, like the ones we escape.
@@ -137,7 +139,7 @@ def _entry(result: Result) -> list[str]:
     ]
     if result.item is not None:
         parts = (result.item.idnumber, result.item.title)
-        where = [messages.SECTION.format(number=result.item.section)]
+        where = [rule_messages.SECTION.format(number=result.item.section)]
         where += [_safe(part) for part in parts if part]
         lines.append(messages.REPORT_WHERE.format(where=", ".join(where)))
     if result.fix_hint:

@@ -14,11 +14,15 @@ from video.bbb.repository import Course, Lesson
 
 SERVER = "https://bbb.lab.invalid/"
 ON = {"FEATURE_BBB_INTAKE": "true"}
+FILE = "video-0.m4v"  # the file the lab BigBlueButton names on its player page
 
 
 class Source:
-    def __init__(self, *recordings: Recording, broken: bool = False) -> None:
-        self.found, self.broken = list(recordings), broken
+    def __init__(
+        self, *recordings: Recording, broken: bool = False, no_file: bool = False
+    ) -> None:
+        self.found, self.broken, self.no_file = list(recordings), broken, no_file
+        self.downloaded: list[str] = []
 
     def recordings(self) -> list[Recording]:
         return self.found
@@ -26,7 +30,13 @@ class Source:
     def on_server(self, url: str) -> bool:
         return url.startswith(SERVER)
 
+    def video_file(self, url: str) -> str:
+        if self.no_file:
+            raise BbbError("no video file on the playback page")
+        return url + FILE if url.endswith("/") else url
+
     def download(self, url: str, destination: Path) -> None:
+        self.downloaded.append(url)
         if self.broken:
             raise BbbError("download failed")
         destination.write_bytes(b"video")
@@ -158,6 +168,25 @@ def test_a_failed_download_is_tried_again_in_the_same_lesson(store: MediaStore) 
     assert repo.queued == []
     assert run(Source(recording()), repo, store) == 0
     assert len(repo.lessons) == 1 and len(repo.queued) == 1
+
+
+def test_the_file_on_the_playback_page_is_downloaded_not_the_page(
+    store: MediaStore,
+) -> None:
+    page = SERVER + "playback/video/abc-1/"
+    repo, source = Repo(), Source(recording(url=page))
+    assert run(source, repo, store) == 0
+    assert source.downloaded == [page + FILE]
+
+
+def test_a_page_with_no_video_file_is_a_failed_try_and_nothing_is_saved(
+    store: MediaStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = Repo()
+    source = Source(recording(url=SERVER + "playback/video/abc-1/"), no_file=True)
+    assert run(source, repo, store) == 1
+    assert source.downloaded == [] and repo.queued == [] and store.list_keys() == []
+    assert repo.failures == {"id-abc-1": 1}
 
 
 def test_the_intake_is_off_unless_switched_on(

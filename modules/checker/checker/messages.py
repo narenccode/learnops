@@ -37,7 +37,7 @@ PLAN_ROLES = (
     "texts in {expectations}. Nothing is opened now."
 )
 PLAN_INTEGRATION = (
-    "`checker integration` would check the B8.2 sample package, restore the backup given with --backup into a new course, "
+    "`checker integration` would check the B8.2 sample package (or, with --build-id, the backup), restore the backup given with --backup into a new course, "
     "enrol the learner and mentor test accounts, run the role tests (--expectations: "
     "{expectations}; none means the B8.2 sample file) and write one report. Nothing is opened now."
 )
@@ -82,6 +82,10 @@ DIFF_INVALID = (
 DIFF_WHOLE_FILE = "the whole file"
 
 ERR_MISSING = "{name} is missing. Give it on the command line, or set {name}: in the --config file."
+ERR_UNKNOWN_ARGUMENTS = (
+    "{count} argument(s) were not understood, so nothing was run. Unknown option names: {names}. "
+    "Values are not repeated. Use --help to see the options of the command."
+)
 ERR_BOTH_MODES = (
     "--dry-run and --check cannot be used together (also when one of them comes from the "
     "--config file). Use one of them."
@@ -108,220 +112,6 @@ ERR_UNEXPECTED = (
     "Report it with the command you ran."
 )
 
-# The rules (wording from checker design section 3.4). `{name}` is "title (idnumber)", or
-# "title (section N)" for an item without an idnumber.
-
-SECTION = "section {number}"
-NAMED_SECTION = "section {number} ({title})"
-UNTITLED = "Untitled {type}"
-WITH_IDNUMBER = "{name} ({idnumber})"
-IN_SECTION = "{name} (section {number})"
-
-CK06_HOLDER_SECTION = "{name} in section {number}"
-CK06_DUPLICATE = "The idnumber '{idnumber}' is used by {count} items: {items}."
-CK06_INVALID = "'{idnumber}' on {title} is not a valid idnumber."
-CK06_FIX = (
-    "Give every item its own idnumber of lowercase letters and digits joined by hyphens, "
-    "for example wk-02-task."
-)
-
-CK10_FINDING = (
-    "{name} does not use marking workflow, so a saved grade can reach learners before a mentor "
-    "releases it."
-)
-CK10_FIX = "Turn on 'Use marking workflow' in the assignment's grade settings (PRD B1.2 rule 4, C-09)."
-CK10_PACKAGE = (
-    "A package model does not say whether {name} uses marking workflow. Check the .mbz backup "
-    "of the restored course."
-)
-CK10_UNKNOWN = "The model does not say whether {name} uses marking workflow. Check the setting in Moodle."
-
-CK11_FINDING = (
-    "The practice activity {name} has a grade item; practice must stay ungraded."
-)
-CK11_FIX = (
-    "Remove the grade from the H5P activity (set its grade type to none). Practice is never "
-    "graded (PRD B7)."
-)
-
-LIST_LAST = "{first} and {last}"
-
-CK03_FINDING = (
-    "The graded activities add up to {sum} points, but the course target is {target} "
-    "(difference {difference})."
-)
-CK03_FIX = (
-    "Change the points of the graded activities, or the course target, so they are equal. "
-    "Graded items counted: {items}."
-)
-CK03_ITEM = "{name}: {points}"
-CK03_NO_ITEMS = "none"
-CK03_NO_TARGET = (
-    "No course points target was given for this backup, so the points were not compared. Give "
-    "the declared total when the model is built."
-)
-CK03_INEXACT = (
-    "The points could not be read as exact decimal numbers, so they were not compared. Read the "
-    "model with its numbers kept as written."
-)
-
-CK04_FINDING = (
-    "The access condition of {name} waits for an activity that is not in the course."
-)
-CK04_FIX = "Point the condition at an activity that exists in this course, or remove the condition."
-
-CK05_FINDING = "{names} wait for each other in a circle, so none of them can open."
-CK05_SELF = (
-    "{name} waits for something that can only be completed after it opens (itself, or an "
-    "activity inside it), so it can never open."
-)
-CK05_FIX = (
-    "Remove one condition from the circle so at least one of these items opens first."
-)
-CK05_UNSURE = (
-    "{name} is in a circle of unlock rules with an 'or', a negated condition or a wait for "
-    "'passed' or 'failed', so it was not proven that it can never open. Check the access "
-    "conditions in Moodle."
-)
-
-CK09_NO_TABLE = "{name} has no marking table."
-CK09_NO_TOTAL = "{name} has a marking table whose points cannot be added up."
-CK09_MISMATCH = (
-    "{name} has a marking table worth {table} points but is graded out of {points}."
-)
-CK09_FIX = (
-    "Add a marking table to the task description (PRD B1.3), with rows that add up to the "
-    "assignment's points."
-)
-CK09_UNGRADED = (
-    "{name} is not graded. The marking-table rule is for graded assignments, and the course "
-    "package contract does not say so yet, so it was not checked."
-)
-CK09_PROTECTED = (
-    "{name} is a protected item, which LearnOps never changes, so its marking table was not "
-    "checked."
-)
-CK09_UNKNOWN = "The model does not say whether {name} has a marking table. Check the task in Moodle."
-CK09_INEXACT = "The points of {name} could not be read as exact decimal numbers, so they were not compared."
-
-CK13_FINDING = "{name} unlocks {dependants} but has no completion tracking, so it can never count as complete."
-CK13_FIX = "Turn on completion tracking for {name} (PRD B1.2 rule 5)."
-
-CK12_FINDING = "{name} refers to media by a full address: {urls}."
-CK12_FIX = (
-    "Store the media file with the course and refer to it by a relative path, for example "
-    "media/week-01/diagram.png (PRD C-08)."
-)
-CK12_ABSENT = (
-    "The model does not list the media {name} refers to, so its media references were not "
-    "checked. Build the model from the package or backup with the model builder."
-)
-
-CK01_FINDING = (
-    "{name} can never be reached by a learner: its access condition can never be met."
-)
-CK01_FIX = (
-    "Change the access condition of {name}, or of the item it waits for, so a learner who works "
-    "through the course in order can reach it."
-)
-CK01_EXPLAINED = "{name} cannot be reached: explained by {rules}."
-CK01_UNKNOWN = (
-    "It was not possible to tell whether a learner can reach {name}. Check its access conditions "
-    "in Moodle."
-)
-
-CK01_TOO_MANY = (
-    "CK-01 was not run: the course has {count} sections and activities, more than the {limit} "
-    "it can follow. Check the access conditions in Moodle."
-)
-CK01_TOO_DEEP = (
-    "CK-01 was not run: a chain of access conditions is too long to follow. Check the access "
-    "conditions in Moodle."
-)
-
-CK02_FINDING = (
-    "{name} can never be marked complete: its completion rule asks for {condition}, which this "
-    "activity does not have."
-)
-CK02_FIX = (
-    "Change the completion rule of {name} to one the activity supports, for example 'view' for "
-    "a page, or add the missing grade item."
-)
-CK02_SUBMIT = "a submission"
-CK02_USE_GRADE = "a grade"
-CK02_PASS_GRADE = "a passing grade"
-CK02_AND = " and "
-CK02_UNSURE = (
-    "{name} completes on submission, and it is not known whether the type '{type}' takes one. "
-    "Check the completion rule in Moodle."
-)
-
-COURSE_COMPLETION = "course completion"
-BADGE = "badge '{name}'"
-BADGES = "badges"
-
-CK07_MISSING = "The protected item {idnumber} is missing."
-CK07_DUPLICATE = "The protected item {idnumber} is present {count} times."
-CK07_CHANGED = "The protected item {idnumber} is changed: {changes}."
-CK07_CHANGE = "{field} was {old}, now {new}"
-CK07_CRITERIA = "The criteria of the {where} differ from the template: {changes}."
-CK07_REMOVED = "{criterion} was removed"
-CK07_ADDED = "{criterion} was added"
-CK07_GONE = "The template's {where} is missing from the course."
-CK07_FIX = (
-    "Restore the protected item from the template course. LearnOps never generates or changes "
-    "protected items (PRD B1.4)."
-)
-CK07_NO_REFERENCE = (
-    "The protected item {idnumber} was not compared: no template course model was given. Give "
-    "one to compare it."
-)
-CK07_NO_REFERENCE_CRITERIA = (
-    "The completion and badge criteria were not compared: no template course model was given. "
-    "Give one to compare them."
-)
-CK07_NOT_IN_TEMPLATE = (
-    "The protected item {idnumber} was not compared: the template model does not hold it exactly "
-    "once. Check that it is the right template."
-)
-CK07_TEMPLATE_BROKEN = (
-    "The criteria of the {where} were not compared: the template's own criteria name a missing "
-    "activity. Fix the template."
-)
-CK07_CRITERIA_ABSENT = (
-    "The criteria of the {where} were not compared: this backup does not carry them. Make a full "
-    "course backup and try again."
-)
-CK07_TEMPLATE_ABSENT = (
-    "The template model does not carry the {what}, so they were not compared."
-)
-CK07_UNREAD = (
-    "Part of the protected item {idnumber} could not be compared ({field}). Compare it with the "
-    "template in Moodle."
-)
-CK07_PACKAGE = (
-    "A package never holds protected items, so there is nothing to compare. Check the .mbz "
-    "backup of the restored course."
-)
-
-CK08_FINDING = "The {where} criteria name {reference}, which is not in the course."
-CK08_FIX = "Point the criteria at activities that exist, or remove the stale criterion."
-CK08_PACKAGE = (
-    "A package carries no completion or badge criteria. Check the .mbz backup of the restored "
-    "course."
-)
-CK08_ABSENT = (
-    "This backup does not carry the {what}, so its criteria were not checked. Make a full course "
-    "backup and try again."
-)
-CK07_NOT_APPLIED = (
-    "Not applied: the course holds no protected item and no template course model was given. "
-    "Give the template model if this course was made from it."
-)
-CK08_NO_CRITERIA = (
-    "Not applied: the course has no completion or badge criteria. Nothing to do unless it "
-    "should have them."
-)
 
 REASON_TOO_LARGE = "the file is too large (more than {limit} bytes)"
 REASON_ALIAS = "the file uses a YAML alias (*name); write the value out instead"
@@ -424,18 +214,6 @@ ACCOUNTS_NO_BROWSER = "The browser could not start ({kind}). If Chromium is not 
 ACCOUNTS_STEP_FAILED = "The browser step '{step}' failed ({kind}). Nothing else was tried. Report this step."
 ACCOUNTS_STOPPED = "Stopped. Run with --check to see what exists."
 
-BUILD_TIMEZONE = (
-    "SITE_TIMEZONE is '{value}', which is not a time-zone name. Set it to a name such as "
-    "Asia/Kolkata (see .env.example)."
-)
-BUILD_BODY_NOT_UTF8 = "{path} is not UTF-8 text, so the package was not read."
-BUILD_BODY_NOT_UTF8_FIX = (
-    "Save the file with UTF-8 encoding and check the package again."
-)
-BUILD_BAD_MODEL = (
-    "The model builder made a course model that does not match B2. This is a defect in the "
-    "checker, not in your course. Report it with the package you were checking."
-)
 
 # --- Role tests (checker.roles, FR-C-06). Never format the address or a password in.
 ROLES_NO_ACCOUNT = "The test account {name} is not recorded. Run `python -m checker.accounts` first (see modules/checker/README.md, 'Test accounts')."
@@ -475,6 +253,22 @@ TLS_BAD_FILE = "The file named by {name} holds no certificate. Give the path of 
 
 # --- The integration harness (checker.integration, FR-C-08). Never format the address in.
 HELP_BACKUP = "the .mbz backup the harness restores into a new course"
+HELP_BUILD_ID = "the id of the Course Studio build that made the backup; writes restore-<id>-5.3.json"
+INTEGRATION_BAD_BUILD_ID = (
+    "--build-id must be 1 to 64 letters, digits, dots, dashes or underscores, "
+    "and start with a letter or digit; use the id on the Studio build page"
+)
+STAGE_BUILD_RESTORED = (
+    "The Studio build restored on Moodle 5.3. The result is in {file}."
+)
+STAGE_BUILD_FAILED = (
+    "The Studio build did not restore on Moodle 5.3. The result is in {file}."
+)
+RESTORE_REJECTED = "Moodle refused the backup at the step '{step}'."
+STAGE_BUILD_UNDECIDED = (
+    "The harness could not finish the restore, so Moodle has not said whether the build is good. "
+    "No result file was written and Studio keeps the build pending. Run the harness again."
+)
 INTEGRATION_NO_BACKUP = "Give the backup to restore with --backup <file.mbz>."
 INTEGRATION_BAD_TIMEOUT = "{name} must be a whole number of seconds above 0."
 INTEGRATION_BAD_ID = "A run id looks like integration-20261211T101500Z-1a2b3c."
@@ -495,10 +289,13 @@ INTEGRATION_WRONG_DELETE_PAGE = (
     "the delete page did not name this course, so nothing was deleted"
 )
 STAGE_BUILD = (
-    "Course Studio cannot generate a .mbz before Release 2; the given backup is used."
+    "No Course Studio build was named, so the given backup is used as it is. "
+    "Give --build-id <id> to report a Studio build."
 )
+STAGE_CHECK_SAMPLE = "B8.2 sample package"
+STAGE_CHECK_BUILD = "Studio backup"
 STAGE_CHECK = (
-    "B8.2 sample package: {errors} errors, {warnings} warnings, {not_checked} not checked. "
+    "{subject}: {errors} errors, {warnings} warnings, {not_checked} not checked. "
     "See check.json."
 )
 STAGE_COURSE = "Course {name}."

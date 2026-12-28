@@ -10,7 +10,7 @@
 #   status          built (package variant: files in this folder; .mbz variant: file in the release) | planned
 #                   (package variant, added in a later PR of the B8.3 series) | pending-lab (needs a Moodle lab
 #                   session; no file yet)
-#   release_asset   .mbz variants only: the file name in the GitHub release testdata-b8-3-v1
+#   release_asset   .mbz variants only: the file name in the GitHub release testdata-b8-3-v3
 #   synthetic       optional; true = the file is a scripted edit of a backup, not a state Moodle can make
 #   path            package variants: the changed file, relative to the package folder
 #   element         the course element carrying the error, by idnumber
@@ -51,7 +51,7 @@ variants:
     rule: CK-01
     input_kind: mbz
     status: built
-    release_asset: ck-01-unreachable-by-past-date.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-01-unreachable-by-past-date.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: wk-03-guide
     planted_change: "Week 3 guide Page availability: opens only before 1 January 2020 (restricted access, date condition)"
@@ -88,7 +88,7 @@ variants:
     rule: CK-04
     input_kind: mbz
     status: built
-    release_asset: ck-04-unlock-missing-activity.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-04-unlock-missing-activity.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: wk-03
     planted_change: "Week 3 availability names an activity (cm) that was removed from the course"
@@ -101,7 +101,7 @@ variants:
     rule: CK-05
     input_kind: mbz
     status: built
-    release_asset: ck-05-circular-unlock.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-05-circular-unlock.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: "wk-02, wk-03"
     planted_change: "Change only Week 2 section to wait for wk-03-task instead of wk-01-task; Week 3 already waits for wk-02-task in the B8.2 baseline"
@@ -114,7 +114,7 @@ variants:
     rule: CK-06
     input_kind: mbz
     status: built
-    release_asset: ck-06-duplicate-idnumber.synthetic.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-06-duplicate-idnumber.synthetic.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     synthetic: true
     path: null
     element: wk-01-task
@@ -128,7 +128,7 @@ variants:
     rule: CK-06
     input_kind: mbz
     status: built
-    release_asset: ck-06-invalid-idnumber.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-06-invalid-idnumber.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: "Week 1 Task"
     planted_change: "One activity has the ID number `Week 1 Task` (spaces and capitals)"
@@ -141,7 +141,7 @@ variants:
     rule: CK-07
     input_kind: mbz
     status: built
-    release_asset: ck-07-protected-item-changed.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-07-protected-item-changed.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: final-project
     planted_change: "After merging into the B8.1 template, the Final project max grade is 80 instead of 100"
@@ -154,7 +154,7 @@ variants:
     rule: CK-08
     input_kind: mbz
     status: built
-    release_asset: ck-08-completion-criteria-missing-item.synthetic.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-08-completion-criteria-missing-item.synthetic.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     synthetic: true
     path: null
     element: course-completion-criteria
@@ -181,7 +181,7 @@ variants:
     rule: CK-10
     input_kind: mbz
     status: built
-    release_asset: ck-10-no-marking-workflow.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-10-no-marking-workflow.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: wk-01-task
     planted_change: "Week 1 task assignment: marking workflow turned off"
@@ -194,7 +194,7 @@ variants:
     rule: CK-11
     input_kind: mbz
     status: built
-    release_asset: ck-11-graded-practice-h5p.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-11-graded-practice-h5p.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: wk-01-practice
     planted_change: "A week 1 practice H5P activity with a grade of 10"
@@ -220,7 +220,7 @@ variants:
     rule: CK-13
     input_kind: mbz
     status: built
-    release_asset: ck-13-unlock-without-completion.mbz   # in the GitHub release testdata-b8-3-v1, not in Git
+    release_asset: ck-13-unlock-without-completion.mbz   # in the GitHub release testdata-b8-3-v3, not in Git
     path: null
     element: wk-01-task
     planted_change: "Week 1 task, which unlocks week 2, has completion tracking off"

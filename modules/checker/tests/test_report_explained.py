@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 
 from checker.report import build_report, to_json, to_text
-from checker.rules.result import Item, Result, State
+from course_rules.result import Item, Result, State
 
 EXPLAINED = Result(
     "CK-01",

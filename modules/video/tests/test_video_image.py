@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from video.jobs.pipeline import PIPELINE
 
 REPO = Path(__file__).resolve().parents[3]
 TAG = "learnops-video:image-test"
@@ -45,7 +46,8 @@ def test_the_image_starts_the_worker_and_runs_its_steps() -> None:
         "-e", "FEATURE_SUMMARIES=true", TAG, "python", "-", stdin=check,
     )  # fmt: skip
     steps = [line for line in out.splitlines() if line.startswith("STEP ")]
-    assert len(steps) == 6, out
+    # One line per pipeline step; counted from PIPELINE so a new step cannot break this test again.
+    assert len(steps) == len(PIPELINE), out
     # A missing library or schema shows as an import error or a step's "unexpected error".
     assert not [line for line in steps if "unexpected" in line], out
     assert "No module named" not in out and "/contracts" not in out, out

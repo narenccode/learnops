@@ -447,7 +447,7 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
     def boom(*args: object) -> None:
         raise RuntimeError("s3cretvalue")
 
-    monkeypatch.setattr(step, "read_inputs", boom)
+    monkeypatch.setattr(step, "read_segments", boom)
     assert run(store, "--dry-run") == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err

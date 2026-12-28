@@ -38,7 +38,10 @@ def _image_files(root: Path) -> Path:
     root). A relative target is under /app, the working folder; an absolute one is under `root`."""
     app = root / "app"
     app.mkdir()
-    for line in DOCKERFILE.splitlines():
+    final_stage = DOCKERFILE.split("\nFROM ")[
+        -1
+    ]  # the stage that runs; the Node stage is not in it
+    for line in final_stage.splitlines():
         words = line.split()
         if len(words) != 3 or words[0] != "COPY" or words[1] == "requirements.txt":
             continue
@@ -99,3 +102,30 @@ def test_the_web_service_imports_from_only_the_files_the_image_copies(
     )
     assert result.returncode == 0, result.stderr[-800:]
     assert result.stdout.strip() == "imported"
+
+
+def test_the_pages_are_built_in_a_node_stage_from_the_lock_file_without_install_scripts() -> (
+    None
+):
+    assert "FROM node:22-slim AS pages" in DOCKERFILE
+    assert "npm ci --ignore-scripts" in DOCKERFILE
+    assert "COPY --from=pages /pages/dist /srv/studio-pages" in DOCKERFILE
+    assert "STUDIO_STATIC_DIR=/srv/studio-pages" in DOCKERFILE
+
+
+def test_node_is_not_in_the_final_image() -> None:
+    final = DOCKERFILE.split("\nFROM ")[-1]  # the last stage is the image that runs
+    assert "node" not in final.lower().replace("node_modules", "")
+
+
+def test_dockerignore_keeps_host_node_modules_and_builds_out_of_the_image_context() -> (
+    None
+):
+    """If someone has run `npm ci` on their machine, `COPY modules/studio/frontend ./` must not bring those
+    host files (other platform's binaries) over the ones installed in the Node stage."""
+    lines = {
+        line.strip()
+        for line in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    }
+    assert "**/node_modules" in lines
+    assert "**/dist" in lines

@@ -1,4 +1,5 @@
-"""What the lesson page shows beyond the steps: chapters, slide thumbnails and a captions preview (FR-V-10).
+"""What the lesson page shows beyond the steps: chapters, slide thumbnails, a captions preview and the AI summary draft
+(FR-V-10, FR-V-06).
 
 Everything is read from the lesson's own folder in the media store. A missing, unreadable or invalid file
 is simply left out: the page must still open while a lesson is half processed. Paths are relative (C-08).
@@ -14,6 +15,9 @@ from media_storage.base import MediaStore, StorageError
 PREVIEW_CUES: Final = 5
 MAX_BYTES: Final = 2_000_000
 MAX_SLIDES: Final = 500
+MAX_SUMMARY_BYTES: Final = (
+    16_000  # the step writes at most 4000 characters; a larger file is not ours
+)
 
 
 def _json(store: MediaStore, key: str) -> Any:
@@ -85,10 +89,23 @@ def _captions(store: MediaStore, key: str) -> list[str]:
     return cues
 
 
+def _summary(store: MediaStore, key: str) -> str:
+    """The summary draft as plain text (the page never renders it as Markdown or HTML). Empty when there
+    is none, or the file is unreadable or larger than the step could have written."""
+    try:
+        if not store.exists(key):
+            return ""
+        raw = store.read_bytes(key, max_bytes=MAX_SUMMARY_BYTES)
+    except StorageError:
+        return ""
+    return raw.decode("utf-8", "replace").strip()
+
+
 def read_extras(store: MediaStore, folder: str) -> dict[str, Any]:
     """`folder` is `courses/<course>/<lesson>` built from the lesson's own row, never from the request."""
     return {
         "chapters": _chapters(_json(store, f"{folder}/chapters.json")),
         "slides": _slides(_json(store, f"{folder}/slides.json"), folder),
         "captions_preview": _captions(store, f"{folder}/captions.en.vtt"),
+        "summary": _summary(store, f"{folder}/summary.en.md"),
     }

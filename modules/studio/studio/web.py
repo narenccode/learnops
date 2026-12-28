@@ -10,7 +10,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -34,7 +35,12 @@ from studio.db import (
 )
 from studio.health import Health, health_payload
 from studio.logs import LOGGER_NAME, configure_logging
+from studio.activity_save_web import add_activity_save_routes
+from studio.activity_web import add_activity_routes
+from studio.builds_web import add_build_routes
+from studio.imports_web import add_import_routes
 from studio.packages_web import PackageSource, add_package_routes
+from studio.preview_web import add_preview_routes
 
 SERVICE_NAME = "studio-web"
 REQUEST_ID_HEADER = "X-Request-Id"
@@ -54,6 +60,44 @@ class SessionView(BaseModel):
 
     role: str
     course: Course
+
+
+def _serve_pages(app: FastAPI, env: Mapping[str, str]) -> None:
+    """Serve the built pages at /app/ when `STUDIO_STATIC_DIR` names a folder that holds them (the Docker
+    image does). The pages use relative links, so a path prefix in front of the service works; the launch
+    address should end in `/app/` (`/app` is redirected there, keeping any prefix). The files are the same for everyone: the data they load comes from the
+    routes above, which check the session."""
+    raw = env.get("STUDIO_STATIC_DIR", "").strip()
+    if raw and (Path(raw) / "index.html").is_file():
+        from fastapi.responses import RedirectResponse
+        from page_server import Pages
+
+        @app.get("/app", include_in_schema=False)
+        def pages_without_the_slash() -> RedirectResponse:
+            # A relative address, so a path prefix and https set by the proxy in front are kept: the mount's own
+            # redirect is built from the request and loses both (OPS-01).
+            return RedirectResponse("app/", status_code=308)
+
+        app.mount("/app", Pages(directory=raw, policy=_pages_policy()), name="pages")
+
+
+# The one style block of a preview frame (frontend/src/previewFrame.ts). A stylesheet file is no way round
+# it: a sandboxed frame has no origin of its own, so the browser refuses the file under `'self'`.
+_PREVIEW_STYLE_HASH = "'sha256-Ag6VacEz9kdcbP/n8dJNJyXNuXbvYVfzQ+JwMOs2BuM='"
+
+
+def _pages_policy() -> str:
+    """The shared policy (SEC-05) with that style block and the two things the cleaned HTML of a preview may hold (`page_html`):
+    a `text-align` style attribute on a table cell and an image written as data. A preview frame takes
+    this policy over from the page that holds it."""
+    from page_server import content_security_policy
+
+    shared = content_security_policy()
+    with_data_images = shared.replace("img-src 'self'", "img-src 'self' data:")
+    with_frame_style = with_data_images.replace(
+        "style-src 'self'", f"style-src 'self' {_PREVIEW_STYLE_HASH}"
+    )
+    return f"{with_frame_style}; style-src-attr 'unsafe-inline'"
 
 
 def create_app(
@@ -177,4 +221,10 @@ def create_app(
         return response
 
     add_package_routes(app, require_principal, settings)
+    add_preview_routes(app, require_principal, settings)
+    add_activity_routes(app, require_principal, settings)
+    add_activity_save_routes(app, require_principal, settings)
+    add_build_routes(app, require_principal, settings)
+    add_import_routes(app, require_principal, settings)
+    _serve_pages(app, os.environ)
     return app

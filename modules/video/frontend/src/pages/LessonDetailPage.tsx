@@ -90,6 +90,14 @@ export function LessonDetailPage({ id }: { id: string }) {
               </ul>
             )}
           </section>
+          <section aria-labelledby="summary-title">
+            <h3 id="summary-title">{strings.summaryTitle}</h3>
+            {state.data.summary ? (
+              <p className="summary">{state.data.summary}</p>
+            ) : (
+              <p>{strings.summaryNone}</p>
+            )}
+          </section>
           <section aria-labelledby="snippet-title">
             <h3 id="snippet-title">{strings.snippetTitle}</h3>
             <Snippet lesson={state.data} />

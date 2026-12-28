@@ -16,6 +16,7 @@ import pytest
 from contracts import Check, Criterion, MarkingTable
 from grading.http_ok import HttpOkResult
 from grading.jobs.fetch_job import http_ok_checks
+from grading.jobs import http_check_job
 from grading.jobs.http_check_job import evidence, http_check_handler
 from grading.jobs.queue import Job
 from grading.jobs.runner import Failed, JobContext, Retry
@@ -40,12 +41,29 @@ def payload(**change: Any) -> dict[str, Any]:
     } | change
 
 
+@pytest.fixture(autouse=True)
+def drafts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    """Storing a result queues the version's draft (tested on PostgreSQL); here it is recorded."""
+    queued: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        http_check_job,
+        "queue_draft",
+        lambda database, settings, *ids: queued.append(ids),
+    )
+    return queued
+
+
 class Database:
-    def __init__(self) -> None:
+    def __init__(self, held: bool = True) -> None:
         self.rows: list[tuple[Any, ...]] = []
         self.closed = False
+        self.held = held
 
     def execute(self, query: str, params: Any = None) -> Any:
+        if "SELECT 1 FROM grading.job" in query:
+            assert "FOR UPDATE" in query
+            assert params[1:] == ("w", 1)
+            return LeaseCursor(self.held)
         assert "INSERT INTO grading.submission_check" in query
         assert (
             "'http_ok'" in query and "false" in query
@@ -59,13 +77,22 @@ class Database:
         self.closed = True
 
 
+class LeaseCursor:
+    def __init__(self, held: bool) -> None:
+        self.held = held
+
+    def fetchone(self) -> tuple[int] | None:
+        return (1,) if self.held else None
+
+
 def run(
     the_payload: dict[str, Any],
     result: HttpOkResult = PASS,
     database: Database | None = None,
     lost: bool = False,
+    held: bool = True,
 ) -> tuple[Database, list[object]]:
-    db = database or Database()
+    db = database or Database(held)
     asked: list[object] = []
 
     def check(url: object) -> HttpOkResult:
@@ -89,6 +116,30 @@ def test_a_working_demo_is_a_pass_with_the_tools_own_evidence() -> None:
         (RUN, "1.1", "demo_url", "pass", None, "HTTP 200 in 412 ms", 412)
     ]
     assert db.closed
+
+
+def test_storing_the_result_queues_the_versions_draft(
+    drafts: list[tuple[Any, ...]],
+) -> None:
+    run(payload())
+    ((run_id, site, course, version, check_run),) = drafts
+    assert (site, course, check_run) == ("moodle53", 6, RUN)
+    assert version is not None and run_id is not None
+
+
+def test_a_job_whose_lease_was_lost_stores_and_queues_nothing(
+    drafts: list[tuple[Any, ...]],
+) -> None:
+    db, _ = run(payload(), lost=True)
+    assert db.rows == [] and drafts == []
+
+
+def test_an_expired_database_lease_stores_and_queues_nothing(
+    drafts: list[tuple[Any, ...]],
+) -> None:
+    db, asked = run(payload(), held=False)
+    assert asked == [URL]  # the local lease_lost event remained unset
+    assert db.rows == [] and drafts == []
 
 
 @pytest.mark.parametrize(

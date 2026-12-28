@@ -1,4 +1,4 @@
-"""`GET /lessons`, `GET /lessons/{id}` and `POST /lessons/{id}/retry` (design section 6)."""
+"""`GET /lessons`, `GET /lessons/{id}`, `POST /lessons/{id}/retry` and `GET /bbb-poll` (design section 6)."""
 
 from __future__ import annotations
 
@@ -60,6 +60,14 @@ def add_status_routes(
     @router.get("/lessons")
     def list_lessons(who: Principal = Depends(principal)) -> Any:
         return JSONResponse({"lessons": lessons.list(who)}, headers=NO_STORE)
+
+    @router.get("/bbb-poll")
+    def bbb_poll(who: Principal = Depends(principal)) -> Any:
+        """When the BigBlueButton poller last finished a poll (null before the first). It is a time for the
+        whole site, not for one course; any signed-in mentor or administrator may read it."""
+        polled = lessons.bbb_last_poll()
+        body = {"last_poll": None if polled is None else polled.isoformat()}
+        return JSONResponse(body, headers=NO_STORE)
 
     @router.get("/lessons/{lesson_id}")
     def lesson(lesson_id: str, who: Principal = Depends(principal)) -> Any:

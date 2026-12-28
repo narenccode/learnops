@@ -87,6 +87,7 @@ test("the lesson page lists its steps", async () => {
         chapters: [],
         slides: [],
         captions_preview: [],
+        summary: "",
       }),
     ),
   );
