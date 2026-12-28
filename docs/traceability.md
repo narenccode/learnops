@@ -2717,29 +2717,30 @@ Routes tested with a fake gateway and fake review, and the service on PostgreSQL
 
 ## Video: requirement, tests, demonstration step and Bloom level (E4), Release 3
 
-One row per Video requirement, as on `main` `60a02d9`; the sections above give the rule-by-rule tests. "Demo" is
+One row per Video requirement, as on `main` `c1aa83e5`; the sections above give the rule-by-rule tests. "Demo" is
 the step of PRD §E5. The PRD gives Bloom levels by topic (C4.12), not by requirement, so the levels here are
 **PROPOSED**. FR-V-10 follows the C4.12 topic "upload" (L3), FR-V-12 "processing pipeline" (L6) and FR-V-15
-"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
-real ffmpeg, model, BigBlueButton or Moodle.
+"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the
+release tag (E4). The tests use fakes for ffmpeg, the models, BigBlueButton and Moodle unless stated; what was run on the
+lab is in `docs/releases/r3.md`. Paths are under `modules/video/tests/`.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
-| FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form** | E5 step 3 | Develop (L3) |
-| FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
-| FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
-| FR-V-06 summary | `summary/test_summary_step.py` (fake model) | none | Survey (L2) |
-| FR-V-07 slide index | `slides/test_slides_step.py` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
-| FR-V-09 BigBlueButton intake | `bbb/` (#384; **not on `main` yet**) | E5 step 3 | Integrate (L3) |
-| FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`, `approval/`; **no route** | none | Develop (L3) |
-| FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
-| FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
+| FR-V-01 resumable upload | `uploads/`; upload page `frontend/src/pages/UploadPage.tsx` with `pages.test.tsx` | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-02 course, module, lesson | `lessons/`, `tracks/` | E5 step 3 | Develop (L3) |
+| FR-V-03 transcode, poster | `transcode/`, `test_video_image.py` | E5 step 3 | Develop (L3) |
+| FR-V-04 transcript, captions | `captions/` | E5 step 3 | Develop (L3), Evaluate (L5) |
+| FR-V-05 chapters | `chapters/`, `title_edits/`, `review/` | E5 step 3 | Develop (L3) |
+| FR-V-06 summary | `summary/`, `status/test_status_extras.py`, `test_video_compose_flags.py` | none | Survey (L2) |
+| FR-V-07 slide index | `slides/` | E5 step 3 | Develop (L3) |
+| FR-V-08 `lesson.json` last | `manifest/` | E5 step 3 | Design (L6) |
+| FR-V-09 BigBlueButton intake | `bbb/`, `test_video_compose_bbb.py` | E5 step 3 | Integrate (L3) |
+| FR-V-10 status page, retry | `jobs/`, `status/`; `frontend/src/pages/pages.test.tsx`, `lesson.test.tsx` | E5 step 3 | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/`, `review/` | none | Develop (L3) |
+| FR-V-12 storage adapter | `libs/media_storage/tests/`, `storage/` | none (configuration) | Design (L6) |
+| FR-V-13 embed snippet | `snippet/`, `review/` | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
-| FR-V-15 retention | `retention/` | none | Develop (L3) |
+| FR-V-15 retention | `retention/`, `test_video_compose_retention.py` | none | Develop (L3) |
 
 ## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
 
@@ -3738,8 +3739,8 @@ FR-G-06, PRD C3.8, design §6.1, §10.1, SEC-09, UI-05. The submission detail ga
 attempt and whether it can be retried); the page shows it and the button, which posts the retry route of "the
 write retry". Vitest runs against the fake service (made-up data); PostgreSQL 16 tests (skipped without
 `TEST_DATABASE_URL`) cover the field. A deliberate break (the fake offering the button for a grade Moodle
-already holds) failed a test. Not run in the lab. There is still no page button for writing the grades
-(`POST /write`); it is not part of this change.
+already holds) failed a test. Not run in the lab. The page button for writing the grades (`POST /write`) was
+not part of this change; it came later (see "The Submissions page: write the approved grades to Moodle").
 
 | What is checked | Requirement | Test(s) |
 |---|---|---|
@@ -3748,6 +3749,28 @@ already holds) failed a test. Not run in the lab. There is still no page button 
 | No button when Moodle already holds the grade (the mentor confirms it there), or for a written grade; no panel when none was written | B4 R14, FR-G-06 | `retry.test.tsx`: `does not offer it when Moodle already holds the grade...`, `does not offer it for a written grade...` |
 | It asks first and sends nothing until confirmed; confirming posts with the CSRF token and shows the retry waiting | SEC-09, B4 R8, R11 | `retry.test.tsx`: `asks first and sends nothing until the mentor confirms`, `posts with the CSRF token, then shows the retry waiting and no button` |
 | The service's refusal is shown in its own words | UI-05 | `retry.test.tsx`: `shows the service's refusal in its own words when another tab already sent it` |
+
+### The Submissions page: write the approved grades to Moodle (FR-G-06)
+
+FR-G-06, SEC-09, UI-05, PRD A7 rule 5, design §6.1, §10.1. The Submissions page gains the button "Write approved
+grades to Moodle…", which asks first and then posts `POST /api/courses/{course}/write`. The route is unchanged and
+already queues one write job per fully approved, not stale version; it never calls Moodle and never releases a
+grade. Found on the lab on 23 December 2026: the page showed what would be written but no control queued it, so
+the first write was queued with `grading write --approved-only`. Vitest runs against the fake service (made-up
+data), whose new `/write` handler queues the approved rows as the service does. A deliberate break (the page
+posting to a wrong path) failed 7 of the first 9 tests. Not run on the lab yet: the lab must pull `main` and rebuild the
+Grading image for the button to show.
+
+| What is checked | Requirement | Test(s) (`write.test.tsx`) |
+|---|---|---|
+| The page says, before it asks, that the grades arrive as ready for release and that learners see nothing until the mentor releases them in Moodle | PRD A7 rule 5, UI-05 | `says what it sends and that nothing is released, before it asks` |
+| It asks first, and cancelling sends nothing and returns focus to the button | FR-G-06, UI-05 | `asks first, and cancelling sends nothing` |
+| Confirming posts to the course's write route with the CSRF token and no body, and says how many were queued and where to follow them | FR-G-06, SEC-09 | `queues the approved submissions with the CSRF token and says how many` |
+| The list loads again and shows the queued state on a row that was approved | FR-G-06 | `loads the list again and shows the queued state on a row that was approved` |
+| When nothing is ready it says so, and how many still wait for review; a version already queued or written is counted and not called queued | FR-G-06, UI-05 | `says plainly when nothing was ready...`, `counts a submission that was already written...` |
+| Each refusal is shown by its reason and how many | FR-G-06, UI-05 | `names each refusal by its reason and how many` |
+| The service's refusal is shown with its hint, nothing is said to be queued, and the mentor can ask again | UI-05 | `shows the service's refusal with its hint...`, `can be asked again after a refusal` |
+| Keyboard focus is not lost: after a successful write it returns to the button that opened the question, and after a refusal it returns to the confirm button so the mentor can ask again (review of #619) | UI-05, WCAG 2.4.3 | `puts focus back on the button that opened it after a successful write`, `keeps focus on the form, not lost, after a refusal` |
 
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
@@ -3847,7 +3870,9 @@ running a call; a reservation in the database is a later change. The 1024-token 
 **Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
 **Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
 on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
-paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+paid run if the measure is larger. **Measured on 23 Dec 2026** (free key, `gemini-3.5-flash-lite`, two requests): 69 input tokens reported for 370 bytes counted and 847 for 4,214;
+the allowance held and was not raised (README). **NOT VERIFIED:** other models (`gemini-3.8-flash` answered 503, `gemini-2.5-flash` 404);
+no paid call has been made.
 
 ## Model interface: the hosted spending-cap guard, part 2 of 2, the database side (FR-M-03, FR-M-01; PRD A15.5; design §4.2), Release 4
 
@@ -3983,3 +4008,30 @@ route yet, and the independent review (Q30, Q64) has not happened.
 | Only the holder extends a live lease | `test_only_the_holder_extends_a_live_lease` |
 | No attempt left: failed and audited (design 5.3) | `test_a_job_with_no_attempt_left_fails_and_is_audited`, `test_a_queued_job_with_no_attempt_left_is_not_given_out` |
 | Function hardening: non-login owner, pinned `search_path`, no `PUBLIC` | `test_public_cannot_run_the_functions`, `test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path`, `test_the_role_file_runs_again`, `test_the_role_file_refuses_an_owner_role_that_owns_something_else` |
+
+## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
+
+Tests in `modules/grading/tests/test_grading_sandbox_submit_postgres.py` (PostgreSQL 16). **FR-G-02 is not
+complete** and T54 is only partly covered: no worker, network route or draft queuing yet.
+
+| Requirement | Tests |
+|---|---|
+| Results, README excerpt, fingerprint and one clone audit row (host name only) in one call | `test_results_are_stored_once_and_the_job_is_done` |
+| Only the listed check keys; row, evidence and excerpt limits; refusals audited | `test_a_wrong_call_stores_nothing_and_is_audited` |
+| Only the holder of a live lease; the job's own check run | `test_only_the_holder_of_a_live_lease_can_submit`, `test_a_check_run_of_another_job_is_refused` |
+
+## Video worker settings in Compose (`compose.yaml`), Release 3
+
+| What | Requirement | Tests |
+|---|---|---|
+| `video-worker` gets `FEATURE_SUMMARIES`, `FEATURE_SLIDE_INDEX`, `FEATURE_LOWRES_360P` and `VIDEO_STEP_TIMEOUT_SECONDS` from `.env`, with the code's defaults when unset or empty | FR-V-06, FR-V-07, B6.2, OPS-01 | `modules/video/tests/test_video_compose_flags.py`: `test_the_worker_passes_the_setting_with_the_codes_default` |
+
+## Course checker mentor page (FR-C-09, part)
+
+Part of FR-C-09: **not complete** (no package zip, no role-test results).
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Findings grouped by severity with rule ID, place and fix; not-checked rules apart | FR-C-09, UI-05 | `App.test.tsx` (checker front end): findings |
+| A `.mbz` is uploaded with the CSRF token and followed until it ends | FR-C-09, SEC-09, UI-04 | `App.test.tsx`: upload |
+| The built page is served at `/app/` with security headers | FR-C-09, SEC-05 | `test_the_built_page_is_served_with_security_headers`, `test_without_a_page_folder_there_is_no_page` |

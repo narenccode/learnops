@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from . import messages, roles
 from .accounts import ACCOUNTS, lab_address
-from .config import ConfigValue
+from .config import ConfigValue, repository_root
 from .errors import UsageError
 from .expectations import Expectations, load_expectations
 from .roles import RoleBrowser, site_answers
@@ -48,7 +48,7 @@ SAMPLE_EXPECTATIONS = (
 )
 # The sample course that the check stage reads. It is committed test data, so this stage needs no lab.
 SAMPLE_PACKAGE = (
-    Path(__file__).resolve().parents[3] / "testdata" / "b8-2-sample-course" / "package"
+    repository_root(__file__) / "testdata" / "b8-2-sample-course" / "package"
 )
 # The course role each test account gets, as Moodle names it. The non-member is never enrolled.
 ENROLMENTS = (("learner", "Student"), ("mentor", "Teacher"))

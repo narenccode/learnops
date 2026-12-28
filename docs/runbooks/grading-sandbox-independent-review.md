@@ -31,9 +31,9 @@ Akshita reviews every §9.2 subsection against the proposed implementation, conf
 | Design section | Review evidence | Result | Reviewer notes |
 |---|---|---|---|
 | §9.2.1 Host | Dedicated host inventory, isolation from other LearnOps services, swap, Docker socket, daemon configuration, patching and image digest process | Pending | |
-| §9.2.2 Submission lifecycle | Job claim, clone, host-side network removal and confirmation, checks, result collection and destruction | Pending | |
+| §9.2.2 Submission lifecycle | Job claim, clone, host-side check that the execution container has no network, checks, result collection and destruction | Pending | |
 | §9.2.3 Container settings | Exact image and effective security, identity and resource settings | Pending | |
-| §9.2.4 Network | Firewall rules, approved clone destinations, database route, IPv4/IPv6 behavior and network-removal procedure | Pending | |
+| §9.2.4 Network | Firewall rules, approved clone destinations, database route, IPv4/IPv6 behavior and the execution container without a network | Pending | |
 | §9.2.5 Limits and timeouts | CPU, memory, process, storage, output and wall-clock limits; enforcement | Pending | |
 | §9.2.6 Results and database access | Restricted functions, lease-token checks, result validation and audit path | Pending | |
 | §9.2.7 Cleanup and recovery | Container/volume cleanup, interrupted-worker recovery, retries and orphan handling | Pending | |
@@ -105,8 +105,8 @@ Run this part only after part one has passed and the guide has supplied the dedi
 
 | Test | Evidence expected | Result | Evidence reference / reviewer notes |
 |---|---|---|---|
-| T27 | Clone egress is limited to approved destinations | Not run — gated | |
-| T28 | Host removes the network before learner-code execution would begin | Not run — gated | |
+| T27 | Clone egress is limited to approved destinations; a container on the default `docker0` bridge reaches nothing | Not run — gated | |
+| T28 | The execution container is created with no network, before learner-code execution would begin | Not run — gated | |
 | T29 | Resource attacks are contained | Not run — gated | |
 | T30 | Check-result tampering is refused or detected | Not run — gated | |
 | T31 | Reaper and concurrent-job cleanup work | Not run — gated | |
@@ -114,7 +114,7 @@ Run this part only after part one has passed and the guide has supplied the dedi
 | T43 | IPv6 egress is blocked during and after clone | Not run — gated | |
 | T44 | Private, loopback, link-local and metadata addresses are unreachable during clone, including redirects and DNS answers | Not run — gated | |
 | T45 | Image has no setuid/setgid binaries, Docker socket or devices; digest matches | Not run — gated | |
-| T46 | Privileged container actions are refused | Not run — gated | |
+| T46 | Privileged container actions are refused; a write outside `/work`, a symlink out of the work folder and a git-hook payload are contained | Not run — gated | |
 | T47 | Disk and inode exhaustion are contained and reported | Not run — gated | |
 | T48 | Clone attack cases are rejected or contained | Not run — gated | |
 | T49 | A background process cannot survive into the next command check | Not run — gated | |
@@ -123,8 +123,8 @@ Run this part only after part one has passed and the guide has supplied the dedi
 | T52 | Worker/daemon interruption leaves no orphan and recovery works | Not run — gated | |
 | T53 | Per-check and total timeouts stop work and preserve completed results | Not run — gated | |
 | T54 | Database functions reject wrong/expired leases and out-of-job keys; direct table access is absent | Not run — gated | |
-| T55 | On the pinned Docker version, host confirms network removal, the rejoin probe fails, and failed removal prevents execution | Not run — gated | |
-| T57 | A process or connection started during clone cannot outlast network removal | Not run — gated | |
+| T55 | On the pinned Docker version, host confirms the execution container has no network, the probe fails, and a container created with a network stops the run before learner code | Not run — gated | |
+| T57 | A process or connection started in the preparation container does not reach the execution container | Not run — gated | |
 
 T56 is excluded unless the guide approves the optional gVisor evaluation under Q61. If approved, repeat applicable tests under that runtime and record it separately.
 

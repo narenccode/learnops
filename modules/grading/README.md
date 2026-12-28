@@ -659,7 +659,8 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   `requested_by` set to the mentor, and moves it to `write_queued`; the jobs and one `write.queue` audit entry
   (ids and counts) are saved together or not at all. It never calls Moodle and never sends a grade (OPS-10):
   the write worker checks every precondition, Moodle's included, before its one call, and nothing is ever
-  released. Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
+  released. **The Submissions page calls this route** with its button "Write approved grades to Moodle…" (it asks
+  first; every sentence is in `frontend/src/strings.ts`). Each version is locked while it is checked, as the decision routes lock it. Returns 202 with the
   `run`, `queued`, `jobs`, `waiting` (not yet approved), `already_queued` (the same approval was queued before;
   it is never queued twice) and `refused` (counted by reason, e.g. `score_out_of_range`). 503
   `database_not_configured` or `database_unavailable` when nothing could be queued. **Undo:** as for
@@ -982,8 +983,13 @@ It changes nothing, so there is nothing to undo. There is no image or worker yet
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
 `check` job with a random lease token, or nothing once the cap is reached) and
-`grading.sandbox_extend(job, token)`. There is no sandbox worker yet, so nothing calls them, and results
-cannot be submitted yet.
+`grading.sandbox_extend(job, token)`, and `grading.sandbox_submit(job, token, results, clone_outcome,
+readme, fingerprint)`, which returns `ok` or why it stored nothing. There is no sandbox worker yet, so
+nothing calls them.
+
+The README excerpt limit (4000) and retention (30 days) used by submit are also in
+`grading.sandbox_limit`: keep them equal to `GRADING_EXCERPT_MAX_CHARS_README` and
+`GRADING_RETENTION_DAYS`. Submit does not scrub text (the worker must) and does not queue a draft.
 
 Set up, as a database superuser after the migrations, then set the password at the prompt:
 
