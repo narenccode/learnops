@@ -217,3 +217,38 @@ def test_the_privilege_payload_counts_only_a_refusal(failure: int, code: int) ->
     )
     fakes = {"os": system, "open": _raises(failure)}
     assert _run_payload(samples.PRIVILEGE, fakes, modules) == code
+
+
+@pytest.mark.parametrize(
+    ("script", "linked", "refused"),
+    [
+        ("work/payload.py", False, False),
+        (
+            "outside/payload.py",
+            True,
+            True,
+        ),  # a link under the work folder, to outside it
+        ("work-other/payload.py", False, True),  # same prefix, another folder
+    ],
+)
+def test_the_guard_judges_the_real_path_of_a_payload(
+    tmp_path: Path, script: str, linked: bool, refused: bool
+) -> None:
+    for folder in ("work", "outside", "work-other"):
+        (tmp_path / folder).mkdir()
+    payload = tmp_path / script
+    payload.write_text(
+        samples.GUARD.replace('"/work"', repr(str(tmp_path / "work"))), encoding="utf-8"
+    )
+    if linked:
+        link = tmp_path / "work" / "link.py"
+        try:
+            link.symlink_to(payload)
+        except OSError:
+            pytest.skip("this system does not allow symbolic links")
+        payload = link
+    done = subprocess.run(
+        [sys.executable, str(payload)], capture_output=True, text=True, timeout=30
+    )
+    assert (done.returncode != 0) == refused
+    assert ("refused" in done.stderr) == refused

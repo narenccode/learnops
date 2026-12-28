@@ -32,7 +32,9 @@ SUBMODULE = 0o160000
 GUARD = """import os
 import sys
 
-if not os.path.abspath(__file__).startswith("/work/"):
+# Real paths, so that a link under /work cannot reach a script outside it.
+work = os.path.realpath("/work")
+if os.path.commonpath([work, os.path.realpath(__file__)]) != work:
     sys.exit("refused: this test payload runs only inside the sandbox's /work folder")
 """
 
