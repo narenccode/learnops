@@ -157,6 +157,7 @@ Follow [Course Studio](modules/studio/README.md): **Install**, **Configure**, **
 
 ```bash
 python libs/contracts/validate_examples.py                  # contract examples against their schemas
+# The next two print nothing when they succeed; `echo $?` then shows 0
 python scripts/demos/demo_d5_course_input.py --check        # the B1 package validator on the B8.2 sample
 python scripts/demos/demo_d2_course_package_checker.py check testdata/b8-2-sample-course/package --check
 PYTHONPATH=libs python -B modules/video/demo/paths_demo.py  # media paths and lesson manifest
@@ -176,13 +177,27 @@ pip install pre-commit mypy                                    # CI installs the
 SKIP=no-commit-to-branch,gitleaks pre-commit run --all-files   # format, lint, secret check (gitleaks runs in CI)
 python -m mypy libs                                            # types for the shared libraries
 python libs/contracts/validate_examples.py                     # contract examples
-python -m pytest -q                                            # unit, contract and data-set tests
+python -m pytest -q -rs                                        # unit, contract and data-set tests; -rs says why a test was skipped
 python -m pytest -q .github/scripts/tests                     # the CI's own script tests
 pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt   # known vulnerabilities
 ```
 
-Everything above must pass. A test that is skipped is reported with its reason (`-rs`); a skip is not a pass.
-The Studio database tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database; otherwise they are skipped and reported. Studio's front-end checks and its `/health` check are in the module README under **Check**.
+Everything above must pass. A skip is not a pass.
+
+**Database tests.** They run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database; otherwise they
+are skipped. With Docker, this runs them as the CI `database` job does, against a throwaway database that accepts
+connections without a password, from this computer only:
+
+```bash
+docker run -d --rm --name learnops-testdb -e POSTGRES_DB=learnops_test \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:16
+until docker exec learnops-testdb pg_isready -h 127.0.0.1 -U postgres -d learnops_test; do sleep 1; done
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/learnops_test \
+  python -m pytest -q -rs $(grep -rlE TEST_DATABASE_URL --include='test_*.py' libs modules)
+docker stop learnops-testdb                                    # removes the database and its data
+```
+
+Studio's front-end checks and its `/health` check are in the module README under **Check**.
 Security records: [Release 2](docs/release-2/security-review-studio.md), [Release 1](docs/releases/r1-security-review.md), [Release 0](docs/release-0/security-review.md).
 
 ## Undo
@@ -195,8 +210,16 @@ Security records: [Release 2](docs/release-2/security-review-studio.md), [Releas
   tool registration on Moodle's own screens.
 - **Studio command line:** delete the file or folder you wrote with `--output`. A real `studio build` also has `studio build --undo <build id>`, which deletes the record and the stored file.
 - **Studio pages:** `docker compose stop studio-web studio-worker`. `docker compose down` keeps the volume `studio-packages`; `down -v` **deletes every package file**. `PYTHONPATH=libs python -m db_migrate down studio` undoes the newest Studio migration, and the last one **deletes every package, version and build row**: back up the database first (module README, **Database**). Remove the tool registration on Moodle's own screens and delete any test course you restored.
-- **This folder:** `deactivate; rm -rf .venv .r1-demo`, delete `.env`, and remove generated files (`__pycache__`,
-  `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, a `processed-lessons/` folder, a downloaded `*.mbz`).
+- **This folder:** the commands below remove the virtual environment, the downloads and the generated files. Delete
+  `.env` yourself if you made one.
+
+  ```bash
+  deactivate
+  rm -rf .venv .r1-demo processed-lessons .pytest_cache .mypy_cache .ruff_cache
+  find . -name __pycache__ -type d -prune -exec rm -rf {} +
+  rm -f testdata/b8-1-template-course/*.mbz
+  ```
+
 - `checker check` and `checker diff` only read files, so they need no undo. Never rewrite `main`.
 
 ## Where things are
