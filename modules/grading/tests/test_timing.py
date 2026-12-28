@@ -125,8 +125,8 @@ def test_the_median_not_the_mean_decides(tmp_path: Path) -> None:
     """One slow manual submission must not change the median manual time."""
     lines = []
     for index, manual in enumerate([10, 10, 10, 60]):
-        lines.append(row(f"s{index}", "manual", 1 + index % 2, manual))
-        lines.append(row(f"s{index}", "assisted", 2 - index % 2, 4))
+        lines.append(row(f"s{index:03d}", "manual", 1 + index % 2, manual))
+        lines.append(row(f"s{index:03d}", "assisted", 2 - index % 2, 4))
     rows, _ = read_sheet(sheet(tmp_path, *lines))
     result = figures(rows, pair_rows(rows)[0])
     assert result.manual_median == 600
@@ -154,8 +154,8 @@ def test_machine_time_is_reported_separately_and_not_counted(tmp_path: Path) -> 
 def test_an_unbalanced_order_is_flagged(tmp_path: Path) -> None:
     lines = []
     for index in range(4):
-        lines.append(row(f"s{index}", "manual", 1, 10))
-        lines.append(row(f"s{index}", "assisted", 2, 4))
+        lines.append(row(f"s{index:03d}", "manual", 1, 10))
+        lines.append(row(f"s{index:03d}", "assisted", 2, 4))
     code, out, _ = run([str(sheet(tmp_path, *lines))])
     assert code == 0 and "Not counterbalanced" in out
 
@@ -191,41 +191,41 @@ GOOD = "2026-12-28T10:00:00,2026-12-28T10:05:00"
 @pytest.mark.parametrize(
     ("bad_line", "why"),
     [
-        (f"mentor-01,s1,manual,3,1,valid,,,{GOOD},0,0,", "session must be 1 or 2"),
-        (f"mentor-01,s1,both,1,1,valid,,,{GOOD},0,0,", "mode must be"),
-        ("mentor-01,s1,manual,1,1,valid,,,10:00,10:05,0,0,", "ISO 8601"),
+        (f"mentor-01,s001,manual,3,1,valid,,,{GOOD},0,0,", "session must be 1 or 2"),
+        (f"mentor-01,s001,both,1,1,valid,,,{GOOD},0,0,", "mode must be"),
+        ("mentor-01,s001,manual,1,1,valid,,,10:00,10:05,0,0,", "ISO 8601"),
         (
-            "mentor-01,s1,manual,1,1,valid,,,2026-12-28T10:05:00,2026-12-28T10:00:00,0,0,",
+            "mentor-01,s001,manual,1,1,valid,,,2026-12-28T10:05:00,2026-12-28T10:00:00,0,0,",
             "end must be after start",
         ),
         (
-            f"mentor-01,s1,manual,1,1,valid,,,{GOOD},2,100,",
+            f"mentor-01,s001,manual,1,1,valid,,,{GOOD},2,100,",
             "must add up to at least 180",
         ),
-        (f"mentor-01,s1,manual,1,1,valid,,,{GOOD},1,300,", "nothing was worked"),
-        (f"mentor-01,s1,manual,1,1,valid,,,{GOOD},x,0,", "idle_gaps must be"),
-        (f"mentor-01,s1,manual,1,1,valid,,,{GOOD},0,0,-4", "machine_seconds"),
-        (f",s1,manual,1,1,valid,,,{GOOD},0,0,", "must not be empty"),
+        (f"mentor-01,s001,manual,1,1,valid,,,{GOOD},1,300,", "nothing was worked"),
+        (f"mentor-01,s001,manual,1,1,valid,,,{GOOD},x,0,", "idle_gaps must be"),
+        (f"mentor-01,s001,manual,1,1,valid,,,{GOOD},0,0,-4", "machine_seconds"),
+        (f",s001,manual,1,1,valid,,,{GOOD},0,0,", "must not be empty"),
         (
-            "mentor-01,s1,manual,1,1,valid,,,2026-12-28T10:00:00,2026-12-28T10:05:00Z,0,0,",
+            "mentor-01,s001,manual,1,1,valid,,,2026-12-28T10:00:00,2026-12-28T10:05:00Z,0,0,",
             "time zone",
         ),
-        (f"mentor-01,s1,manual,1,0,valid,,,{GOOD},0,0,", "attempt must be"),
-        (f"mentor-01,s1,manual,1,x,valid,,,{GOOD},0,0,", "attempt must be"),
-        (f"mentor-01,s1,manual,1,1,maybe,,,{GOOD},0,0,", "status must be"),
-        (f"mentor-01,s1,manual,1,1,valid,tool-failed,,{GOOD},0,0,", "no reason"),
-        (f"mentor-01,s1,manual,1,1,valid,,peer-01,{GOOD},0,0,", "no reason"),
-        (f"mentor-01,s1,manual,1,1,invalid,,peer-01,{GOOD},0,0,", "needs a reason"),
+        (f"mentor-01,s001,manual,1,0,valid,,,{GOOD},0,0,", "attempt must be"),
+        (f"mentor-01,s001,manual,1,x,valid,,,{GOOD},0,0,", "attempt must be"),
+        (f"mentor-01,s001,manual,1,1,maybe,,,{GOOD},0,0,", "status must be"),
+        (f"mentor-01,s001,manual,1,1,valid,tool-failed,,{GOOD},0,0,", "no reason"),
+        (f"mentor-01,s001,manual,1,1,valid,,peer-01,{GOOD},0,0,", "no reason"),
+        (f"mentor-01,s001,manual,1,1,invalid,,peer-01,{GOOD},0,0,", "needs a reason"),
         (
-            f"mentor-01,s1,manual,1,1,invalid,too-slow,peer-01,{GOOD},0,0,",
+            f"mentor-01,s001,manual,1,1,invalid,too-slow,peer-01,{GOOD},0,0,",
             "needs a reason",
         ),
         (
-            f"mentor-01,s1,manual,1,1,invalid,tool-failed,,{GOOD},0,0,",
+            f"mentor-01,s001,manual,1,1,invalid,tool-failed,,{GOOD},0,0,",
             "needs authorised_by",
         ),
         (
-            f"mentor-01,s1,manual,1,1,invalid,tool-failed,mentor-01,{GOOD},0,0,",
+            f"mentor-01,s001,manual,1,1,invalid,tool-failed,mentor-01,{GOOD},0,0,",
             "must not be the mentor",
         ),
     ],
@@ -234,7 +234,7 @@ def test_each_bad_row_is_named_by_line_and_left_out(
     tmp_path: Path, bad_line: str, why: str
 ) -> None:
     path = sheet(
-        tmp_path, row("s9", "manual", 1, 10), row("s9", "assisted", 2, 4), bad_line
+        tmp_path, row("s009", "manual", 1, 10), row("s009", "assisted", 2, 4), bad_line
     )
     rows, problems = read_sheet(path)
     assert len(rows) == 2
@@ -375,12 +375,14 @@ def test_a_bad_plan_is_named_by_line_and_a_missing_one_is_refused(
 ) -> None:
     path = tmp_path / "plan.csv"
     path.write_text(
-        "submission,first\ns1,manual\ns1,assisted\ns2,both\n,manual\n", encoding="utf-8"
+        "submission,first\ns001,manual\ns001,assisted\ns002,both\n,manual\nJane Doe,manual\n",
+        encoding="utf-8",
     )
     plan, problems = read_plan(path)
-    assert plan == {"s1": "manual"} and len(problems) == 3
+    assert plan == {"s001": "manual"} and len(problems) == 4
     assert "already in the plan on line 2" in problems[0]
     assert "first must be" in problems[1] and "must not be empty" in problems[2]
+    assert "must be a B8.4 id" in problems[3]
     path.write_text("a,b\n", encoding="utf-8")
     with pytest.raises(SheetError, match="lacks the column"):
         read_plan(path)
@@ -388,6 +390,133 @@ def test_a_bad_plan_is_named_by_line_and_a_missing_one_is_refused(
         [str(sheet(tmp_path, *balanced_lines())), "--plan", str(tmp_path / "none.csv")]
     )
     assert code == 2 and "could not be read" in err
+
+
+def test_the_counterbalance_is_reported_for_the_assigned_and_the_actual_order_apart(
+    tmp_path: Path,
+) -> None:
+    """The plan alternates (2 and 2), but every submission was in fact done manual first (4 and 0)."""
+    lines = []
+    for index in range(4):
+        lines.append(row(f"s{index:03d}", "manual", 1, 10))
+        lines.append(row(f"s{index:03d}", "assisted", 2, 4))
+    plan = balanced_plan(tmp_path)
+    rows, _ = read_sheet(sheet(tmp_path, *lines))
+    result = figures(rows, pair_rows(rows, read_plan(plan)[0])[0])
+    assert result.assigned_counterbalanced is True and result.counterbalanced is False
+    out = run([str(sheet(tmp_path, *lines)), "--plan", str(plan)])[1]
+    assert (
+        "Counterbalanced (assigned order): 2 submissions manual first, 2 assisted first"
+        in out
+    )
+    assert (
+        "Not counterbalanced** (actual order): 4 submissions manual first, 0 assisted first"
+        in out
+    )
+
+
+def test_without_a_plan_only_the_actual_counterbalance_is_reported(
+    tmp_path: Path,
+) -> None:
+    out = run([str(sheet(tmp_path, *balanced_lines()))])[1]
+    assert "(actual order)" in out and "(assigned order)" not in out
+
+
+def test_the_result_is_also_shown_without_the_pairs_that_include_a_rerun(
+    tmp_path: Path,
+) -> None:
+    lines = [
+        row("s000", "manual", 1, 10),
+        row("s000", "assisted", 2, 4),  # no rerun: a 60 % reduction
+        row("s001", "manual", 1, 10),
+        invalid("s001", "assisted", 2, 1.5),
+        row("s001", "assisted", 2, 8, attempt=2, time="10:20:00"),  # a rerun: 20 %
+    ]
+    rows, _ = read_sheet(sheet(tmp_path, *lines))
+    result = figures(rows, pair_rows(rows)[0])
+    assert result.rerun_pairs == 1
+    assert result.reduction_without_rerun == pytest.approx(0.6)
+    out = run([str(sheet(tmp_path, *lines))])[1]
+    assert "1 submission(s) include a rerun. Reduction without them: 60 % over 1" in out
+
+
+def test_when_every_pair_includes_a_rerun_there_is_no_result_without_them(
+    tmp_path: Path,
+) -> None:
+    lines = [
+        row("s001", "manual", 1, 10),
+        invalid("s001", "assisted", 2, 1.5),
+        row("s001", "assisted", 2, 4, attempt=2, time="10:20:00"),
+    ]
+    assert messages.TIMING_RERUN_NONE_LEFT in run([str(sheet(tmp_path, *lines))])[1]
+
+
+def test_a_dropped_row_stops_the_figures_but_an_unknown_column_does_not(
+    tmp_path: Path,
+) -> None:
+    """A malformed invalid attempt would otherwise vanish from the exposure and invalid-attempt counts."""
+    bad = f"mentor-01,s001,assisted,2,1,invalid,,peer-01,{GOOD},0,0,"  # no reason
+    lines = [*balanced_lines(), bad]
+    code, out, err = run([str(sheet(tmp_path, *lines))])
+    assert code == 1 and out == ""
+    assert "Line 10" in err and messages.TIMING_BAD_ROWS in err
+    assert run([str(sheet(tmp_path, *lines)), "--check"])[0] == 1
+    # an unknown column is only a warning for the figures
+    path = tmp_path / "extra.csv"
+    path.write_text(
+        HEADER + ",notes\n" + "".join(f"{line},\n" for line in balanced_lines()),
+        encoding="utf-8",
+    )
+    assert run([str(path)])[0] == 0
+
+
+def test_a_bad_line_in_the_plan_also_stops_the_figures(tmp_path: Path) -> None:
+    plan = tmp_path / "plan.csv"
+    plan.write_text("submission,first\ns000,sideways\n", encoding="utf-8")
+    code, out, err = run([str(sheet(tmp_path, *balanced_lines())), "--plan", str(plan)])
+    assert code == 1 and out == "" and "Plan line 2" in err
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        (f"Jane Doe,s001,manual,1,1,valid,,,{GOOD},0,0,", "mentor must be a label"),
+        (f"Mentor-01,s001,manual,1,1,valid,,,{GOOD},0,0,", "mentor must be a label"),
+        (f"mentor-01,the essay,manual,1,1,valid,,,{GOOD},0,0,", "must be a B8.4 id"),
+        (f"mentor-01,s01,manual,1,1,valid,,,{GOOD},0,0,", "must be a B8.4 id"),
+        (
+            f"mentor-01,s001,manual,1,1,invalid,tool-failed,Dr Smith,{GOOD},0,0,",
+            "authorised_by must be a label",
+        ),
+    ],
+)
+def test_names_and_text_cannot_be_written_as_identifiers(
+    tmp_path: Path, line: str, why: str
+) -> None:
+    path = tmp_path / "ids.csv"
+    path.write_text(
+        "\n".join([HEADER, row("s000", "manual", 1, 10), line]) + "\n",
+        encoding="utf-8",
+    )
+    rows, problems = read_sheet(path)
+    assert len(rows) == 1 and any(why in problem for problem in problems)
+
+
+def test_the_gap_between_the_assigned_orders_is_given_in_percentage_points(
+    tmp_path: Path,
+) -> None:
+    lines = [
+        row("s000", "manual", 1, 10),  # planned manual first: 60 %
+        row("s000", "assisted", 2, 4),
+        row("s001", "manual", 2, 10),  # planned assisted first: 40 %
+        row("s001", "assisted", 1, 6),
+    ]
+    plan = plan_file(tmp_path, ("s000", "manual"), ("s001", "assisted"))
+    rows, _ = read_sheet(sheet(tmp_path, *lines))
+    result = figures(rows, pair_rows(rows, read_plan(plan)[0])[0])
+    assert result.assigned_gap_points == pytest.approx(20)
+    out = run([str(sheet(tmp_path, *lines)), "--plan", str(plan)])[1]
+    assert "Gap between the assigned orders: 20 percentage points" in out
 
 
 def test_an_earlier_invalid_attempt_is_an_exposure_shown_with_and_without(
@@ -480,7 +609,7 @@ def test_check_lists_every_problem_and_exits_one(tmp_path: Path) -> None:
     lines = [
         row("s001", "manual", 1, 10),
         row("s001", "assisted", 2, 4),
-        "mentor-01,s2,x,1,1,valid,,,a,b,0,0,",
+        "mentor-01,s002,x,1,1,valid,,,a,b,0,0,",
     ]
     code, out, err = run([str(sheet(tmp_path, *lines)), "--check"])
     assert code == 1 and out == "" and "Line 4" in err

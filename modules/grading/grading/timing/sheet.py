@@ -12,6 +12,7 @@ The plan (the assigned order) is a second, small file: `submission,first`, writt
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -53,6 +54,9 @@ IDLE_GAP_SECONDS: Final = (
     180  # Q46: a gap over 3 minutes between events is not working time
 )
 MAX_SHEET_BYTES: Final = 1_000_000
+# Labels and ids only: the sheet must never hold a name or text from a submission (protocol, section 4).
+LABEL: Final = re.compile(r"[a-z][a-z0-9-]{0,31}")
+SUBMISSION_ID: Final = re.compile(r"s\d{3}")
 
 
 class SheetError(Exception):
@@ -112,6 +116,8 @@ def _attempt_rules(
             bad(messages.TIMING_WHY_AUTHORISER)
         elif authorised_by == mentor:
             bad(messages.TIMING_WHY_SELF_AUTHORISED)
+        elif not LABEL.fullmatch(authorised_by):
+            bad(messages.TIMING_WHY_LABEL.format(field="authorised_by"))
     return status, reason, authorised_by, attempt
 
 
@@ -135,6 +141,11 @@ def _parse_row(line: int, raw: dict[str, str]) -> tuple[Row | None, list[str]]:
     mode = (raw.get("mode") or "").strip().lower()
     if not mentor or not submission:
         bad(messages.TIMING_WHY_EMPTY_LABEL)
+    else:
+        if not LABEL.fullmatch(mentor):
+            bad(messages.TIMING_WHY_LABEL.format(field="mentor"))
+        if not SUBMISSION_ID.fullmatch(submission):
+            bad(messages.TIMING_WHY_SUBMISSION)
     if mode not in MODES:
         bad(messages.TIMING_WHY_MODE)
     session_text = (raw.get("session") or "").strip()
@@ -209,8 +220,17 @@ def _read_text(path: Path) -> str:
         raise SheetError(messages.TIMING_SHEET_NOT_TEXT.format(path=path)) from error
 
 
-def read_sheet(path: Path) -> tuple[list[Row], list[str]]:
-    """The valid rows and every problem found; raises SheetError when the file cannot be used."""
+@dataclass(frozen=True)
+class Sheet:
+    rows: list[Row]
+    row_problems: list[
+        str
+    ]  # a row that was dropped: the figures would change, so they are not printed
+    warnings: list[str]  # an unknown column: ignored and reported
+
+
+def read_sheet_full(path: Path) -> Sheet:
+    """The valid rows, the problems of the rows left out, and the warnings; raises SheetError when the file cannot be used."""
     text = _read_text(path)
     reader = csv.DictReader(text.splitlines())
     header = tuple(reader.fieldnames or ())
@@ -226,21 +246,28 @@ def read_sheet(path: Path) -> tuple[list[Row], list[str]]:
             messages.TIMING_SHEET_COLUMNS.format(missing=", ".join(missing))
         )
     rows: list[Row] = []
-    problems: list[str] = []
-    if unknown:
-        problems.append(
-            messages.TIMING_UNKNOWN_COLUMNS.format(names=", ".join(unknown))
-        )
+    row_problems: list[str] = []
+    warnings = (
+        [messages.TIMING_UNKNOWN_COLUMNS.format(names=", ".join(unknown))]
+        if unknown
+        else []
+    )
     for line, raw in enumerate(reader, start=2):
-        row, row_problems = _parse_row(
+        row, problems = _parse_row(
             line, {k: v for k, v in raw.items() if isinstance(k, str)}
         )
-        problems.extend(row_problems)
+        row_problems.extend(problems)
         if row is not None:
             rows.append(row)
-    if not rows and not problems:
+    if not rows and not row_problems and not warnings:
         raise SheetError(messages.TIMING_SHEET_EMPTY.format(path=path))
-    return rows, problems
+    return Sheet(rows, row_problems, warnings)
+
+
+def read_sheet(path: Path) -> tuple[list[Row], list[str]]:
+    """The valid rows and every problem and warning found (the warnings first)."""
+    sheet = read_sheet_full(path)
+    return sheet.rows, [*sheet.warnings, *sheet.row_problems]
 
 
 def read_plan(path: Path) -> tuple[dict[str, str], list[str]]:
@@ -261,6 +288,8 @@ def read_plan(path: Path) -> tuple[dict[str, str], list[str]]:
         why = ""
         if not submission:
             why = messages.TIMING_PLAN_WHY_EMPTY
+        elif not SUBMISSION_ID.fullmatch(submission):
+            why = messages.TIMING_PLAN_WHY_ID
         elif first not in MODES:
             why = messages.TIMING_PLAN_WHY_FIRST
         elif submission in plan:

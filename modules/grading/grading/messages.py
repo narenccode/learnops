@@ -731,6 +731,10 @@ TIMING_UNKNOWN_COLUMNS: Final = "The sheet has unknown column(s): {names}. They 
 TIMING_ROW_PROBLEM: Final = "Line {line}: {why} The row is left out."
 TIMING_WHY_EMPTY_LABEL: Final = "mentor and submission must not be empty."
 TIMING_WHY_MODE: Final = "mode must be `manual` or `assisted`."
+TIMING_WHY_LABEL: Final = "{field} must be a label such as mentor-01 or peer-01 (lower-case letters, digits and -, at most 32), never a name."
+TIMING_WHY_SUBMISSION: Final = (
+    "submission must be a B8.4 id such as s001, never text from a submission."
+)
 TIMING_WHY_SESSION: Final = "session must be 1 or 2."
 TIMING_WHY_ATTEMPT: Final = "attempt must be a whole number from 1."
 TIMING_WHY_STATUS: Final = "status must be `valid` or `invalid`."
@@ -765,6 +769,7 @@ TIMING_SAME_START: Final = "{submission} has the same start time in both modes. 
 TIMING_NOT_IN_PLAN: Final = (
     "{submission} is not in the plan. It is left out: its assigned order is not known."
 )
+TIMING_BAD_ROWS: Final = "No figures are printed while a row or plan line is wrong, because a dropped row would change them. Fix the lines above (`--check` lists them) and run again."
 TIMING_NO_PAIRS: Final = "No submission has both a valid manual and a valid assisted attempt, so there is nothing to compare. Add the missing rows."
 TIMING_CHECK_OK: Final = "ok: {rows} rows, {pairs} submissions with both times."
 TIMING_OUT_EXISTS: Final = "{path} already exists and is not overwritten. Choose a new --out file or delete the old one."
@@ -786,11 +791,12 @@ TIMING_INTERVAL_BELOW_TARGET: Final = (
 )
 TIMING_NO_INTERVAL: Final = "No interval: it needs at least two submissions."
 TIMING_BALANCED: Final = (
-    "Counterbalanced: {m} submissions manual first, {a} assisted first."
+    "Counterbalanced ({kind} order): {m} submissions manual first, {a} assisted first."
 )
-TIMING_NOT_BALANCED: Final = "**Not counterbalanced:** {m} submissions manual first, {a} assisted first. The protocol asks for half each; the order can favour one mode."
+TIMING_NOT_BALANCED: Final = "**Not counterbalanced** ({kind} order): {m} submissions manual first, {a} assisted first. The protocol asks for half each; the order can favour one mode."
 TIMING_BY_ORDER: Final = "Reduction by actual order (a check), {order}: {reduction} over {count} submissions."
 TIMING_BY_ASSIGNED: Final = "Reduction by assigned order (the main result), {order}: {reduction} over {count} submissions."
+TIMING_GAP: Final = "Gap between the assigned orders: {points} percentage points (manual first minus assisted first). Read the pooled figure with this gap in view."
 TIMING_NO_PLAN: Final = "No plan was given (--plan), so the assigned order is not known; only the actual order is shown."
 TIMING_DIFFERING: Final = "Assigned and actual order differ for: {names}."
 TIMING_SAME_ORDER: Final = (
@@ -804,7 +810,13 @@ TIMING_EXPOSURE_NONE_LEFT: Final = (
     "Every submission had one, so there is nothing to compare without them."
 )
 TIMING_NO_EXPOSURE: Final = "No submission had an earlier invalid attempt."
-TIMING_RERUNS: Final = "{count} submission(s) include a rerun."
+TIMING_RERUNS: Final = "{count} submission(s) include a rerun. {without}"
+TIMING_RERUN_WITHOUT: Final = (
+    "Reduction without them: {reduction} over {pairs} submissions."
+)
+TIMING_RERUN_NONE_LEFT: Final = (
+    "Every submission had one, so there is nothing to compare without them."
+)
 TIMING_MENTORS: Final = (
     "The same mentor did both modes for {same} submission(s); a different mentor for {different}. A different mentor "
     "adds a difference of speed between people that this design cannot separate from the effect of the assistant."
@@ -822,6 +834,7 @@ TIMING_PLAN_COLUMNS: Final = (
 TIMING_PLAN_EMPTY: Final = "The plan {path} has a header and no rows."
 TIMING_PLAN_PROBLEM: Final = "Plan line {line}: {why} The line is left out."
 TIMING_PLAN_WHY_EMPTY: Final = "submission must not be empty."
+TIMING_PLAN_WHY_ID: Final = "submission must be a B8.4 id such as s001."
 TIMING_PLAN_WHY_FIRST: Final = "first must be `manual` or `assisted`."
 TIMING_PLAN_WHY_DUPLICATE: Final = (
     "{submission} is already in the plan on line {first}."

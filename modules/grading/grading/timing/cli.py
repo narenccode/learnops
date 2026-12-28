@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TextIO
 
 from .. import messages
-from .sheet import SheetError, read_plan, read_sheet
+from .sheet import SheetError, read_plan, read_sheet_full
 from .stats import TARGET_REDUCTION, Figures, figures, pair_rows
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_ERROR = 0, 1, 2
@@ -32,9 +32,23 @@ def _percent(share: float) -> str:
     return f"{share * 100:.0f} %"
 
 
+def _balance_line(kind: str, balanced: bool, manual: int, assisted: int) -> str:
+    template = messages.TIMING_BALANCED if balanced else messages.TIMING_NOT_BALANCED
+    return template.format(kind=kind, m=manual, a=assisted)
+
+
 def _order_lines(f: Figures) -> list[str]:
+    """The assigned order (the plan) is the main result and the actual order is a check; the two are never mixed."""
     lines: list[str] = []
-    if f.plan_given:
+    if f.plan_given and f.assigned_counterbalanced is not None:
+        lines.append(
+            _balance_line(
+                "assigned",
+                f.assigned_counterbalanced,
+                f.assigned_manual_first,
+                f.assigned_assisted_first,
+            )
+        )
         for label, value, count in (
             (
                 "manual first",
@@ -53,8 +67,15 @@ def _order_lines(f: Figures) -> list[str]:
                         order=label, reduction=_percent(value), count=count
                     )
                 )
+        if f.assigned_gap_points is not None:
+            lines.append(
+                messages.TIMING_GAP.format(points=f"{f.assigned_gap_points:.0f}")
+            )
     else:
         lines.append(messages.TIMING_NO_PLAN)
+    lines.append(
+        _balance_line("actual", f.counterbalanced, f.manual_first, f.assisted_first)
+    )
     for label, value, count in (
         ("manual first", f.reduction_manual_first, f.manual_first),
         ("assisted first", f.reduction_assisted_first, f.assisted_first),
@@ -92,7 +113,17 @@ def _attempt_lines(f: Figures) -> list[str]:
     else:
         lines.append(messages.TIMING_NO_EXPOSURE)
     if f.rerun_pairs:
-        lines.append(messages.TIMING_RERUNS.format(count=f.rerun_pairs))
+        without = (
+            messages.TIMING_RERUN_WITHOUT.format(
+                reduction=_percent(f.reduction_without_rerun),
+                pairs=f.pairs - f.rerun_pairs,
+            )
+            if f.reduction_without_rerun is not None
+            else messages.TIMING_RERUN_NONE_LEFT
+        )
+        lines.append(
+            messages.TIMING_RERUNS.format(count=f.rerun_pairs, without=without)
+        )
     lines.append(
         messages.TIMING_MENTORS.format(
             same=f.same_mentor_pairs, different=f.different_mentor_pairs
@@ -135,14 +166,6 @@ def report_text(f: Figures, notes: list[str]) -> str:
             lines.append(messages.TIMING_INTERVAL_BELOW_TARGET)
     else:
         lines.append(messages.TIMING_NO_INTERVAL)
-    if f.counterbalanced:
-        lines.append(
-            messages.TIMING_BALANCED.format(m=f.manual_first, a=f.assisted_first)
-        )
-    else:
-        lines.append(
-            messages.TIMING_NOT_BALANCED.format(m=f.manual_first, a=f.assisted_first)
-        )
     lines += _order_lines(f)
     lines += _attempt_lines(f)
     lines.append(
@@ -184,36 +207,42 @@ def main(
         print(messages.TIMING_OUT_EXISTS.format(path=args.out), file=err)
         return EXIT_ERROR
     try:
-        rows, problems = read_sheet(args.sheet)
+        sheet = read_sheet_full(args.sheet)
     except SheetError as error:
         print(error, file=err)
         return EXIT_ERROR
     plan: dict[str, str] | None = None
+    blocking = list(sheet.row_problems)
     if args.plan is not None:
         try:
             plan, plan_problems = read_plan(args.plan)
         except SheetError as error:
             print(error, file=err)
             return EXIT_ERROR
-        problems = [*problems, *plan_problems]
-    pairs, left_out = pair_rows(rows, plan)
+        blocking += plan_problems
+    pairs, left_out = pair_rows(sheet.rows, plan)
+    notes = [*sheet.warnings, *left_out]
     if args.check:
-        for problem in [*problems, *left_out]:
+        for problem in [*sheet.warnings, *blocking, *left_out]:
             print(problem, file=err)
-        if problems or left_out or not pairs:
+        if sheet.warnings or blocking or left_out or not pairs:
             if not pairs:
                 print(messages.TIMING_NO_PAIRS, file=err)
             return EXIT_PROBLEMS
         print(
-            messages.TIMING_CHECK_OK.format(rows=len(rows), pairs=len(pairs)), file=out
+            messages.TIMING_CHECK_OK.format(rows=len(sheet.rows), pairs=len(pairs)),
+            file=out,
         )
         return EXIT_OK
-    if not pairs:
-        for problem in [*problems, *left_out]:
+    if blocking or not pairs:
+        # A row or plan line that was dropped would change the figures, so none are printed.
+        for problem in [*sheet.warnings, *blocking, *left_out]:
             print(problem, file=err)
-        print(messages.TIMING_NO_PAIRS, file=err)
+        print(
+            messages.TIMING_BAD_ROWS if blocking else messages.TIMING_NO_PAIRS, file=err
+        )
         return EXIT_PROBLEMS
-    text = report_text(figures(rows, pairs), [*problems, *left_out])
+    text = report_text(figures(sheet.rows, pairs), notes)
     print(text, file=out, end="")
     if args.dry_run:
         print(messages.TIMING_DRY_RUN, file=out)

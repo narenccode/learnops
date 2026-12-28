@@ -852,9 +852,10 @@ PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --out r
 - **The sheet (recording sheet v2)** is a CSV with **one row per grading attempt**, valid or not: `mentor`, `submission`, `mode` (`manual` or
   `assisted`), `session` (1 or 2, the sitting), `attempt` (1, 2, ...), `status` (`valid` or `invalid`), `reason` and `authorised_by` (both empty for a
   valid attempt), `start`, `end` (ISO 8601), `idle_gaps`, `idle_seconds`, and optionally `machine_seconds`. An invalid attempt needs one of
-  `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted`, and an `authorised_by` that is not its own mentor. A mentor is a label such as
-  `mentor-01`, never a name; a submission is its B8.4 id. It holds no submission text, and an unknown column is ignored and reported so nobody keeps
-  notes in it. The older nine-column sheet is refused with a message saying what to add.
+  `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted`, and an `authorised_by` that is not its own mentor. `mentor` and
+  `authorised_by` must be labels (`mentor-01`, `peer-01`: lower-case letters, digits and `-`, at most 32), never a name, and `submission` must be a B8.4
+  id such as `s001`; anything else is refused, so the sheet cannot hold a name or text from a submission. An unknown column is ignored and reported so
+  nobody keeps notes in it. The older nine-column sheet is refused with a message saying what to add.
 - **The plan** (`--plan`) is a second small CSV, `submission,first`, written before session 1: the assigned order. Without it the report says the
   assigned order is not known and shows only the actual order.
 - **Active time** is `end` minus `start` minus `idle_seconds`. Each idle gap is a pause of more than 3 minutes (Q46), so `idle_seconds` must be at
@@ -863,12 +864,15 @@ PYTHONPATH=../../libs python -m grading.timing times.csv --plan plan.csv --out r
   submission with two valid attempts in one mode, with no valid attempt in a mode, with times both with and without a time zone, with the same start
   in both modes, or missing from the plan is left out and named.
 - **Order:** the actual order is which valid attempt started first, read from `start`, not from `session`. The assigned order is the plan. The report
-  gives the reduction by assigned order as the main result, by actual order as a check, and names the submissions where the two differ.
+  gives the counterbalance and the reduction by assigned order as the main result, and the same by actual order as a check, never mixed. It gives the
+  gap between the two assigned-order reductions in percentage points, and names the submissions where the assigned and actual order differ.
+- **A wrong row stops the figures:** a row or plan line that is dropped (a malformed invalid attempt, a bad label) would change the exposure and
+  invalid-attempt counts, so no figures are printed until it is fixed (`--check` lists them, exit 1). An unknown column is only a warning.
 - **Pass rule:** the median assisted time is at least 50 % below the median manual time, on the **same submissions**. The report also shows a 95 %
   interval (the submissions resampled with a fixed seed, so the same sheet gives the same interval) and whether the order was counterbalanced (the
-  numbers done manual first and assisted first differ by at most one; by the plan when there is one). It counts the submissions with an earlier
-  invalid attempt (an exposure the plan did not count on) and shows the reduction without them, counts the reruns, and says how many pairs had the
-  same mentor in both modes. The interval is wide with few submissions, and the report says when it reaches below the target.
+  numbers done manual first and assisted first differ by at most one). It counts the submissions with an earlier
+  invalid attempt (an exposure the plan did not count on) and shows the reduction without them, counts the reruns and shows the reduction without the
+  pairs that include one, and says how many pairs had the same mentor in both modes. The interval is wide with few submissions, and the report says when it reaches below the target.
 - **No contact:** it reads the sheet and the plan and writes at most `--out` (never overwriting). It does not call Moodle, the database or a model, and
   it logs nothing. Exit **0** done, **1** `--check` found a problem or nothing could be paired, **2** a file cannot be used.
 - **Not built:** the tool does not record when a mentor opens a submission in the review view; the assisted start comes from the mentor's

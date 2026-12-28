@@ -49,7 +49,7 @@ class Figures:
     interval: tuple[float, float] | None
     manual_first: int  # the actual order
     assisted_first: int
-    counterbalanced: bool
+    counterbalanced: bool  # by the actual order
     reduction_manual_first: float | None  # by actual order
     reduction_assisted_first: float | None
     idle_gaps: int
@@ -62,10 +62,15 @@ class Figures:
     assigned_assisted_first: int
     reduction_assigned_manual_first: float | None
     reduction_assigned_assisted_first: float | None
+    assigned_counterbalanced: bool | None  # by the plan; None without one
+    assigned_gap_points: (
+        float | None
+    )  # manual-first minus assisted-first reduction, in percentage points
     differing: tuple[str, ...]  # submissions whose assigned and actual order differ
     exposed_pairs: int
     reduction_without_exposed: float | None
     rerun_pairs: int
+    reduction_without_rerun: float | None
     same_mentor_pairs: int
     different_mentor_pairs: int
     invalid: tuple[Invalid, ...]
@@ -185,9 +190,14 @@ def figures(rows: list[Row], pairs: list[Pair]) -> Figures:
         if r.mode == "assisted" and r.machine_seconds is not None
     ]
     reduction = _reduction(pairs)
-    # The counterbalance is a property of the plan when there is one, otherwise of what was done.
-    first_count = len(assigned_manual) if plan_given else len(manual_first)
-    second_count = len(assigned_assisted) if plan_given else len(assisted_first)
+    assigned_manual_reduction = _reduction_or_none(assigned_manual)
+    assigned_assisted_reduction = _reduction_or_none(assigned_assisted)
+    gap = (
+        (assigned_manual_reduction - assigned_assisted_reduction) * 100
+        if assigned_manual_reduction is not None
+        and assigned_assisted_reduction is not None
+        else None
+    )
     exposed = [p for p in pairs if p.exposed]
     return Figures(
         pairs=len(pairs),
@@ -197,7 +207,7 @@ def figures(rows: list[Row], pairs: list[Pair]) -> Figures:
         interval=_interval(pairs),
         manual_first=len(manual_first),
         assisted_first=len(assisted_first),
-        counterbalanced=abs(first_count - second_count) <= 1,
+        counterbalanced=abs(len(manual_first) - len(assisted_first)) <= 1,
         reduction_manual_first=_reduction_or_none(manual_first),
         reduction_assisted_first=_reduction_or_none(assisted_first),
         idle_gaps=sum(r.idle_gaps for r in counted),
@@ -208,8 +218,14 @@ def figures(rows: list[Row], pairs: list[Pair]) -> Figures:
         plan_given=plan_given,
         assigned_manual_first=len(assigned_manual),
         assigned_assisted_first=len(assigned_assisted),
-        reduction_assigned_manual_first=_reduction_or_none(assigned_manual),
-        reduction_assigned_assisted_first=_reduction_or_none(assigned_assisted),
+        reduction_assigned_manual_first=assigned_manual_reduction,
+        reduction_assigned_assisted_first=assigned_assisted_reduction,
+        assigned_counterbalanced=(
+            abs(len(assigned_manual) - len(assigned_assisted)) <= 1
+            if plan_given
+            else None
+        ),
+        assigned_gap_points=gap,
         differing=tuple(
             p.submission for p in pairs if p.assigned and p.assigned != p.first
         ),
@@ -218,6 +234,7 @@ def figures(rows: list[Row], pairs: list[Pair]) -> Figures:
             [p for p in pairs if not p.exposed]
         ),
         rerun_pairs=sum(1 for p in pairs if p.rerun),
+        reduction_without_rerun=_reduction_or_none([p for p in pairs if not p.rerun]),
         same_mentor_pairs=sum(1 for p in pairs if p.same_mentor),
         different_mentor_pairs=sum(1 for p in pairs if not p.same_mentor),
         invalid=tuple(
