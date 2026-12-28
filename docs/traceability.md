@@ -1221,7 +1221,7 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
 **Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the normalisation rules and the WER target are not decided, and ADR 0002 (T8) is not approved.
+the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; its spoken-form conventions are **still to be confirmed** by the owner and the peer.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -1232,12 +1232,14 @@ the normalisation rules and the WER target are not decided, and ADR 0002 (T8) is
 | B5.4 JSON transcripts are read in order of `start`; an empty hypothesis is all deletions with a warning; an empty reference is refused | PRD B5.4 | `test_out_of_order_segments_are_sorted_by_start`, `test_segments_need_numeric_start_and_string_text`, `test_an_empty_hypothesis_is_all_deletions_with_a_warning`, `test_an_empty_reference_is_still_refused`, `test_cli_shows_the_empty_hypothesis_warning` |
 | The report escapes pipe characters and newlines in table cells; the CLI prints a message, not a traceback, when no reference words remain | UI-05 | `test_report_escapes_table_cells`, `test_cli_prints_a_message_not_a_traceback_when_a_normaliser_empties_the_reference` |
 | Reports say synthetic or official, and keep target and acceptance PENDING | G-6, App-C 7 | `test_a_valid_synthetic_run_loads_and_reports` |
+| `official-v1` normalises both sides alike; a digit form the conventions do not name is left as written | ADR 0002 section 7.7 | `test_official_v1_conventions`, `test_other_digit_forms_are_left_as_written`, `test_both_sides_are_normalised_alike` |
+| The report lists left-over digit forms with the errors they cause, gives a repeatable 95% interval over lectures, and names what it did not compute | ADR 0002 sections 7.3 and 7.7 | `test_errors_caused_by_leftover_forms_are_counted_apart`, `test_interval_is_repeatable_and_holds_the_pooled_wer`, `test_interval_needs_two_lectures`, `test_report_states_what_was_and_was_not_computed` |
 
 ### Not verified
 
 - Any speech model's accuracy; the synthetic tests use made-up text only.
 - That an approval cited in an official run exists (a reviewer checks it).
-- Text normalisation, confidence intervals, timing accuracy and speed: not decided, not built.
+- The Whisper-normaliser figure, WER with and without domain terms, timing accuracy and speed: not built.
 
 ## Video lesson processor demo (`modules/video/demo/lesson_processor`), partial and local only
 
@@ -1598,8 +1600,9 @@ agreement ([review](https://github.com/narenccode/learnops/pull/324#issuecomment
 |---|---|---|
 | Chapters come from the transcript through the model interface and are written as `[{start, end, title}]` only; the output says it is an AI draft | FR-V-05, B5.1, B6.2, C-09 | `modules/video/tests/chapters/test_chapters_step.py`: `test_writes_valid_chapters_as_a_draft` |
 | Contract test of the `video_chapters` call shape: the task is registered once under that name; a fake-provider run through the step writes a `chapters.json` that matches `contracts/chapters.v1.schema.json` itself. The call shape is **decided by owner and peer** (below) | FR-V-05, B5.1, B6.2 | `modules/video/tests/chapters/test_chapters_contract.py`: `test_video_chapters_is_registered_once_under_its_name`, `test_the_written_file_matches_the_chapters_contract` |
-| A transcript whose estimated size is over `VIDEO_CHAPTERS_INPUT_BUDGET` (default 20000; empty means default; under 500 or not a whole number is refused in words) is sent as equal time blocks with their first 30 words, in order, without overlap, deterministic; one that fits is sent unchanged; `--dry-run` says "condensed"; the worker passes the variable | FR-V-05, G-7, UI-05 | `modules/video/tests/chapters/test_chapters_condense.py` (all tests), `test_video_compose_model.py` |
+| A transcript whose estimated size is over `VIDEO_CHAPTERS_INPUT_BUDGET` (default 4000; empty means default; under 500 or not a whole number is refused in words) is sent as equal time blocks with their first 30 words, in order, without overlap, deterministic; one that fits is sent unchanged; `--dry-run` says "condensed"; the worker passes the variable | FR-V-05, G-7, UI-05 | `modules/video/tests/chapters/test_chapters_condense.py` (all tests), `test_video_compose_model.py` |
 | The same for the summary call: over `VIDEO_SUMMARY_INPUT_BUDGET` (default 20000) the transcript is condensed to time blocks; its own setting is not read by the chapters step; the worker passes each setting to its own step only; the dry-run says "condensed" | FR-V-06, G-7, UI-05 | `modules/video/tests/summary/test_summary_condense.py` (all tests), `test_video_compose_model.py` |
+| Without `--duration-s`, no chapter ends after the shorter of the transcript's length and the length of `720p.mp4`, so a lecture whose sound runs a little past the picture still gets `lesson.json`; an unreadable video leaves the transcript's length | FR-V-05, B6.2 | `test_the_video_length_limits_the_chapters` |
 | Segments are sorted by `start`, blank ones left out, no word timings sent | B5.4 | `test_segments_are_sorted_and_blank_ones_left_out_before_sending` |
 | An empty, missing or invalid transcript stops the step before any model call | FR-V-05, B5.4, UI-05 | `test_a_transcript_without_speech_stops_before_any_model_call`, `test_a_bad_transcript_stops_before_any_model_call`, `test_a_missing_transcript_is_an_error` |
 | Chapters that break the B6.2 rules, end past the video length or are an empty list: one more run, then a clear error; nothing written, old file kept | B5.2, B6.2 | `test_broken_chapter_rules_get_one_more_run`, `test_broken_rules_twice_is_a_clear_error_and_the_old_file_stays`, `test_duration_option_is_the_limit_instead_of_the_transcript` |
@@ -2431,6 +2434,13 @@ Data routes only; no page yet. Fake gateway and store in the route tests; `test_
 | A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
 | Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
 
+## Video pages: wording and phone width (`modules/video/frontend/`), UI-02, FR-V-13, Release 3
+
+| Rule | PRD | Test(s) in `modules/video/frontend/src/` |
+|---|---|---|
+| The approved message does not say learners see chapters: the pasted snippet is a video with captions | FR-V-13 | `pageFixes.test.ts` |
+| "Open" and "Retry" in the lesson list are not broken inside a word on a narrow screen (the test reads the style rule; the layout was looked at in a headless browser at 375 and 683 px) | UI-02 | `pageFixes.test.ts` |
+
 ## Video embed snippet (`modules/video/video/snippet/`), FR-V-13 (part), Release 3
 
 No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.
@@ -2717,29 +2727,30 @@ Routes tested with a fake gateway and fake review, and the service on PostgreSQL
 
 ## Video: requirement, tests, demonstration step and Bloom level (E4), Release 3
 
-One row per Video requirement, as on `main` `60a02d9`; the sections above give the rule-by-rule tests. "Demo" is
+One row per Video requirement, as on `main` `c1aa83e5`; the sections above give the rule-by-rule tests. "Demo" is
 the step of PRD §E5. The PRD gives Bloom levels by topic (C4.12), not by requirement, so the levels here are
 **PROPOSED**. FR-V-10 follows the C4.12 topic "upload" (L3), FR-V-12 "processing pipeline" (L6) and FR-V-15
-"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the release tag (E4). Nothing here is verified with a
-real ffmpeg, model, BigBlueButton or Moodle.
+"processing pipeline" at Develop (L3): C4.12 names none of the three. A requirement with no test on `main` blocks the
+release tag (E4). The tests use fakes for ffmpeg, the models, BigBlueButton and Moodle unless stated; what was run on the
+lab is in `docs/releases/r3.md`. Paths are under `modules/video/tests/`.
 
 | Requirement | Tests on `main` | Demo step | Bloom level (PROPOSED) |
 |---|---|---|---|
-| FR-V-01 resumable upload | `uploads/` (checks, hooks, proxy check; a real `tusd` is not run); **no upload page** | E5 step 3 | Design (L6), Evaluate (L5) |
-| FR-V-02 course, module, lesson | `lessons/` (names, create, `POST /lessons`); **no upload form** | E5 step 3 | Develop (L3) |
-| FR-V-03 transcode, poster | `transcode/` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-04 transcript, captions | `captions/` (fake speech provider) | E5 step 3 | Develop (L3), Evaluate (L5) |
-| FR-V-05 chapters | `chapters/`, `title_edits/test_title_edits.py`; **no edit route** | E5 step 3 | Develop (L3) |
-| FR-V-06 summary | `summary/test_summary_step.py` (fake model) | none | Survey (L2) |
-| FR-V-07 slide index | `slides/test_slides_step.py` (fake ffmpeg) | E5 step 3 | Develop (L3) |
-| FR-V-08 `lesson.json` last | `manifest/test_manifest_step.py` | E5 step 3 | Design (L6) |
-| FR-V-09 BigBlueButton intake | `bbb/` (#384; **not on `main` yet**) | E5 step 3 | Integrate (L3) |
-| FR-V-10 status page, retry | `jobs/`, `status/`; **no page** | E5 step 3 | Develop (L3) |
-| FR-V-11 re-process | `reprocess/`, `approval/`; **no route** | none | Develop (L3) |
-| FR-V-12 storage adapter | `libs/media_storage/tests/` | none (configuration) | Design (L6) |
-| FR-V-13 embed snippet | `snippet/test_snippet.py`; **no route** | E5 step 3 | Integrate (L3) |
+| FR-V-01 resumable upload | `uploads/`; upload page `frontend/src/pages/UploadPage.tsx` with `pages.test.tsx` | E5 step 3 | Design (L6), Evaluate (L5) |
+| FR-V-02 course, module, lesson | `lessons/`, `tracks/` | E5 step 3 | Develop (L3) |
+| FR-V-03 transcode, poster | `transcode/`, `test_video_image.py` | E5 step 3 | Develop (L3) |
+| FR-V-04 transcript, captions | `captions/` | E5 step 3 | Develop (L3), Evaluate (L5) |
+| FR-V-05 chapters | `chapters/`, `title_edits/`, `review/` | E5 step 3 | Develop (L3) |
+| FR-V-06 summary | `summary/`, `status/test_status_extras.py`, `test_video_compose_flags.py` | none | Survey (L2) |
+| FR-V-07 slide index | `slides/` | E5 step 3 | Develop (L3) |
+| FR-V-08 `lesson.json` last | `manifest/` | E5 step 3 | Design (L6) |
+| FR-V-09 BigBlueButton intake | `bbb/`, `test_video_compose_bbb.py` | E5 step 3 | Integrate (L3) |
+| FR-V-10 status page, retry | `jobs/`, `status/`; `frontend/src/pages/pages.test.tsx`, `lesson.test.tsx` | E5 step 3 | Develop (L3) |
+| FR-V-11 re-process | `reprocess/`, `approval/`, `review/` | none | Develop (L3) |
+| FR-V-12 storage adapter | `libs/media_storage/tests/`, `storage/` | none (configuration) | Design (L6) |
+| FR-V-13 embed snippet | `snippet/`, `review/` | E5 step 3 | Integrate (L3) |
 | FR-V-14 checkpoints (stretch) | None; Release 5 | E5 step 5 | not in Release 3 |
-| FR-V-15 retention | `retention/` | none | Develop (L3) |
+| FR-V-15 retention | `retention/`, `test_video_compose_retention.py` | none | Develop (L3) |
 
 ## Grading: the web service, part 1 (`modules/grading/grading/web/`), Release 4
 
@@ -3033,6 +3044,23 @@ overwriting the result, no checks started, a failing demo retried) each failed a
 | PRD C3.5, T33, design §9.3: the worker runs `check_http_ok` once per job and stores one row per `http_ok` check: pass, fail or error, the reason code, the tool's own evidence (`learner_originated` false); a demo that does not work is a result, not a retry | `test_a_working_demo_is_a_pass_with_the_tools_own_evidence`, `test_a_demo_that_does_not_work_is_stored_as_a_result_not_retried`, `test_each_http_ok_check_of_the_table_gets_its_row`, `test_the_evidence_never_holds_page_content`; live: `test_the_worker_tests_the_link_and_stores_the_result` | — | Apply |
 | Design §5.3: the check key is `<criterion>.<check>`; a job that runs twice keeps the first result; a lost lease stores nothing; a payload the fetch did not write fails the job without a request; a database that drops is retried | `test_the_check_key_is_criterion_and_check_counted_from_one`, `test_a_lost_lease_stores_nothing`, `test_a_payload_the_fetch_did_not_write_fails_the_job_without_checking`, `test_a_database_that_cannot_be_reached_asks_for_a_retry`; live: `test_a_job_that_runs_twice_keeps_the_first_result` | — | Analyse |
 | OPS-05, design §6.2: `python -m grading.worker http_check` has `--dry-run` (claims nothing, prints no link) and `--check` (settings and database; never Moodle) | live: `test_the_worker_command_lists_checks_and_reports_without_moodle` | — | Apply |
+
+## Grading: the check-config schema (`modules/grading/grading/check_config.py`), Release 4
+
+**FR-G-02 is not complete:** this is only the format of the course's check config (design §4.3(c), Q33, test T03).
+There is no loader, no `GRADING_CHECKS_DIR` reading, no image list check and no sandbox. The schema is private to
+Grading, so no contract changed (the guide's ruling on #112, 17 December 2026). Demo step: take `valid/full.yaml`,
+change `timeout_s` to `"120"`, and show the message that names `commands.setup.timeout_s`. Bloom level: Apply.
+**NOT VERIFIED:** nothing was run against a real course file, a lab or a sandbox. Settled with Student 3 on 17 December: the `requires`
+pre-check tests both kinds (another only if B8.4 needs one) and `starter_hashes` hash raw bytes. Tests: `modules/grading/tests/test_check_config.py`; examples:
+`modules/grading/tests/check_config_examples/`.
+
+| What is checked | PRD | Test(s) |
+|---|---|---|
+| Every valid example is read into the fields of the proposal; optional parts default to empty; unknown fields are ignored; the largest allowed values pass; a loaded config cannot be changed | C3.5, design §4.3(c) | `test_a_valid_example_is_accepted`, `test_the_full_example_is_read_into_its_fields`, `test_what_is_optional_is_empty_when_left_out`, `test_unknown_fields_are_ignored_and_not_kept`, `test_the_largest_allowed_values_are_accepted`, `test_a_loaded_config_cannot_be_changed` |
+| Every invalid example is refused at the field it names: schema, image address, command name, shell-string or empty `argv`, timeout range and type, `requires`, hashes, limits above the platform, a name written twice, anchors, a second document, a file that is not YAML or not a mapping | C3.5, design §4.3(c), SEC-05 | `test_an_invalid_example_is_refused_at_the_field_it_names` (one case per file) |
+| The message names the field and what to do, lists several problems, stops at 10, and never repeats a value from the file | UI-05 | `test_the_message_names_the_field_and_what_to_do`, `test_several_problems_are_all_listed`, `test_every_problem_is_reported_up_to_a_limit`, `test_a_value_from_the_file_is_never_repeated`, `test_a_command_word_is_not_repeated_either`, `test_a_bad_command_name_is_made_safe_before_it_is_shown` |
+| A file over 64 KiB (counted in bytes) or with too many brackets is refused quickly; nothing but `CheckConfigError` leaves the parser; nothing is converted | SEC-05 | `test_a_file_that_is_too_large_is_refused_without_parsing_it`, `test_the_size_limit_counts_bytes_not_characters`, `test_nesting_far_deeper_than_the_parser_can_follow_is_refused_quickly`, `test_no_other_kind_of_error_leaves_the_parser`, `test_text_with_a_lone_surrogate_is_refused_with_a_message`, `test_the_file_is_never_repaired` |
 
 ## Video approval (`modules/video/video/approval/`), C-09 and FR-V-11 (part), Release 3
 
@@ -3738,8 +3766,8 @@ FR-G-06, PRD C3.8, design §6.1, §10.1, SEC-09, UI-05. The submission detail ga
 attempt and whether it can be retried); the page shows it and the button, which posts the retry route of "the
 write retry". Vitest runs against the fake service (made-up data); PostgreSQL 16 tests (skipped without
 `TEST_DATABASE_URL`) cover the field. A deliberate break (the fake offering the button for a grade Moodle
-already holds) failed a test. Not run in the lab. There is still no page button for writing the grades
-(`POST /write`); it is not part of this change.
+already holds) failed a test. Not run in the lab. The page button for writing the grades (`POST /write`) was
+not part of this change; it came later (see "The Submissions page: write the approved grades to Moodle").
 
 | What is checked | Requirement | Test(s) |
 |---|---|---|
@@ -3748,6 +3776,28 @@ already holds) failed a test. Not run in the lab. There is still no page button 
 | No button when Moodle already holds the grade (the mentor confirms it there), or for a written grade; no panel when none was written | B4 R14, FR-G-06 | `retry.test.tsx`: `does not offer it when Moodle already holds the grade...`, `does not offer it for a written grade...` |
 | It asks first and sends nothing until confirmed; confirming posts with the CSRF token and shows the retry waiting | SEC-09, B4 R8, R11 | `retry.test.tsx`: `asks first and sends nothing until the mentor confirms`, `posts with the CSRF token, then shows the retry waiting and no button` |
 | The service's refusal is shown in its own words | UI-05 | `retry.test.tsx`: `shows the service's refusal in its own words when another tab already sent it` |
+
+### The Submissions page: write the approved grades to Moodle (FR-G-06)
+
+FR-G-06, SEC-09, UI-05, PRD A7 rule 5, design §6.1, §10.1. The Submissions page gains the button "Write approved
+grades to Moodle…", which asks first and then posts `POST /api/courses/{course}/write`. The route is unchanged and
+already queues one write job per fully approved, not stale version; it never calls Moodle and never releases a
+grade. Found on the lab on 23 December 2026: the page showed what would be written but no control queued it, so
+the first write was queued with `grading write --approved-only`. Vitest runs against the fake service (made-up
+data), whose new `/write` handler queues the approved rows as the service does. A deliberate break (the page
+posting to a wrong path) failed 7 of the first 9 tests. Not run on the lab yet: the lab must pull `main` and rebuild the
+Grading image for the button to show.
+
+| What is checked | Requirement | Test(s) (`write.test.tsx`) |
+|---|---|---|
+| The page says, before it asks, that the grades arrive as ready for release and that learners see nothing until the mentor releases them in Moodle | PRD A7 rule 5, UI-05 | `says what it sends and that nothing is released, before it asks` |
+| It asks first, and cancelling sends nothing and returns focus to the button | FR-G-06, UI-05 | `asks first, and cancelling sends nothing` |
+| Confirming posts to the course's write route with the CSRF token and no body, and says how many were queued and where to follow them | FR-G-06, SEC-09 | `queues the approved submissions with the CSRF token and says how many` |
+| The list loads again and shows the queued state on a row that was approved | FR-G-06 | `loads the list again and shows the queued state on a row that was approved` |
+| When nothing is ready it says so, and how many still wait for review; a version already queued or written is counted and not called queued | FR-G-06, UI-05 | `says plainly when nothing was ready...`, `counts a submission that was already written...` |
+| Each refusal is shown by its reason and how many | FR-G-06, UI-05 | `names each refusal by its reason and how many` |
+| The service's refusal is shown with its hint, nothing is said to be queued, and the mentor can ask again | UI-05 | `shows the service's refusal with its hint...`, `can be asked again after a refusal` |
+| Keyboard focus is not lost: after a successful write it returns to the button that opened the question, and after a refusal it returns to the confirm button so the mentor can ask again (review of #619) | UI-05, WCAG 2.4.3 | `puts focus back on the button that opened it after a successful write`, `keeps focus on the form, not lost, after a refusal` |
 
 ## Course Studio: the build record of `studio build` (FR-S-11, FR-S-09)
 
@@ -3847,7 +3897,9 @@ running a call; a reservation in the database is a later change. The 1024-token 
 **Unknown-cost attempts** stay charged in the process (README, "An attempt whose cost was not recorded"); across restarts and processes that is part 2.
 **Accepted by the guide for the study** with the cap at $10 ([#112, 22 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7942301480)),
 on one condition: the framing is measured on the free-key run, the figure is recorded in the README, and the allowance is raised before the
-paid run if the measure is larger. **NOT VERIFIED:** the measured framing; no paid call has been made.
+paid run if the measure is larger. **Measured on 23 Dec 2026** (free key, `gemini-3.5-flash-lite`, two requests): 69 input tokens reported for 370 bytes counted and 847 for 4,214;
+the allowance held and was not raised (README). **NOT VERIFIED:** other models (`gemini-3.8-flash` answered 503, `gemini-2.5-flash` 404);
+no paid call has been made.
 
 ## Model interface: the hosted spending-cap guard, part 2 of 2, the database side (FR-M-03, FR-M-01; PRD A15.5; design §4.2), Release 4
 
@@ -4004,3 +4056,30 @@ the definitions are the pilot ones. Protocol for mentors: `docs/grading-timing-p
 
 **Verified on a laptop, 23 Dec 2026:** 29 tests passed; a planted break (the mean instead of the median) failed one test; `ruff` and `mypy --strict`
 clean. **NOT VERIFIED:** a real timed session with mentors; the review view's own timing (it records no "opened" event).
+
+## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
+
+Tests in `modules/grading/tests/test_grading_sandbox_submit_postgres.py` (PostgreSQL 16). **FR-G-02 is not
+complete** and T54 is only partly covered: no worker, network route or draft queuing yet.
+
+| Requirement | Tests |
+|---|---|
+| Results, README excerpt, fingerprint and one clone audit row (host name only) in one call | `test_results_are_stored_once_and_the_job_is_done` |
+| Only the listed check keys; row, evidence and excerpt limits; refusals audited | `test_a_wrong_call_stores_nothing_and_is_audited` |
+| Only the holder of a live lease; the job's own check run | `test_only_the_holder_of_a_live_lease_can_submit`, `test_a_check_run_of_another_job_is_refused` |
+
+## Video worker settings in Compose (`compose.yaml`), Release 3
+
+| What | Requirement | Tests |
+|---|---|---|
+| `video-worker` gets `FEATURE_SUMMARIES`, `FEATURE_SLIDE_INDEX`, `FEATURE_LOWRES_360P` and `VIDEO_STEP_TIMEOUT_SECONDS` from `.env`, with the code's defaults when unset or empty | FR-V-06, FR-V-07, B6.2, OPS-01 | `modules/video/tests/test_video_compose_flags.py`: `test_the_worker_passes_the_setting_with_the_codes_default` |
+
+## Course checker mentor page (FR-C-09, part)
+
+Part of FR-C-09: **not complete** (no package zip, no role-test results).
+
+| Behaviour | Requirement | Tests |
+|---|---|---|
+| Findings grouped by severity with rule ID, place and fix; not-checked rules apart | FR-C-09, UI-05 | `App.test.tsx` (checker front end): findings |
+| A `.mbz` is uploaded with the CSRF token and followed until it ends | FR-C-09, SEC-09, UI-04 | `App.test.tsx`: upload |
+| The built page is served at `/app/` with security headers | FR-C-09, SEC-05 | `test_the_built_page_is_served_with_security_headers`, `test_without_a_page_folder_there_is_no_page` |

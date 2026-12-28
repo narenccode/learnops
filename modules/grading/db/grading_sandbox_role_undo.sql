@@ -6,8 +6,10 @@ BEGIN;
 
 ALTER FUNCTION grading.sandbox_claim() OWNER TO CURRENT_USER;
 ALTER FUNCTION grading.sandbox_extend(uuid, uuid) OWNER TO CURRENT_USER;
+ALTER FUNCTION grading.sandbox_submit(uuid, uuid, jsonb, text, jsonb, jsonb) OWNER TO CURRENT_USER;
 REVOKE ALL ON FUNCTION grading.sandbox_claim() FROM grading_sandbox;
 REVOKE ALL ON FUNCTION grading.sandbox_extend(uuid, uuid) FROM grading_sandbox;
+REVOKE ALL ON FUNCTION grading.sandbox_submit(uuid, uuid, jsonb, text, jsonb, jsonb) FROM grading_sandbox;
 REVOKE ALL ON ALL TABLES IN SCHEMA grading FROM grading_sandbox, grading_sandbox_fn;
 REVOKE ALL ON ALL TABLES IN SCHEMA shared FROM grading_sandbox, grading_sandbox_fn;
 REVOKE ALL ON SCHEMA grading FROM grading_sandbox, grading_sandbox_fn;

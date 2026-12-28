@@ -663,6 +663,35 @@ export class FakeService {
       });
       return { status: 200, body: { approved: versions.length, versions, skipped } };
     }
+    if (method === "POST" && pathname === `${base}/write`) {
+      // As the service: only fully approved versions are queued; the ones still in review wait; the ones
+      // already past review were queued or written before.
+      let queued = 0;
+      let waiting = 0;
+      let already = 0;
+      for (const row of this.rows) {
+        if (row.state === "approved") {
+          row.state = "write_queued";
+          queued += 1;
+        } else if (PAST_REVIEW.includes(row.state)) already += 1;
+        else waiting += 1;
+      }
+      const jobs = Array.from(
+        { length: queued },
+        (_, i) => `55555555-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      );
+      return {
+        status: 202,
+        body: {
+          run: "66666666-0000-4000-8000-000000000001",
+          queued,
+          jobs,
+          waiting,
+          already_queued: already,
+          refused: {},
+        },
+      };
+    }
     const retry = new RegExp(`^${base}/write-attempts/([^/]+)/retry$`).exec(pathname);
     if (method === "POST" && retry !== null) {
       const index = Object.keys(ATTEMPTS)

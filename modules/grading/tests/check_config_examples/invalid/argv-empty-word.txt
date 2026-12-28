@@ -1,0 +1,7 @@
+# field: commands.setup.argv[1]
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", ""]
+    timeout_s: 120
