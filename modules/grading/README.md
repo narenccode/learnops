@@ -1132,6 +1132,17 @@ rm -rf <folder>                                                    # undo
 **Do not clone and run them on a laptop or a shared machine.** Not covered by a repository: non-HTTPS URLs
 and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
 
+## Sandbox worker core (FR-G-02 in part; design 9.2.2)
+
+`grading/sandbox/runner.py` takes one `check` job from claim to submit: clone, removal of the preparation
+container, execution container, isolation check, file checks, then command checks, and cleanup on every
+path. It reaches containers only through `sandbox/backend.py` and the database only through the three
+functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command and nothing creates
+`check` jobs.
+
+Not built here: the setup and cleanup time budgets (the runner applies them), similarity fingerprints,
+cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
+
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due

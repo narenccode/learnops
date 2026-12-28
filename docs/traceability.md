@@ -4268,3 +4268,14 @@ The repositories are inputs for the security tests. **None of those tests has be
 | No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
+
+## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
+
+Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
+|---|---|
+| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
+| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
+| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
+| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
