@@ -1,8 +1,9 @@
 # Timed grading protocol (PRD G-4, acceptance A2; design §11.2, Q46)
 
 **Status: PROVISIONAL, NOT RUN.** This is the procedure for the grading-time study. The definitions come from design §11.2 (Q46, the guide's
-pilot definitions, issue #186, 23 Nov 2026) and are settled when the design is approved. Points marked **(proposed)** are this protocol's
-choices, not decisions. No session has been timed. Owner: Module 3 (Grading). Test data only: the B8.4 synthetic submissions, no real learner.
+pilot definitions, issue #186, 23 Nov 2026) and are settled when the design is approved. The number of submissions, who times them and how the
+assisted start is recorded were answered by the guide on 23 December 2026 ([guide, #112, 23 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7990318362);
+decision 0034). Points marked **(proposed)** are this protocol's choices, not decisions. No session has been timed. Owner: Module 3 (Grading). Test data only: the B8.4 synthetic submissions, no real learner.
 
 **The question.** Is the median time to grade a submission with the grading assistant at least 50 % below the median time without it (PRD G-4)?
 
@@ -20,8 +21,10 @@ include waiting for the model.
 
 ## 2. Before the first session (owner)
 
-1. **Fix the subset.** Choose the B8.4 submissions to time and write their ids down before any session. **(proposed)** At least 10, spread over
-   the four kinds in the set (strong, partial, weak, incorrect), all from the set that has mentor reference grades. The guide may change the number.
+1. **Fix the subset.** Choose the B8.4 submissions to time and write their ids down before any session. **Ten, spread over
+   the four kinds in the set (strong, partial, weak, incorrect)**, all from the set that has mentor reference grades: acceptable for a pilot (guide,
+   23 Dec). A larger number is the owner's choice if time allows. The report states the number and the spread; the gate judges whether the evidence
+   is enough for G-4.
 2. **Draft them.** Run the drafts for all of them on the lab, with whatever model the study uses, and check that each shows in the review view.
    Record the model and the date. No grade is released: the assistant only writes drafts for review.
 3. **Plan the order (counterbalancing).** Within each kind, sort the ids and alternate: the first is manual first, the second assisted
@@ -78,8 +81,9 @@ mentor-01,s001,assisted,2,2026-12-29T10:00:00,2026-12-29T10:04:10,0,0,95
 
 ## 5. After the sessions (owner)
 
-1. **Cross-check the assisted end times** **(proposed)** against the time of the last approve or edit in the assistant's own audit record for that
-   submission. A difference of more than a few seconds is written down and the sheet value is kept as recorded, with a note.
+1. **Cross-check the assisted times** against the approve and edit times in the assistant's own audit record for that submission (guide, 23 Dec).
+   The start is the mentor's own recorded time. A difference of more than a few seconds is written down and the sheet value is kept as recorded,
+   with a note.
 2. **Validate the sheet** (this prints no figures):
 
    ```
@@ -101,16 +105,24 @@ mentor-01,s001,assisted,2,2026-12-29T10:00:00,2026-12-29T10:04:10,0,0,95
 - **Pass rule (Q46):** median assisted time at least 50 % below the median manual time on the same submissions.
 - **Also shown:** the 95 % interval, the reduction for each order, the counterbalance, and the idle time left out. With about ten submissions the
   interval is wide; the report says when it reaches below the target. The guide judges the result at the gate.
-- **Limits to state with any result:** a student acting as mentor, if that is who timed it (as for the B8.4 reference grades, decision 0016); a small
-  number of submissions; the same mentor seeing a submission twice; one model; the drafts made in advance.
+- **Limits to state with any result:** **"student acting as mentor, not a mentor"**, if a student timed it (decision 0034; decision 0016 covers the
+  Release 0 grades only), and that a mentor's time may differ; **the assisted start is self-recorded** (the mentor wrote it down; it is not taken from
+  the tool); the number of submissions and their spread over the four kinds; the same mentor seeing a submission twice; one model; the drafts made
+  in advance. The label travels with the figure.
 - **Not measured here:** whether the grade is right (that is the within-one-band agreement, G-5), the draft's wrong-answer rate, and cost.
 
 ## 7. Undo
 
 The study changes nothing in Moodle, the database or the grading assistant. To undo, delete the recording sheet and the report file.
 
-## 8. Open points (for the guide, not decided here)
+## 8. Decided by the guide, and what stays open
 
-- The size of the subset, and whether a student acting as mentor is acceptable for the pilot timing as it was for the reference grades.
-- A view event in the review view (when a mentor opens a submission) would let the assisted start come from the tool's logs, as design §11.2 says.
-  It is a change to the module and its data map, so it needs the guide's agreement; until then the start is the mentor's recorded time.
+Answered on 23 December 2026 ([guide, #112, 23 Dec 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7990318362)), recorded in
+[decision 0034](decisions/0034-timed-grading-study-pilot.md):
+
+- **How many:** ten, spread over the four kinds, for a pilot (section 2).
+- **Who times it:** a student may act as the mentor; the report says "student acting as mentor, not a mentor" (section 6).
+- **Start of the assisted time:** the mentor's own recorded start, checked against the approve and edit times in the audit record. No "opened" event,
+  no migration and no data-map entry now. The report says the start is self-recorded (sections 5 and 6).
+
+Still open: whether G-4 is met. The guide decides that at the Release 4 gate, from the report.
