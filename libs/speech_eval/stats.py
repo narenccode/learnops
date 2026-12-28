@@ -14,14 +14,14 @@ SEED = 20261224  # fixed, so the same inputs give the same interval
 
 @dataclass(frozen=True)
 class Leftover:
-    forms: tuple[str, ...]  # distinct hypothesis forms that caused an error, in order
+    forms: tuple[str, ...]  # distinct forms, from either text, that caused an error
     errors: int
 
 
 def _error_blocks(
     reference: Sequence[str], hypothesis: Sequence[str]
 ) -> list[tuple[int, list[str]]]:
-    """Each run of consecutive errors as (error count, hypothesis words in it)."""
+    """Each run of consecutive errors as (error count, words of either text in it)."""
     n, m = len(reference), len(hypothesis)
     costs = list(range(m + 1))
     # One byte per cell: 0 match or substitution, 1 deletion, 2 insertion.
@@ -52,6 +52,8 @@ def _error_blocks(
             count += 1
             if move != 1:
                 words.append(hypothesis[j - 1])
+            if move != 2:
+                words.append(reference[i - 1])
         i -= move != 2
         j -= move != 1
     if count:
@@ -65,7 +67,7 @@ def leftover_errors(reference: Sequence[str], hypothesis: Sequence[str]) -> Left
     One unconverted form stands for several spoken words, so the whole run around it is counted.
     A neighbouring ordinary error in the same run is counted with it.
     """
-    if not any(is_left_as_written(word) for word in hypothesis):
+    if not any(is_left_as_written(word) for word in (*reference, *hypothesis)):
         return Leftover((), 0)
     forms: dict[str, None] = {}
     errors = 0

@@ -1221,7 +1221,7 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
 **Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; the owner and peer confirm its spoken-form conventions.
+the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; its spoken-form conventions are **still to be confirmed** by the owner and the peer.
 
 | Rule | Source | Test(s) |
 |---|---|---|

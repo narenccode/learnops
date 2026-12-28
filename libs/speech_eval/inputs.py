@@ -64,7 +64,8 @@ APPROVAL_FIELDS = (
 )
 # Normalisers approved for an official run. Adding a name needs the decision, cited in the PR.
 # official-v1: decision 0002 section 7.7; the guide accepted the method on Issue #112 (23 December
-# 2026), and the owner and peer confirm the spoken-form conventions in review.
+# 2026). The spoken-form conventions still need the owner and peer to confirm them; no official
+# run is to be reported before that.
 OFFICIAL_NORMALISERS: frozenset[str] = frozenset({"official-v1"})
 # PRD B8.5 and decision 0004: five lectures stay mandatory; the guide's temporary exceptions (four
 # lectures, no 1800 s total) are for interim demonstration and testing, not for an official run.
