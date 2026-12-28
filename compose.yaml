@@ -180,9 +180,9 @@ services:
       # Total time of one model call. Empty means the library default (120 s), far too short for the CPU lab model:
       # set 3600 on the VM (decision 0032, lab evidence of 21 Dec 2026).
       MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
-      # Most estimated tokens of transcript one chapters call may carry. Empty means 20000, which keeps any lesson inside the
-      # lab model's 32768-token window; a long lesson is then condensed (first words of each block). Lower it only to
-      # measure the 90-minute target (G-7); the notes say so when it is.
+      # Most estimated tokens of transcript one chapters call may carry. Empty means 4000, the budget that met the
+      # 90-minute target (G-7) on the CPU lab; a longer lesson is condensed (first words of each block). A faster host can
+      # raise it, staying within the model's window (20000 fits the lab model's 32768 tokens).
       VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
       # The same for the summary call (only used when FEATURE_SUMMARIES is on).
       VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
@@ -498,6 +498,11 @@ services:
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
       MODEL_HOSTED_API_KEY: ${MODEL_HOSTED_API_KEY:-}
+      # With MODEL_PROVIDER=hosted these four are required too; Compose passes only what is listed here.
+      MODEL_HOSTED_VENDOR: ${MODEL_HOSTED_VENDOR:-}
+      MODEL_BUDGET_USD: ${MODEL_BUDGET_USD:-}
+      MODEL_PRICE_INPUT_USD_PER_M: ${MODEL_PRICE_INPUT_USD_PER_M:-}
+      MODEL_PRICE_OUTPUT_USD_PER_M: ${MODEL_PRICE_OUTPUT_USD_PER_M:-}
     healthcheck:
       test: ["CMD", "python", "-m", "grading.worker_health", "draft"]
       interval: 30s

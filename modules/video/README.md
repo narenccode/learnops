@@ -89,7 +89,7 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 | `MODEL_PROVIDER`, `MODEL_LOCAL_URL`       | `local`, `http://video-model:8080`                                     |
 | `MODEL_NAME`, `SPEECH_MODEL`              | the names of the weights you use                                       |
 | `MODEL_TIMEOUT_S`                         | `3600` on a CPU host                                                   |
-| `VIDEO_CHAPTERS_INPUT_BUDGET`             | empty, or `4000` on a CPU host: see `docs/releases/r3.md` (G-7)        |
+| `VIDEO_CHAPTERS_INPUT_BUDGET`             | empty (means 4000); raise it on a faster host: `docs/releases/r3.md`   |
 
 Create the media folder and give it to that user. Put the speech and model weights in place as their sections say.
 
@@ -265,12 +265,15 @@ does not list it, and `video process` will call this step once the pipeline exis
   left out, and word timings are not sent. An empty transcript, or one that is not a valid B5.4
   transcript, stops the step before any model call.
 - **Long lessons are condensed.** The segments are sent as they are while their estimated size (characters
-  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 20000, which keeps a lesson inside the lab model's
-  32,768-token window). A longer transcript is cut into equal time blocks and each block keeps only its first
+  divided by 3) fits `VIDEO_CHAPTERS_INPUT_BUDGET` (empty means 4000, the budget that met the 90-minute target on
+  the CPU lab). A longer transcript is cut into equal time blocks and each block keeps only its first
   30 words, in the same `{start, end, text}` shape, so the prompt is unchanged. The chapters are then coarser:
   the model sees the start of each block, not all of it. `--dry-run` says when the input was condensed. Run 6
-  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. For the 90-minute
-  timing test the setting is lowered (about 4000) so the call fits the time budget; the results say so.
+  (22 December 2026) failed because a 90-minute transcript was 63,532 tokens against that window. **At 4000 most
+  ordinary lessons are condensed:** it starts at about 8 to 10 minutes. Up to about 10 minutes little or no text is
+  lost; at 20 minutes the model sees only about half to 60% of the words, at 30 minutes a third to 40%. (From the
+  condensing code run on made-up lessons at 110 and 150 words a minute, not measured on real transcripts.) Chapter
+  quality at this budget has not been judged. A faster host can raise it; 20000 still fits the lab model's 32,768-token window.
   `python -m video.chapters` reads the variable from the environment; a bad value is refused in words.
 - **Published lesson:** when `<lesson>/lesson.json` exists, the step (and `--dry-run`) stops before
   any model call, changes nothing and exits 2. New AI chapters for a published lesson need a
@@ -278,7 +281,8 @@ does not list it, and `video process` will call this step once the pipeline exis
   `--check` still works on it.
 - **Checks:** the answer must match `contracts/chapters.v1.schema.json`, then the B6.2 rules in
   `libs/contracts` (end after start, in order, no overlap) and end at or before the video length:
-  `--duration-s` when given, otherwise the transcript's `duration_s`. `model.run()` already retries
+  `--duration-s` when given, otherwise the shorter of the transcript's `duration_s` and the
+  length of `720p.mp4` (the sound can run a few milliseconds past the picture). `model.run()` already retries
   once when the answer breaks the schema; this step runs the model once more when the chapter rules
   fail, or when the answer has no chapters (the contract allows `[]`, but a lecture with speech
   needs at least one). **Worst case: 4 model calls.** Then it stops with a clear error and writes nothing.
