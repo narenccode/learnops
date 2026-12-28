@@ -2433,6 +2433,13 @@ Data routes only; no page yet. Fake gateway and store in the route tests; `test_
 | A retry comes from the page and is audited with the user and course | SEC-05, OPS-06 | `test_a_retry_that_did_not_come_from_our_page_is_refused`, `test_a_failed_lesson_can_be_retried_from_the_page`, `test_retry_queues_the_job_again_and_records_who_asked` |
 | Logs name the user and course, never the cookie | OPS-04 | `test_the_request_log_names_the_user_and_course_and_never_the_cookie` |
 
+## Video pages: wording and phone width (`modules/video/frontend/`), UI-02, FR-V-13, Release 3
+
+| Rule | PRD | Test(s) in `modules/video/frontend/src/` |
+|---|---|---|
+| The approved message does not say learners see chapters: the pasted snippet is a video with captions | FR-V-13 | `pageFixes.test.ts` |
+| "Open" and "Retry" in the lesson list are not broken inside a word on a narrow screen (the test reads the style rule; the layout was looked at in a headless browser at 375 and 683 px) | UI-02 | `pageFixes.test.ts` |
+
 ## Video embed snippet (`modules/video/video/snippet/`), FR-V-13 (part), Release 3
 
 No route yet. **NOT VERIFIED:** pasted into a Moodle 5.3 Page.

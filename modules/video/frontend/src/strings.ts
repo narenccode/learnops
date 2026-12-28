@@ -85,7 +85,8 @@ export const strings = {
   roleScreen: "Screen",
   reviewDraft:
     "AI draft, not reviewed. Check the captions, chapters and summary, then approve the lesson.",
-  reviewApproved: "Approved. Learners can see this lesson's captions and chapters.",
+  reviewApproved:
+    "Approved. Where you paste its snippet, learners get the video and captions, not the chapters or summary.",
   approve: "Approve",
   approving: "Approving…",
   approved: "Approved.",
