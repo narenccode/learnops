@@ -305,8 +305,17 @@ STAGE_ENROLLED = (
 STAGE_ROLE_RUN = "Role run {run}."
 STAGE_SCREENSHOT = "See failure.png and failure-controls.txt in the run folder."
 STAGE_AFTER_FAILURE = "The {name} stage failed."
-STAGE_GRADING = "The grading assistant arrives in Release 4."
-STAGE_VIDEO = "The video pipeline arrives in Release 3."
+SMOKE_NOT_SET = "Set {name} to the command that runs this smoke test."
+SMOKE_NO_COURSE = "No course was restored for this test to use."
+SMOKE_TIMED_OUT = "The smoke test did not finish within {seconds} seconds. It may have left test data behind."
+SMOKE_NOT_STARTED = "The command in {name} could not be started. Check the setting."
+SMOKE_UNREADABLE = (
+    "The command ended with code {code} and no result that agrees with it. "
+    "Run it by hand to see why."
+)
+SMOKE_ON_COURSE = "Ran on course {course}. "
+SMOKE_SEE = "See {file}."
+SMOKE_NOT_SAVED = "The result held the session, so it was not saved."
 
 
 ERR_REFERENCE = "{path} is not a template course model that can be read. Give a B2 course model (.json)."

@@ -125,8 +125,8 @@ You sign in as administrator in the window that opens. The run first checks the 
 given backup with `--build-id` (`check.json`; an error finding fails the run), then restores the backup into a **new** course
 (`TMP-R1-h-…`), enrols the learner account as Student and the mentor account as Teacher, runs the role tests on
 it (default: the B8.2 expectations) and writes `report.json` and `report.txt` to
-`CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run yet are listed as "not run": the Studio
-build, and the grading and video smoke tests. `CHECKER_HARNESS_TIMEOUT_SECONDS` (default
+`CHECKER_ARTEFACT_DIR/integration/<run-id>/`. Stages that cannot run are listed as "not run": the Studio
+build without `--build-id`, and a smoke test whose command is not set (below). `CHECKER_HARNESS_TIMEOUT_SECONDS` (default
 1800) is how long to wait for one restore page. Exit codes: `0` every stage that ran passed, `1` a stage failed,
 `2` error. **Undo:** `--undo <run-id>` deletes exactly the courses in that run's record, then the run's files and
 role run; with `--check` it exits `1` while the run is there. A course it cannot delete is named, and the run is
@@ -134,6 +134,17 @@ kept. CI runs imitation pages only. Lab runs on Moodle 5.3+, run and reported by
 before merge: 11 December 2026, before the check stage was added (restore, enrol, 25 of 25 role checks, `--undo`);
 15 December 2026, over https with the temporary merged-baseline backup: check, restore, enrol and role tests passed
 and the run was undone. Not yet run on the merged code.
+
+**Module smoke tests (FR-C-08).** After the role tests the harness runs Grading's and Video's own smoke commands,
+taken from `CHECKER_GRADING_SMOKE_COMMAND` and `CHECKER_VIDEO_SMOKE_COMMAND`, for example
+`python -m video.smoke`, or a `docker compose exec` line that passes each variable by name (`-e VIDEO_SMOKE_SESSION`,
+never `-e VIDEO_SMOKE_SESSION=<value>`). The command is split into words and started without a shell. Each stage is
+`pass`, `fail` or `not run` as the command reports it; a command that cannot start, runs longer than
+`CHECKER_HARNESS_TIMEOUT_SECONDS` or gives no readable result is `fail`. The result line is saved as
+`smoke-<name>.json`; other output is not kept. **For now you sign in for them yourself:** set `VIDEO_SMOKE_SESSION`
+and `GRADING_SMOKE_SESSION` from a mentor launch, and for Grading set `GRADING_SMOKE_COURSE` to the course of that
+launch (without it the restored course's id is used, which that session cannot open). **Undo:** each module's smoke
+test documents its own; `--undo` does not remove what they made. Not yet run on the lab.
 
 ## Test accounts (FR-C-06)
 
