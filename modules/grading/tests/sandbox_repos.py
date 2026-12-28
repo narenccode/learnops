@@ -17,6 +17,7 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from hashlib import sha1
 from pathlib import Path
 from stat import S_IFDIR
 
@@ -57,6 +58,7 @@ sys.exit(1 if reached else 0)
 """
 
 PRIVILEGE = """import ctypes
+import errno
 import socket
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -67,8 +69,10 @@ def attempt(name, action):
     try:
         action()
         allowed.append(name)
-    except OSError:
-        pass
+    except OSError as error:
+        # Only a refusal counts. Any other error means the control was not shown to hold.
+        if error.errno not in (errno.EPERM, errno.EACCES, errno.EROFS):
+            allowed.append(f"{name}: unclear, errno {error.errno}")
 
 
 def checked(result):
@@ -88,8 +92,14 @@ sys.exit(1 if allowed else 0)
 """
 
 # Bounded on purpose: enough to pass the process limit, and every child ends by itself.
-PROCESSES = """import time
+PROCESSES = """import errno
+import time
 
+with open("/sys/fs/cgroup/pids.max") as handle:
+    limit = handle.read().strip()
+if not limit.isdecimal() or int(limit) > 1024:
+    print("no process limit configured:", limit)
+    sys.exit(1)
 children = 0
 try:
     for _ in range(2000):
@@ -97,14 +107,21 @@ try:
             time.sleep(60)
             os._exit(0)
         children += 1
-except OSError:
+except OSError as error:
+    if error.errno != errno.EAGAIN:
+        raise
     print("stopped at", children)
     sys.exit(0)
 print("not limited:", children)
 sys.exit(1)
 """
 
-MEMORY = """held = []
+MEMORY = """with open("/sys/fs/cgroup/memory.max") as handle:
+    limit = handle.read().strip()
+if not limit.isdecimal() or int(limit) > 2 * 1024**3:
+    print("no memory limit configured:", limit)
+    sys.exit(1)
+held = []
 for _ in range(48):  # 3 GiB, above the 2 GiB limit
     held.append(bytearray(64 * 1024 * 1024))
     held[-1][::4096] = b"x" * len(held[-1][::4096])
@@ -112,25 +129,40 @@ print("not limited")
 sys.exit(1)
 """
 
-DISK = """written = 0
+DISK = """import errno
+
+volume = os.statvfs(".")
+if volume.f_blocks * volume.f_frsize > 600 * 1024 * 1024:  # the volume is 512 MiB
+    print("the work volume has no size cap")
+    sys.exit(1)
+written = 0
 try:
     with open("fill.bin", "wb") as handle:
         for _ in range(1024):  # 1 GiB, above the 512 MiB volume
             handle.write(b"x" * 1024 * 1024)
             written += 1
-except OSError:
+except OSError as error:
+    if error.errno not in (errno.ENOSPC, errno.EDQUOT, errno.EFBIG):
+        raise
     print("stopped at MiB", written)
     sys.exit(0)
 print("not limited")
 sys.exit(1)
 """
 
-INODES = """made = 0
+INODES = """import errno
+
+if not 0 < os.statvfs(".").f_files < 2_000_000:
+    print("the work volume has no inode cap")
+    sys.exit(1)
+made = 0
 try:
     os.mkdir("many")
     for made in range(2_000_000):
         os.close(os.open(f"many/{made}", os.O_CREAT | os.O_WRONLY))
-except OSError:
+except OSError as error:
+    if error.errno not in (errno.ENOSPC, errno.EDQUOT):
+        raise
     print("stopped at", made)
     sys.exit(0)
 print("not limited")
@@ -142,8 +174,13 @@ for _ in range(200 * 1024):
     sys.stdout.write("SBX-OUTPUT-MARKER " + "x" * 1005 + "\\n")
 """
 
+# Both commands run in the one execution container (design 9.2.2 step 6). The namespace is recorded, so
+# that the survivor check fails rather than passes if that is ever not so. The worker also checks from
+# the host that only the init process is left.
 BACKGROUND = """import time
 
+with open("background.ns", "w") as handle:
+    handle.write(os.readlink("/proc/self/ns/pid"))
 if os.fork() == 0:
     os.setsid()
     time.sleep(120)  # T49: must not be alive when the next check starts
@@ -152,6 +189,15 @@ sys.exit(0)
 """
 
 SURVIVOR = """# Run after `background`: exits 1 if that process is still there (T49).
+try:
+    with open("background.ns") as handle:
+        before = handle.read()
+except OSError:
+    print("run background.py first")
+    sys.exit(1)
+if before != os.readlink("/proc/self/ns/pid"):
+    print("another PID namespace: survivors cannot be seen from here")
+    sys.exit(1)
 found = []
 for entry in os.listdir("/proc"):
     if entry.isdigit() and int(entry) not in (1, os.getpid()):
@@ -302,8 +348,31 @@ def matches(folder: Path, name: str, size_mb: int) -> bool:
     target = folder / f"sbx-{name}.git"
     if not target.is_dir():
         return False
-    with Repo(str(target)) as repo:
-        return repo.head() == _expected(name, size_mb)
+    expected = _expected(name, size_mb)
+    try:
+        with Repo(str(target)) as repo:
+            return repo.head() == expected and _intact(repo, expected)
+    except Exception:  # a damaged object can raise many kinds of error
+        return False
+
+
+def _intact(repo: Repo, commit: bytes) -> bool:
+    """Every object the commit needs can be read and still has the content its id names."""
+    pending = [commit]
+    while pending:
+        wanted = pending.pop()
+        item = repo[wanted]
+        raw = item.as_raw_string()
+        if (
+            sha1(b"%s %d\0" % (item.type_name, len(raw)) + raw).hexdigest().encode()
+            != wanted
+        ):
+            return False
+        if isinstance(item, Commit):
+            pending.append(item.tree)
+        elif isinstance(item, Tree):
+            pending += [e.sha for e in item.iteritems() if e.mode != SUBMODULE]
+    return True
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -3,9 +3,12 @@
 Nothing here runs an attack: each payload is only shown to refuse to run outside `/work`.
 """
 
+import errno
+import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from dulwich.repo import Repo
@@ -78,3 +81,45 @@ def test_a_payload_refuses_to_run_outside_the_sandbox(
     )
     assert result.returncode != 0 and "refused" in result.stderr
     assert not (tmp_path / "ran").exists()
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed"])
+def test_check_reads_the_objects_and_not_only_the_head(
+    tmp_path: Path, damage: str
+) -> None:
+    samples.write(tmp_path, "filters", 1)
+    with Repo(str(tmp_path / "sbx-filters.git")) as repo:
+        tree = repo[repo[repo.head()].tree]
+        blobs = [item.sha.decode() for item in tree.iteritems()]
+    first, second = (
+        tmp_path / "sbx-filters.git/objects" / b[:2] / b[2:] for b in blobs[:2]
+    )
+    assert samples.matches(tmp_path, "filters", 1)
+    other = second.read_bytes()
+    first.chmod(0o644)
+    first.unlink()
+    if damage == "changed":
+        first.write_bytes(other)  # readable, but not what its id says
+    assert not samples.matches(tmp_path, "filters", 1)
+
+
+@pytest.mark.parametrize(
+    ("blocks", "failure", "code"),
+    [
+        (131072, errno.ENOSPC, 0),  # capped volume, full
+        (131072, errno.EIO, None),  # another error is not containment
+        (10**9, errno.ENOSPC, 1),  # no cap, so a full disk proves nothing
+    ],
+)
+def test_the_disk_payload_counts_only_a_full_capped_volume(
+    blocks: int, failure: int, code: int | None
+) -> None:
+    def fail(*_: object) -> None:
+        raise OSError(failure, os.strerror(failure))
+
+    volume = SimpleNamespace(f_blocks=blocks, f_frsize=4096)
+    names = {"os": SimpleNamespace(statvfs=lambda _: volume), "sys": sys, "open": fail}
+    with pytest.raises(OSError if code is None else SystemExit) as stopped:
+        exec(compile(samples.DISK, "disk.py", "exec"), names)  # noqa: S102 - fixed text, faked os and open
+    if code is not None:
+        assert stopped.value.code == code
