@@ -544,55 +544,73 @@ anything into Moodle from this tool.
    one request per chapter (OPS-10: never inside a web request).
 3. The page shows one card per question: question, correct answer, distractors, explanation. The mentor
    can keep, edit or drop a question, and can draft a chapter again.
-4. The mentor approves the set. Nothing below step 4 happens for a draft (C-09).
-5. On approval the tool writes the `cues.json` entries, and offers a download with one `.h5p` file per
-   chapter and the matching `course.yaml` entries.
+4. The mentor approves one chapter, or all drafted chapters at once. Each chapter is approved on its
+   own. Nothing below step 4 happens for a draft (C-09).
+5. `cues.json` holds an entry for each approved chapter only. A chapter whose questions were all dropped
+   has the state `dropped`: no cue and no file. The download holds one `.h5p` file per approved chapter
+   and the matching `course.yaml` entries.
 6. The mentor adds each activity to the course, by hand or through a course package.
+
+**Editing or drafting an approved chapter again** puts it back to `draft`: its cue is removed and it
+leaves the download until it is approved again. An activity already added to Moodle does not change; the
+mentor replaces its file after approving again, and the page says so.
+
+**Cues before the activity exists.** Between steps 5 and 6 (or if the mentor never does step 6) a cue
+names an `idnumber` that is not in the course yet. That is accepted: nothing plays cues in Release 5.
+**Proposed** for the player (FR-X-12, Release 6): it skips a cue whose activity it cannot find.
 
 ### 15.3 Contracts
 
 | Contract | Use | Change |
 |---|---|---|
-| B5 model interface | New task `video_checkpoints`, prompt `prompts/video_checkpoints/v1.md`. Output: 2 to 3 questions, each with `question`, `correct_answer`, `distractors` (2 or 3), `explanation`. Validated by the output schema; one retry | A new task in `libs/model_interface` (owner: Grading); no contract change |
+| B5 model interface | New task `video_checkpoints`, prompt `prompts/video_checkpoints/v1.md` (says the transcript is data, not instructions), with a fake-provider response so tests call no model. Output: up to `VIDEO_CHECKPOINT_QUESTIONS` questions, each with `question`, `correct_answer`, `distractors` (2 or 3), `explanation`. Validated by the output schema; one retry | A new task in `libs/model_interface` (owner: Grading); no contract change |
 | B7 H5P practice | One `question set` item (`H5P.QuestionSet` 1.21.14) per chapter; `graded: false`; relative `file` | none |
-| B6 `cues.json` | One entry per approved chapter set: `{t: <chapter end>, type: "h5p", ref: <idnumber>, label: "Check: <chapter title>", required: false}`; `t` is at most `duration_s` | none |
+| B6 `cues.json` | One entry per approved chapter: `{t: <chapter end>, type: "h5p", ref: <idnumber>, label: "Check: <chapter title>", required: false}`; `t` is at most `duration_s` | none |
 
-**`idnumber`:** `cp-<module_nn>-<lesson_nn>-<cc>`, where `cc` is the chapter number (two digits). Module
-and lesson numbers come from the lesson's folder slugs, which are immutable; a live-class recording has
-no module number and uses `cp-live-<cohort>-<nn>-<cc>`. It identifies the checkpoint of that chapter
-number; if a re-process changes the chapters, the old activity is stale and
-the mentor replaces its file under the same `idnumber`.
+**`idnumber`:** `cp-<module_nn>-<lesson_nn>-r<revision>-<cc>`, where `cc` is the chapter number (two
+digits) and `revision` starts at 1 (15.4). Module and lesson numbers come from the lesson's folder slugs,
+which are immutable; a live-class recording has no module number and uses
+`cp-live-<cohort>-<nn>-r<revision>-<cc>`. After a re-process the new checkpoints get new `idnumber`s, so
+one is never reused for different content (B1.2 rule 6).
 
 ### 15.4 Data model and re-processing
 
 Migration `0006_checkpoint` (up and down): table `video.checkpoint` with `id`, `lesson_id`,
-`pipeline_version`, `chapter_number`, `chapter_start`, `chapter_end`, `title`, `idnumber`, `questions`
-(jsonb), `state` (`draft`, `approved`, `dropped`), `approved_by_sub`, `approved_at`, `created_at`,
-`updated_at`. The same migration widens the `video.job` kind and `video.step` name checks with
-`checkpoints`.
+`revision`, `chapter_number`, `chapter_start`, `chapter_end`, `title`, `idnumber`, `questions` (jsonb),
+`state` (`draft`, `approved`, `dropped`, `stale`), `approved_by_sub`, `approved_at`, `created_at`,
+`updated_at`, and a unique key on (`lesson_id`, `revision`, `chapter_number`). Drafting a chapter again
+updates its row. The same migration widens the `video.job` kind and `video.step` name checks with
+`checkpoints`. The down migration first deletes the `video.step` rows named `checkpoints` and the
+`video.job` rows of kind `checkpoints` with their steps, then narrows the two checks and drops the table.
 
-A checkpoint belongs to one `pipeline_version`. When a mentor approves a re-processed version, the new
-`cues.json` is empty again, the old checkpoints are shown as "made for an earlier version", and nothing
-is drafted or published by itself. Titles edited after drafting are used for the cue label at approval.
+When a mentor approves a re-processed version, the new `cues.json` is empty again and the lesson's
+checkpoints become `stale`: they are shown as "made for an earlier version", and nothing is drafted or
+published by itself. The next drafting uses the next `revision`. `pipeline_version` cannot be used for
+this, because a re-process with unchanged code keeps the same value. Titles edited after drafting are
+used for the cue label at approval.
 
 `cues.json` is replaced through the storage adapter in one step. `lesson.json` already names it, so the
 manifest does not change. Every approve and edit writes an audit entry (OPS-06).
 
 ### 15.5 Interfaces
 
-| Route (mentor of the course or administrator; CSRF on changes) | Purpose |
+All five routes check that the caller is an administrator or a mentor of **the course the lesson
+belongs to**, not only that the lesson exists (the same check as the review routes); changes need CSRF.
+
+| Route | Purpose |
 |---|---|
 | `GET /lessons/{id}/checkpoints` | The cards and their state |
 | `POST /lessons/{id}/checkpoints/draft` | Queue drafting, for all chapters or one (`chapter`) |
 | `PATCH /lessons/{id}/checkpoints/{chapter}` | Edit or drop questions |
-| `POST /lessons/{id}/checkpoints/approve` | Approve; writes `cues.json` |
+| `POST /lessons/{id}/checkpoints/approve` | Approve one chapter (`chapter`) or all drafts; rewrites `cues.json`. Pressing it twice changes nothing the second time |
 | `GET /lessons/{id}/checkpoints/download` | Zip of the `.h5p` files and a `course.yaml` fragment; refused until approved |
 
 CLI: `video checkpoints <lesson>` drafts from the command line, with `--dry-run`, `--check` and
 `--config`; it never approves. Undo: `video checkpoints <lesson> --remove` deletes the lesson's
 checkpoints and empties `cues.json` (activities already added to Moodle are removed there by hand).
 
-Configuration: `FEATURE_CHECKPOINTS` (default `false`, EXT-05) and `VIDEO_CHECKPOINT_INPUT_TOKENS`
+Configuration: `FEATURE_CHECKPOINTS` (default `false`, EXT-05), `VIDEO_CHECKPOINT_QUESTIONS` (questions
+per chapter, default 3; the default is confirmed only after the G-9 lab run) and `VIDEO_CHECKPOINT_INPUT_TOKENS`
 (default 4000, the same reason as chapters). Text of a chapter over the budget is condensed as for
 chapters.
 
@@ -622,7 +640,8 @@ with the Studio owner before it is written.
 ### 15.8 Tests and acceptance
 
 Test data: the B8.6 practice sample (`testdata/b8-6-model-comparison/`), synthetic transcripts and a fake
-model. Tests: task output validation; budget and condensing; no draft for an unapproved lesson; cue
+model. Tests: task output validation; the question-count setting; per-chapter approval; an edit or a new
+draft removing the cue; a mentor of another course refused; approve twice; budget and condensing; no draft for an unapproved lesson; cue
 entries valid against B6 and within `duration_s`; nothing written or downloadable before approval;
 `graded: false` and the `course.yaml` fragment valid against B1; the zip's two files; re-process leaves no
 stale cue; migration up and down; `--dry-run` changes nothing.
@@ -647,6 +666,6 @@ course and restored ungraded.
 | A1 | The tool cannot add activities to Moodle (no web services here, Moodle unchanged). Is a download the mentor adds by hand enough, with a course package as the other way? | Guide | Yes |
 | A2 | An H5P activity added by hand in Moodle gets a grade unless the mentor sets the grade type to None. Is an instruction on the download page enough? | Guide | Yes; the checker (CK-11) catches it in a package or backup |
 | A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Studio owner, guide | Yes |
-| A4 | New task in `libs/model_interface` | Grading owner | Yes |
-| A5 | 2 to 3 questions per chapter | Owner, peer | Yes |
-| A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity. After a re-process, is the checkpoint of the same chapter number the same activity? | Guide | Yes; if not, add the pipeline version to the `idnumber` |
+| A4 | New task in `libs/model_interface` | Grading owner | **Agreed** (peer review on PR #645); starts only after the guide's go |
+| A5 | Questions per chapter: a setting, default 3, checked against G-9 (a week also holds FR-S-12's items) | Owner, peer | Peer: fine as a default, do not fix it before the lab run |
+| A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity, and a re-process can change the chapters. Is a `revision` in the `idnumber` enough? | Guide | Yes (peer: do not reuse) |
