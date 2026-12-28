@@ -98,6 +98,8 @@ def test_a_database_failure_is_a_503_that_shows_no_address() -> None:
 
 @pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set: SQL not tested")
 def test_on_postgresql_a_session_survives_a_restart_and_ends() -> None:
+    import psycopg
+
     migrations = [
         m for m in discover(Path(__file__).resolve().parents[4]) if m.area == "shared"
     ]
@@ -124,3 +126,7 @@ def test_on_postgresql_a_session_survives_a_restart_and_ends() -> None:
         with open_store(URL, write=True) as schema:
             while down(schema, migrations, "shared") is not None:
                 pass
+        # the runner keeps its own table: drop it so that later tests find an empty database
+        with psycopg.connect(URL, autocommit=True) as connection:
+            connection.execute("DROP TABLE IF EXISTS shared.schema_migration")
+            connection.execute("DROP SCHEMA IF EXISTS shared")
