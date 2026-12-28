@@ -106,7 +106,7 @@ The guide accepts this record as sign-off 1 under Q64 ([comment 8032222042](http
 | 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run |
 | 2 | Docker version approved by the guide | any test run. Met: guide, 24 December 2026 ([comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)) |
 | 3 | Images built and an approved digest list; the reviewer rechecks them | any container test |
-| 4 | DNS resolver rule set up | any clone or network test |
+| 4 | No DNS from the clone network, shown by a test (reworded by the guide, 28 December 2026, [comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104); was "DNS resolver rule set up"). Checks: (1) a lookup of a non-approved name from a container on the clone network fails, also through `127.0.0.11`, and the query is shown dropped on the VM; (2) the clone works with `--add-host`, certificate checking on; (3) the address comes from configuration and matches the firewall's allowed destination; (4) no outbound DNS rule on the VM. Checks 1, 3 and 4 may run now with the approved base image, test data and no learner code; check 2 waits for the clone-helper image's digest (condition 3) | any clone or network test, except these four checks |
 | 5 | Database route installed and reviewed | any database test |
 | 6 | Time sync stays "not passed"; test evidence is marked as from an unsynchronised clock | any test run |
 | 7 | T28 and T55 reworded for the two-container design | any test run. Met: #625, merged 24 December 2026 |
