@@ -36,6 +36,7 @@ from .test_speech_eval import make_run
             "1st 2nd 3rd 12th 21st 31st",
             "first second third twelfth twenty first thirty first",
         ),
+        ("20th and 30th", "twentieth and thirtieth"),
         ("3:30 and 10:05", "three thirty and ten oh five"),
         ("3:30 p.m. or 9:15am", "three thirty p m or nine fifteen a m"),
         ("I am here", "i am here"),
@@ -54,6 +55,7 @@ def test_official_v1_conventions(text: str, words: str) -> None:
         "20-minute",
         "1950s",
         "32nd",
+        "40th",  # ordinals are defined from 1st to 31st only
         "2st",
         "007",
         "-5",
