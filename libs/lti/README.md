@@ -74,7 +74,7 @@ Moodle's keys, and every launch answers `401` "could not be verified".
 
 Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
 Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
-only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: pending logins are held in memory, and so are sessions without `GATEWAY_DATABASE_URL`.
 
 Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`; first run
 `PYTHONPATH=libs python -m db_migrate up`). Sessions then survive a restart. Without it the gateway

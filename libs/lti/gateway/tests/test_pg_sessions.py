@@ -4,6 +4,7 @@ TEST_DATABASE_URL and is skipped without it. Test data only."""
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +20,18 @@ from lti.gateway.pg_sessions import PostgresSessionStore
 from lti.gateway.routing import Tool
 from lti.gateway.sessions import (
     IDLE_LIMIT_SECONDS,
+    InMemorySessionStore,
     SessionRefused,
     SessionStoreUnavailable,
 )
-from lti.gateway.tests.test_gateway import ENV, LAB_SETTING, Clock, mentor_launch
+from lti.gateway.tests.test_gateway import (
+    ENV,
+    LAB_SETTING,
+    Clock,
+    FakeVerifier,
+    mentor_launch,
+)
+from lti.gateway.tests.test_gateway import launch as launch_tool
 from lti.gateway.verifier import LaunchResult
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -113,7 +122,10 @@ def test_on_postgresql_a_session_survives_a_restart_and_ends() -> None:
         launch = LaunchResult.model_validate(mentor_launch())
         token = PostgresSessionStore(URL, clock).create(launch, Tool.VIDEO)
         restarted = PostgresSessionStore(URL, clock)
-        clock.now += IDLE_LIMIT_SECONDS
+        clock.now += IDLE_LIMIT_SECONDS - 100
+        assert restarted.use(token).launch.sub == launch.sub
+        # allowed only because that use renewed it: this is nearly two limits after `create`
+        clock.now += IDLE_LIMIT_SECONDS - 100
         assert restarted.use(token).launch.sub == launch.sub
         clock.now += IDLE_LIMIT_SECONDS + 1
         with pytest.raises(SessionRefused):
@@ -122,6 +134,11 @@ def test_on_postgresql_a_session_survives_a_restart_and_ends() -> None:
         restarted.end(second)
         with pytest.raises(SessionRefused):
             restarted.use(second)
+        # the refused, idle session is still a row until the next `create` removes it
+        restarted.create(launch, Tool.VIDEO)
+        with psycopg.connect(URL) as connection:
+            count = connection.execute("SELECT count(*) FROM shared.lti_session")
+            assert count.fetchone() == (1,)
     finally:
         with open_store(URL, write=True) as schema:
             while down(schema, migrations, "shared") is not None:
@@ -130,3 +147,26 @@ def test_on_postgresql_a_session_survives_a_restart_and_ends() -> None:
         with psycopg.connect(URL, autocommit=True) as connection:
             connection.execute("DROP TABLE IF EXISTS shared.schema_migration")
             connection.execute("DROP SCHEMA IF EXISTS shared")
+
+
+def test_a_slow_database_does_not_stall_other_requests_during_a_launch() -> None:
+    from fastapi.testclient import TestClient
+
+    other_request_answered = threading.Event()
+    seen: list[bool] = []
+
+    class SlowStore(InMemorySessionStore):
+        def create(self, launch: LaunchResult, tool: Tool) -> str:
+            seen.append(other_request_answered.wait(timeout=5))
+            return super().create(launch, tool)
+
+    app = create_app(config_from_env(ENV), verifier=FakeVerifier(), store=SlowStore())
+    with TestClient(
+        app, base_url="https://gateway.test", follow_redirects=False
+    ) as client:  # one event loop for every request
+        launching = threading.Thread(target=launch_tool, args=(client, "video"))
+        launching.start()
+        assert client.get("/health").status_code == 200
+        other_request_answered.set()
+        launching.join(timeout=10)
+    assert seen == [True]

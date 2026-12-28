@@ -111,9 +111,10 @@ def create_app(
 
     @app.exception_handler(SessionStoreUnavailable)
     async def store_down(
-        _request: Request, _error_: SessionStoreUnavailable
+        _request: Request, error: SessionStoreUnavailable
     ) -> JSONResponse:
-        _log("session_store_unavailable")
+        # the class of the driver error only: its text can hold the address and password
+        _log("session_store_unavailable", cause=str(error))
         return _error(503, "session_store_unavailable", messages.STORE_DOWN)
 
     @app.get("/health")
@@ -188,8 +189,10 @@ def create_app(
 
         old_token = request.cookies.get(SESSION_COOKIE)
         if old_token:
-            sessions.end(old_token)  # a new launch replaces any earlier session
-        token = sessions.create(result, tool)
+            # a new launch replaces any earlier session
+            await run_in_threadpool(sessions.end, old_token)
+        # In a thread: the database store waits on the network, and one worker serves everyone.
+        token = await run_in_threadpool(sessions.create, result, tool)
         _log(
             "launch_accepted",
             tool=tool.value,

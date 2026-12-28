@@ -59,9 +59,9 @@ class PostgresSessionStore:
                 for sql, params in statements:
                     cursor = connection.execute(sql, params)
                 return cursor.fetchone() if cursor.description else None
-        except psycopg.Error:
+        except psycopg.Error as error:
             # The driver's text can hold the address and its password: never pass it on.
-            raise SessionStoreUnavailable from None
+            raise SessionStoreUnavailable(type(error).__name__) from None
 
     def create(self, launch: LaunchResult, tool: Tool) -> str:
         token = secrets.token_urlsafe(32)
