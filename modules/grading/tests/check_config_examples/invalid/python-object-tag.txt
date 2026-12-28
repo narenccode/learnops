@@ -1,0 +1,4 @@
+# field: file
+schema: learnops.checks/v1
+image: python312
+commands: !!python/object/apply:os.system ["echo nothing"]
