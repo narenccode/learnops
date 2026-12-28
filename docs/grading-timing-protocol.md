@@ -28,8 +28,9 @@ include waiting for the model.
 2. **Draft them.** Run the drafts for all of them on the lab, with whatever model the study uses, and check that each shows in the review view.
    Record the model and the date. No grade is released: the assistant only writes drafts for review.
 3. **Plan the order (counterbalancing).** Within each kind, sort the ids and alternate: the first is manual first, the second assisted
-   first, the third manual first, and so on. Write the plan in the sheet's order column before the session (section 4). The two orders must
-   differ by at most one submission.
+   first, the third manual first, and so on. Write the plan down **before session 1** as a short table in the study record (submission id and the mode to do
+   first); it is not a column of the sheet. The sheet's `session` column then shows what was done, and section 5 compares the two. The two orders
+   must differ by at most one submission.
 4. **Choose the mentors and the sittings.** Session 1 and session 2 are two separate sittings. **(proposed)** The second is on another day, or by a
    second mentor, and the submissions are shuffled, so the mentor does not remember them. Record who is mentor-01, mentor-02 as labels only.
 5. **Do not show the mentor the reference grades or the drafts in manual mode.** For a submission graded manually first, the mentor must not
@@ -49,15 +50,28 @@ For each submission, in the planned order:
 5. **Write the end time** at the moment you save (manual) or make the last approve or edit (assisted).
 6. Do not talk about the draft or the grade with anyone until the sheet row is filled.
 
-If something goes wrong (the page fails, the model is not ready, the mentor is interrupted for most of the time), mark the row in a note **outside the
-sheet**, do not time it, and re-run that submission in the same mode later. Do not delete a row to improve a figure.
+### If an attempt goes wrong: invalid attempts and reruns
+
+Every attempt that was started stays in the study record. **Nothing is deleted, and nothing is left out of the sheet.**
+
+1. **Write the row anyway,** with the start and the time it stopped, and mark it `invalid` with a `reason` and who authorised it (section 4).
+2. **Objective reasons only (proposed).** An attempt is invalid only when: the page or the tool failed so the mentor could not go on; the model's
+   draft was missing in an assisted attempt; the mentor saw the draft or a reference grade before a manual attempt (a breach of section 2, step 5);
+   or the idle time is more than half of the attempt's elapsed time. A long time, a wrong grade, or a result the owner does not like is **never** a reason.
+3. **Decide at the time.** The decision is written in the sheet before the next submission is started, never after a report has been printed.
+4. **Who authorises (proposed).** Someone other than the mentor who made the attempt: the peer reviewer or the owner. Their label goes in
+   `authorised_by`. The guide did not set this; it is this protocol's rule.
+5. **A rerun is the same submission and mode again,** with the next `attempt` number. The invalid attempt stays in the sheet next to it, so each
+   rerun is linked to what it replaces by submission, mode and attempt number.
+6. **A rerun adds familiarity** (the mentor has seen the submission before). The report counts the reruns and shows the result with and without
+   the pairs that include one (section 6).
 
 ## 4. The recording sheet
 
-A CSV file with this header and one row per timed submission (see `modules/grading/README.md`, "Timed grading study"):
+A CSV file with this header and **one row per grading attempt**, valid or invalid (see `modules/grading/README.md`, "Timed grading study"):
 
 ```
-mentor,submission,mode,session,start,end,idle_gaps,idle_seconds,machine_seconds
+mentor,submission,mode,session,attempt,status,reason,authorised_by,start,end,idle_gaps,idle_seconds,machine_seconds
 ```
 
 | Column | Meaning |
@@ -65,39 +79,49 @@ mentor,submission,mode,session,start,end,idle_gaps,idle_seconds,machine_seconds
 | `mentor` | a label such as `mentor-01`, never a name |
 | `submission` | the B8.4 id, such as `s001` |
 | `mode` | `manual` or `assisted` |
-| `session` | `1` or `2`: the sitting; each submission has one of each mode, in different sessions |
-| `start`, `end` | ISO 8601, to the second, for example `2026-12-28T10:05:00`; both with a time zone or both without |
+| `session` | `1` or `2`: the sitting. It also records the order: the mode done in session 1 is the one done first |
+| `attempt` | `1` for the first try of this submission in this mode, `2` for the first rerun, and so on |
+| `status` | `valid` or `invalid` |
+| `reason` | empty for `valid`; for `invalid`, one of `tool-failed`, `draft-missing`, `saw-draft-first`, `interrupted` |
+| `authorised_by` | empty for `valid`; for `invalid`, the label of who decided (never the mentor of that attempt) |
+| `start`, `end` | ISO 8601, to the second, for example `2026-12-28T10:05:00`; both with a time zone or both without. For an invalid attempt, `end` is when it stopped |
 | `idle_gaps`, `idle_seconds` | how many pauses over 3 minutes, and their total seconds (0 and 0 if none) |
 | `machine_seconds` | assisted rows only: the time the assistant took to make the draft (optional) |
 
-The sheet holds **no submission text, no feedback and no names**. Keep it with the study record, not in a mentor's mailbox.
+The sheet holds **no submission text, no feedback and no names**. Keep it with the study record, not in a mentor's mailbox. Each submission has,
+in the end, one valid manual attempt and one valid assisted attempt, in different sessions; a pair is matched by the submission id.
 
-Example (invented numbers, not a result):
+Example (invented numbers, not a result): the first assisted try failed, and was run again.
 
 ```
-mentor-01,s001,manual,1,2026-12-28T10:00:00,2026-12-28T10:11:20,0,0,
-mentor-01,s001,assisted,2,2026-12-29T10:00:00,2026-12-29T10:04:10,0,0,95
+mentor-01,s001,manual,1,1,valid,,,2026-12-28T10:00:00,2026-12-28T10:11:20,0,0,
+mentor-01,s001,assisted,2,1,invalid,tool-failed,peer-01,2026-12-29T10:00:00,2026-12-29T10:01:30,0,0,
+mentor-01,s001,assisted,2,2,valid,,,2026-12-29T10:06:00,2026-12-29T10:10:10,0,0,95
 ```
+
+The analysis tool must read these columns. It is a separate pull request (the timing tool), and until it does, `--check` refuses a sheet with columns it does not know.
 
 ## 5. After the sessions (owner)
 
 1. **Cross-check the assisted times** against the approve and edit times in the assistant's own audit record for that submission (guide, 23 Dec).
    The start is the mentor's own recorded time. A difference of more than a few seconds is written down and the sheet value is kept as recorded,
    with a note.
-2. **Validate the sheet** (this prints no figures):
+2. **Compare the plan with the sheet.** For each submission, the mode done first in the plan against the mode in `session` 1. Write down every
+   submission that differs, and keep the plan with the study record.
+3. **Validate the sheet** (this prints no figures):
 
    ```
    PYTHONPATH=libs python -m grading.timing times.csv --check
    ```
 
-3. **Print the report** (writes nothing), then write it to a new file:
+4. **Print the report** (writes nothing), then write it to a new file:
 
    ```
    PYTHONPATH=libs python -m grading.timing times.csv --dry-run
    PYTHONPATH=libs python -m grading.timing times.csv --out report.md
    ```
 
-4. **Record** the data set (ids), the method (this document and its date), the date, the mentors' labels, the model and who measured, as design §11.2
+5. **Record** the data set (ids), the method (this document and its date), the date, the mentors' labels, the model and who measured, as design §11.2
    requires. Numbers come from the sheet, never from memory or estimates.
 
 ## 6. What the report says, and what it does not
@@ -105,6 +129,14 @@ mentor-01,s001,assisted,2,2026-12-29T10:00:00,2026-12-29T10:04:10,0,0,95
 - **Pass rule (Q46):** median assisted time at least 50 % below the median manual time on the same submissions.
 - **Also shown:** the 95 % interval, the reduction for each order, the counterbalance, and the idle time left out. With about ten submissions the
   interval is wide; the report says when it reaches below the target. The guide judges the result at the gate.
+- **Attempts, order and pairing:** every attempt is counted, and every `invalid` attempt is listed with its reason and who authorised it. Figures use
+  the valid attempts. A submission without one valid attempt in each mode is left out of the figures and named. Pairs are matched by submission id.
+- **Carryover, which alternating the order does not remove:** the same submission graded twice is easier the second time. The report shows the
+  reduction **separately for each order** (manual first, assisted first) and the gap between them, and says the pooled figure is read with that gap
+  in view. A separate group of comparable submissions would avoid it; this design does not, and says so.
+- **Reruns and a second mentor:** the report counts the reruns and shows the result with and without the pairs that include one. If the two sittings
+  were by different mentors, it says how many pairs had the same mentor twice and how many had two, and that a different mentor in session 2 brings a
+  difference of speed between people that this design cannot separate from the effect of the assistant.
 - **Limits to state with any result:** **"student acting as mentor, not a mentor"**, if a student timed it (decision 0034; decision 0016 covers the
   Release 0 grades only), and that a mentor's time may differ; **the assisted start is self-recorded** (the mentor wrote it down; it is not taken from
   the tool); the number of submissions and their spread over the four kinds; the same mentor seeing a submission twice; one model; the drafts made
@@ -124,5 +156,9 @@ Answered on 23 December 2026 ([guide, #112, 23 Dec 2026](https://github.com/nare
 - **Who times it:** a student may act as the mentor; the report says "student acting as mentor, not a mentor" (section 6).
 - **Start of the assisted time:** the mentor's own recorded start, checked against the approve and edit times in the audit record. No "opened" event,
   no migration and no data-map entry now. The report says the start is self-recorded (sections 5 and 6).
+
+**Proposed here, not decided by the guide:** the reasons that make an attempt invalid, who authorises it and a rerun (section 3), the columns that keep
+invalid attempts and reruns in the sheet (section 4), and how the report shows order, reruns and a second mentor (section 6). They came from the
+review of this protocol and are for the guide to accept or change at the gate.
 
 Still open: whether G-4 is met. The guide decides that at the Release 4 gate, from the report.

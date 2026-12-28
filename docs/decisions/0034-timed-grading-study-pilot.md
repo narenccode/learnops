@@ -24,5 +24,5 @@ For the pilot of the timed grading study (PRD G-4, acceptance A2; protocol: `doc
 ## Where it was decided and done
 
 - Guide's answer, issue #112, 2026-12-23: [comment](https://github.com/narenccode/learnops/issues/112#issuecomment-7990318362).
-- Protocol updated in the same pull request as this record (`docs/grading-timing-protocol.md`, sections 2, 5, 6 and 8).
+- Protocol updated in the same pull request as this record (`docs/grading-timing-protocol.md`, sections 2 to 6 and 8; the rules for invalid attempts, reruns and order in sections 3, 4 and 6 are the owner and peer's, not the guide's).
 - Related: [0016](0016-b8-4-reference-grades-student-acting-as-mentor.md) (Release 0 reference grades).
