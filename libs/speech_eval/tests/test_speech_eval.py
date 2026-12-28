@@ -296,11 +296,10 @@ def test_the_repository_dataset_is_complete() -> None:
 def test_official_mode_is_refused_today(tmp_path: Path) -> None:
     run = load_run(full_official(tmp_path), repo_root=REPO_ROOT)
     joined = " | ".join(run.errors)
-    assert "no normaliser is approved yet" in joined
+    assert "the normaliser must be one of ['official-v1']" in joined
     assert "dataset status" not in joined  # the B8.5 status gate is satisfied
-    assert (
-        OFFICIAL_NORMALISERS == frozenset()
-    )  # fails on purpose when someone adds one: cite the decision
+    # fails on purpose when someone adds one: cite the decision
+    assert OFFICIAL_NORMALISERS == frozenset({"official-v1"})  # decision 0002 7.7, #112
 
 
 def test_official_mode_needs_run_details_and_approvals(tmp_path: Path) -> None:

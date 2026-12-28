@@ -1,0 +1,8 @@
+# field: starter_hashes[0]
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 120
+starter_hashes: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"]

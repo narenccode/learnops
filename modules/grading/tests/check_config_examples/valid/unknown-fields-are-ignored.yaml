@@ -1,0 +1,11 @@
+schema: learnops.checks/v1
+image: python3.12
+note: written by the course staff
+commands:
+  setup:
+    argv: [make, build]
+    timeout_s: 30
+    owner: staff
+limits:
+  cpus: 2
+  disk_mb: 10

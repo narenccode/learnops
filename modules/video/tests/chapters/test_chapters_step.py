@@ -10,6 +10,7 @@ from model_interface.providers import get_provider
 
 from video.chapters import cli, step
 from video.chapters.step import TASK, model_inputs
+from video.transcode.runner import RunResult
 from media_storage.base import StorageError
 from media_storage.local import LocalStore
 
@@ -400,3 +401,40 @@ def test_a_storage_error_is_exit_2_without_its_text(
     output = capsys.readouterr()
     assert "s3cretvalue" not in output.out + output.err
     assert "storage settings" in output.err
+
+
+class Probe:
+    """ffprobe for a 720p.mp4 of the given length; returncode 1 is a file it cannot read."""
+
+    def __init__(self, seconds: float, returncode: int = 0) -> None:
+        streams = [
+            {"codec_type": "video", "width": 1280, "height": 720, "codec_name": "h264"}
+        ]
+        out = json.dumps({"streams": streams, "format": {"duration": str(seconds)}})
+        self.result = RunResult(returncode, out, "")
+
+    def run(self, command: Any, timeout_seconds: float | None = None) -> RunResult:
+        return self.result
+
+
+@pytest.mark.parametrize(
+    ("probe", "limit"),
+    [
+        (Probe(59.99), 59.99),  # the video is a little shorter than its sound
+        (Probe(61.0), 60.0),  # never longer than the transcript
+        (Probe(59.99, returncode=1), 60.0),  # unreadable: manifest reports it later
+    ],
+)
+def test_the_video_length_limits_the_chapters(
+    store: LocalStore, probe: Probe, limit: float
+) -> None:
+    put_transcript(store, SEGMENTS)
+    store.put_bytes(f"{LESSON}/720p.mp4", b"video")
+    chapters = {"chapters": [{"start": 0, "end": limit, "title": "All"}]}
+    answer(chapters, limit=limit)
+
+    assert (
+        cli.main([LESSON], store=store, now=lambda: "20261207T100000Z", runner=probe)
+        == 0
+    )
+    assert written(store)[-1]["end"] == limit

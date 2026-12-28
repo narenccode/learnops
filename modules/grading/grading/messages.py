@@ -426,6 +426,67 @@ WORKER_CHECK_OK_HTTP: Final = (
     "reaches Moodle; it tests demo links from the lab's tools host."
 )
 
+# --- the course check config (check_config.py, design 4.3(c), Q33) -------------------------------
+# A message names the field and what is allowed, and never repeats a value from the file: the file
+# is written by people and may hold a secret pasted by mistake.
+
+CHECK_CONFIG_INVALID: Final = (
+    "The course's check config cannot be used: {problems} Fix the file and run again; until then "
+    "the command: checks of this course cannot run and need grading by hand."
+)
+CHECK_CONFIG_PROBLEM: Final = "{field}: {what}."
+CHECK_CONFIG_TRUNCATED: Final = "Only the first {limit} problems are shown."
+CHECK_CONFIG_FILE: Final = "file"
+CHECK_CONFIG_FILE_TOO_LARGE: Final = (
+    "it is larger than {limit} KiB; keep only the commands the course needs"
+)
+CHECK_CONFIG_NOT_UTF8: Final = "it contains a character that cannot be written as UTF-8; read the file as UTF-8 and try again"
+CHECK_CONFIG_NOT_YAML: Final = "it is not valid YAML (line {line})"
+CHECK_CONFIG_NOT_YAML_NO_LINE: Final = "it is not valid YAML"
+CHECK_CONFIG_DUPLICATE_KEY: Final = (
+    "a name is written twice (line {line}); the second would silently replace the first"
+)
+CHECK_CONFIG_ANCHOR: Final = (
+    "it uses a YAML anchor or alias (line {line}), which a check config does not allow; write the "
+    "value out in full"
+)
+CHECK_CONFIG_TOO_MANY_BRACKETS: Final = (
+    "it holds more than {limit} of the characters [ and {{, which a check config does not need; "
+    "write a long list one entry per line"
+)
+CHECK_CONFIG_SEVERAL_DOCUMENTS: Final = "it holds more than one YAML document; keep one"
+CHECK_CONFIG_ROOT: Final = (
+    "it must be a mapping with the keys schema, image and commands"
+)
+CHECK_CONFIG_REQUIRED: Final = "is required"
+CHECK_CONFIG_NOT_VALID: Final = "is not valid"
+CHECK_CONFIG_HINTS: Final = {
+    "schema": "must be exactly learnops.checks/v1",
+    "image": (
+        "must be the name of a check image (lower-case letters, digits, . _ -, starting with a letter "
+        "or digit), never an image address"
+    ),
+    "commands": "must hold at least one command, each under its own name",
+    "command name": (
+        "a command name starts with a lower-case letter and has only lower-case letters, digits, "
+        "- and _ (at most 64 characters)"
+    ),
+    "command": "must be a mapping with argv and timeout_s, and requires if the command needs a package",
+    "argv": (
+        "must be a list of 1 to 32 non-empty words with no NUL character, never one shell string"
+    ),
+    "timeout_s": "must be a whole number of seconds from 1 to 600",
+    "requires": "must be a list whose entries are bin:<program> or python:<package>",
+    "starter_hashes": (
+        "must be a list of SHA-256 hashes of the raw bytes of a starter file, each 64 lower-case hexadecimal "
+        "characters"
+    ),
+    "limits": "must be a mapping with cpus, memory_mb and total_timeout_s, each optional",
+    "cpus": "must be 1 or 2 (the platform allows 2)",
+    "memory_mb": "must be a whole number from 1 to 2048 (the platform allows 2048)",
+    "total_timeout_s": "must be a whole number of seconds from 1 to 600 (the platform allows 600)",
+}
+
 # --- the retention command (PRD C3.5 "What is kept"; design §9.4) --------------------------------
 
 RETENTION_HELP: Final = (
@@ -653,3 +714,134 @@ WORKER_HEALTH_STALE: Final = (
     "See `docker compose logs` for this worker."
 )
 WORKER_HEALTH_OK: Final = "ok: {kind} heartbeat within {seconds} s"
+
+# The timed grading study, `python -m grading.timing` (PRD G-4, acceptance A2; design §11.2, Q46).
+TIMING_SHEET_UNREADABLE: Final = "The recording sheet {path} could not be read ({error}). Check the path and try again."
+TIMING_SHEET_TOO_BIG: Final = "The recording sheet {path} is larger than {limit} bytes. Give the CSV of one study, not another file."
+TIMING_SHEET_NOT_TEXT: Final = (
+    "The recording sheet {path} is not UTF-8 text. Save it as a CSV and try again."
+)
+TIMING_SHEET_COLUMNS: Final = "The recording sheet lacks the column(s): {missing}. Use the header in the protocol (docs/grading-timing-protocol.md)."
+TIMING_SHEET_EMPTY: Final = "The recording sheet {path} has a header and no rows. Add one row per grading attempt."
+TIMING_SHEET_OLD_LAYOUT: Final = (
+    "This is the older nine-column sheet. The tool now reads recording sheet v2 (one row per attempt, 13 columns): "
+    "add attempt, status, reason and authorised_by. See section 4 of docs/grading-timing-protocol.md."
+)
+TIMING_UNKNOWN_COLUMNS: Final = "The sheet has unknown column(s): {names}. They are ignored; remove them so nothing private is kept in the sheet."
+TIMING_ROW_PROBLEM: Final = "Line {line}: {why} The row is left out."
+TIMING_WHY_EMPTY_LABEL: Final = "mentor and submission must not be empty."
+TIMING_WHY_MODE: Final = "mode must be `manual` or `assisted`."
+TIMING_WHY_LABEL: Final = "{field} must be a label such as mentor-01 or peer-01 (lower-case letters, digits and -, at most 32), never a name."
+TIMING_WHY_SUBMISSION: Final = (
+    "submission must be a B8.4 id such as s001, never text from a submission."
+)
+TIMING_WHY_SESSION: Final = "session must be 1 or 2."
+TIMING_WHY_ATTEMPT: Final = "attempt must be a whole number from 1."
+TIMING_WHY_STATUS: Final = "status must be `valid` or `invalid`."
+TIMING_WHY_VALID_HAS_REASON: Final = (
+    "a valid attempt has no reason and no authorised_by; leave both empty."
+)
+TIMING_WHY_REASON: Final = "an invalid attempt needs a reason: {reasons}."
+TIMING_WHY_AUTHORISER: Final = (
+    "an invalid attempt needs authorised_by, the label of who decided."
+)
+TIMING_WHY_SELF_AUTHORISED: Final = (
+    "authorised_by must not be the mentor of that attempt."
+)
+TIMING_WHY_TIME: Final = (
+    "start and end must be ISO 8601 times such as 2026-12-28T10:05:00."
+)
+TIMING_WHY_ZONE: Final = "start and end must both have a time zone, or both have none."
+TIMING_WHY_ORDER: Final = "end must be after start."
+TIMING_WHY_IDLE_NUMBER: Final = (
+    "idle_gaps must be a whole number and idle_seconds a number, both 0 or more."
+)
+TIMING_WHY_IDLE_SHORT: Final = "{gaps} idle gap(s) must add up to at least {seconds} s each (a gap under 3 minutes is working time)."
+TIMING_WHY_IDLE_ALL: Final = (
+    "idle_seconds is not less than the whole time, so nothing was worked."
+)
+TIMING_WHY_MACHINE: Final = "machine_seconds must be a number of 0 or more, or empty."
+TIMING_DUPLICATE: Final = "Line {line}: {submission} ({mode}) attempt {attempt} was already recorded on line {first}. The later row is left out."
+TIMING_UNPAIRED: Final = "{submission} has no valid {mode} attempt. It is left out: the pass rule is on the same submissions."
+TIMING_TWO_VALID: Final = "{submission} has more than one valid {mode} attempt. It is left out: a rerun replaces an invalid attempt only; mark the one that does not count invalid, with its reason."
+TIMING_MIXED_ZONES: Final = "{submission} has times with a time zone and times without. It is left out: the order cannot be told."
+TIMING_SAME_START: Final = "{submission} has the same start time in both modes. It is left out: the order cannot be told."
+TIMING_NOT_IN_PLAN: Final = (
+    "{submission} is not in the plan. It is left out: its assigned order is not known."
+)
+TIMING_BAD_ROWS: Final = "No figures are printed while a row or plan line is wrong, because a dropped row would change them. Fix the lines above (`--check` lists them) and run again."
+TIMING_NO_PAIRS: Final = "No submission has both a valid manual and a valid assisted attempt, so there is nothing to compare. Add the missing rows."
+TIMING_CHECK_OK: Final = "ok: {rows} rows, {pairs} submissions with both times."
+TIMING_OUT_EXISTS: Final = "{path} already exists and is not overwritten. Choose a new --out file or delete the old one."
+TIMING_WROTE: Final = "Wrote {path}."
+TIMING_DRY_RUN: Final = "Dry run: nothing was written."
+TIMING_TITLE: Final = "# Grading time study (G-4, A2), PROVISIONAL"
+TIMING_LAYOUT: Final = (
+    "Sheet layout: recording sheet v2 (one row per attempt, 13 columns)."
+)
+TIMING_SUMMARY: Final = (
+    "{pairs} submissions with a manual and an assisted time. Median manual {manual} min, "
+    "median assisted {assisted} min, a reduction of {reduction} (target: at least {target})."
+)
+TIMING_MET: Final = "By the pass rule the median assisted time is at least {target} below the median manual time."
+TIMING_NOT_MET: Final = "By the pass rule the median assisted time is **not** at least {target} below the median manual time."
+TIMING_INTERVAL: Final = "95 % interval of the reduction (resampling the submissions): {low} to {high}. It is wide when there are few submissions."
+TIMING_INTERVAL_BELOW_TARGET: Final = (
+    "The interval reaches below the target, so the result is not firm."
+)
+TIMING_NO_INTERVAL: Final = "No interval: it needs at least two submissions."
+TIMING_BALANCED: Final = (
+    "Counterbalanced ({kind} order): {m} submissions manual first, {a} assisted first."
+)
+TIMING_NOT_BALANCED: Final = "**Not counterbalanced** ({kind} order): {m} submissions manual first, {a} assisted first. The protocol asks for half each; the order can favour one mode."
+TIMING_BY_ORDER: Final = "Reduction by actual order (a check), {order}: {reduction} over {count} submissions."
+TIMING_BY_ASSIGNED: Final = "Reduction by assigned order (the main result), {order}: {reduction} over {count} submissions."
+TIMING_GAP: Final = "Gap between the assigned orders: {points} percentage points (manual first minus assisted first). Read the pooled figure with this gap in view."
+TIMING_NO_PLAN: Final = "No plan was given (--plan), so the assigned order is not known; only the actual order is shown."
+TIMING_DIFFERING: Final = "Assigned and actual order differ for: {names}."
+TIMING_SAME_ORDER: Final = (
+    "Assigned and actual order are the same for every submission."
+)
+TIMING_EXPOSURE: Final = "{count} submission(s) had an earlier invalid attempt before their last valid one (an exposure the plan did not count on). {without}"
+TIMING_EXPOSURE_WITHOUT: Final = (
+    "Reduction without them: {reduction} over {pairs} submissions."
+)
+TIMING_EXPOSURE_NONE_LEFT: Final = (
+    "Every submission had one, so there is nothing to compare without them."
+)
+TIMING_NO_EXPOSURE: Final = "No submission had an earlier invalid attempt."
+TIMING_RERUNS: Final = "{count} submission(s) include a rerun. {without}"
+TIMING_RERUN_WITHOUT: Final = (
+    "Reduction without them: {reduction} over {pairs} submissions."
+)
+TIMING_RERUN_NONE_LEFT: Final = (
+    "Every submission had one, so there is nothing to compare without them."
+)
+TIMING_MENTORS: Final = (
+    "The same mentor did both modes for {same} submission(s); a different mentor for {different}. A different mentor "
+    "adds a difference of speed between people that this design cannot separate from the effect of the assistant."
+)
+TIMING_INVALID_HEADER: Final = (
+    "Invalid attempts (kept in the record, not in the figures):"
+)
+TIMING_INVALID_ROW: Final = (
+    "- {submission} {mode} attempt {attempt}: {reason}, authorised by {authorised_by}"
+)
+# The plan file of the study: one line per submission, the mode to do first.
+TIMING_PLAN_COLUMNS: Final = (
+    "The plan lacks the column(s): {missing}. Use the header `submission,first`."
+)
+TIMING_PLAN_EMPTY: Final = "The plan {path} has a header and no rows."
+TIMING_PLAN_PROBLEM: Final = "Plan line {line}: {why} The line is left out."
+TIMING_PLAN_WHY_EMPTY: Final = "submission must not be empty."
+TIMING_PLAN_WHY_ID: Final = "submission must be a B8.4 id such as s001."
+TIMING_PLAN_WHY_FIRST: Final = "first must be `manual` or `assisted`."
+TIMING_PLAN_WHY_DUPLICATE: Final = (
+    "{submission} is already in the plan on line {first}."
+)
+TIMING_IDLE: Final = (
+    "Idle gaps over 3 minutes left out: {gaps} gap(s), {minutes} min in total."
+)
+TIMING_MACHINE: Final = "Machine time (reported separately, not counted): median {minutes} min over {count} assisted submissions."
+TIMING_LEFT_OUT: Final = "Left out or ignored:"
+TIMING_PROVISIONAL: Final = "Definitions are provisional until the design is approved (Q46). This report holds numbers and ids only."

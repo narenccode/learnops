@@ -1,0 +1,5 @@
+# field: commands.setup
+schema: learnops.checks/v1
+image: python312
+commands:
+  setup: python -m compileall
