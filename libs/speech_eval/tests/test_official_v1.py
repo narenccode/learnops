@@ -81,6 +81,8 @@ def test_both_sides_are_normalised_alike() -> None:
     ("reference", "hypothesis", "forms", "errors"),
     [
         ("a b c", "a b c", (), 0),
+        ("code 007 now", "code 0007 now", ("007", "0007"), 1),  # a form on both sides
+        ("code 007 now", "code 007 now", (), 0),  # the same form on both is not an error
         ("the code is 007", "the code is", ("007",), 1),  # deleted, reference only
         ("the code is 007", "the code is seven", ("007",), 1),  # substituted
         ("on seventeen twelve now", "on 17/12/2026 now", ("17/12/2026",), 2),
