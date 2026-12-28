@@ -45,7 +45,7 @@ Requirement wording is copied from PRD §C4.3. The "approach" and "components" c
 | FR-V-11: Re-process a lesson (new `pipeline_version`) without changing its path or deleting the previous outputs until the new ones are complete. | R3 | `pipeline_version` is recorded in the manifest's `processing` object [§B6.3]. Proposed: a re-process is a new job that writes into a new temporary folder and swaps it in only when every step has succeeded and, for a lesson that already has approved outputs, a mentor has approved the new ones [C-09, §9]; until then the lesson stays `ready` and the previous (approved) outputs keep being served (§5). | Worker steps; administrator-only route (§6) |
 | FR-V-12: Storage adapter: local folder or S3-compatible bucket, chosen by configuration (EXT-04). | R3 | Swapping a backend is configuration, not code [EXT-04]. | Storage adapter |
 | FR-V-13: Embed snippet: give the mentor the relative path and an HTML snippet (video + captions track) to paste into a Moodle Page. | R3 | Copy-snippet button on the lesson detail page [§C4.4]; media stored by relative path [C-08]; the snippet is given only for a lesson a mentor has approved [C-09, §9]. | Lesson detail page [§C4.4] |
-| FR-V-14: *(Stretch)* Checkpoint questions per chapter via B5 → B7 items (separate activity) and `cues.json` entries. | R5 | AI-drafted only, mentor-approved, ungraded; starts only when Releases 1–4 meet their exit criteria [§C5]. Not designed here; to be added to this document before Release 5 starts. | Model interface; B7; `cues.json` |
+| FR-V-14: *(Stretch)* Checkpoint questions per chapter via B5 → B7 items (separate activity) and `cues.json` entries. | R5 | AI-drafted only, mentor-approved, ungraded; may start at any time [§C5]. Not designed here; to be added to this document before its code starts. | Model interface; B7; `cues.json` |
 | FR-V-15: Retention: raw uploads and BigBlueButton intake files are deleted a configurable number of days after the lesson is ready (default 30); published lesson folders are never deleted automatically; a CLI lists and, with confirmation, removes lessons older than a configurable age (default off). | R3 | CLI with `--dry-run`, `--check` and a documented undo [C-05, OPS-05]. | CLI |
 
 Deferrals: none from Release 3, the release this document designs. FR-V-14 is deferred to Release 5 by the PRD [§C4.10] and is not designed here.
@@ -436,7 +436,7 @@ Project risks from PRD Appendix D that apply to this module:
 |---|---|---|---|
 | 1 | Lab downtime | Yes (proposed): integration and end-to-end tests and BigBlueButton intake run on the lab [§E1] | VM images backed up; tools rebuildable with `docker compose` [App-D] |
 | 2 | Contract drift between modules | No (proposed): contract tests run in CI on every pull request [§E1] | Freeze at Release 0; B.0 change rule; contract tests in CI [App-D] |
-| 3 | Scope pressure | No (proposed): a planning risk handled by release order, not by lab work | Releases are independent; stretch only after Releases 1–4 [App-D] |
+| 3 | Scope pressure | No (proposed): a planning risk handled by release order, not by lab work | Releases are independent; stretch work runs in parallel and is judged only by its own exit criteria [App-D] |
 
 PRD Appendix C items that affect this module (results in `docs/decisions/`). **PRD §D1 and App-C now say** items 6 and 9 are verified in Release 0 and each other item in the first release that relies on it, so items 4, 7 and 8 belong to Release 3 for this module. Status on `main` as of 2026-11-20 (the rows are historical unless one says it was refreshed; row 8 was refreshed on 2026-11-23):
 
@@ -511,7 +511,7 @@ One requirement (or one tightly related group) per pull request. Feature work st
 | 19 | BigBlueButton intake | FR-V-09 | App-C #4 verified; Q2, Q5 (decided); 14 | Release 3 |
 | 20 | Harness smoke test | Release 3 [§D1] | 1–19 | The harness is Module 2's |
 | 21 | README, `.env.example`, changelog, traceability, data map, release notes | §D2 items 5–7, §E4, §E6 | All | Release 3 exit criteria |
-| 22 | *(R5, stretch)* Checkpoints | FR-V-14 | Releases 2 and 3 [§D1]; Releases 1–4 exit criteria [§C5] | Release 5. Design added before it starts |
+| 22 | *(R5, stretch)* Checkpoints | FR-V-14 | Frozen after Releases 2 and 3 are frozen [§D1] | Release 5. Design added before its code starts |
 
 Demonstration code outside this plan: the paths demo (PR #117, merged) and the lesson processor demo (PR #129, merged 2026-11-23) are local demonstrations, not the Release 3 pipeline. The guide answered on PR #129 (2026-11-19) that the demo may merge as an **explicit one-PR demonstration exception** to CLAUDE.md §6a.2 and §7 item 7. That exception covers that PR only (the `libx264` use in it has its own narrow recorded exception, decision 0013, guide, 2026-11-22, limited to the demo): this design is `In review`, no design approval is implied, and feature work for the Release 3 pipeline waits until this document says `Status: Approved`.
 
