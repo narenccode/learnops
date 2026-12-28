@@ -4128,3 +4128,12 @@ The repositories are inputs for the security tests. **None of those tests has be
 |---|---|
 | Every sample is written with stable commit ids; `--check`, `--dry-run` and no overwrite | `test_every_sample_is_written_and_passes_check`, `test_check_notices_a_missing_or_different_repository`, `test_dry_run_writes_nothing_and_an_existing_folder_is_not_overwritten` |
 | Symlinks and the submodule entry are kept; payloads refuse to run outside `/work` | `test_links_and_the_submodule_keep_their_git_kinds`, `test_a_payload_refuses_to_run_outside_the_sandbox` |
+
+## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
+|---|---|---|
+| Listens on loopback only and believes forwarded headers from the local proxy only | SEC-01, OPS-01 | `test_it_listens_on_loopback_and_believes_only_the_local_proxy` |
+| No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
+| The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
+| Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
