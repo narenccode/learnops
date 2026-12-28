@@ -1220,8 +1220,9 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `libs/speech_eval/tests/test_speech_eval.py`, `docs/evaluation/g6-wer-procedure.md`,
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
-**Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; its spoken-form conventions are **still to be confirmed** by the owner and the peer.
+**Status: measured, not judged.** The first official run was made on 28 December 2026: pooled WER 16.66 %
+(decision 0035). The WER target is not set (the guide fixes it from this run), so acceptance stays PENDING. The method
+`official-v1` (ADR 0002 section 7.7) was accepted on Issue #112 and its conventions were confirmed by the peer there.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -2092,7 +2093,7 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 
 ## Course Checker integration harness (`modules/checker/checker/integration.py`, `harness_browser.py`), Release 1
 
-FR-C-08, part: **not complete** (no grading or video smoke test; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
+FR-C-08, part: **not complete** (the grading and video smoke stages are wired to the modules' commands but take a mentor session set by hand; lab run on the branch 28 December 2026, `integration-20261228T094840Z-e7b972`: Video smoke pass, Grading smoke not run; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
 run and reported by the module owner, on the branch before merge. 11 December 2026 (before the check stage
 was added): restore, enrol and 25 of 25 role checks passed, and `--undo` deleted a restored course.
 **15 December 2026**, over https with the temporary merged-baseline backup (v3): the check, restore, enrol and
@@ -2110,6 +2111,7 @@ harness enrolling the test accounts (decision 0030).
 | Undo deletes exactly the recorded courses, even one made before a failure, and keeps what it cannot delete | Design 6.3, OPS-05 | `test_undo_deletes_exactly_the_courses_of_that_run_and_its_files`, `test_a_course_made_before_a_failure_is_still_found_and_deleted`, `test_a_course_that_cannot_be_deleted_stays_recorded`, `test_delete_presses_only_when_the_page_names_the_harness_course` |
 | Neither the report nor an error holds the lab address or a password | A7 rule 3 | `test_the_report_holds_no_address_or_password`, `test_a_missing_control_stops_with_the_step_and_a_screenshot_but_no_address` |
 | Restore, enrol and look-up through Moodle's own pages | FR-C-08, A7 rule 1 | `test_restore_goes_through_the_pages_and_returns_the_new_course_id`, `test_enrol_picks_the_account_and_the_named_role`, `test_find_course_knows_a_missing_course` |
+| Video and Grading smoke commands run as stages; unset is "not run"; an untrustworthy result, a timeout or a command that cannot start is `fail`; no session in the report | FR-C-08 | `test_harness_smoke.py` |
 | `--dry-run` and `--check` open no browser | OPS-05 | `test_dry_run_opens_nothing`, `test_check_reports_the_site_and_leftover_courses_without_a_browser` |
 | `--undo` refuses an edited record that names another course or has a bad id, and deletes nothing | Design 6.3, OPS-05 | `test_undo_refuses_a_record_that_was_changed` |
 
@@ -4108,6 +4110,15 @@ to the draft worker only. All four were already in `.env.example`.
 
 **Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
 the lab steps in the Week 3 plan.
+
+## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
+
+**The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_pg_sessions.py`) |
+|---|---|---|
+| Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
+| A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
 
 ## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
 
