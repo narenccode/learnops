@@ -1,7 +1,7 @@
 # G-6 caption WER: evaluation procedure (preparation)
 
 **Status:** the first official run was made on 28 December 2026 (decision 0035). No target is set, so G-6 is not
-judged. The table in section 1 shows the state before that run.
+judged. The table in section 1 shows the state after that run.
 
 Requirements: PRD G-6, §C4.7 (third acceptance box), App-C 7, B8.5, FR-V-04, C-10.
 Tool: `libs/speech_eval/` (software only; no provider is called, no model is run).
@@ -10,13 +10,13 @@ Tool: `libs/speech_eval/` (software only; no provider is called, no model is run
 
 | Item | Source | State |
 |---|---|---|
-| Caption word error rate on Indian-English lectures (B8.5), "measured and reported; target fixed from the first baseline run (App-C 7)" | PRD §A (G-6) | Target **not set** |
-| "Caption word error rate measured on B8.5 and reported against the target set from the first baseline run (App-C 7)" | PRD §C4.7 | **PENDING** |
-| "Caption word-error-rate target (G-6) from a first baseline run", result recorded in `docs/decisions/` | PRD App-C 7 | **PENDING** |
-| Data: at least five Indian-English lectures with reference transcripts, consent or licence | PRD §B8.5, decision 0004 | Set is **COMPLETE** under the written criteria (five lectures, 2380 s, `checked` transcripts, four written consent lines; durations, hashes and file names supplied by the owner and not re-verified). The G-6 method and normalisation are not approved yet |
-| Transcription only through the speech interface (B5.4) | PRD C-10, `CLAUDE.md` rule 6 | Interface not in `main` yet |
-| Transcript typing rules (case, punctuation, fillers, numbers) | B8.5 README | **Not fixed**: decided with the first baseline run |
-| WER method, normalisation, pooled WER, confidence interval | T8 ADR 0002 section 7 | **Proposed only**; ADR is PROPOSED, pending guide confirmation |
+| Caption word error rate on Indian-English lectures (B8.5), "measured and reported; target fixed from the first baseline run (App-C 7)" | PRD §A (G-6) | Measured: 16.66 % (decision 0035). Target **not set** |
+| "Caption word error rate measured on B8.5 and reported against the target set from the first baseline run (App-C 7)" | PRD §C4.7 | **PENDING**: measured and reported (decision 0035); there is no target to report it against yet |
+| "Caption word-error-rate target (G-6) from a first baseline run", result recorded in `docs/decisions/` | PRD App-C 7 | Baseline run done and recorded (decision 0035); the target is **PENDING** (guide) |
+| Data: at least five Indian-English lectures with reference transcripts, consent or licence | PRD §B8.5, decision 0004 | Set is **COMPLETE** under the written criteria (five lectures, 2380 s, `checked` transcripts, four written consent lines; durations, hashes and file names supplied by the owner and not re-verified). The method is accepted by the guide and the normalisation confirmed by the peer (rows below) |
+| Transcription only through the speech interface (B5.4) | PRD C-10, `CLAUDE.md` rule 6 | Done: the run used `model_interface.transcribe` (decision 0035) |
+| Transcript typing rules (case, punctuation, fillers, numbers) | B8.5 README | Comparison rules fixed: `official-v1` (decision 0002 section 7.7, peer confirmation on issue #112). Transcripts are typed as said (B8.5 README) |
+| WER method, normalisation, pooled WER, confidence interval | T8 ADR 0002 section 7 | Method accepted by the guide for this measurement (issue #112, comment 7973522385). The ADR record as a whole is still PROPOSED |
 
 "T9" is not defined by that ID in any file in the repository; it is taken here to mean the G-6 /
 App-C 7 baseline work described above. The owner should confirm.
