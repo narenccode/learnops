@@ -2,7 +2,7 @@
 
 **Status: part one signed on 24 December 2026 with open conditions; part two not started.** This document is the sign-off checklist for the Q30/Q64 review. It does not itself approve the design, authorize a test, or clear the sandbox for learner code.
 
-**Independent reviewer:** Akshita (Student 1, Course Studio), named by the guide and accepted by Akshita. She is outside Module 3 and owns no grading paths. This is an independent review, not code-owner approval.
+**Independent reviewer:** Akshita (Student 1, Course Studio), named by the guide and accepted by Akshita. She is outside Module 3 and owns no grading paths. This is an independent review, not code-owner approval. Part one was reviewed and signed by the alternate the guide named, shraddha0103 (Student 2), who is also outside Module 3 and owns no grading paths ([issue 112, comment 7990322355](https://github.com/narenccode/learnops/issues/112#issuecomment-7990322355)).
 
 Sources:
 - Guide's two-part review and named reviewer: [issue 112, comment 7770085378](https://github.com/narenccode/learnops/issues/112#issuecomment-7770085378).
@@ -15,7 +15,7 @@ Sources:
 - Reviewer: shraddha0103, alternate named by the guide ([issue 112, comment 7990322355](https://github.com/narenccode/learnops/issues/112#issuecomment-7990322355)); part one was looked at with Harshitha beside the reviewer
 - Design revision / commit: `c8fc91e1`
 - Dedicated sandbox VM: provided; inspected on 24 December 2026 through a read-only reviewer account (not in the docker or sudo group). Host details are not written here.
-- Pinned Docker version: 29.9.3 with the packages held, approved by the guide ([issue 112, comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)). Installed: Docker 29.9.3 (server commit 70efc0e, built 3 November 2026), containerd 2.4.3, runc 1.5.3.
+- Pinned Docker version: 29.9.3 with the packages held, approved by the guide ([issue 112, comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)). Installed: Docker 29.9.3 (server commit 70efc0e, built 3 November 2026), containerd 2.4.3, runc 1.5.3. The hold stops security patches arriving. The sandbox maintainer (Harshitha) lifts it, after the guide approves the new version.
 - Approved Git source / destination list: pending (Q69).
 - Evidence location: command output was read during the session and is not committed. Use sanitized evidence only. Do not put credentials, learner data, private repository URLs, or secrets here.
 - Overall status: **NOT CLEARED** for learner code (part two is not done)
@@ -34,9 +34,9 @@ Akshita reviews every §9.2 subsection against the proposed implementation, conf
 | §9.2.2 Submission lifecycle | Job claim, clone, host-side check that the execution container has no network, checks, result collection and destruction | Pending | Sound on paper: learner code runs only in a container that never had a network. Not seen running. Open: the volume helper with higher rights (Q59). |
 | §9.2.3 Container settings | Exact image and effective security, identity and resource settings | Pending | Daemon defaults match. Per-run settings and images are not built, so not checked. |
 | §9.2.4 Network | Firewall rules, approved clone destinations, database route, IPv4/IPv6 behavior and the execution container without a network | Pending | Firewall rules match after the `docker0` fix below. Open: DNS resolver, reboot check. No network test run. |
-| §9.2.5 Limits and timeouts | CPU, memory, process, storage, output and wall-clock limits; enforcement | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
-| §9.2.6 Results and database access | Restricted functions, lease-token checks, result validation and audit path | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
-| §9.2.7 Cleanup and recovery | Container/volume cleanup, interrupted-worker recovery, retries and orphan handling | Pending | Reasonable on paper: failures never count as passes, the VM has no table access. Not seen running. |
+| §9.2.5 Limits and timeouts | CPU, memory, process, storage, output and wall-clock limits; enforcement | Pending | Reasonable on paper: a timeout or failure never counts as a pass. The time values are untested. The VM size fits two jobs; disk space not checked. Not seen running. |
+| §9.2.6 Results and database access | Restricted functions, lease-token checks, result validation and audit path | Pending | Reasonable on paper: the VM has no table access. The database route is not installed and the functions were not reviewed. |
+| §9.2.7 Cleanup and recovery | Container/volume cleanup, interrupted-worker recovery, retries and orphan handling | Pending | Reasonable on paper: containers and files are removed after every run and leftovers are reaped. Not seen running. |
 | §9.2.8 Threat model | Threats, attacker capabilities, controls and assumptions | Pending | Threats stated clearly. |
 | §9.2.9 Residual risk | Remaining risks and the boundary of v1 claims | Pending | Stated clearly. The database-route risk is not accepted or closed here: it depends on T54 and a review of the route once installed. |
 | §9.2.10 Logging and learner data | Redaction, minimization, retention and host-side artifacts | Pending | Docker logging is off. Worker logging is not built. |
@@ -93,6 +93,7 @@ Each evidence reference should identify the sanitized artifact, test ID, host/ru
 2. **Changed by Harshitha during the review:** a final drop rule was added to `DOCKER-USER` and saved.
 3. **Rechecked:** the rule is present in the running firewall. Not tested after a reboot or with a container.
 4. A safety-net reload also dropped the reviewer's unsaved inbound SSH rule; Harshitha added it back. Running and saved rules can differ.
+5. **Reported by Harshitha, not seen by the reviewer:** a netplan file (`/etc/netplan/90-learnops-no-ipv6.yaml`) was also added during the review, turning off IPv6 link-local addressing and router advertisements on `eth0`. Not tested after a reboot; condition 1 covers it.
 
 The VM clock is not synchronised, so times from this session are not exact.
 
