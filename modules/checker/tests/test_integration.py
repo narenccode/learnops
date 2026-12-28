@@ -1,12 +1,14 @@
 """`checker integration`, the harness (FR-C-08), with a fake site: no Moodle, no Chromium."""
 
 import json
+import shlex
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
-from checker import integration, messages
+from checker import integration, messages, smoke
 from checker.accounts import ACCOUNTS, write_record
 from checker.cli import main
 from checker.roles import PageView, Profile, ViewFailed
@@ -445,3 +447,52 @@ def test_a_run_without_a_build_id_still_names_the_sample_package(
 ) -> None:
     assert run(lab) == 0
     assert "B8.2 sample package:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failed_step", ["", "restore"])
+def test_the_smoke_commands_are_stages_of_the_run(
+    lab: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_step: str,
+) -> None:
+    """Through the harness itself: status, the restored course's id and the time limit reach each
+    command, and they still run after an earlier stage failed."""
+    stand_in = tmp_path / "smoke.py"
+    stand_in.write_text(
+        "import json, os, sys\n"
+        "status, code = sys.argv[1], int(sys.argv[2])\n"
+        "course = os.environ.get('GRADING_SMOKE_COURSE', '')\n"
+        "print(json.dumps({'status': status, 'course': course}))\n"
+        "sys.exit(code)\n",
+        encoding="utf-8",
+    )
+    command = f"{shlex.quote(sys.executable)} {shlex.quote(str(stand_in))}"
+    monkeypatch.setenv("CHECKER_GRADING_SMOKE_COMMAND", f"{command} fail 1")
+    monkeypatch.setenv("CHECKER_VIDEO_SMOKE_COMMAND", f"{command} pass 0")
+    monkeypatch.delenv("GRADING_SMOKE_COURSE", raising=False)
+    monkeypatch.setenv("CHECKER_HARNESS_TIMEOUT_SECONDS", "60")
+    seen: list[int] = []
+    real = smoke.run_stage
+
+    def recording(*args: Any, **kwargs: Any) -> tuple[str, str]:
+        seen.append(kwargs["timeout"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(smoke, "run_stage", recording)
+    lab["site"].fail = failed_step
+
+    assert run(lab) == 1
+
+    result = stages(lab)
+    assert result["video smoke test"] == "pass"
+    assert seen == [60, 60]
+    if failed_step:  # no course was restored, so Grading has none to look at
+        assert result["grading smoke test"] == "not run"
+    else:
+        assert result["grading smoke test"] == "fail"
+        saved = json.loads(
+            (run_folder(lab) / "smoke-grading.json").read_text(encoding="utf-8")
+        )
+        (course_id,) = [i for i in lab["site"].courses if i != 1]
+        assert saved["course"] == str(course_id)

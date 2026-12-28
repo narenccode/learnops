@@ -135,7 +135,9 @@ before merge: 11 December 2026, before the check stage was added (restore, enrol
 15 December 2026, over https with the temporary merged-baseline backup: check, restore, enrol and role tests passed
 and the run was undone. Not yet run on the merged code.
 
-**Module smoke tests (FR-C-08).** After the role tests the harness runs Grading's and Video's own smoke commands,
+**Module smoke tests (FR-C-08).** They do not depend on the earlier stages: they run even when the restore or
+the role tests failed (Grading then has no restored course unless `GRADING_SMOKE_COURSE` is set, and is
+"not run"). After the role tests the harness runs Grading's and Video's own smoke commands,
 taken from `CHECKER_GRADING_SMOKE_COMMAND` and `CHECKER_VIDEO_SMOKE_COMMAND`, for example
 `python -m video.smoke`, or a `docker compose exec` line that passes each variable by name (`-e VIDEO_SMOKE_SESSION`,
 never `-e VIDEO_SMOKE_SESSION=<value>`). The command is split into words and started without a shell. Each stage is
