@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
@@ -559,3 +560,42 @@ def test_the_command_line_decides_the_mode_over_the_config_file(
 
     assert code == 0
     assert ran == [mode]
+
+
+def test_clones_where_the_user_has_no_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The container's user has no passwd entry and no USER variable."""
+    from dulwich import repo
+
+    for name in ("USER", "LOGNAME", "LNAME", "USERNAME"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        import pwd
+    except ImportError:  # Windows has no passwd database
+        pass
+    else:
+
+        def unknown(_: int) -> None:
+            raise KeyError
+
+        monkeypatch.setattr(pwd, "getpwuid", unknown)
+    sent: list[object] = []
+
+    class Cloned:
+        def __enter__(self) -> "Cloned":
+            return self
+
+        def __exit__(self, *_: object) -> None: ...
+
+        def head(self) -> bytes:
+            return b"abc"
+
+    def clone(*_: object, **__: object) -> Cloned:
+        repo._get_default_identity()  # what writing the log entry asks for
+        return Cloned()
+
+    monkeypatch.setattr(clone_helper.porcelain, "clone", clone)
+    pipe = SimpleNamespace(send=sent.append)
+    clone_helper._clone_child("https://x.test/a", str(tmp_path / "r"), None, pipe)  # type: ignore[arg-type]
+    assert sent == ["abc"]
