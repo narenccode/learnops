@@ -110,8 +110,8 @@ The analysis tool must read these columns. It is a separate pull request (the ti
    with a note.
 2. **Compare the plan with the sheet.** For each submission, the mode first in the plan (the assigned order) against the valid attempt that started
    first (the actual order). Write down every submission where they differ, and keep the plan with the study record.
-   **The next two steps need the updated analysis tool.** The tool as first written reads the older 8-column sheet and refuses the 13 columns of
-   section 4. Until the pull request that updates it has merged, do not run these commands on a sheet of this layout. The tool must select pairs by
+   **The next two steps need the updated analysis tool.** The tool as first written reads the older nine-column sheet (`mentor, submission, mode, session, start, end, idle_gaps,
+   idle_seconds` and the optional `machine_seconds`) and refuses the 13 columns of section 4. Until the pull request that updates it has merged, do not run these commands on a sheet of this layout. The tool must select pairs by
    this rule: only `valid` attempts count; an `invalid` attempt never pairs; a submission with two `valid` attempts in one mode is an error (a rerun
    replaces an invalid attempt only); a submission without one valid attempt in each mode is named and left out.
 
