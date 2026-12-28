@@ -24,7 +24,8 @@ from grading.sandbox.database import Claim, SandboxDatabase
 
 LOG = logging.getLogger(__name__)
 REPOSITORY = "/work/repo"
-HELPER = ("python", "-m", "grading.sandbox.file_check_helper", REPOSITORY)
+# -I: the current folder is not imported, so a learner's grading/ folder cannot replace the helper.
+HELPER = ("python", "-I", "-m", "grading.sandbox.file_check_helper", REPOSITORY)
 FILE_CHECKS = {"repo_file": "--repo-file", "readme_sections": "--readme-sections"}
 EVIDENCE_CHARS = 500  # the submit function refuses more
 README_CHARS = 4000  # the database's default readme_max_chars

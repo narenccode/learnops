@@ -14,6 +14,7 @@ import pytest
 
 from grading.sandbox.backend import ExecResult
 from grading.sandbox.database import Claim
+from grading.sandbox import runner
 from grading.sandbox.runner import Settings, run_once
 
 CHECKS = [
@@ -249,3 +250,7 @@ def test_a_lost_lease_submits_nothing() -> None:
     database.extends = False
     assert run_once(database, backend, SETTINGS) == "lease_lost"  # type: ignore[arg-type]
     assert database.submitted is None and "command" not in backend.calls
+
+
+def test_the_file_check_helper_runs_in_isolated_mode() -> None:
+    assert runner.HELPER[:3] == ("python", "-I", "-m")
