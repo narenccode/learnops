@@ -4,13 +4,14 @@ GET  /health                  the gateway is running
 GET  /lti/jwks                the gateway's public keyset
 GET|POST /lti/login           OIDC login from Moodle, handed to the verifier
 POST /lti/launch/{tool}       verified launch -> session cookie -> redirect to the tool
-GET  /lti/session             the current session, for the Video and Grading applications
+GET  /lti/session             the current session and its CSRF token, for the tools
 
 Run it with:  uvicorn --app-dir libs --factory lti.gateway.app:app_from_env
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
@@ -30,6 +32,8 @@ from lti.gateway.config import (
     GatewayConfigError,
     config_from_env,
 )
+from lti.gateway.course_link import WAIT_SECONDS, CourseLinkRecorder, writer_from_env
+from lti.gateway.csrf import csrf_token
 from lti.gateway.jwks import load_keyset
 from lti.gateway.routing import Tool, parse_tool, role_allowed
 from lti.gateway.sessions import (
@@ -40,6 +44,7 @@ from lti.gateway.sessions import (
     authorise,
 )
 from lti.gateway.verifier import LaunchRefused, LaunchResult, LaunchVerifier
+from lti.launch import LaunchValidator
 
 # __Host- makes the browser insist on Secure, Path=/ and no Domain (B3 §6; ADR 0001 §8.2).
 SESSION_COOKIE = "__Host-learnops-session"
@@ -75,6 +80,8 @@ def create_app(
     verifier: LaunchVerifier | None = None,
     store: SessionStore | None = None,
     clock: Callable[[], float] = time.time,
+    course_links: CourseLinkRecorder | None = None,
+    course_link_wait: float = WAIT_SECONDS,
 ) -> FastAPI:
     """Build the gateway. Without a verifier every login and launch is refused (503): the
     gateway never creates a session from an unverified launch.
@@ -140,7 +147,7 @@ def create_app(
         # The tool is checked before the verifier runs, so an unknown tool uses up no state
         # or nonce.
         tool = parse_tool(tool_name)
-        if tool is None:
+        if tool is None or tool not in config.destinations:
             _log("launch_refused", reason="tool_unknown")
             return _error(404, "tool_unknown", messages.UNKNOWN_TOOL)
         if verifier is None:
@@ -179,16 +186,29 @@ def create_app(
             sub=result.sub,
             context_id=result.context.id,
         )
+        if course_links is not None:
+            # In a thread: the Moodle call and the database wait on the network. Whatever
+            # happens there, the launch goes on.
+            try:
+                # The thread cannot be cancelled, but each part of it has its own short limit; the
+                # launch stops waiting for it after `course_link_wait` seconds.
+                outcome = await asyncio.wait_for(
+                    run_in_threadpool(course_links.record, result), course_link_wait
+                )
+            except TimeoutError:
+                outcome = "timeout"
+            except Exception:
+                outcome = "error"
+            _log("course_link", outcome=str(outcome))
         response = RedirectResponse(config.destinations[tool], status_code=303)
         response.set_cookie(
             SESSION_COOKIE,
             token,
-            max_age=IDLE_LIMIT_SECONDS,
             path="/",
             secure=True,
             httponly=True,
             samesite="lax",
-        )
+        )  # no Max-Age: the server ends an idle session (B3 §6; ADR 0001 §8.2)
         _forget_state(response)
         return response
 
@@ -200,7 +220,7 @@ def create_app(
         wanted_tool = None
         if tool is not None:
             wanted_tool = parse_tool(tool)
-            if wanted_tool is None:
+            if wanted_tool is None or wanted_tool not in config.destinations:
                 return _error(404, "tool_unknown", messages.UNKNOWN_TOOL)
         try:
             if not token:
@@ -217,18 +237,9 @@ def create_app(
             "tool": current.tool.value,
             "launch": launch_view,
             "idle_limit_seconds": IDLE_LIMIT_SECONDS,
+            "csrf_token": csrf_token(token),
         }
         response = JSONResponse(body)
-        # Every authenticated request is activity (B3 §6), so the cookie lifetime moves too.
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            max_age=IDLE_LIMIT_SECONDS,
-            path="/",
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -237,7 +248,7 @@ def create_app(
 
 def _tool_from_target(config: GatewayConfig, target_link_uri: str) -> Tool | None:
     """Match Moodle's target link exactly against the configured launch URLs."""
-    for tool in Tool:
+    for tool in config.destinations:
         if target_link_uri == config.launch_url(tool):
             return tool
     return None
@@ -274,5 +285,15 @@ def _forget_state(response: Response) -> None:
 
 
 def app_from_env(env: Mapping[str, str] | None = None) -> FastAPI:
-    """Entry point for uvicorn. Launches answer 503 until the launch verifier is plugged in."""
-    return create_app(config_from_env(os.environ if env is None else env))
+    """Entry point for uvicorn: the configured Moodle site, checked by `lti.launch` (SEC-01)."""
+    source = os.environ if env is None else env
+    config = config_from_env(source)
+    return create_app(
+        config, verifier=validator_for(config), course_links=writer_from_env(source)
+    )
+
+
+def validator_for(config: GatewayConfig) -> LaunchValidator:
+    """The validator for the registered platform: the default client id, and one registration for
+    each tool that has its own (B3 §7.1; `GatewayConfig.registrations`)."""
+    return LaunchValidator(list(config.registrations()))

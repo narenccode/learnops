@@ -4,7 +4,11 @@
 **/__pycache__
 testdata
 docs
-contracts
+**/node_modules
+**/dist
 .env
 .env.*
 !.env.example
+
+# Weights are mounted read-only, never part of an image or of the build context
+models/

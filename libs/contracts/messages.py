@@ -143,6 +143,12 @@ WEEK_TASK_COUNT = "{where}: this week has {count} assignments. Each week needs e
 WEEK_TASK_COUNT_HINT = (
     "Keep exactly one activity of type assignment in this week (PRD B1.2 rule 1)."
 )
+# B1.2 rule 3. Not run by `validate_package` (see `course_rules.check_points_total`).
+POINTS_TOTAL_MISMATCH = "{where}: the assignments are worth {points} points in all, but total_points is {total}."
+POINTS_TOTAL_MISMATCH_HINT = (
+    "Set total_points to {points}, or change the points of the assignments so that they add up "
+    "to {total} (PRD B1.2 rule 3)."
+)
 
 # --- site time zone (B2) ---------------------------------------------------------------------
 

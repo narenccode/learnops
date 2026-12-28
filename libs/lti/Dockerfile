@@ -9,6 +9,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY libs/lti ./lti
+# The course-link writer (decision 0015 item 5) looks the course up through this client.
+COPY libs/moodle_ws ./moodle_ws
 
 # Not root: the service needs no privileges.
 RUN useradd --system --no-create-home --user-group learnops

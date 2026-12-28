@@ -1,11 +1,11 @@
-# 0026. Video pipeline: the proposed ffmpeg build (LGPL)
+# 0026. Video pipeline: the ffmpeg build (LGPL)
 
 **Date:** 2026-12-07
-**Status:** **Proposed** by Student 4 (Video). Not yet Accepted: the guide sets that. The guide's
-[answer of 8 December 2026](https://github.com/narenccode/learnops/issues/112#issuecomment-7507248546) accepts it
-**for the lab and the test data only**, once this record has the additions asked there.
-**Number:** 0026, the next free number when this was written (`main` has up to 0024; open PR #308 uses 0025). Taken again
-at merge if another record merges first.
+**Status:** **Accepted** by the guide on 8 December 2026, **for the lab and the test data only**
+([his conditions](https://github.com/narenccode/learnops/issues/112#issuecomment-7507248546); [his confirmation](https://github.com/narenccode/learnops/issues/112#issuecomment-7520074149), item 2, after the additions asked there were made).
+Proposed by Student 4 (Video). The H.264 patent point stays open: before the tool serves real learners the guide decides
+again between Cisco's binary, another encoder, or accepting the risk.
+**Number:** 0026 (merged with #329; 0025 is in open pull request #308).
 **Requirements:** PRD C-11 (licences), FR-V-03, FR-V-04, FR-V-07; Video design Q10
 **Contracts touched:** none.
 
@@ -98,7 +98,7 @@ as allowed. That reading is for this build only.
 
 On a Windows laptop, in a throwaway Docker container (`python:3.12-slim`, no network, unprivileged user), after the
 SHA-256 matched. Nothing was installed. **This is not the lab host's output**, which design section 8 asks for; the
-host is not set up yet. `-version` and `-encoders` were run on 7 December, `-L` and `-filters` on 8 December.
+host was not set up then. `-version` and `-encoders` were run on 7 December, `-L` and `-filters` on 8 December.
 
 `ffmpeg -version`:
 
@@ -154,7 +154,7 @@ along with ffmpeg.  If not, see <http://www.gnu.org/licenses/>.
 
 ## Not verified
 
-- Not run on the tools host, which does not exist yet.
+- Not run on the tools host: the host exists (Docker, nginx with HTTPS), but no student login is set up yet and this build has not been run there.
 - The trial recorded above used only a synthetic 5-second clip. Five of the project's test lectures were also converted
   with this build on the same laptop on 8 December; nothing from that run is claimed here. Picture quality, speed,
   playback in browsers and a real lecture on the host (FR-V-03, G-7) are not verified.

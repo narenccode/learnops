@@ -56,3 +56,10 @@ def _typed(path: Path, key: str, value: object, expected: type) -> ConfigValue:
     raise UsageError(
         messages.ERR_CONFIG_TYPE.format(path=path, key=key, expected=wanted)
     )
+
+
+def repository_root(file: str) -> Path:
+    """The checkout that holds `file` (modules/checker/checker/...). The container image has no
+    modules/ folders, so there the answer is the folder that holds the package."""
+    parents = Path(file).resolve().parents
+    return parents[3] if len(parents) > 3 else parents[1]

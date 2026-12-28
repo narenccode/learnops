@@ -1,7 +1,8 @@
 """`python -m video.summary <lesson> [--dry-run | --check] [--config FILE]` (FR-V-06).
 
-Only --dry-run and --check work: a run that would write summary.en.md is refused until an audit
-entry can be recorded (OPS-06).
+A run writes summary.en.md and records an audit entry (OPS-06), so it needs VIDEO_DATABASE_URL.
+--dry-run and --check need no database.
+Undo: restore the earlier file from .trash/, or delete summary.en.md.
 
 Exit codes (design section 6, OPS-05): 0 done or OK, 1 problems found by --check, 2 error.
 --config is a YAML file of non-secret options; the command line wins over it (decision 0020).
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import yaml
+from audit_log import AuditError
+from model_interface import ModelError
+from model_interface.config import ConfigError as ModelConfigError
 
 from media_storage.base import (
     InvalidKeyError,
@@ -28,6 +32,7 @@ from media_storage.base import (
     servable,
 )
 from media_storage.config import StorageConfigError, StorageSettings, create_store
+from video.model_calls import CallLogError, model_calls_logged
 from video.summary import messages, step
 
 CONFIG_TYPES: dict[str, type] = {"lesson": str, "dry-run": bool, "check": bool}
@@ -120,17 +125,71 @@ def _check(store: MediaStore, lesson: str) -> int:
 
 def _preview(store: MediaStore, lesson: str, stamp: str) -> int:
     step.refuse_published(store, lesson)
-    inputs = step.read_inputs(store, lesson)
+    segments = step.read_segments(store, lesson)
+    inputs = step.model_inputs(segments)
+    full = len(step.spoken_segments(segments))
     target = f"{lesson}/{step.SUMMARY_FILE}"
     replace = ""
     if store.exists(target):
         trash = step.free_trash_key(store, lesson, stamp)
         replace = messages.DRY_RUN_REPLACE.format(trash=trash)
     count = len(inputs["segments"])
+    condensed = (
+        messages.DRY_RUN_CONDENSED.format(
+            full=full,
+            budget=step.input_budget(),
+            variable=step.INPUT_TOKENS_VARIABLE,
+        )
+        if count < full
+        else ""
+    )
     print(
         messages.DRY_RUN.format(
-            count=count, task=step.TASK, target=target, replace=replace
+            count=count,
+            task=step.TASK,
+            target=target,
+            replace=replace,
+            condensed=condensed,
         )
+    )
+    return 0
+
+
+def _connect(url: str) -> Any:
+    import psycopg  # only a real run needs the driver
+
+    return psycopg.connect(url, autocommit=True, connect_timeout=10)
+
+
+def _run(
+    lesson: str,
+    store: MediaStore | None,
+    stamp: str,
+    connect: Callable[[str], Any],
+    log_calls: bool | None,
+) -> int:
+    url = os.environ.get("VIDEO_DATABASE_URL", "").strip()
+    if not url:
+        raise _Refused(messages.NO_AUDIT)  # before the store or the model is touched
+    if store is None:
+        store = create_store(StorageSettings.from_env(os.environ))
+    try:
+        database = connect(url)
+    except Exception as error:
+        # The driver's text can hold the address and password.
+        raise _Refused(
+            messages.DATABASE_FAILED.format(error=type(error).__name__)
+        ) from None
+    try:
+        # The model call is logged to shared.model_calls (PRD B5.3) on a connection of its own, so the
+        # record stays if the audit transaction rolls back; without a logger no model is called.
+        with model_calls_logged(os.environ, connect, enabled=log_calls):
+            trash = step.make_summary(store, lesson, stamp, database)
+    finally:
+        database.close()
+    replaced = messages.REPLACED.format(trash=trash) if trash else ""
+    print(
+        messages.WROTE.format(target=f"{lesson}/{step.SUMMARY_FILE}", replaced=replaced)
     )
     return 0
 
@@ -144,6 +203,9 @@ def main(
     *,
     store: MediaStore | None = None,
     now: Callable[[], str] = _stamp,
+    connect: Callable[[str], Any] = _connect,
+    log_calls: bool
+    | None = None,  # None: log, except in a test run (tests turn it on to check it)
 ) -> int:
     try:
         args = _parser().parse_args(list(argv))
@@ -158,18 +220,24 @@ def main(
             print(messages.SWITCHED_OFF)
             return 0
         if not (check or dry_run):
-            raise _Refused(
-                messages.NO_AUDIT
-            )  # before the store or the model is touched
+            return _run(lesson, store, now(), connect, log_calls)
         if store is None:
             store = create_store(StorageSettings.from_env(os.environ))
         if check:
             return _check(store, lesson)
         return _preview(store, lesson, now())
-    except (_Refused, step.StepError, StorageConfigError) as error:
+    except (_Refused, step.StepError, StorageConfigError, CallLogError) as error:
         print(str(error), file=sys.stderr)
-    except StorageError as error:
-        print(messages.STORE_FAILED.format(detail=error), file=sys.stderr)
+    except StorageError:
+        # The error's text can hold paths or bucket details, so it is not shown.
+        print(messages.STORE_FAILED, file=sys.stderr)
+    except AuditError as error:
+        print(messages.AUDIT_FAILED.format(detail=error), file=sys.stderr)
+    except (ModelError, ModelConfigError) as error:
+        print(
+            messages.MODEL_FAILED.format(error=type(error).__name__, detail=error),
+            file=sys.stderr,
+        )
     except Exception as error:
         # A crash would exit 1, which means "--check found problems" (OPS-05). Only the type
         # is shown: the text of an unforeseen error can hold paths or spoken words.

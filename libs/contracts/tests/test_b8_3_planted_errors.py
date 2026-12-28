@@ -1,8 +1,8 @@
 """B8.3 planted-error dataset: structure and consistency (PRD B8.3, C2.3, C2.7).
 
 These tests check the DATASET and its expected-findings file only. They do NOT prove that the
-Course Checker detects anything: no checker exists yet. Detection (PRD C2.7) is measured in
-Release 1, when the checker runs on these variants.
+Course Checker detects anything: detection (PRD C2.7) is asserted in
+`modules/checker/tests/test_planted_errors.py`.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ REQUIRED = (
 # SHA-256 of each B8.2 file as merged by PR #61 (line endings normalised to LF). B8.2 is the
 # clean baseline and must never change to make B8.3 easier.
 B82_SHA256 = {
-    "README.md": "0e4b99bcc7c5baa5610d312dc652c04ee5817832c424927b92c300115443017b",
+    "README.md": "10a76eab5d97811baaed077a837773732b4560ec29b71871c11b83acd677015e",  # records the v3 baselines (18 Dec 2026)
     "package/course.yaml": "53e6b13698d878f420cdf5d35c58bbf1ea22c5e9a1b82157b5392837fdee4c75",
     "package/weeks/01-guide.md": "2a88beca9dafdc07b6cdba3ae070a17ea4e0158149d9281880d333581ef4471b",
     "package/weeks/01-task.md": "412bbdabd6c52bb9e3c120856d57d312f4a7b4a67ee7c8520da2b17aff1101cb",
@@ -122,23 +122,13 @@ def test_mapping_is_confirmed_by_design_owner() -> None:
     assert confirmation["date"] == "2026-11-26"
 
 
-def test_ck_12_is_not_asserted_because_the_shared_extractor_is_not_implemented() -> (
-    None
-):
-    (ck12,) = [v for v in _variants() if v["id"] == "ck-12-full-url-media"]
-    assert ck12["assertable"] is False
-    assert "item 19" in ck12["notes"]
-    assert "not implemented" in ck12["notes"] or "not built" in ck12["notes"]
-
-
-def test_ck_08_is_not_asserted_until_the_scripted_edit_is_built_and_checked_against_ck_07() -> (
-    None
-):
-    (ck08,) = [
-        v for v in _variants() if v["id"] == "ck-08-completion-criteria-missing-item"
-    ]
-    assert ck08["assertable"] is False
-    assert "approved in principle" in ck08["notes"].lower()
+def test_ck_08_and_ck_12_are_asserted_now_that_their_prerequisites_are_met() -> None:
+    by_id = {v["id"]: v for v in _variants()}
+    for name in ("ck-12-full-url-media", "ck-08-completion-criteria-missing-item"):
+        assert by_id[name].get("assertable", True) is True
+    assert "item 19" in by_id["ck-12-full-url-media"]["notes"]
+    notes = by_id["ck-08-completion-criteria-missing-item"]["notes"]
+    assert "approved in principle" in notes.lower()
 
 
 EXPLAINED_BY = {"CK-04", "CK-05", "CK-13"}
@@ -173,7 +163,7 @@ def test_every_ck_rule_has_at_least_one_variant() -> None:
 def test_status_matches_input_kind() -> None:
     for v in _variants():
         if v["input_kind"] == "mbz":
-            # A built .mbz lives in the GitHub release testdata-b8-3-v1, never in this folder.
+            # A built .mbz lives in the GitHub release testdata-b8-3-v3, never in this folder.
             assert v["status"] in {"pending-lab", "built"}, f"{v['id']}: status"
             assert v["path"] is None
         if v["status"] == "planned":
@@ -245,9 +235,8 @@ def test_ck_09_change_is_the_one_declared() -> None:
 
 
 def test_ck_12_url_is_in_the_source_file_only() -> None:
-    # Source-level check only. It does NOT show that the URL reaches media_refs of the B2 model or
-    # that a checker reports CK-12: the CK-12 scope is decided (issue #232, point 6) but the shared
-    # extractor (FR-C-01) is not implemented, so the expected finding is marked assertable: false.
+    # Source-level check only; the checker finding itself is asserted in
+    # modules/checker/tests/test_planted_errors.py.
     body = _text("ck-12-full-url-media", "weeks/01-guide.md")
     assert "https://example.invalid/diagram.png" in body
 

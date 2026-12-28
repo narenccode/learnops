@@ -15,10 +15,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from . import messages
-from .client import MoodleClient
+from .client import MoodleClient, is_site_relative_path
 from .errors import InvalidParameters, UnexpectedResponse
 
 ASSIGNMENTS_FUNCTION: Final = "mod_assign_get_assignments"
@@ -50,6 +50,9 @@ class Assignment:
     submission_types: frozenset[
         str
     ]  # enabled submission plugins, such as onlinetext and file
+    # `markingallocation` (0 or 1), or None when Moodle leaves it out or it is not a whole number.
+    # Grading writes only when it is 0 (grading design §10.1 precondition 12; the guide, 26 Nov).
+    marking_allocation: int | None = None
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,13 @@ def _assignment(row: Any, course_id: int) -> Assignment:
         marking_workflow=_flag(row.get("markingworkflow")),
         team_submission=_flag(row.get("teamsubmission")),
         submission_types=_enabled_submission_types(_list(row.get("configs"))),
+        marking_allocation=_optional_int(row.get("markingallocation")),
     )
+
+
+def _optional_int(value: Any) -> int | None:
+    # type() and not isinstance(): True is not a setting value.
+    return value if type(value) is int else None
 
 
 def _enabled_submission_types(configs: list[Any]) -> frozenset[str]:
@@ -310,13 +319,6 @@ def _site_path(url: str, site: str) -> str:
     ):
         raise _unexpected()
     relative = file_parts.path[len(base) :]
-    decoded = unquote(relative)
-    if (
-        "%2f" in relative.lower() or "%5c" in relative.lower()
-    ):  # no file name holds / or \
-        raise _unexpected()
-    if not relative or any(
-        part in ("", ".", "..") for part in [*relative.split("/"), *decoded.split("/")]
-    ):
+    if not is_site_relative_path(relative):  # the library's one path rule (client.py)
         raise _unexpected()
     return relative

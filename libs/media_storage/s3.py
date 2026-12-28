@@ -93,6 +93,26 @@ class S3Store:
         except BotoCoreError as error:
             raise _fail(error) from None
 
+    def read_head(self, key: str, length: int) -> bytes:
+        check_key(key)
+        length = max(length, 0)
+        if length == 0:
+            self._size(key)  # NotFoundError for a missing key
+            return b""
+        try:
+            body = self._client.get_object(
+                Bucket=self._bucket, Key=key, Range=f"bytes=0-{length - 1}"
+            )["Body"]
+            return bytes(body.read(length))
+        except ClientError as error:
+            if _code(error) in NOT_FOUND_CODES:
+                raise NotFoundError(messages.NOT_FOUND) from None
+            if _code(error) == "InvalidRange":  # an empty object has no first byte
+                return b""
+            raise _fail(error) from None
+        except BotoCoreError as error:
+            raise _fail(error) from None
+
     def get_file(self, key: str, destination: Path) -> None:
         check_key(key)
         self._size(key)  # NotFoundError before anything is created

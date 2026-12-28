@@ -157,6 +157,29 @@ def test_an_assignment_with_grade_none_has_a_null_grade_item(doc: Doc) -> None:
     assert "An assignment whose grade is None has no grade item in the model" in b2
 
 
+@pytest.mark.parametrize("kind", ["point", "scale"])
+def test_a_grade_item_may_state_its_type(doc: Doc, kind: str) -> None:
+    set_at(GRADE, {"max_grade": 4, "type": kind})(doc)
+    assert messages(doc) == []
+
+
+@pytest.mark.parametrize("kind", ["text", "Point", "", None, 1])
+def test_a_grade_item_type_other_than_point_or_scale_is_refused(
+    doc: Doc, kind: object
+) -> None:
+    set_at(GRADE, {"max_grade": 4, "type": kind})(doc)
+    assert messages(doc)
+
+
+def test_grade_item_type_is_optional_and_in_the_prd(doc: Doc) -> None:
+    set_at(GRADE, {"max_grade": 4})(doc)
+    assert messages(doc) == []
+    assert SCHEMA["$defs"]["grade_item"]["required"] == ["max_grade"]
+    prd = " ".join((ROOT / "docs" / "PRD.md").read_text(encoding="utf-8").split())
+    b2 = prd.split("## B2. Course model (v1)")[1].split("## B3.")[0]
+    assert "grade type, point or scale (optional)" in b2
+
+
 def test_max_grade_says_how_ck03_compares_points() -> None:
     # Decided by the guide on 29 November 2026 (decision 0003 section 3). Text only: CK-03 is
     # not built yet.

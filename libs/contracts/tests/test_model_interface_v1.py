@@ -150,6 +150,11 @@ def test_schema_is_a_valid_draft_2020_12_schema(schema: dict[str, Any]) -> None:
     Draft202012Validator.check_schema(schema)
 
 
+def test_frozen_label(schema: dict[str, Any]) -> None:
+    assert schema["description"].startswith("FROZEN for Release 0 (decision 0023")
+    assert "/contract-change" in schema["description"]
+
+
 def test_every_example_file_is_listed() -> None:
     assert sorted(p.name for p in EXAMPLES.glob(EXAMPLE_GLOB)) == sorted(EXAMPLE_DEFS)
 

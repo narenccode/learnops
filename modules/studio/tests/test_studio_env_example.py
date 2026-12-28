@@ -4,7 +4,12 @@ import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-VARIABLE = re.compile(r"\bSTUDIO_[A-Z0-9_]+\b")
+VARIABLE = re.compile(
+    r"\bSTUDIO_[A-Z0-9_]*[A-Z0-9]\b"
+)  # no trailing underscore: that is a prefix
+# The prefix libs/media_storage builds its variable names from (STUDIO_STORAGE_ROOT and the rest). It is
+# not a variable itself; test_storage_config.py checks the variables that Studio uses are listed.
+PREFIXES = {"STUDIO_STORAGE"}
 
 
 def listed_in_env_example() -> set[str]:
@@ -21,7 +26,7 @@ def read_by_the_module() -> set[str]:
     compose = REPO / "compose.yaml"
     if compose.exists():
         found |= set(VARIABLE.findall(compose.read_text(encoding="utf-8")))
-    return found
+    return found - PREFIXES
 
 
 def test_the_module_reads_at_least_one_variable() -> None:

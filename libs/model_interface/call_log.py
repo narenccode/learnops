@@ -12,8 +12,7 @@ Logger injection is for tests. Outside a test run, a logger passed to run() must
 one, so a call cannot bypass the shared log, and InMemoryCallLogger cannot be configured at all,
 because its records would not reach shared.model_calls.
 
-The PostgreSQL logger for shared.model_calls waits for the migration tool and shared schema
-(design Q36). Until it exists, no lab or production service can make a logged model call.
+A service configures `PostgresCallLogger` (postgres_log.py), which writes shared.model_calls.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from uuid import UUID
 
 from . import messages
 from .config import ENV_VARIABLE, TEST_ENVIRONMENT, ConfigError
@@ -47,7 +47,11 @@ class CallRecord:
 
 
 class CallLogger(Protocol):
-    def record(self, record: CallRecord) -> None: ...
+    def record(self, record: CallRecord) -> UUID | None:
+        """Log one attempt. Returns the id of the row written, or None for a logger without ids.
+        The id goes back to the caller of that one call (`Result.call_id`), never through shared
+        state, because one logger serves every call of a service, also concurrent ones."""
+        ...
 
 
 @dataclass
@@ -56,7 +60,7 @@ class InMemoryCallLogger:
 
     records: list[CallRecord] = field(default_factory=list)
 
-    def record(self, record: CallRecord) -> None:
+    def record(self, record: CallRecord) -> UUID | None:
         self.records.append(
             CallRecord(
                 record.task,
@@ -66,6 +70,7 @@ class InMemoryCallLogger:
                 record.kind,
             )
         )
+        return None
 
 
 _configured: CallLogger | None = None

@@ -6,6 +6,11 @@
 Every AI call in LearnOps goes through run() (root CLAUDE.md rule 6). See README.md in this folder.
 """
 
+from .budget import (
+    InMemorySpendSource,
+    SpendSource,
+    configure_spend_source,
+)
 from .call_log import (
     CallLogger,
     CallRecord,
@@ -15,6 +20,7 @@ from .call_log import (
 )
 from .errors import (
     AudioNotReadable,
+    BudgetExceeded,
     CallLoggerMissing,
     DuplicateTask,
     InvalidInput,
@@ -25,8 +31,14 @@ from .errors import (
     PromptError,
     ProviderUnavailable,
     SchemaMismatch,
+    CostCeilingUnknown,
+    SpendSourceMissing,
+    SpendUnavailable,
+    UnreconciledSpend,
     UnregisteredTask,
 )
+from .postgres_log import PostgresCallLogger
+from .postgres_spend import PostgresSpendSource
 from .providers import configure_provider, create_provider, get_provider
 from .registry import TaskRegistry, TaskSpec, get_task, register_task
 
@@ -37,26 +49,36 @@ from .speech import Transcript, transcribe
 
 __all__ = [
     "AudioNotReadable",
+    "BudgetExceeded",
     "CallLogger",
     "CallLoggerMissing",
     "CallRecord",
     "DuplicateTask",
     "InMemoryCallLogger",
+    "InMemorySpendSource",
     "InvalidInput",
     "InvalidMeta",
     "InvalidOutput",
     "InvalidTaskName",
     "ModelError",
+    "PostgresCallLogger",
+    "PostgresSpendSource",
     "PromptError",
     "ProviderUnavailable",
     "Result",
     "SchemaMismatch",
+    "SpendSource",
+    "CostCeilingUnknown",
+    "SpendSourceMissing",
+    "SpendUnavailable",
+    "UnreconciledSpend",
     "TaskRegistry",
     "TaskSpec",
     "Transcript",
     "UnregisteredTask",
     "configure_call_logger",
     "configure_provider",
+    "configure_spend_source",
     "create_provider",
     "get_call_logger",
     "get_provider",

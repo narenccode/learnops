@@ -47,7 +47,9 @@ class FakeS3Client:
         self.objects[Key] = bytes(Body)
         return {}
 
-    def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+    def get_object(
+        self, Bucket: str, Key: str, Range: str | None = None
+    ) -> dict[str, Any]:
         self.calls.append("get_object")
         self._check_bucket(Bucket)
         if Key not in self.objects:

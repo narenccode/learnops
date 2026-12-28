@@ -3,10 +3,12 @@
 Implemented here: idnumbers unique within the one package being checked (PRD B1.2 rule 6, first
 half), protected idnumbers a site adds to the two defaults (B1.4), the unlock dependency of
 each section, which depends on the package mode (B1.2 rule 2, guide-confirmed), and the one guide
-Page and one task Assignment of each week (B1.2 rule 1). NOT here: that an idnumber
-is never reused for a different activity across package versions (B1.2 rule 6, second half). That
-needs the previous version of the package and has no assigned owner yet. Every other course-level
-rule is also still listed in `messages.HELD_RULES`.
+Page and one task Assignment of each week (B1.2 rule 1). `check_points_total` (B1.2 rule 3) is
+here too but `validate_package` does not call it: the rule is still listed in
+`messages.HELD_RULES`, and a caller that needs it (Studio's build) runs it. NOT here: that an
+idnumber is never reused for a different activity across package versions (B1.2 rule 6, second
+half). That needs the previous version of the package and has no assigned owner yet. Every other
+course-level rule is also still listed in `messages.HELD_RULES`.
 """
 
 from __future__ import annotations
@@ -177,6 +179,41 @@ def check_week_structure(doc: Doc) -> list[Issue]:
                 )
             )
     return issues
+
+
+def check_points_total(doc: Doc) -> list[Issue]:
+    """B1.2 rule 3: the points of the course's assignments add up to `course.total_points`
+    (100 when it is absent). Only assignments count; one with no `points` counts as 0 (the schema
+    asks for `points`, so a parsed document normally has it). The sum is exact: integers only.
+
+    NOT called by `validate_package`: B8.3's CK-03 variant (`total_points: 120`) must stay a valid
+    B1 package, and the report still lists `points_total_not_checked`. The caller decides when to
+    apply it: Studio's `.mbz` build does, because a gradebook written from a package whose points
+    disagree has two maxima that cannot both be right (peer decision on #393, 16 December 2026).
+    Whether it moves into `libs/course_rules` (design item 10) is for that library's owner."""
+    total = doc["course"].get("total_points", 100)
+    points = sum(
+        activity.get("points", 0)
+        for section in doc["sections"]
+        for activity in section["activities"]
+        if activity["type"] == "assignment"
+    )
+    if points == total:
+        return []
+    location: Location = ("course", "total_points")
+    return [
+        Issue(
+            code="points_total_mismatch",
+            rule="B1.2 rule 3",
+            message=messages.POINTS_TOTAL_MISMATCH.format(
+                where=messages.where(location), points=points, total=total
+            ),
+            fix_hint=messages.POINTS_TOTAL_MISMATCH_HINT.format(
+                points=points, total=total
+            ),
+            location=location,
+        )
+    ]
 
 
 def _week_issue(

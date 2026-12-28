@@ -112,6 +112,8 @@ def run_transcode(
     if not source.is_file():
         raise TranscodeError(messages.ERR_NO_SOURCE)
     info = probe(runner, settings.ffprobe, source)
+    if info.audio_codec is None:  # every later step needs speech
+        raise TranscodeError(messages.ERR_NO_AUDIO)
     plan = make_plan(info, settings.lowres_360p)
     names = expected_names(plan.lowres)
     if dry_run:

@@ -10,6 +10,7 @@ from model_interface.providers import get_provider
 
 from video.chapters import cli, step
 from video.chapters.step import TASK, model_inputs
+from media_storage.base import StorageError
 from media_storage.local import LocalStore
 
 LESSON = "courses/intro/01-basics/01-welcome"
@@ -98,7 +99,10 @@ def test_a_transcript_without_speech_stops_before_any_model_call(
     assert run(store) == 2
     assert fake.requests == []
     assert not store.exists(f"{LESSON}/chapters.json")
-    assert "no speech" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert (
+        "no speech" in error and "Upload a recording with sound" in error
+    )  # as for no audio track
 
 
 @pytest.mark.parametrize(
@@ -320,8 +324,22 @@ def test_outside_a_test_run_the_missing_model_connection_is_a_clear_error(
     monkeypatch.setenv("LEARNOPS_ENV", "lab")
     monkeypatch.setenv("MODEL_ALLOW_FAKE", "false")
     monkeypatch.setenv("MODEL_PROVIDER", "local")
+    monkeypatch.setenv(
+        "VIDEO_DATABASE_URL", "postgresql://db.invalid/x"
+    )  # a real run logs its calls
     put_transcript(store, SEGMENTS)
-    assert run(store) == 2
+
+    class Connection:
+        def close(self) -> None:
+            pass
+
+    code = cli.main(
+        [LESSON],
+        store=store,
+        now=lambda: "20261207T100000Z",
+        connect=lambda url: Connection(),
+    )
+    assert code == 2
     assert not store.exists(f"{LESSON}/chapters.json")
     err = capsys.readouterr().err
     assert "nothing was written" in err and SECRET_WORDS not in err
@@ -367,3 +385,18 @@ def test_an_unexpected_error_is_exit_2_without_its_text(
     assert run(store) == 2
     err = capsys.readouterr().err
     assert "s3cretvalue" not in err and "RuntimeError" in err
+
+
+def test_a_storage_error_is_exit_2_without_its_text(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise StorageError("/srv/private/media/s3cretvalue")
+
+    monkeypatch.setattr(step, "read_transcript", fail)
+    assert run(store) == 2
+    output = capsys.readouterr()
+    assert "s3cretvalue" not in output.out + output.err
+    assert "storage settings" in output.err

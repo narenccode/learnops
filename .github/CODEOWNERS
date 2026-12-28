@@ -20,7 +20,6 @@
 /libs/model_interface/  @Harshithamanjunatha @vnaags
 /libs/media_paths/      @vnaags @Harshithamanjunatha
 /libs/contracts/        @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags
-/contracts/             @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags @narenccode
 /tests/                 @shraddha0103 @Akshita21-09 @Harshithamanjunatha @vnaags
 /testdata/              @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags
 /docs/                  @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags
@@ -36,3 +35,6 @@
 /CLAUDE.md              @narenccode
 /.claude/               @narenccode
 /.github/               @narenccode
+# After the Release 0 freeze a contract changes only additively, with the guide's approval (PRD B.0 rules 2-3).
+/contracts/             @narenccode
+/contracts/CLAUDE.md    @Akshita21-09 @shraddha0103 @Harshithamanjunatha @vnaags

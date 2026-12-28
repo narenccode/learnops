@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from video.transcode import messages
 from video.transcode.errors import TranscodeError
+from video.transcode.limits import INPUT_LIMITS
 from video.transcode.probe import MediaInfo, parse_probe, probe
 from video.transcode.runner import SubprocessRunner
 
@@ -52,7 +53,7 @@ def test_probe_runs_ffprobe_as_an_argument_list_and_reads_its_output() -> None:
     assert (info.width, info.height) == (1280, 720)
     assert runner.commands == [
         [
-            "ffprobe", "-v", "error", "-print_format", "json",
+            "ffprobe", "-v", "error", *INPUT_LIMITS, "-print_format", "json",
             "-show_streams", "-show_format", "in.mov",
         ]
     ]  # fmt: skip

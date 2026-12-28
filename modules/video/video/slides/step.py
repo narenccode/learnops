@@ -18,6 +18,7 @@ from contracts import validate_slides
 
 from video.slides import messages
 from media_storage.base import MediaStore, StorageError
+from video.transcode.limits import INPUT_LIMITS
 from video.transcode.runner import Runner
 
 VIDEO_FILE: Final = "720p.mp4"
@@ -53,7 +54,8 @@ def refuse_unready(store: MediaStore, lesson: str) -> None:
 def command(ffmpeg: str, video: Path, folder: Path, threshold: float) -> list[str]:
     select = f"select='eq(n,0)+gt(scene,{threshold})*gte(t-prev_selected_t,{MIN_GAP_SECONDS})'"
     return [
-        ffmpeg, "-hide_banner", "-nostdin", "-v", "info", "-y", "-i", str(video), "-an",
+        ffmpeg, "-hide_banner", "-nostdin", "-v", "info", "-y", *INPUT_LIMITS,
+        "-i", str(video), "-an",
         "-vf", f"{select},showinfo,scale={THUMB_WIDTH}:-2", "-fps_mode", "vfr",
         str(folder / "%03d.jpg"),
     ]  # fmt: skip
