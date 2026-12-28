@@ -4138,10 +4138,43 @@ above (the full grading fetch workflow, including the persisted worker path).
 **Verified on the lab, 28 Dec 2026:** the rows above, read from the dry-run output and the Assignments, Submissions and Status pages
 (screenshots kept by the owner; no addresses or credentials in this file).
 
-**Seen, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
-`not_checked`). The draft worker, started with the free Gemini key, claimed both Week 3 draft jobs and they ended Done, but every criterion
-was stored `unavailable` with "nothing to judge it on" (`no_evidence`), because the two submissions had no `Report:` section and so no
-excerpt (FR-G-03, design §4.3d). **NOT VERIFIED:** a model draft with evidence.
+**Seen the same day, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
+`not_checked`). The drafts, the review and the write-back are in the next section.
 
-**NOT VERIFIED:** repository, demo and report parts found on Week 3 data (the Week 3 texts had no labels; the parts were found on Week 1 and
-Week 2 submissions in the dry run), a third Week 3 learner (one never submitted), pages with drafts and the write-back for Week 3.
+**NOT VERIFIED (FR-G-01):** repository and demo parts found on Week 3 data (the Week 3 task has no check that reads them, so the texts
+carried only a `Report:` section; the parts were found on Week 1 and Week 2 submissions in the dry run).
+
+## Grading: Week 3 drafts, review and write-back on the Moodle 5.3 lab, 28 December 2026 (FR-G-03, FR-G-05, FR-G-06, Release 4)
+
+By hand on the tools VM and in the review pages, test data only, the free Gemini key (`gemini-3.5-flash-lite`), no billing set up on that
+key's project. No code changed in this entry. The Week 3 submissions were resubmitted with a `Report:` line, fetched again, and drafted.
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-03, design §4.3d: the draft worker makes one hosted model call per version, through the spending guard and the call log | three Week 3 versions drafted (Moodle users 14, 15, 16), each "4 flagged, 1 unavailable"; `shared.model_calls` has an `ok` row with token counts for each | `test_draft_job_postgres.py` | Apply |
+| FR-G-03, design §4.3d: a criterion whose check has no result is left out of the call and stored `unavailable` (`checks_not_run`), never guessed | Reflection (its `word_count` check has no result in this build): "No draft: decide yourself, its checks have not run" | `test_draft_job_postgres.py` | Apply |
+| FR-G-05, PRD A7 rule 5: every draft shows quoted evidence from the learner's own text and is flagged for the mentor | evidence lines quoted exactly from the submission; judgement-only criteria show "Needs attention" | `test_web_review_route_postgres.py` | Apply |
+| FR-G-05, FR-G-06: nothing is written until the mentor approves; the page shows exactly what would be written | "What would be written to Moodle": total 100/100 and the feedback per criterion, the mentor's own mark and text for Reflection | `test_web_review_route_postgres.py`, `test_web_write_route_postgres.py` | Apply |
+| FR-G-06, PRD A7 rule 1: an approved grade is written as a draft, ready for release, never released | Moodle grading table, Learner A: grade 100/100, marking workflow state "Ready for release", final grade empty | `test_write_job_postgres.py` | Apply |
+| FR-G-06: the mentor undoes the write in Moodle | grade, feedback and workflow state cleared; "Not marked"; the learner's online text unchanged | (manual) | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, from the review pages, the Status page, `shared.model_calls` and the Moodle grading table
+(screenshots kept by the owner; no addresses, keys or credentials in this file).
+
+**Seen on the way (not requirement results):**
+
+- **Provider capacity.** Gemini answered some requests with HTTP 503 "high demand" (one of six direct calls with the same input). A failed hosted
+  call has no recorded cost, so `shared.hosted_unreconciled_attempts()` became 1 and the guard refused every later hosted call
+  (`UnreconciledSpend`, shown as `model_log_unavailable`) until the owner of the shared schema recorded a reconciliation
+  (`shared.hosted_reconciliation`) after checking that the key's project has no billing. This happened three times that day. This is the
+  documented strict rule (model interface README); a 503 is known not to be billed, so a question for the guide is whether such a status
+  may be left out of the rule.
+- **A failed draft job cannot be retried from the pages** (no Retry for a failed draft job; redraft needs a drafted version). The three
+  jobs were put back in the queue by hand with the owner's account, which is not a documented operation.
+- **Compose.** The draft worker did not receive the hosted settings until #634, and the lab's own `compose.tools.yaml` (not in the
+  repository) needs an entry for `grading-worker-draft` to put it on the database network, as for the other Grading services.
+- **Resubmission.** A Week 3 text that has no `Report:` line has no excerpt, so every judgement-only criterion is `no_evidence`
+  ("Nothing to judge it on") and the model is not called; the first drafts on 28 Dec were exactly that.
+
+**NOT VERIFIED:** a write for Moodle users 15 and 16; an undo by LearnOps itself (none exists); a hosted run on a billed key; a result for the
+`word_count` check, so Reflection stays "decide yourself" for every learner until a worker runs it.
