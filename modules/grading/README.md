@@ -1042,6 +1042,21 @@ the repository to answer over verified HTTPS. Neither creates or fetches anythin
 the folder. There is no image or worker yet, so nothing calls it. The size is polled while the clone
 runs and can overshoot briefly; the capped work volume (design 9.2.5) is the backstop.
 
+### Its image
+
+`sandbox-images/clone.Dockerfile` holds the helper, Dulwich and urllib3, and nothing else of Grading: no pip,
+no apt or dpkg, no setuid or setgid file, user 10001. The base is pinned by the digest in
+`sandbox-images/digests.txt`. Build it from the repository root, **not on the sandbox VM**:
+
+```bash
+docker build -f modules/grading/sandbox-images/clone.Dockerfile -t learnops-clone-helper .
+docker image rm learnops-clone-helper   # undo
+```
+
+It must not be loaded on the sandbox VM until the independent review allows it (design 13, row 18).
+Its own digest is added to the list, with the guide's approval, before any container test. `--config`
+needs PyYAML, which the image does not hold: pass the options on the command line.
+
 ## Sandbox file-check helper (FR-G-02 in part; design 9.2.2 step 5)
 
 `grading/sandbox/file_check_helper.py` reads a cloned repository and runs nothing from it. It does
