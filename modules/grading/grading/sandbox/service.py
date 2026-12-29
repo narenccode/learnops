@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import re
 import shlex
 import threading
 from collections.abc import Callable, Mapping
@@ -26,7 +27,7 @@ from grading.sandbox.volumes import HelperVolumes
 LOG = logging.getLogger(__name__)
 CHECK_PREFIX = "learnops-check-"
 POLL_S = 5
-TLS_MODES = ("verify-ca", "verify-full")
+TLS_MODE = "verify-full"  # design 9.2.6: the chain and the address
 
 
 class SettingError(ValueError):
@@ -54,18 +55,21 @@ def _database_url(env: Mapping[str, str]) -> str:
     url = env.get(name, "").strip()
     parts = urlsplit(url)
     local = parts.hostname in ("localhost", "127.0.0.1")
-    tls = parse_qs(parts.query).get("sslmode", [""])[-1] in TLS_MODES
+    tls = parse_qs(parts.query).get("sslmode", [""])[-1] == TLS_MODE
     if parts.scheme not in ("postgresql", "postgres") or not (local or tls):
         raise SettingError(name)
     return url
 
 
 def _hosts(env: Mapping[str, str]) -> dict[str, str]:
-    """`host=address,host=address`: there is no DNS on the clone network (design 9.2.4)."""
+    """`host=address` for a git server reached by name (there is no DNS on the clone network), or a
+    bare address for one cloned by its address (design 9.2.4)."""
     name = "GRADING_SANDBOX_CLONE_HOSTS"
     hosts: dict[str, str] = {}
     for pair in filter(None, (p.strip() for p in env.get(name, "").split(","))):
-        host, _, address = pair.partition("=")
+        host, named, address = pair.partition("=")
+        if not named:
+            address = host
         try:
             ipaddress.ip_address(address)
         except ValueError as error:
@@ -76,6 +80,24 @@ def _hosts(env: Mapping[str, str]) -> dict[str, str]:
     if not hosts:
         raise SettingError(name)
     return hosts
+
+
+def _ca_file(env: Mapping[str, str]) -> str | None:
+    """Optional. It is mounted into a container that talks to the git server, so every block in it
+    must be a certificate: anything else, a key above all, is refused."""
+    name = "GRADING_SANDBOX_CLONE_CA_FILE"
+    value = env.get(name, "").strip()
+    if not value:
+        return None
+    path = Path(value)
+    try:
+        text = path.read_text(encoding="ascii")
+    except (OSError, ValueError) as error:
+        raise SettingError(name) from error
+    blocks = re.findall(r"-----BEGIN ([^-]*)-----", text)
+    if not path.is_absolute() or not blocks or set(blocks) != {"CERTIFICATE"}:
+        raise SettingError(name)
+    return value
 
 
 def load(env: Mapping[str, str], *, claims: bool = True) -> Config:
@@ -112,6 +134,7 @@ def load(env: Mapping[str, str], *, claims: bool = True) -> Config:
         clone_network=env.get("GRADING_SANDBOX_CLONE_NETWORK", "").strip()
         or "grading-clone",
         hosts=_hosts(env),
+        ca_file=_ca_file(env),
         clone_max_mb=_number(env, "GRADING_SANDBOX_CLONE_MAX_MB", 200),
         cpus=_number(env, "GRADING_SANDBOX_CPUS", 2),
         memory=memory,

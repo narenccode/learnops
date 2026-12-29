@@ -4324,6 +4324,13 @@ Unit tests with a faked Engine. **T31 is not run.**
 | Off unless enabled; unsafe or missing settings stop the start; a dry run connects to nothing | `test_good_settings_load`, `test_a_missing_or_unsafe_setting_stops_the_start`, `test_a_dry_run_connects_to_nothing` |
 | A failed job does not stop the loop or submit anything | `test_a_failed_job_drops_the_connection_and_the_loop_goes_on`, `test_once_says_whether_the_job_failed` |
 
+## Grading: sandbox clone with a private CA (FR-G-02 in part, SEC-04; design 9.2.4)
+
+| Requirement | Tests |
+|---|---|
+| Only the preparation container gets the CA, read-only; a file with anything but certificates is refused | `test_sandbox_docker_backend.py`: `test_only_the_preparation_container_gets_the_git_ca_read_only`; `test_sandbox_service.py`: `test_the_git_ca_file_holds_certificates_only` |
+| The clone works where the container's user has no name | `test_sandbox_clone_helper.py`: `test_clones_where_the_user_has_no_name` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**

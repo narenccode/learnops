@@ -27,7 +27,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     )
     return {
         "GRADING_SANDBOX_ENABLED": "true",
-        "GRADING_SANDBOX_DATABASE_URL": "postgresql://u@db.example.test/d?sslmode=verify-ca",
+        "GRADING_SANDBOX_DATABASE_URL": "postgresql://u@db.example.test/d?sslmode=verify-full",
         "GRADING_SANDBOX_IMAGE_DIGESTS": str(listed),
         "GRADING_SANDBOX_CLONE_HOSTS": "git.example.test=192.0.2.7",
         "GRADING_SANDBOX_VOLUME_HELPER": "sudo -n /usr/local/sbin/learnops-workvolume",
@@ -47,6 +47,7 @@ def test_good_settings_load(env: dict[str, str]) -> None:
         ("GRADING_SANDBOX_ENABLED", ""),
         ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db.example.test/d"),
         ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db/d?sslmode=require"),
+        ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db/d?sslmode=verify-ca"),
         ("GRADING_SANDBOX_IMAGE_DIGESTS", "no-such-file"),
         ("GRADING_SANDBOX_CLONE_HOSTS", "git.example.test=not-an-address"),
         ("GRADING_SANDBOX_CLONE_HOSTS", ""),
@@ -80,6 +81,32 @@ def test_a_dry_run_connects_to_nothing(env: dict[str, str]) -> None:
     )
     assert code == 0 and "python312" in out.getvalue()
     assert "example.test" not in out.getvalue()
+
+
+CERTIFICATE = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+
+@pytest.mark.parametrize(
+    ("content", "accepted"),
+    [
+        (CERTIFICATE * 2, True),
+        ("not a certificate", False),
+        (CERTIFICATE + "-----BEGIN ANYTHING ELSE-----\n", False),
+        (None, False),  # no such file
+    ],
+)
+def test_the_git_ca_file_holds_certificates_only(
+    env: dict[str, str], tmp_path: Path, content: str | None, accepted: bool
+) -> None:
+    file = tmp_path / "git-ca.crt"
+    if content is not None:
+        file.write_text(content, encoding="ascii")
+    settings = {**env, "GRADING_SANDBOX_CLONE_CA_FILE": str(file)}
+    if accepted:
+        assert service.load(settings).docker.ca_file == str(file)
+    else:
+        with pytest.raises(service.SettingError, match="CLONE_CA_FILE"):
+            service.load(settings)
 
 
 class Connection:
@@ -147,6 +174,17 @@ def test_the_reaper_before_a_job_also_prunes_old_folders() -> None:
     client = SimpleNamespace(containers=empty, volumes=empty)
     service.reap_with(client, 720, volumes, 2e9)  # type: ignore[arg-type]
     assert pruned == [(720, False)]
+
+
+def test_a_server_cloned_by_address_needs_no_name(env: dict[str, str]) -> None:
+    settings = {
+        **env,
+        "GRADING_SANDBOX_CLONE_HOSTS": "192.0.2.7,git.example.test=192.0.2.8",
+    }
+    assert service.load(settings).docker.hosts == {
+        "192.0.2.7": "192.0.2.7",
+        "git.example.test": "192.0.2.8",
+    }
 
 
 def test_the_repository_image_list_loads(env: dict[str, str]) -> None:
