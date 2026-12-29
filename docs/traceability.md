@@ -4404,6 +4404,7 @@ FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
 | Nothing approved, a repeated chapter or idnumber, a bad idnumber, no usable title or no questions builds nothing; messages hold no title | UI-05, C-09 | `test_nothing_approved_gives_no_download`, `test_the_same_chapter_or_idnumber_twice_is_refused`, `test_an_idnumber_that_breaks_the_rule_is_refused`, `test_a_chapter_without_a_usable_title_is_refused`, `test_a_refusal_builds_nothing_and_never_holds_a_title` |
 | The same chapters always give the same bytes | B7 R5 | `test_the_same_chapters_give_the_same_bytes` |
 | The image holds `libs/h5p` | OPS-02 | `test_every_shared_library_the_module_imports_is_in_the_image` |
+| A chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
 
 ## FR-V-14 checkpoint storage (part): migration `0006_checkpoint`, Release 5
 

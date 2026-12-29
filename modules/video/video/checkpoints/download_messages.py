@@ -13,6 +13,14 @@ BAD_IDNUMBER = (
     "Chapter {number} has an activity idnumber that is not lowercase letters and digits "
     "separated by single hyphens, so nothing was built. Draft its questions again."
 )
+BAD_CHAPTER_NUMBER = (
+    "A chapter number must be a whole number from 1 to 99, so nothing was built. "
+    "Draft the questions again."
+)
+WRONG_CHAPTER = (
+    "The activity idnumber of chapter {number} does not match its chapter number, so nothing "
+    "was built. Draft the questions again."
+)
 NO_TITLE = (
     "Chapter {number} has no title that can be used (nothing is left without < and >), so "
     "nothing was built. Give the chapter a title and approve it again."

@@ -18,6 +18,7 @@ import yaml
 from contracts.schema import identifier_pattern
 from h5p import Question, QuestionSet, write_question_set
 from h5p.package import as_title
+from media_paths import MAX_PATH_NUMBER, MIN_PATH_NUMBER
 from pydantic import ValidationError
 
 from video.checkpoints import download_messages as messages
@@ -55,18 +56,31 @@ def _label(chapter: ApprovedQuestions) -> str:
     return f"{LABEL_PREFIX}{one_line}"
 
 
+def _chapter_number(value: object) -> bool:
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and MIN_PATH_NUMBER <= value <= MAX_PATH_NUMBER
+    )
+
+
 def _checked(chapters: Sequence[ApprovedQuestions]) -> list[ApprovedQuestions]:
     if not chapters:
         raise DownloadError(messages.NOTHING_APPROVED)
     numbers: set[int] = set()
     names: set[str] = set()
     for chapter in chapters:
+        if not _chapter_number(chapter.number):
+            raise DownloadError(messages.BAD_CHAPTER_NUMBER)
         if chapter.number in numbers or chapter.idnumber in names:
             raise DownloadError(messages.TWICE.format(number=chapter.number))
         numbers.add(chapter.number)
         names.add(chapter.idnumber)
         if not identifier_pattern().fullmatch(chapter.idnumber):
             raise DownloadError(messages.BAD_IDNUMBER.format(number=chapter.number))
+        # The name ends in the chapter's own two digits (design 15.3), as in the cue builder.
+        if not chapter.idnumber.endswith(f"-{chapter.number:02d}"):
+            raise DownloadError(messages.WRONG_CHAPTER.format(number=chapter.number))
         if not chapter.questions:
             raise DownloadError(messages.NO_QUESTIONS.format(number=chapter.number))
     return sorted(chapters, key=lambda chapter: chapter.number)

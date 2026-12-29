@@ -186,6 +186,42 @@ def test_an_idnumber_that_breaks_the_rule_is_refused(idnumber: str) -> None:
         download.build_download([chapter(1, idnumber=idnumber)])
 
 
+@pytest.mark.parametrize("number", [0, -1, 100, True, 2.0, "1", None])
+def test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99(
+    number: object,
+) -> None:
+    with pytest.raises(download.DownloadError, match="chapter number"):
+        download.build_download(
+            [
+                download.ApprovedQuestions(
+                    number=number,  # type: ignore[arg-type]
+                    title="T",
+                    idnumber="cp-01-02-r1-01",
+                    questions=questions(),
+                )
+            ]
+        )
+
+
+@pytest.mark.parametrize(
+    "name", ["cp-01-02-r1-01", "cp-01-02-r1-1", "cp-01-02-r1-021", "cp-01-02-r1"]
+)
+def test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused(
+    name: str,
+) -> None:
+    with pytest.raises(download.DownloadError, match="does not match"):
+        download.build_download([chapter(2, idnumber=name)])
+
+
+def test_an_idnumber_that_ends_in_its_own_chapter_is_accepted() -> None:
+    assert download.build_download([chapter(2)])
+
+
+def test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine() -> None:
+    with pytest.raises(download.DownloadError):
+        download.build_download([chapter(1), chapter(2, idnumber="cp-01-02-r1-01")])
+
+
 @pytest.mark.parametrize("title", ["", "   ", "<>", "<<>>", "\n\t"])
 def test_a_chapter_without_a_usable_title_is_refused(title: str) -> None:
     with pytest.raises(download.DownloadError, match="title"):
