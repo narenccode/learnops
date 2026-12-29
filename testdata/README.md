@@ -259,3 +259,11 @@ for example `1834 s (30 min 34 s)`.
   provisional: its input is the 33 B8.4 submissions and its expected output the mentor reference grades for all 33 (#221, labelled "student
   acting as mentor"), both pointed at in B8.4 and not copied; it is not reviewed, and no model may be run on it until the GradeDraft contract is agreed. Who supplies and reviews each input is
   decided (issue #186). No comparison has been run.
+## B8.7 Code-similarity calibration set (FR-G-04)
+
+| Item | Value |
+|---|---|
+| Folder | `testdata/b8-7-code-similarity/` (the programs, the generator and the manifest; details in its `README.md`) |
+| Source | Fictional programs written for LearnOps. No learner code, no real course content, no real person's work |
+| Licence or consent | Apache-2.0, the same as the repository. No consent needed |
+| Digest | in `manifest.yaml`; a test checks the generator against it |
