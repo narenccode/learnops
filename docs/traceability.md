@@ -4551,3 +4551,18 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
 | A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
 | The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
+
+## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
+
+Test only; no code changed. `modules/grading/tests/test_sandbox_worker_to_flag_postgres.py` joins two tests that each stopped
+short: the worker's PostgreSQL test ended at "one row per check" with a fingerprint helper that printed nothing usable, and the
+similarity PostgreSQL test started from a fingerprint it submitted itself. Here the real fingerprint helper's document goes through
+`run_once` (claim, fixed helpers, submit) into `grading.similarity_fingerprint`, and the cohort comparison flags a renamed copy.
+The containers are a fake backend and the repositories are made-up text: nothing is cloned or run. A real repository has still not
+been fingerprinted. Needs `TEST_DATABASE_URL` (skipped otherwise). Demo step: none. Bloom level: Analyze.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The worker's submit stores one code fingerprint under the code method version, and the job ends `done` | FR-G-04, FR-G-02 | `test_the_workers_result_stores_a_code_fingerprint_under_the_code_method` |
+| Two jobs for a renamed copy give a flag; an unrelated repository gives none | FR-G-04 | `test_a_renamed_copy_is_flagged_after_two_jobs_and_an_unrelated_repository_is_not` |
+| A job whose helper gave no usable fingerprint is stored `not_checked`, left out of the cohort and never flagged or called clean | FR-G-04, design 3.1 | `test_a_job_whose_helper_gave_no_fingerprint_is_not_checked_and_never_clean` |
