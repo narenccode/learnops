@@ -17,6 +17,7 @@ DEFAULTS = {
     "FEATURE_SLIDE_INDEX": FLAGS["slides"][1],
     "FEATURE_LOWRES_360P": "false",  # transcode/config.py, `_flag`
     "VIDEO_STEP_TIMEOUT_SECONDS": f"{DEFAULT_STEP_TIMEOUT_SECONDS:.0f}",
+    "FEATURE_CHECKPOINTS": "false",  # checkpoints/drafting.py `enabled`: only "true" turns it on (FR-V-14)
 }
 
 
@@ -26,3 +27,14 @@ def test_the_worker_passes_the_setting_with_the_codes_default(name: str) -> None
     env = document["services"]["video-worker"]["environment"]
     # `:-` (not `-`): an empty value in .env gets the default too.
     assert env.get(name) == f"${{{name}:-{DEFAULTS[name]}}}"
+
+
+@pytest.mark.parametrize(
+    "name", ["VIDEO_CHECKPOINT_QUESTIONS", "VIDEO_CHECKPOINT_INPUT_BUDGET"]
+)
+def test_the_worker_passes_the_checkpoint_settings_empty_so_the_code_default_applies(
+    name: str,
+) -> None:
+    document = yaml.safe_load((REPO / "compose.yaml").read_text(encoding="utf-8"))
+    env = document["services"]["video-worker"]["environment"]
+    assert env.get(name) == f"${{{name}:-}}"
