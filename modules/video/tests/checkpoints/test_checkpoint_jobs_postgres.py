@@ -161,11 +161,44 @@ def test_a_removed_or_unknown_lesson_cannot_be_queued(db: Any) -> None:
         queue_drafting(db, "00000000-0000-0000-0000-000000000000", None, "m")
 
 
-def test_pressing_the_button_twice_gives_the_same_job(db: Any) -> None:
+def test_pressing_the_button_twice_for_the_same_scope_gives_the_same_job(
+    db: Any,
+) -> None:
     lesson = make_lesson(db)
     first = queue_drafting(db, lesson, None, "m")
-    assert queue_drafting(db, lesson, 1, "m") == first
-    assert db.execute("SELECT count(*) FROM video.job").fetchone() == (1,)
+    assert queue_drafting(db, lesson, None, "m") == first
+    second = queue_drafting(db, lesson, 1, "m")
+    assert queue_drafting(db, lesson, 1, "m") == second
+    assert db.execute("SELECT count(*) FROM video.job").fetchone() == (2,)
+
+
+def test_a_chapter_request_is_not_taken_for_a_queued_all_chapters_job(db: Any) -> None:
+    lesson = make_lesson(db)
+    everything = queue_drafting(db, lesson, None, "m")
+    one = queue_drafting(db, lesson, 1, "m")
+    assert one != everything
+    assert db.execute(
+        "SELECT pipeline_version FROM video.job ORDER BY created_at"
+    ).fetchall() == [("checkpoints",), ("checkpoints:1",)]
+
+
+def test_an_all_chapters_request_is_not_taken_for_a_queued_chapter_job(db: Any) -> None:
+    lesson = make_lesson(db)
+    one = queue_drafting(db, lesson, 2, "m")
+    everything = queue_drafting(db, lesson, None, "m")
+    assert everything != one
+    other = queue_drafting(db, lesson, 1, "m")  # and another chapter is its own job
+    assert other not in (one, everything)
+
+
+def test_a_running_job_of_the_same_scope_is_returned_and_of_another_is_not(
+    db: Any,
+) -> None:
+    lesson = make_lesson(db)
+    running = queue_drafting(db, lesson, 1, "m")
+    db.execute("UPDATE video.job SET state = 'running', locked_by = 'w'")
+    assert queue_drafting(db, lesson, 1, "m") == running
+    assert queue_drafting(db, lesson, 2, "m") != running
 
 
 def test_a_finished_job_does_not_stop_a_new_one(db: Any, store: LocalStore) -> None:

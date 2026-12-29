@@ -69,8 +69,9 @@ def _audit(db: Database, action: str, actor: str, job: str, lesson: str) -> None
 def queue_drafting(
     db: Database, lesson_id: str, chapter: int | None, by_sub: str
 ) -> str:
-    """Queue the drafting of all chapters, or of one. Returns the job's id. A job already queued or
-    running for the lesson is returned instead of a second one, so pressing the button twice is safe."""
+    """Queue the drafting of all chapters, or of one. Returns the job's id. A job of the same scope already
+    queued or running for the lesson is returned instead of a second one, so pressing the button twice
+    is safe; a request of another scope gets a job of its own."""
     if chapter is not None and (
         isinstance(chapter, bool)
         or not isinstance(chapter, int)
@@ -86,14 +87,17 @@ def queue_drafting(
         ).fetchone()
         if found is None:
             raise LessonNotEligible
+        version = KIND if chapter is None else f"{KIND}:{chapter}"
+        # The same scope (all chapters, or the same one chapter) is the same request, so a second press
+        # gets the job already waiting. A different scope is its own job: it is never treated as done
+        # by work of another scope. Two jobs may draft one chapter in turn; the later draft wins.
         waiting = db.execute(
-            "SELECT id FROM video.job WHERE lesson_id = %s AND kind = %s "
+            "SELECT id FROM video.job WHERE lesson_id = %s AND kind = %s AND pipeline_version = %s "
             "AND state IN ('queued', 'running') LIMIT 1",
-            (lesson_id, KIND),
+            (lesson_id, KIND, version),
         ).fetchone()
         if waiting is not None:
             return str(waiting[0])
-        version = KIND if chapter is None else f"{KIND}:{chapter}"
         job = str(
             db.execute(
                 "INSERT INTO video.job (lesson_id, kind, state, pipeline_version, max_attempts, "
