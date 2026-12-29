@@ -12,6 +12,14 @@ from audit_log import AuditEntry, record
 ACTOR = "system:video-checkpoints"
 
 
+class LessonNotEligible(Exception):
+    """The lesson is gone, not ready or not approved now, so nothing was written."""
+
+
+class ChapterApproved(Exception):
+    """The chapter is approved, so its row was not changed."""
+
+
 @dataclass(frozen=True)
 class LessonRecord:
     id: str
@@ -63,19 +71,27 @@ class PostgresRepository:
         title: str,
         idnumber: str,
         questions: list[dict[str, Any]],
-        state: str,
     ) -> None:
-        """Insert the chapter's draft, or replace the one of the same revision. An approved row is
-        never touched: the update then changes nothing and the caller is told."""
+        """Insert the chapter's draft, or replace the one of the same revision. Only drafts are
+        written here. The lesson is checked again inside the transaction, under a lock, because it
+        may have changed since `lesson()`. An approved row is never touched: the update then changes
+        nothing and the caller is told."""
         with self._db.transaction():
+            eligible = self._db.execute(
+                "SELECT 1 FROM video.lesson WHERE id = %s AND state = 'ready' "
+                "AND review_state = 'approved' AND removed_at IS NULL FOR SHARE",
+                (lesson.id,),
+            ).fetchone()
+            if eligible is None:
+                raise LessonNotEligible
             saved = self._db.execute(
                 "INSERT INTO video.checkpoint (lesson_id, revision, chapter_number, chapter_start, "
                 "chapter_end, title, idnumber, questions, state) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, 'draft') "
                 "ON CONFLICT (lesson_id, revision, chapter_number) DO UPDATE SET "
                 "chapter_start = EXCLUDED.chapter_start, chapter_end = EXCLUDED.chapter_end, "
                 "title = EXCLUDED.title, idnumber = EXCLUDED.idnumber, "
-                "questions = EXCLUDED.questions, state = EXCLUDED.state, "
+                "questions = EXCLUDED.questions, state = 'draft', "
                 "approved_by_sub = NULL, approved_at = NULL, updated_at = now() "
                 "WHERE video.checkpoint.state <> 'approved' RETURNING id",
                 (
@@ -87,11 +103,10 @@ class PostgresRepository:
                     title,
                     idnumber,
                     json.dumps(questions),
-                    state,
                 ),
             ).fetchone()
             if saved is None:
-                raise RuntimeError("approved chapter")
+                raise ChapterApproved
             self._audit("checkpoint.draft", lesson, {"chapter": str(chapter)})
 
     def remove(self, lesson: LessonRecord, *, dry_run: bool) -> int:

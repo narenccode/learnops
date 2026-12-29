@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 
-from video.checkpoints.repository import PostgresRepository
+from video.checkpoints.repository import (
+    ChapterApproved,
+    LessonNotEligible,
+    PostgresRepository,
+)
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -64,7 +68,6 @@ def save(repo: PostgresRepository, lesson: Any, **changes: Any) -> None:
         "title": "Setup",
         "idnumber": "cp-01-02-r1-01",
         "questions": QUESTIONS,
-        "state": "draft",
     } | changes
     repo.save_draft(lesson, **values)
 
@@ -125,7 +128,7 @@ def test_an_approved_row_is_never_replaced(db: Any) -> None:
     db.execute(
         "UPDATE video.checkpoint SET state = 'approved', approved_by_sub = 'm', approved_at = now()"
     )
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ChapterApproved):
         save(repo, lesson, title="Changed")
     assert db.execute("SELECT title, state FROM video.checkpoint").fetchone() == (
         "Setup",
@@ -158,3 +161,59 @@ def test_remove_deletes_every_row_of_the_lesson_and_counts_them(db: Any) -> None
     assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone()[0] == 0
     actions = [r[0] for r in db.execute("SELECT action FROM shared.audit_log")]
     assert actions.count("checkpoint.remove") == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE video.lesson SET review_state = 'draft'",
+        "UPDATE video.lesson SET state = 'processing'",
+        "UPDATE video.lesson SET removed_at = now()",
+    ],
+)
+def test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written(
+    db: Any, change: str
+) -> None:
+    make_lesson(db)
+    repo = PostgresRepository(db)
+    lesson = repo.lesson("python-101", "01-intro/02-variables")
+    assert lesson is not None and lesson.ready and lesson.approved
+    db.execute(change)  # the lesson changes between the lookup and the save
+    with pytest.raises(LessonNotEligible):
+        save(repo, lesson)
+    assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone()[0] == 0
+    assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0
+
+
+def test_a_lesson_that_does_not_exist_is_not_written(db: Any) -> None:
+    from video.checkpoints.repository import LessonRecord
+
+    repo = PostgresRepository(db)
+    ghost = LessonRecord("00000000-0000-0000-0000-000000000000", "iss", "7", True, True)
+    with pytest.raises(LessonNotEligible):
+        save(repo, ghost)
+
+
+@pytest.mark.parametrize("state", ["dropped", "stale", "approved", "draft"])
+def test_save_draft_takes_no_state_so_only_drafts_can_be_written(
+    db: Any, state: str
+) -> None:
+    make_lesson(db)
+    repo = PostgresRepository(db)
+    lesson = repo.lesson("python-101", "01-intro/02-variables")
+    assert lesson is not None
+    with pytest.raises(TypeError):
+        save(repo, lesson, state=state)
+    save(repo, lesson)
+    assert db.execute("SELECT state FROM video.checkpoint").fetchone() == ("draft",)
+
+
+def test_drafting_a_dropped_row_again_makes_it_a_draft(db: Any) -> None:
+    make_lesson(db)
+    repo = PostgresRepository(db)
+    lesson = repo.lesson("python-101", "01-intro/02-variables")
+    assert lesson is not None
+    save(repo, lesson)
+    db.execute("UPDATE video.checkpoint SET state = 'dropped', questions = '[]'")
+    save(repo, lesson)
+    assert db.execute("SELECT state FROM video.checkpoint").fetchone() == ("draft",)
