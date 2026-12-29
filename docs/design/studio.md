@@ -716,8 +716,10 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 - **The file.** A zip with `h5p.json` and `content/content.json` for the chosen library, written by the shared
   `libs/h5p` (question A1 here; question A3 and §15.6 in the Video addendum, #645) so Studio and the Video module do not each build one (EXT-09). The Video owner built it, starting with the question-set writer (#655, merged); Studio adds its own writers without changing theirs (decided by the guide, 29 December). It carries no H5P library
   folders and relies on the libraries installed on the Moodle site (decision 0008).
-  **Not verified:** that Moodle 5.3 accepts such a file in an H5P activity, and which versions the inner content
-  types need. That is a lab check before any packing code is written (the same check as in the Video addendum). The guide's go of 29 December covers this check first: a hand-made question-set `.h5p` accepted by an H5P activity on the lab Moodle 5.3, test data only.
+  **Checked in the lab** (29 December 2026, by the Video owner, Moodle 5.3, test data): an H5P activity accepted a
+  question set written by `libs/h5p`, with `H5P.MultiChoice` 1.16 inside it (the record is in the Video addendum,
+  §15.6). **Not verified:** the same for drag-and-drop and the branching scenario, and which versions their inner
+  content types need; each writer gets the same lab check before it is used.
 - **The `.mbz`.** The build writes an `h5pactivity` with no grade item and the right completion setting; reverse
   import reads it back instead of listing it as skipped. A package with an `h5p` entry stops failing the build with
   "not supported until Release 5" (§12 item 28). **Not verified:** the exact backup structure Moodle 5.3 expects for
@@ -764,7 +766,7 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 | 3 | Migration and draft store (`studio.practice_draft`) | slice 2 |
 | 3b | Queue step and routes (no UI) | slice 3 |
 | 4 | Review cards in the editor | slice 3b |
-| 5 | `libs/h5p`: drag-and-drop writer (the Studio owner adds it) | none (slice 1 is merged) |
+| 5 | `libs/h5p`: drag-and-drop writer (the Studio owner adds it) | its own lab check, as in 15.6 (slice 1 is merged) |
 | 6 | `h5pactivity` in the `.mbz` writer and in reverse import | the lab restore in 15.6 |
 | 7 | Branching scenario (writer, task, card) | slices 1 to 3 |
 | 8 | Preview with a player (only if question A3 allows) | licence check |
