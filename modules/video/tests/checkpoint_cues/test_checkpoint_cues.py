@@ -214,6 +214,42 @@ def test_an_idnumber_that_breaks_the_rule_is_refused() -> None:
         cues.build_cues([bad], duration_s=600.0)
 
 
+@pytest.mark.parametrize("number", [0, -1, 100, True, 2.0, "1", None])
+def test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99(
+    number: object,
+) -> None:
+    bad = cues.ApprovedChapter(
+        number=number,
+        title="T",
+        end=10.0,
+        idnumber="cp-01-02-r1-01",  # type: ignore[arg-type]
+    )
+    with pytest.raises(cues.CueError, match="chapter number"):
+        cues.build_cues([bad], duration_s=600.0)
+
+
+@pytest.mark.parametrize(
+    "name", ["cp-01-02-r1-01", "cp-01-02-r1-1", "cp-01-02-r1-021", "cp-01-02-r1"]
+)
+def test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused(
+    name: str,
+) -> None:
+    bad = cues.ApprovedChapter(number=2, title="T", end=10.0, idnumber=name)
+    with pytest.raises(cues.CueError, match="does not match"):
+        cues.build_cues([bad], duration_s=600.0)
+
+
+def test_an_idnumber_that_ends_in_its_own_chapter_is_accepted() -> None:
+    ok = cues.ApprovedChapter(number=2, title="T", end=10.0, idnumber="cp-01-02-r1-02")
+    assert cues.build_cues([ok], duration_s=600.0)[0]["ref"] == "cp-01-02-r1-02"
+
+
+def test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine() -> None:
+    bad = cues.ApprovedChapter(number=2, title="T", end=10.0, idnumber="cp-01-02-r1-01")
+    with pytest.raises(cues.CueError):
+        cues.build_cues([chapter(1), bad], duration_s=600.0)
+
+
 def test_the_input_is_not_changed() -> None:
     given = [chapter(2, end=200.0), chapter(1, end=100.0)]
     cues.build_cues(given, duration_s=600.0)

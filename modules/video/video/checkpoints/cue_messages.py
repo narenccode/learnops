@@ -14,6 +14,14 @@ BAD_IDNUMBER = (
     "Chapter {number} has an activity idnumber that is not lowercase letters and digits "
     "separated by single hyphens, so no cue was written. Draft its questions again."
 )
+BAD_CHAPTER_NUMBER = (
+    "A chapter number must be a whole number from 1 to 99, so no cue was written. "
+    "Draft the questions again."
+)
+WRONG_CHAPTER = (
+    "The activity idnumber of chapter {number} does not match its chapter number, so no cue "
+    "was written. Draft the questions again."
+)
 BAD_DURATION = (
     "The length of the video must be a finite number of seconds, at least 0, so no cue was "
     "written. Process the lesson again."

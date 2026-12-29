@@ -92,12 +92,18 @@ def build_cues(
     seen_names: set[str] = set()
     built: list[tuple[float, int, dict[str, Any]]] = []
     for chapter in chapters:
+        if not _whole(chapter.number, MIN_PATH_NUMBER, MAX_PATH_NUMBER):
+            raise CueError(messages.BAD_CHAPTER_NUMBER)
         if chapter.number in seen_numbers or chapter.idnumber in seen_names:
             raise CueError(messages.TWICE.format(number=chapter.number))
         seen_numbers.add(chapter.number)
         seen_names.add(chapter.idnumber)
         if not _IDNUMBER.fullmatch(chapter.idnumber):
             raise CueError(messages.BAD_IDNUMBER.format(number=chapter.number))
+        # The name ends in the chapter's own two digits (design 15.3), so a cue can never point at
+        # another chapter's activity.
+        if not chapter.idnumber.endswith(f"-{chapter.number:02d}"):
+            raise CueError(messages.WRONG_CHAPTER.format(number=chapter.number))
         if not _time_ok(chapter.end):
             raise CueError(messages.BAD_TIME.format(number=chapter.number))
         title = _one_line(chapter.title)
