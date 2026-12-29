@@ -22,7 +22,7 @@ DIGEST = "sha256:" + "a" * 64
 def env(tmp_path: Path) -> dict[str, str]:
     listed = tmp_path / "digests.txt"
     listed.write_text(
-        f"learnops-clone-helper {DIGEST}\nlearnops-check-python312 {DIGEST}\n",
+        f"learnops-clone-helper:latest {DIGEST}\nlearnops-check-python312:latest {DIGEST}\n",
         encoding="utf-8",
     )
     return {
@@ -52,6 +52,8 @@ def test_good_settings_load(env: dict[str, str]) -> None:
         ("GRADING_SANDBOX_CLONE_HOSTS", ""),
         ("GRADING_SANDBOX_VOLUME_HELPER", ""),
         ("GRADING_SANDBOX_PIDS", "0"),
+        ("GRADING_SANDBOX_REAPER_GRACE_S", "soon"),
+        ("GRADING_SANDBOX_VOLUME_HELPER", 'sudo "unclosed'),
     ],
 )
 def test_a_missing_or_unsafe_setting_stops_the_start(
@@ -145,3 +147,36 @@ def test_the_reaper_before_a_job_also_prunes_old_folders() -> None:
     client = SimpleNamespace(containers=empty, volumes=empty)
     service.reap_with(client, 720, volumes, 2e9)  # type: ignore[arg-type]
     assert pruned == [(720, False)]
+
+
+def test_the_repository_image_list_loads(env: dict[str, str]) -> None:
+    listed = Path(__file__).resolve().parents[1] / "sandbox-images/digests.txt"
+    config = service.load({**env, "GRADING_SANDBOX_IMAGE_DIGESTS": str(listed)})
+    assert list(config.jobs.images) == ["python312"]
+    assert config.docker.clone_image.startswith("sha256:")
+
+
+def test_a_dry_run_works_while_jobs_are_off(env: dict[str, str]) -> None:
+    out = io.StringIO()
+    code = main(
+        ["--run", "--dry-run"],
+        environ={**env, "GRADING_SANDBOX_ENABLED": "false"},
+        connect=lambda: pytest.fail("connected"),
+        out=out,
+    )
+    assert code == 0
+
+
+def test_a_check_claims_nothing_and_works_while_jobs_are_off(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "serve", lambda *_, **__: pytest.fail("served"))
+    monkeypatch.setattr("grading.sandbox.__main__._checks", lambda *_: 0)
+    code = main(
+        ["--run", "--check"],
+        environ={**env, "GRADING_SANDBOX_ENABLED": "false"},
+        connect=lambda: SimpleNamespace(ping=lambda: True),
+        database=lambda _: SimpleNamespace(close=lambda: None),
+        out=io.StringIO(),
+    )
+    assert code == 0

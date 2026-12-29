@@ -1210,7 +1210,7 @@ python -m grading.sandbox --run --once      # at most one job
 python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the current job finishes
 ```
 
-It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
+`--dry-run` and `--check` work with jobs off. It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
 review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
 check image, fixed git host addresses and a database address with certificate checking. One process runs
 one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.

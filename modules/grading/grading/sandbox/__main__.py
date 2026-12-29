@@ -48,8 +48,9 @@ def _run(
     say: Callable[[str], None],
 ) -> int:
     try:
-        config = service.load(env)
-    except service.SettingError as error:
+        config = service.load(env, claims=not (args.dry_run or args.check))
+        grace = _seconds(env, "GRADING_SANDBOX_REAPER_GRACE_S", 120)
+    except ValueError as error:  # its text is the setting's name
         say(messages.SANDBOX_BAD_SETTING.format(name=error))
         return 2
     if args.dry_run:
@@ -75,9 +76,7 @@ def _run(
         say(messages.SANDBOX_PASS.format(what="the database accepts a connection"))
         return _checks(client, env, say)
     volumes = HelperVolumes(client, config.helper, config.work_mb)
-    max_age = config.jobs.total_timeout_s + _seconds(
-        env, "GRADING_SANDBOX_REAPER_GRACE_S", 120
-    )
+    max_age = config.jobs.total_timeout_s + grace
     stop = threading.Event()
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: stop.set())

@@ -78,8 +78,9 @@ def _hosts(env: Mapping[str, str]) -> dict[str, str]:
     return hosts
 
 
-def load(env: Mapping[str, str]) -> Config:
-    if env.get("GRADING_SANDBOX_ENABLED", "").strip().lower() != "true":
+def load(env: Mapping[str, str], *, claims: bool = True) -> Config:
+    """`claims=False` is for `--dry-run` and `--check`, which must work before jobs are allowed."""
+    if claims and env.get("GRADING_SANDBOX_ENABLED", "").strip().lower() != "true":
         raise SettingError("GRADING_SANDBOX_ENABLED")
     url = _database_url(env)
     try:
@@ -88,6 +89,8 @@ def load(env: Mapping[str, str]) -> Config:
         )
     except (OSError, ValueError) as error:
         raise SettingError("GRADING_SANDBOX_IMAGE_DIGESTS") from error
+    # the approved list names `name:latest` (check.IMAGE_NAMES); a job asks for the name alone
+    images = {name.removesuffix(":latest"): digest for name, digest in images.items()}
     clone_image = images.get("learnops-clone-helper")
     checks = {
         name.removeprefix(CHECK_PREFIX): digest
@@ -96,7 +99,10 @@ def load(env: Mapping[str, str]) -> Config:
     }
     if not clone_image or not checks:
         raise SettingError("GRADING_SANDBOX_IMAGE_DIGESTS")
-    helper = shlex.split(env.get("GRADING_SANDBOX_VOLUME_HELPER", ""))
+    try:
+        helper = shlex.split(env.get("GRADING_SANDBOX_VOLUME_HELPER", ""))
+    except ValueError as error:
+        raise SettingError("GRADING_SANDBOX_VOLUME_HELPER") from error
     if not helper:  # an uncapped work folder is never used
         raise SettingError("GRADING_SANDBOX_VOLUME_HELPER")
     work_mb = _number(env, "GRADING_SANDBOX_WORKDIR_MB", 512)
