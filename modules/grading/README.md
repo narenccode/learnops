@@ -1202,6 +1202,18 @@ the independent review allows it.
 - A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
   or fingerprint is dropped.
 
+### Check jobs (tools host)
+
+With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for
+`repo_clone`, `repo_file`, `readme_sections`, `command:` and `word_count`, with the commands read from
+`GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
+run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
+at once, and only `word_count` can pass. To undo, set it back to `false`; versions already queued keep
+waiting until a sandbox worker takes their jobs.
+
+Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
+variables to the workers yet.
+
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due

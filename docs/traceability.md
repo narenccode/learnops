@@ -4295,6 +4295,13 @@ counts after Shraddha's re-review of the design text (Q64).
 | Container settings; network only for the preparation container; images pinned by digest | `test_both_containers_are_locked_down_and_only_the_first_has_a_network`, `test_an_image_without_a_digest_is_refused` |
 | Isolation checked from the host; limits and failures never become a pass; full cleanup | `test_a_network_or_a_probe_that_connects_is_not_isolated`, `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_a_timeout_stops_the_container_and_reports_it`, `test_a_missing_exit_code_is_a_runtime_failure`, `test_a_process_that_outlives_the_restart_is_reported`, `test_destroy_is_true_only_when_everything_is_gone` |
 
+## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
+
+| Requirement | Tests |
+|---|---|
+| Off unless enabled; the course's own check config only | `modules/grading/tests/test_check_jobs.py`: all tests |
+| One check job per new version; the draft waits for every check of the run; no repository never passes a repository check | `modules/grading/tests/test_check_jobs_postgres.py`: all tests |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
