@@ -45,5 +45,6 @@ Set that activity's grade type to **None**: Moodle gives a new H5P activity a gr
 29 December 2026, lab Moodle 5.3, made-up questions: a hand-made file with this layout
 (`H5P.QuestionSet` 1.21, `H5P.MultiChoice` 1.16, no library folders) was accepted by an H5P
 activity, both questions loaded, and the correct answer scored 1/1 in the student view. The point
-release of Moodle was not recorded. A file written by this library had not been uploaded when this
-line was written.
+release of Moodle was not recorded. The same day a file written by this library was accepted too: tags typed as
+text (`<b>`, `<p> & <u>`) were shown as written and not as formatting, the explanation appeared
+under the correct answer, and it scored 1/1.
