@@ -4,13 +4,28 @@ rows. Every change writes its audit entry in the same transaction (OPS-06)."""
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from audit_log import AuditEntry, record
 
-from video.checkpoints.drafting import LessonRecord, Row
-
 ACTOR = "system:video-checkpoints"
+
+
+@dataclass(frozen=True)
+class LessonRecord:
+    id: str
+    iss: str
+    lti_context_id: str
+    ready: bool  # the lesson finished processing
+    approved: bool  # a mentor approved the files now served
+
+
+@dataclass(frozen=True)
+class Row:
+    revision: int
+    chapter: int
+    state: str
 
 
 class PostgresRepository:

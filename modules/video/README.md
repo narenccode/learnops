@@ -352,35 +352,17 @@ Not measured: real recordings.
 ## Checkpoint questions (FR-V-14, part)
 
 `video/checkpoints/step.py` drafts the questions of one chapter with the model task
-`video_checkpoints` (design 15.3). Every answer is a draft for a mentor (C-09). Questions with
-repeated answers or a link are left out. A link is a web address, a name ending `.com`, `.org`,
-`.net` or `.edu`, or a Markdown link; other bare names are not detected. HTML or code from the
-lecture is kept as plain text.
-
-```
-python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--dry-run | --check | --remove] [--config FILE]
-```
-
-- **Needs** `FEATURE_CHECKPOINTS=true` (default `false`), an approved lesson, its `chapters.json` and
-  `transcript.en.json`, and `VIDEO_DATABASE_URL`. It makes one model request per chapter and saves each
-  result in `video.checkpoint` as a `draft`. It never approves.
-- **Revisions.** The first drafting is revision 1, and drafting a chapter again replaces its draft. When a
-  lesson's rows are all `stale`, the next drafting starts the next revision, so an activity `idnumber` is
-  never reused. An approved chapter is kept as it is; drafting one again is refused until the approval routes
-  exist.
-- **`--dry-run`** shows the plan and calls no model. **`--check`** says which chapters have no questions or
-  are stale (exit 1), and changes nothing. **`--remove`** is the undo: it deletes the lesson's checkpoint rows
-  (with `--dry-run` it only counts them); activities already added to Moodle are removed there by hand.
-- **Exit codes:** 0 done or OK, 1 a chapter was not drafted or `--check` found a problem, 2 error.
-- Every draft and every removal writes an audit entry without lesson text (OPS-06); model calls are logged to
-  `shared.model_calls`.
+`video_checkpoints` (design 15.3). It is not yet wired to a command, a job or a page, and it stores
+nothing. Every answer is a draft for a mentor (C-09). Questions with repeated answers or a link are
+left out. A link is a web address, a name ending `.com`, `.org`, `.net` or `.edu`, or a Markdown
+link; other bare names are not detected. HTML or code from the lecture is kept as plain text.
 
 | Variable | Used for | Default |
 |---|---|---|
 | `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
-Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
+Compose does not pass these two yet; the pull request that adds the job does.
 
 ## Manifest step (FR-V-08)
 
