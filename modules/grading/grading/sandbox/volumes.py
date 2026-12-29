@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import subprocess
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from docker.errors import APIError, NotFound
@@ -51,7 +52,11 @@ class HelperVolumes:
                     "o": "bind,nosuid,nodev",
                     "device": folder,
                 },
-                labels={LABEL: "1", f"{LABEL}.job": job_id},
+                labels={
+                    LABEL: "1",
+                    f"{LABEL}.job": job_id,
+                    f"{LABEL}.created": datetime.now(UTC).isoformat(),
+                },
             )
         except APIError:
             self.delete(job_id)

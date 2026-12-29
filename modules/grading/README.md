@@ -1205,7 +1205,8 @@ the independent review allows it.
 
 `sandbox-host/workvolume.py` is the one part of the sandbox that runs as root. It makes one ext4 image
 per job (fixed size, capped file count, `nosuid,nodev`, owner-only) and takes nothing but a job id and a
-size. `sandbox/volumes.py` gives that folder to Docker as a volume.
+size. `sandbox/volumes.py` gives that folder to Docker as a volume. `delete` and `prune` keep a volume that
+is still mounted anywhere else, as it is while a container uses it.
 
 **Not installed on any host.** Installing it needs the lab administrator, after the independent review:
 copy it to `/usr/local/sbin/learnops-workvolume` (root-owned, mode 755), let the worker's account run

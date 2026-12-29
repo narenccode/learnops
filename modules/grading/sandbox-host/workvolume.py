@@ -36,6 +36,8 @@ MAX_SIZE_MB = 2048
 MAX_INODES = 65536
 INODES_PER_MB = 128  # one per 8 KB, so a small volume can hold its inode table
 
+MOUNTINFO = Path("/proc/self/mountinfo")
+
 Run = Callable[[Sequence[str]], None]
 
 
@@ -65,8 +67,10 @@ class Volumes:
         config: Path = CONFIG,
         run: Run = _run,
         mounted: Callable[[Path], bool] = os.path.ismount,
+        mountinfo: Path = MOUNTINFO,
     ) -> None:
         self.base, self.config, self.run, self.mounted = base, config, run, mounted
+        self.mountinfo = mountinfo
 
     def _paths(self, job_id: str) -> tuple[Path, Path]:
         if not JOB_ID.fullmatch(job_id):
@@ -84,9 +88,11 @@ class Volumes:
             raise Refused("this job already has a volume")
         owner = _owner(self.config)
         self.base.mkdir(mode=0o711, parents=True, exist_ok=True)
+        # It holds learner files, so never readable by others, not even for a moment. Outside the
+        # `try`: a file that is already there is not ours to delete.
+        handle = os.open(image, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
-            with image.open("xb") as file:
-                image.chmod(0o600)  # it holds learner files
+            with os.fdopen(handle, "wb") as file:
                 file.truncate(size_mb << 20)
             self.run(
                 [
@@ -117,9 +123,26 @@ class Volumes:
         image, folder = self._paths(job_id)
         if folder.exists():
             if self.mounted(folder):
+                # `umount` alone would succeed while a bind mount (a container's volume) exists.
+                if self._mounted_elsewhere(folder):
+                    raise Refused("the volume is still in use")
                 self.run([TOOLS["umount"], str(folder)])
             folder.rmdir()  # never recursive: a folder that is not empty was not unmounted
         image.unlink(missing_ok=True)
+
+    def _mounted_elsewhere(self, folder: Path) -> bool:
+        """Is the folder's file system also mounted somewhere else? Unknown counts as yes."""
+        lines = self.mountinfo.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()
+        # Fields 3 and 5 of a line: the device (major:minor) and the mount point.
+        mounts = [(f[2], f[4]) for f in (line.split() for line in lines) if len(f) > 4]
+        devices = {device for device, point in mounts if point == str(folder)}
+        if not devices:
+            return True
+        return any(
+            device in devices and point != str(folder) for device, point in mounts
+        )
 
     def older_than(self, seconds: int) -> list[str]:
         if not self.base.is_dir():
@@ -170,7 +193,7 @@ def main(argv: Sequence[str] | None = None, volumes: Volumes | None = None) -> i
                 try:
                     volumes.delete(job_id)
                     print(f"deleted {job_id}")
-                except (OSError, subprocess.SubprocessError):
+                except (Refused, OSError, subprocess.SubprocessError):
                     print(f"could not delete {job_id}", file=sys.stderr)
                     failed = 1
             return failed

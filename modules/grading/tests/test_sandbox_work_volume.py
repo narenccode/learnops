@@ -35,6 +35,7 @@ class Host:
             config=tmp_path / "workvolume.conf",
             run=self.run,
             mounted=lambda _: "mount" in self.calls,
+            mountinfo=tmp_path / "mountinfo",
         )
 
     def run(self, argv: Sequence[str]) -> None:
@@ -42,6 +43,12 @@ class Host:
         if tool == self.fail:
             raise subprocess.CalledProcessError(1, tool)
         self.calls.append(tool)
+        if tool == "mount":
+            self.mount_at(argv[-1])
+
+    def mount_at(self, point: str | Path, mode: str = "w") -> None:
+        with self.volumes.mountinfo.open(mode, encoding="utf-8") as file:
+            file.write(f"36 25 7:3 / {point} rw,nosuid,nodev - ext4 /dev/loop3 rw\n")
 
 
 @pytest.mark.parametrize("job", ["..", "../../etc", JOB + "/x", JOB.upper(), ""])
@@ -68,6 +75,38 @@ def test_create_then_delete_leaves_nothing(tmp_path: Path) -> None:
     assert helper.main(["delete", JOB], host.volumes) == 0
     assert host.calls == ["mkfs", "mount", "umount"]
     assert not list((tmp_path / "volumes").iterdir())
+
+
+def test_a_volume_mounted_elsewhere_is_kept(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 0
+    host.mount_at("/var/lib/docker/volumes/x/_data", mode="a")
+    assert helper.main(["delete", JOB], host.volumes) == 2
+    image = tmp_path / "volumes" / f"{JOB}.img"
+    assert image.exists() and "umount" not in host.calls
+    host.volumes.older_than = lambda _: [JOB]
+    assert helper.main(["prune", "--older-than", "600"], host.volumes) == 1
+    assert image.exists()
+
+
+def test_an_unreadable_mount_table_keeps_the_volume(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 0
+    host.volumes.mountinfo.unlink()
+    assert helper.main(["delete", JOB], host.volumes) == 1
+    assert (tmp_path / "volumes" / f"{JOB}.img").exists()
+
+
+def test_a_file_that_is_already_there_is_not_deleted(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    image = tmp_path / "volumes" / f"{JOB}.img"
+    image.parent.mkdir()
+    image.write_bytes(b"theirs")
+    real = Path.exists
+    with pytest.MonkeyPatch.context() as patch:  # it appears after the first look
+        patch.setattr(Path, "exists", lambda p: False if p == image else real(p))
+        assert helper.main(["create", JOB], host.volumes) == 1
+    assert image.read_bytes() == b"theirs" and not host.calls
 
 
 def test_a_failed_mount_leaves_nothing(tmp_path: Path) -> None:
@@ -124,6 +163,7 @@ def test_docker_gets_the_capped_folder_and_a_busy_volume_is_kept() -> None:
     name = volumes.create(JOB)
     assert docker.made[name]["driver_opts"]["device"] == "/capped/folder"
     assert calls[0] == ["helper", "create", JOB, "--size-mb", "64"]
+    assert docker.made[name]["labels"]["learnops.sandbox.created"]
     docker.busy = True
     assert not volumes.delete(JOB) and len(calls) == 1
     docker.busy = False
