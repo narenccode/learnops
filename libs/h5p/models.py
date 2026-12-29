@@ -2,9 +2,28 @@
 
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from h5p.package import as_title
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def _has_a_title(text: str) -> str:
+    if not as_title(text):
+        raise ValueError("Nothing is left without < and >. Add some words.")
+    return text
+
+
+# Text that is also used as a title, where the angle brackets are removed.
+TitleText = Annotated[Text, AfterValidator(_has_a_title)]
 
 
 class Question(BaseModel):
@@ -12,7 +31,7 @@ class Question(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    text: Text
+    text: TitleText
     correct: Text
     distractors: Annotated[tuple[Text, ...], Field(min_length=1)]
     explanation: str = ""
@@ -32,5 +51,5 @@ class QuestionSet(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    title: Text
+    title: TitleText
     questions: Annotated[tuple[Question, ...], Field(min_length=1)]

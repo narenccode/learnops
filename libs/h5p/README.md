@@ -24,7 +24,7 @@ data = write_question_set(
 ```
 
 All input is plain text. The library escapes it, so model text is never read as HTML. In titles the
-characters `<` and `>` are removed. Studio adds its drag-and-drop and branching writers beside
+characters `<` and `>` are removed, and a title or question with nothing else in it is refused. Studio adds its drag-and-drop and branching writers beside
 `question_set.py`, using `package.py` for the versions, the escaping and the zip layout.
 
 ## Moodle site prerequisite
@@ -45,7 +45,8 @@ A file written here carries no H5P libraries, so the Moodle site must have them 
 
 If either step fails, do not hand out the files. The version in `package.py` changes only together
 with this table, the test and a new run of these two steps. A site that has only a newer
-`H5P.MultiChoice` has not been tried. Step 1 has not been done on the lab site: only step 2 was.
+`H5P.MultiChoice` has not been tried. Lab Moodle 5.3, 29 December 2026: step 1 showed Question Set
+1.21.14 and Multiple Choice 1.16.27, and step 2 passed.
 
 ## Install, configure, run, check, undo
 

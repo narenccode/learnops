@@ -134,3 +134,24 @@ def test_a_set_needs_a_title_and_a_question() -> None:
         QuestionSet(title="Check", questions=())
     with pytest.raises(ValidationError):
         QuestionSet(title=" ", questions=(_question(),))
+
+
+@pytest.mark.parametrize("title", ["<>", "<<>>", " < > ", "<  <>  >"])
+def test_a_title_that_is_empty_without_angle_brackets_is_refused(title: str) -> None:
+    with pytest.raises(ValidationError):
+        QuestionSet(title=title, questions=(_question(),))
+    with pytest.raises(ValidationError):
+        _question(text=title)
+
+
+def test_a_title_with_angle_brackets_is_written_without_them() -> None:
+    data = write_question_set(
+        _set(_question(text="<b> or <i>?"), title="< Check <b> >")
+    )
+    meta, content, _ = _read(data)
+    assert meta["title"] == "Check b"
+    assert content["questions"][0]["metadata"]["title"] == "b or i?"
+    assert (
+        content["questions"][0]["params"]["question"]
+        == "<p>&lt;b&gt; or &lt;i&gt;?</p>"
+    )

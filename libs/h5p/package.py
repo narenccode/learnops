@@ -30,7 +30,7 @@ def as_html(text: str) -> str:
 
 def as_title(text: str) -> str:
     """Titles are shown both as text and inside HTML, so markup characters are removed."""
-    return text.replace("<", "").replace(">", "")
+    return text.replace("<", "").replace(">", "").strip()
 
 
 def build_package(
