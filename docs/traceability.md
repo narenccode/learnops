@@ -4492,3 +4492,13 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
+
+## FR-V-14 checkpoint question checks (part), Release 5
+
+`modules/video/video/checkpoints/questions.py` (design 15.5): the checks on questions a mentor edited, before they are saved. No route calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
+| An empty list is allowed (every question dropped); markup stays text; the input is not changed | design 15.5, 15.7 | `test_an_empty_list_is_allowed_and_means_every_question_was_dropped`, `test_markup_is_kept_as_text_because_every_place_that_shows_it_escapes_it`, `test_the_input_is_not_changed` |
+
