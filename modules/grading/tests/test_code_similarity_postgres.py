@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 
 SITE, COURSE, ASSIGNMENT = "moodle53", 6, "week-2-project"
 SNAPSHOT = uuid.UUID(int=8)  # the marking table the shared database already has
-SETTINGS = SimilaritySettings()  # k 7, window 4, code threshold 0.5
+SETTINGS = SimilaritySettings()  # k 7, window 4, code threshold 0.3
 CODE_METHOD = code_method_version(SETTINGS.method)
 
 RENAMED = (

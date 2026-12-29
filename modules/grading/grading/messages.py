@@ -861,3 +861,36 @@ CALIBRATE_DEV_REFUSES_THRESHOLD: Final = "--threshold-code is for the test split
 CALIBRATE_TEST_ONE_METHOD: Final = (
     "The test split uses one method: give one --k value, not a list."
 )
+
+# The evidence of a sandbox check result (design §9.2.2 step 5): fixed wording, with only the check's own
+# argument from the marking table. Never text from the repository or from a helper's answer.
+CHECK_FILE_FOUND: Final = "The file {path} is in the repository."
+CHECK_FILE_MISSING: Final = "The file {path} is not in the repository."
+CHECK_SECTIONS_FOUND: Final = "Every listed section is in the README."
+CHECK_SECTIONS_MISSING: Final = "The README lacks the section(s): {missing}."
+CHECK_PATH_NOT_ALLOWED: Final = (
+    "The path {path} leaves the repository or is not allowed, so it was not read."
+)
+CHECK_README_UNREADABLE: Final = "The README could not be read (it is not UTF-8 text, is too large, or links outside the repository)."
+CHECK_WORDS_ENOUGH: Final = "The report has at least {minimum} words."
+CHECK_WORDS_FEW: Final = "The report has fewer than {minimum} words."
+CHECK_REPORT_UNAVAILABLE: Final = (
+    "The report could not be read, so its words were not counted."
+)
+CHECK_BAD_ARGUMENT: Final = (
+    "The check's argument is not a whole number of 1 or more, so it was not run."
+)
+CHECK_HELPER_FAILED: Final = (
+    "The check could not run: the fixed helper did not answer in the expected form."
+)
+CHECK_UNKNOWN: Final = "The check {name} is not one this step knows, so it was not run."
+
+# Checks that are stored without being run (the `check` job's plan; design §4.3(c), §5.3).
+CHECK_NO_REPO_EVIDENCE: Final = "No usable repository link was found in the submission ({reason}), so this check was not run."
+CHECK_URL_NOT_ALLOWED: Final = "The repository link is not a plain https link, so it was not cloned and this check was not run."
+CHECK_COURSE_CHECKS_MISSING: Final = (
+    "This course has no check configuration, so this check was not run."
+)
+CHECK_COMMAND_NOT_CONFIGURED: Final = (
+    "The command {name} is not in this course's check configuration, so it was not run."
+)
