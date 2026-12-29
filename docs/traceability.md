@@ -4281,6 +4281,7 @@ Unit tests with a faked Engine. **T27 to T31 and T43 to T57 are not run.**
 
 | Requirement | Tests in `modules/grading/tests/test_sandbox_docker_backend.py` |
 |---|---|
+| A fixed helper's answer is not cut like a command's log and holds no error text | `test_a_helpers_answer_is_not_cut_and_holds_no_error_text` |
 | Container settings; network only for the preparation container; images pinned by digest | `test_both_containers_are_locked_down_and_only_the_first_has_a_network`, `test_an_image_without_a_digest_is_refused` |
 | Isolation checked from the host; limits and failures never become a pass; full cleanup | `test_a_network_or_a_probe_that_connects_is_not_isolated`, `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_a_timeout_stops_the_container_and_reports_it`, `test_a_missing_exit_code_is_a_runtime_failure`, `test_a_process_that_outlives_the_restart_is_reported`, `test_destroy_is_true_only_when_everything_is_gone` |
 
