@@ -4034,34 +4034,6 @@ migration), a decision for the guide.
 a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
 `not_checked` saying `ok`, a wrong default `k`) each failed tests.
 
-## FR-G-04 (part): code similarity from the helper's output to a flag (design 3.1, 9.2.6)
-
-Tests in `modules/grading/tests/test_code_similarity_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`,
-and CI has no PostgreSQL). **Synthetic repositories only: no learner code, sandbox image or worker exists, and
-nothing has run on a real submission or on the lab.** The helper's output goes through the real
-`grading.sandbox_submit` as the sandbox role, then the similarity job, the review query and the bulk-approve rule.
-The step found a gap: the job read code fingerprints under the report method version (`winnow1-k7-w4`), but code
-ones are stored under `winnow1-k7-w4-code1`, so a code flag could never have been made. The job now reads and flags
-each kind under its own method version (`kind_method`). The flag's `method_version` for code is therefore the code one.
-
-| Requirement | Tests |
-|---|---|
-| A renamed copy is flagged (score 0.9 or more), an unrelated program is not, and the flag is stored smaller id first | `test_a_renamed_copy_is_flagged_and_an_unrelated_program_is_not` |
-| The code method version (`winnow1-k7-w4-code1`) is stored with the fingerprint | `test_the_code_method_version_is_stored_with_the_fingerprint` |
-| A starter file is no match when listed by hash, and is one when not listed | `test_a_file_shared_by_everyone_is_not_a_match_when_it_is_a_starter_file`, `test_the_same_shared_file_is_a_match_when_it_is_not_listed_as_a_starter` |
-| A repository that could not be fingerprinted is stored `not_checked` and is left out, never "no similarity" | `test_a_repository_that_could_not_be_fingerprinted_is_not_checked_never_clean` |
-| The review query lists the code flag from either side, not yet acknowledged | `test_the_review_query_lists_the_code_flag_from_either_side` |
-| An unacknowledged code flag keeps both versions out of bulk approve; acknowledging releases them (the rule is the route's SQL, run here directly) | `test_an_unacknowledged_code_flag_keeps_both_versions_out_of_bulk_approve` |
-| A value of exactly 262,144 bytes is accepted by the real function and one byte more is `bad_fingerprint`; PostgreSQL measures it as the helper does, also with non-ASCII paths | `test_a_value_of_exactly_the_limit_is_accepted_and_one_byte_more_is_refused`, `test_the_helper_value_is_measured_like_the_database_for_non_ascii_paths` |
-| Each kind is read under its own method version, and each kind keeps its own threshold | `test_each_kind_uses_its_own_threshold` (now stores code under the code version and checks both kinds were read) |
-
-**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container:** 9 new tests and the three
-neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; four planted breaks in the job
-(code read under the report version, flag stored under it, one version for all kinds, the code version for report)
-each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
-the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
-are not calibrated (step 4).
-
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
 Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
