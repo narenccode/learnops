@@ -4435,6 +4435,21 @@ Tested with a fake container runtime; **no container was run** and T27 to T57 ar
 | Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
 | Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
 
+## FR-V-14 checkpoint review cards (part): the front-end component, Release 5
+
+Component `CheckpointCards` in `modules/video/frontend/src/pages/CheckpointCards.tsx` (design 15.5). It takes its data and its actions as properties and is not yet on the lesson page or tied to a route, so FR-V-14 is not met. Demo step: none yet. Bloom level: Evaluate.
+
+| What is checked | PRD | Test (`checkpoints.test.tsx`) |
+|---|---|---|
+| With no cards it says how to draft them | UI-05 | `with no cards it says how to draft them and offers the draft button` |
+| A card shows the chapter, its state and every question as editable text | FR-V-14 | `a draft card shows the chapter, its state and every question as editable text` |
+| Model text is shown as text, never as markup | SEC-05, design 15.7 | `model text is shown as text, never as markup` |
+| Saving sends only that chapter's edited questions; a question can be dropped | FR-V-14 | `saving sends the edited questions of that chapter only`, `a question can be dropped, and the rest is saved` |
+| No approval with unsaved edits; approve one chapter or all drafts | FR-V-14, A7 rule 5 | `a card cannot be approved while it has unsaved edits, and says so`, `approving one chapter and approving all drafts send what they say` |
+| Approved, stale and dropped cards are read-only and can be drafted again | design 15.4 | `an approved card is read-only and can be drafted again`, `a stale card says it was made for an earlier version and offers no approval`, `a dropped card says so and can be drafted again` |
+| The download needs an approved chapter and tells the mentor to set the grade type to None | design 15.10 A2 | `the download is refused until a chapter is approved, and then tells the grade type` |
+| A failed action shows an alert and keeps the edits; every field has a label | UI-05, UI-03 | `an action that fails shows its message as an alert and keeps the edits`, `each card is a labelled region and every field has a label` |
+
 ## FR-V-14 checkpoint download (part): the zip of `.h5p` files and the `course.yaml` fragment, Release 5
 
 Pure code in `modules/video/video/checkpoints/download.py` (design 15.5, 15.6). No route calls it yet, so
