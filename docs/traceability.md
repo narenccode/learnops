@@ -4492,3 +4492,11 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
+
+## FR-V-14 checkpoint repository (part), Release 5
+
+The SQL the drafting command will use (`modules/video/video/checkpoints/repository.py`, design 15.4), tested on PostgreSQL 16 (skipped without `TEST_DATABASE_URL`). No command, job, route or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The SQL finds an approved lesson, saves and replaces a draft, never replaces an approved row, audits without lesson text, removes the rows; the lesson is checked again under a lock when saving, and only drafts can be written | OPS-06, design 15.4 | `test_an_approved_ready_lesson_is_found_and_others_are_not`, `test_a_draft_is_saved_and_read_back`, `test_an_approved_row_is_never_replaced`, `test_a_save_writes_one_audit_entry_without_lesson_text`, `test_remove_deletes_every_row_of_the_lesson_and_counts_them`, `test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written`, `test_save_draft_takes_no_state_so_only_drafts_can_be_written` |
