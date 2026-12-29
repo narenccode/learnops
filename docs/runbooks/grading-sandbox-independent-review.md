@@ -142,7 +142,10 @@ hand). The evidence is private; a copy with addresses replaced was sent to the r
   loaded without a rebuild and the VM shows the listed IDs. T45 passed for both. The base image's listed digest is the
   tag index; the VM shows the configuration digest of its `linux/amd64` manifest, a link the reviewer checked at the
   registry. **Limits:** the load and layer comparison are as the maintainer reported. The T45 script's compiler
-  pattern was corrected afterwards to catch symlinks; the corrected script has run on a laptop, not on the VM.
+  pattern was corrected afterwards to catch symlinks; the corrected script was run on the VM later on 29 December
+  and passed, 16 checks and 0 failed, as the maintainer reported
+  ([8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065)); the reviewer has not
+  seen the output.
 - **Condition 4, no DNS.** Check 1: a lookup of an unapproved name failed, its packets were stopped on the VM, and
   none was captured on the network card. Check 2: the fictional test repository was cloned by address with
   certificate checking on and no `--add-host`; without the lab CA the clone failed. Check 3: the address came from a
