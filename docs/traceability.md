@@ -4093,6 +4093,13 @@ neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; 
 each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
 the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
 are not calibrated (step 4).
+## FR-G-04 (part): the code threshold is frozen at 0.30 (design 3.1, Q68; guide, #112 8169335074)
+
+`GRADING_SIMILARITY_THRESHOLD_CODE` goes from 0.5 to 0.30 (k=7 and window=4 unchanged; the report threshold 0.4 is unchanged and not
+calibrated). Chosen on the development pairs only: lowest clean threshold 0.24 plus a 0.06 margin; no unrelated or listed-starter pair is
+flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs are not used yet**; they are used once
+after this is merged. Tests: `test_similarity_settings.py` (`test_the_provisional_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
+
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
 Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.

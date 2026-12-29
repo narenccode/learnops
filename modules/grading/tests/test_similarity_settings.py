@@ -15,7 +15,7 @@ def test_the_provisional_defaults() -> None:
     assert settings == SimilaritySettings()
     assert settings.method == Method(k=7, window=4)
     assert settings.method.version == "winnow1-k7-w4"
-    assert settings.threshold("code") == 0.5
+    assert settings.threshold("code") == 0.3
     assert settings.threshold("report") == 0.4
     assert settings.max_cohort == 200  # Q49 (guide, 20 Dec 2026)
 
@@ -81,5 +81,5 @@ def test_a_bad_threshold_is_refused_with_its_name_not_its_value(value: str) -> N
     with pytest.raises(SettingsError) as refused:
         load_similarity_settings({name: value})
     assert str(refused.value) == messages.SIMILARITY_THRESHOLD_RANGE.format(
-        name=name, default=0.5
+        name=name, default=0.3
     )
