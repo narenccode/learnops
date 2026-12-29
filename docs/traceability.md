@@ -4388,3 +4388,15 @@ Tested with a fake container runtime; **no container was run** and T27 to T57 ar
 | An unconfirmed cleanup submits nothing | `test_an_unconfirmed_cleanup_submits_nothing` |
 | Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
 | Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
+
+## FR-V-14 checkpoint question drafting (part), Release 5
+
+Tests in `modules/video/tests/checkpoints/test_checkpoint_step.py`, with the fake model only. No
+command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only the chapter's speech is sent, in time order, condensed when too long | FR-V-14, C-02 | `test_the_model_gets_only_this_chapters_speech_in_time_order`, `test_a_chapter_with_no_speech_stops_before_the_model`, `test_a_long_chapter_is_condensed_to_the_budget` |
+| Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
+| Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
+| Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
