@@ -271,9 +271,9 @@ PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings
   are never compared.
 - **Score:** the larger of the two containment ratios. A flag is an indicator for the mentor to look, never proof.
 
-Settings (not secrets; provisional until the calibration set fixes them; a wrong value stops at start and names
+Settings (not secrets; the code threshold is frozen at 0.30 from the development pairs, see `testdata/b8-7-code-similarity/README.md`, the other values are provisional; a wrong value stops at start and names
 the setting): `GRADING_SIMILARITY_K` (default 7, 3 to 50), `GRADING_SIMILARITY_WINDOW` (4, 1 to 100),
-`GRADING_SIMILARITY_THRESHOLD_CODE` (0.5) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
+`GRADING_SIMILARITY_THRESHOLD_CODE` (0.3, frozen) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
 most 1. **Undo:** nothing is stored by this code; remove the settings to go back to the defaults.
 
 ## Database (design §5)

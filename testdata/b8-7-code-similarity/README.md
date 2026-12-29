@@ -42,3 +42,23 @@ python -m grading.similarity.calibrate /path/to/folder --dry-run       # what it
 
 The report gives, for each `k`, the score range of each class, the lowest threshold at which no unrelated and no
 boilerplate pair is flagged, and the share of copies found at that threshold and at the current default.
+
+## Frozen values (29 December 2026)
+
+Chosen from the **development pairs only**, by the rule in design §3.1 and the guide's decision
+([#112, 8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)):
+
+| Setting | Value | Why |
+|---|---|---|
+| `GRADING_SIMILARITY_K` | 7 | unchanged; k=7 gives the lowest clean threshold between 5 (0.29) and 9 (0.19) without losing a copy class |
+| `GRADING_SIMILARITY_WINDOW` | 4 | unchanged |
+| `GRADING_SIMILARITY_THRESHOLD_CODE` | **0.30** (was 0.5) | lowest clean threshold 0.24, plus a margin of 0.06; the highest unrelated or listed-starter pair scores 0.233 |
+| `GRADING_SIMILARITY_THRESHOLD_REPORT` | 0.4 | unchanged and **not calibrated by this set**, which has no report pairs |
+
+At 0.30 on the development pairs, k=7: no unrelated and no starter-file pair is flagged; every renamed (1.0),
+reordered (0.879 to 0.987) and partial (0.364 to 0.729) pair is found. A starter file that is not listed scores
+0.381 to 0.688, so it must be listed by its hash. The margin is small and the set is made by rule, so real work
+may need another value: that is a new, separate run.
+
+**The test pairs have not been used yet.** They are used once, after this change is merged, with
+`--split test --threshold-code 0.30 --k 7`, and the result is reported whatever it is.
