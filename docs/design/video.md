@@ -525,7 +525,9 @@ Demonstration code outside this plan: the paths demo (PR #117, merged) and the l
 ## 15. Addendum: FR-V-14 checkpoint questions (Release 5, stretch)
 
 **Status: Draft, not approved.** The approval in section 14 covers sections 1 to 13 (Release 3) and
-not this addendum. No FR-V-14 code starts until the guide says go on it.
+not this addendum. The guide's go of 29 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8173691427))
+covers only the lab check of 15.6 and the shared `libs/h5p` library. The rest of the code starts when the
+guide approves this addendum.
 
 ### 15.1 Scope
 
@@ -603,7 +605,7 @@ belongs to**, not only that the lesson exists (the same check as the review rout
 | `POST /lessons/{id}/checkpoints/draft` | Queue drafting, for all chapters or one (`chapter`) |
 | `PATCH /lessons/{id}/checkpoints/{chapter}` | Edit or drop questions |
 | `POST /lessons/{id}/checkpoints/approve` | Approve one chapter (`chapter`) or all drafts; rewrites `cues.json`. Pressing it twice changes nothing the second time |
-| `GET /lessons/{id}/checkpoints/download` | Zip of the `.h5p` files and a `course.yaml` fragment; refused until approved |
+| `GET /lessons/{id}/checkpoints/download` | Zip of the `.h5p` files and a `course.yaml` fragment; refused until approved. The page says to set each activity's grade type to **None** |
 
 CLI: `video checkpoints <lesson>` drafts from the command line, with `--dry-run`, `--check` and
 `--config`; it never approves. Undo: `video checkpoints <lesson> --remove` deletes the lesson's
@@ -618,20 +620,20 @@ chapters.
 
 A zip with `h5p.json` and `content/content.json` for `H5P.QuestionSet`, built at download time; no
 `.h5p` file is committed (B7 R5). It carries no H5P library folders, so it relies on the libraries
-installed on the Moodle site (decision 0008). **Not verified:** that Moodle 5.3 accepts such a file in
-an H5P activity, and which `H5P.MultiChoice` version a question set needs inside it. Both are a lab
-check before the packing code is written.
+installed on the Moodle site (decision 0008).
+
+**Checked in the lab** (29 December 2026, Moodle 5.3, made-up questions): an H5P activity accepted the
+file, with `H5P.MultiChoice` 1.16 inside the question set. B7 does not pin that library; `libs/h5p`
+states it as a Moodle site prerequisite, with the check to repeat after content type updates.
 
 Course Studio (FR-S-12) needs the same file format, and code is never copied between modules (EXT-09).
-**Proposed:** a small shared library `libs/h5p`, agreed by the Studio owner (28 December 2026):
+**Decided** (guide, 29 December 2026; Studio owner agreed): a shared library `libs/h5p`, merged in
+[#655](https://github.com/narenccode/learnops/pull/655).
 
-- One writer per content type, each taking plain models. Video builds the question-set writer; Studio
+- One writer per content type, each taking plain models. Video built the question-set writer; Studio
   adds its types (FR-S-12: drag-and-drop or ordering, branching scenario, B7 §2) without changing it.
-- The escaping rule (model text is written as text, never HTML) and the pinned H5P library versions
-  (B7, decision 0008) live in the library, in one place.
-
-**Proposed:** Video runs the lab check above for the question set; Studio has not yet confirmed this
-split.
+- The escaping rule (model text is written as text, never HTML) and the H5P library versions (B7,
+  decision 0008) live in the library.
 
 ### 15.7 Security and privacy
 
@@ -664,15 +666,15 @@ course and restored ungraded.
 | 2 | Migration, drafting job, CLI, flag | 1 |
 | 3 | Review routes, approval, `cues.json` | 2 |
 | 4 | Front-end cards | 3 |
-| 5 | `libs/h5p` and the download | lab check in 15.6 |
+| 5 | The download (`libs/h5p` is merged, #655) | 3 |
 
 ### 15.10 Open questions
 
-| # | Question | Who | Proposed |
+| # | Question | Who | Answer |
 |---|---|---|---|
-| A1 | The tool cannot add activities to Moodle (no web services here, Moodle unchanged). Is a download the mentor adds by hand enough, with a course package as the other way? | Guide | Yes |
-| A2 | An H5P activity added by hand in Moodle gets a grade unless the mentor sets the grade type to None. Is an instruction on the download page enough? | Guide | Yes; the checker (CK-11) catches it in a package or backup |
-| A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Guide (Studio owner agreed) | Yes |
-| A4 | New task in `libs/model_interface` | Grading owner | **Agreed** (peer review on PR #645); starts only after the guide's go |
-| A5 | Questions per chapter: a setting, default 3, checked against G-9 (a week also holds FR-S-12's items) | Owner, peer | Peer: fine as a default, do not fix it before the lab run |
-| A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity, and a re-process can change the chapters. Is a `revision` in the `idnumber` enough? | Guide | Yes (peer: do not reuse) |
+| A1 | The tool cannot add activities to Moodle (no web services here, Moodle unchanged). Is a download the mentor adds by hand enough, with a course package as the other way? | Guide | **Decided: yes** (29 December). By hand or through a course package |
+| A2 | An H5P activity added by hand in Moodle gets a grade unless the mentor sets the grade type to None. Is an instruction on the download page enough? | Guide | **Decided: yes** (29 December). The download page says to set the grade type to None; CK-11 catches a graded one |
+| A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Guide | **Decided: yes** (29 December). Built by the Video owner (#655) |
+| A4 | New task in `libs/model_interface` | Grading owner | **Agreed** (peer review on #645); the guide has no objection |
+| A5 | Questions per chapter: a setting, default 3, checked against G-9 (a week also holds FR-S-12's items) | Owner, peer | **Decided** as proposed (default 3, checked in the lab run); the guide has no objection |
+| A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity, and a re-process can change the chapters. Is a `revision` in the `idnumber` enough? | Guide | **Decided: yes** (29 December). A new `revision`; an `idnumber` is never reused |
