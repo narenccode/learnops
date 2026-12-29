@@ -258,6 +258,9 @@ PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings
   written with the lease checked. A pair already flagged keeps its row and the mentor's acknowledgement. A
   version with no usable fingerprint is left out and shows "not checked", never "no similarity".
 - **Wording:** a flag is "similar to", an indicator for the mentor; never a finding (PRD §C3.11).
+- **What a mentor can rely on** (guide, #112 8184273991): a flag is a hint, and a missing flag is not proof. A copy of
+  only part of a repository can score under the code threshold (0.30) and not be flagged; on the one-time test pairs
+  one of ten partial copies scored 0.276. "Not checked" is also never "no similarity".
 - **Never:** reaches Moodle, a model or a sandbox; reads learner text (only hashes); logs anything but counts.
 - **Undo** (a test or lab database only): flags are only shown to mentors, so stopping the worker is enough; to
   remove one course's flags, `DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM
