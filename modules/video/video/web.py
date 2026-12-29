@@ -27,6 +27,7 @@ from video.logs import LOGGER_NAME, configure_logging
 if TYPE_CHECKING:
     from gateway_session import SessionSource
 
+    from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
     from video.review.routes import Review
     from video.status.repository import Lessons
@@ -112,6 +113,23 @@ def _postgres_review(env: Mapping[str, str]) -> "Review":
     )
 
 
+def _checkpoints_on(env: Mapping[str, str]) -> bool:
+    return env.get("FEATURE_CHECKPOINTS", "").strip().lower() == "true"
+
+
+def _postgres_checkpoints(env: Mapping[str, str]) -> "Checkpoints":
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+    from video.checkpoints.service import PostgresCheckpoints
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresCheckpoints(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
+        lambda: create_store(StorageSettings.from_env(env)),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -130,6 +148,7 @@ def create_app(
     uploads: "Uploads | None" = None,
     form: "LessonForm | None" = None,
     review: "Review | None" = None,
+    checkpoints: "Checkpoints | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
     """`status`, `uploads`, `form`, `review` and `upload_limits` are for tests; the service builds them from the environment."""
@@ -206,6 +225,15 @@ def create_app(
         add_review_routes(
             app, parts[0], review or _postgres_review(os.environ), parts[2]
         )
+        if checkpoints is not None or _checkpoints_on(os.environ):
+            from video.checkpoints.routes import add_checkpoint_routes
+
+            add_checkpoint_routes(
+                app,
+                parts[0],
+                checkpoints or _postgres_checkpoints(os.environ),
+                parts[2],
+            )
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

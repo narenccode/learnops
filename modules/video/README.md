@@ -357,6 +357,18 @@ nothing. Every answer is a draft for a mentor (C-09). Questions with repeated an
 left out. A link is a web address, a name ending `.com`, `.org`, `.net` or `.edu`, or a Markdown
 link; other bare names are not detected. HTML or code from the lecture is kept as plain text.
 
+### Reviewing checkpoint questions (routes, FR-V-14 part)
+
+With `FEATURE_CHECKPOINTS=true` the web service has three routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
+
+| Route | Does |
+|---|---|
+| `GET /lessons/{id}/checkpoints` | The cards of the current revision (chapter, title, times, state, questions) and whether a download is possible |
+| `PATCH /lessons/{id}/checkpoints/{chapter}` | Saves the edited questions of a chapter. Each question is checked (no link, answers differ, limits as the model's answer). An empty list drops the chapter. Editing an approved chapter makes it a draft again and takes its cue away. |
+| `POST /lessons/{id}/checkpoints/approve` | Approves one chapter (`{"chapter": N}`) or every drafted chapter (no body), then rewrites `cues.json` from the approved chapters only, in one step. Pressing it twice changes nothing the second time. |
+
+Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. The draft and download routes are not built yet.
+
 | Variable | Used for | Default |
 |---|---|---|
 | `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |

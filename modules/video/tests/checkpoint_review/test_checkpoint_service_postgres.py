@@ -1,0 +1,328 @@
+"""FR-V-14 (part): the checkpoint service and the stale rule on PostgreSQL 16. Skips without TEST_DATABASE_URL."""
+
+import json
+import os
+from collections.abc import Iterator
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import pytest
+from contracts import check_within_duration, validate_cues
+from gateway_session import Principal
+from media_storage.local import LocalStore
+
+from video.approval import core as approval
+from video.checkpoints.service import PostgresCheckpoints
+from video.review.routes import Refusal
+
+URL = os.environ.get("TEST_DATABASE_URL", "")
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
+REPO = Path(__file__).resolve().parents[4]
+ISS, CONTEXT = "https://moodle.invalid", "42"
+MENTOR = Principal(ISS, "mentor-1", "mentor", CONTEXT, None)
+OTHER_COURSE = Principal(ISS, "mentor-2", "mentor", "99", None)
+FOLDER = "courses/python-101/01-intro/02-variables"
+QUESTION = {
+    "question": "What does a commit record?",
+    "correct_answer": "A snapshot",
+    "distractors": ["A branch", "A remote"],
+    "explanation": "",
+}
+WORDS = "PRIVATE-SPOKEN-WORDS"
+
+
+@pytest.fixture
+def db() -> Iterator[Any]:
+    import psycopg
+
+    with psycopg.connect(URL, autocommit=True) as connection:
+        count = connection.execute(
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('shared', 'video')"
+        ).fetchone()[0]
+        if count:
+            pytest.fail(
+                "TEST_DATABASE_URL must name an EMPTY throwaway database; refusing to run"
+            )
+        connection.execute("CREATE SCHEMA shared")
+        try:
+            audit = REPO / "libs/db_migrate/migrations/shared/0002_audit_log.up.sql"
+            connection.execute(audit.read_text(encoding="utf-8"))
+            for script in sorted((REPO / "modules/video/migrations").glob("*.up.sql")):
+                connection.execute(script.read_text(encoding="utf-8"))
+            yield connection
+        finally:
+            connection.execute("DROP SCHEMA IF EXISTS video CASCADE")
+            connection.execute("DROP SCHEMA IF EXISTS shared CASCADE")
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> LocalStore:
+    made = LocalStore(tmp_path / "media")
+    made.put_bytes(f"{FOLDER}/lesson.json", json.dumps({"duration_s": 120.0}).encode())
+    chapters = [
+        {"start": 0, "end": 60, "title": "Setup"},
+        {"start": 60, "end": 120, "title": "Commits"},
+    ]
+    made.put_bytes(f"{FOLDER}/chapters.json", json.dumps(chapters).encode())
+    made.put_bytes(f"{FOLDER}/cues.json", b"[]")
+    return made
+
+
+def service(db: Any, store: LocalStore) -> PostgresCheckpoints:
+    return PostgresCheckpoints(lambda: nullcontext(db), store)
+
+
+def make(db: Any, *, review: str = "approved", rows: int = 2) -> str:
+    lesson = db.execute(
+        "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, state, "
+        "review_state, pipeline_version) VALUES ('python-101', '01-intro/02-variables', %s, %s, "
+        "'T', 'upload', 'ready', %s, '1.0.0') RETURNING id",
+        (CONTEXT, ISS, review),
+    ).fetchone()[0]
+    for number in range(1, rows + 1):
+        db.execute(
+            "INSERT INTO video.checkpoint (lesson_id, revision, chapter_number, chapter_start, "
+            "chapter_end, title, idnumber, questions) VALUES (%s, 1, %s, %s, %s, %s, %s, %s::jsonb)",
+            (
+                lesson,
+                number,
+                (number - 1) * 60.0,
+                number * 60.0,
+                f"Old title {number}",
+                f"cp-01-02-r1-{number:02d}",
+                json.dumps([QUESTION]),
+            ),
+        )
+    return str(lesson)
+
+
+def cue_file(store: LocalStore) -> list[dict[str, Any]]:
+    cues: list[dict[str, Any]] = json.loads(store.read_bytes(f"{FOLDER}/cues.json"))
+    assert validate_cues(cues).ok
+    assert check_within_duration(120.0, cues=cues).ok
+    return cues
+
+
+def states(db: Any) -> dict[int, str]:
+    return dict(
+        db.execute("SELECT chapter_number, state FROM video.checkpoint").fetchall()
+    )
+
+
+def test_the_cards_show_each_chapter_with_its_state_and_questions(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    shown = service(db, store).cards(MENTOR, lesson)
+    assert [c["chapter"] for c in shown["checkpoints"]] == [1, 2]
+    assert shown["checkpoints"][0]["state"] == "draft"
+    assert shown["checkpoints"][0]["questions"] == [QUESTION]
+    assert shown["download"] is False
+
+
+def test_a_draft_is_never_in_cues_json(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    service(db, store).edit(MENTOR, lesson, 1, [QUESTION])
+    assert cue_file(store) == []
+
+
+def test_approving_one_chapter_writes_only_its_cue_with_the_current_title(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    assert service(db, store).approve(MENTOR, lesson, 2) == {"approved": [2]}
+    assert states(db) == {1: "draft", 2: "approved"}
+    [cue] = cue_file(store)
+    assert cue == {
+        "t": 120.0,
+        "type": "h5p",
+        "ref": "cp-01-02-r1-02",
+        "label": "Check: Commits",
+        "required": False,
+    }
+    who = db.execute(
+        "SELECT approved_by_sub FROM video.checkpoint WHERE chapter_number = 2"
+    ).fetchone()
+    assert who == ("mentor-1",)
+
+
+def test_approving_all_drafts_writes_every_cue_in_time_order(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    assert service(db, store).approve(MENTOR, lesson, None) == {"approved": [1, 2]}
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-01", "cp-01-02-r1-02"]
+    assert service(db, store).cards(MENTOR, lesson)["download"] is True
+
+
+def test_approving_twice_changes_nothing_the_second_time(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    first = db.execute(
+        "SELECT approved_at FROM video.checkpoint WHERE chapter_number = 1"
+    ).fetchone()
+    before = store.read_bytes(f"{FOLDER}/cues.json")
+    assert service(db, store).approve(MENTOR, lesson, 1) == {"approved": []}
+    assert service(db, store).approve(MENTOR, lesson, None) == {"approved": [2]}
+    assert (
+        db.execute(
+            "SELECT approved_at FROM video.checkpoint WHERE chapter_number = 1"
+        ).fetchone()
+        == first
+    )
+    assert json.loads(before)[0] == cue_file(store)[0]
+
+
+def test_editing_an_approved_chapter_makes_it_a_draft_and_takes_its_cue_away(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    changed = dict(QUESTION, question="A better question?")
+    assert service(db, store).edit(MENTOR, lesson, 1, [changed]) == {
+        "chapter": 1,
+        "state": "draft",
+    }
+    assert states(db) == {1: "draft", 2: "approved"}
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-02"]
+    assert db.execute(
+        "SELECT approved_by_sub FROM video.checkpoint WHERE chapter_number = 1"
+    ).fetchone() == (None,)
+
+
+def test_dropping_every_question_makes_the_chapter_dropped_and_it_cannot_be_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    assert service(db, store).edit(MENTOR, lesson, 1, []) == {
+        "chapter": 1,
+        "state": "dropped",
+    }
+    with pytest.raises(Refusal) as caught:
+        service(db, store).approve(MENTOR, lesson, 1)
+    assert caught.value.status == 409
+    assert service(db, store).approve(MENTOR, lesson, None) == {"approved": [2]}
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-02"]
+
+
+def test_a_stale_chapter_cannot_be_edited_or_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    db.execute("UPDATE video.checkpoint SET state = 'stale'")
+    for action in (
+        lambda: service(db, store).edit(MENTOR, lesson, 1, [QUESTION]),
+        lambda: service(db, store).approve(MENTOR, lesson, 1),
+        lambda: service(db, store).approve(MENTOR, lesson, None),
+    ):
+        with pytest.raises(Refusal) as caught:
+            action()
+        assert caught.value.status == 409
+    assert set(states(db).values()) == {"stale"}
+    assert (
+        service(db, store).cards(MENTOR, lesson)["checkpoints"][0]["state"] == "stale"
+    )
+
+
+def test_a_chapter_with_no_row_is_404(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    with pytest.raises(Refusal) as caught:
+        service(db, store).edit(MENTOR, lesson, 9, [QUESTION])
+    assert caught.value.status == 404
+
+
+def test_a_mentor_of_another_course_gets_not_found_and_changes_nothing(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    for action in (
+        lambda: service(db, store).cards(OTHER_COURSE, lesson),
+        lambda: service(db, store).edit(OTHER_COURSE, lesson, 1, [QUESTION]),
+        lambda: service(db, store).approve(OTHER_COURSE, lesson, None),
+    ):
+        with pytest.raises(Refusal) as caught:
+            action()
+        assert caught.value.status == 404
+    assert set(states(db).values()) == {"draft"} and cue_file(store) == []
+
+
+def test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db, review="draft")
+    with pytest.raises(Refusal) as caught:
+        service(db, store).approve(MENTOR, lesson, None)
+    assert caught.value.status == 409 and set(states(db).values()) == {"draft"}
+
+
+def test_a_cue_that_cannot_be_valid_rolls_the_approval_back(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    db.execute("UPDATE video.checkpoint SET chapter_end = 500 WHERE chapter_number = 2")
+    with pytest.raises(Refusal) as caught:
+        service(db, store).approve(MENTOR, lesson, 2)
+    assert caught.value.status == 409 and "no cue was written" in str(caught.value)
+    assert states(db) == {1: "draft", 2: "draft"} or states(db)[2] == "draft"
+    assert cue_file(store) == []
+
+
+def test_a_bad_question_is_refused_before_anything_changes(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    bad = dict(QUESTION, explanation="See https://x.invalid")
+    with pytest.raises(Refusal) as caught:
+        service(db, store).edit(MENTOR, lesson, 1, [bad])
+    assert caught.value.status == 422
+    stored = db.execute(
+        "SELECT questions FROM video.checkpoint WHERE chapter_number = 1"
+    ).fetchone()[0]
+    assert stored == [QUESTION]
+
+
+def test_every_approve_and_edit_is_audited_without_lesson_text(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    changed = dict(QUESTION, question=f"{WORDS}?")
+    service(db, store).edit(MENTOR, lesson, 1, [changed])
+    service(db, store).approve(MENTOR, lesson, None)
+    entries = db.execute(
+        "SELECT action, actor, object_ids::text FROM shared.audit_log ORDER BY id"
+    ).fetchall()
+    assert [e[0] for e in entries] == [
+        "checkpoint.edit",
+        "checkpoint.approve",
+        "checkpoint.approve",
+    ]
+    assert {e[1] for e in entries} == {"mentor-1"}
+    assert all(WORDS not in e[2] and "Setup" not in e[2] for e in entries)
+
+
+def test_approving_a_re_processed_version_makes_the_questions_stale(
+    db: Any, store: LocalStore, tmp_path: Path
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    db.execute("UPDATE video.lesson SET pending_pipeline_version = '1.1.0'")
+    store.put_bytes(f".pending/{FOLDER}/lesson.json", b"{}")
+    store.put_bytes(f".pending/{FOLDER}/cues.json", b"[]")
+    approval.approve(db, store, lesson, approval.Who("mentor-1", ISS, CONTEXT))
+    assert set(states(db).values()) == {"stale"}
+    assert store.read_bytes(f"{FOLDER}/cues.json") == b"[]"
+    shown = service(db, store).cards(MENTOR, lesson)
+    assert {c["state"] for c in shown["checkpoints"]} == {"stale"}
+    assert shown["download"] is False
+
+
+def test_approving_a_first_run_leaves_the_questions_as_they_are(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db, review="draft")
+    store.put_bytes(f"{FOLDER}/lesson.json", json.dumps({"duration_s": 120.0}).encode())
+    approval.approve(db, store, lesson, approval.Who("mentor-1", ISS, CONTEXT))
+    assert set(states(db).values()) == {"draft"}

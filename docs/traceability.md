@@ -4467,3 +4467,20 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
+
+## FR-V-14 checkpoint review routes (part): read, edit and approve, Release 5
+
+`GET /lessons/{id}/checkpoints`, `PATCH /lessons/{id}/checkpoints/{chapter}` and `POST /lessons/{id}/checkpoints/approve` (design 15.5), on only when `FEATURE_CHECKPOINTS=true`. The draft and download routes, the command and the page are later pull requests, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
+| Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
+| The routes are not there when the feature is off | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
+| A draft is never in `cues.json`; approving one chapter or all writes only approved chapters' cues, with the title in `chapters.json` now, valid against B6 and within the video length | C-09, B6.2, design 15.4 | `test_a_draft_is_never_in_cues_json`, `test_approving_one_chapter_writes_only_its_cue_with_the_current_title`, `test_approving_all_drafts_writes_every_cue_in_time_order`, `test_a_cue_that_cannot_be_valid_rolls_the_approval_back` |
+| Approving twice changes nothing the second time | design 15.5 | `test_approving_twice_changes_nothing_the_second_time` |
+| Editing an approved chapter makes it a draft and takes its cue away; dropping every question makes it `dropped`; a dropped or stale chapter cannot be approved or edited | design 15.2, 15.4 | `test_editing_an_approved_chapter_makes_it_a_draft_and_takes_its_cue_away`, `test_dropping_every_question_makes_the_chapter_dropped_and_it_cannot_be_approved`, `test_a_stale_chapter_cannot_be_edited_or_approved` |
+| A mentor of another course gets not found and changes nothing; a lesson that is not approved cannot have its questions approved | design 15.5 | `test_a_mentor_of_another_course_gets_not_found_and_changes_nothing`, `test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved` |
+| Approving a re-processed version makes the questions stale and leaves an empty `cues.json` | design 15.4 | `test_approving_a_re_processed_version_makes_the_questions_stale`, `test_approving_a_first_run_leaves_the_questions_as_they_are` |
+| Every approve and edit is audited without lesson text | OPS-06 | `test_every_approve_and_edit_is_audited_without_lesson_text` |
+
