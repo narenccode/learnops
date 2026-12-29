@@ -21,6 +21,9 @@ class ExecResult:
     )
     pids_limit: bool = False
     disk_full: bool = False
+    limits_unknown: bool = (
+        False  # a counter could not be read, so "no limit hit" is not known
+    )
 
 
 class Backend(Protocol):

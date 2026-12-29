@@ -1195,9 +1195,12 @@ the independent review allows it.
 - **It is not complete and must not be enabled without the size-capped work volume** (Q59). The backend
   takes a `Volumes` implementation and ships none. The volume helper is a separate pull request, which
   must merge before the `grading sandbox` command that would start the worker.
-- The process-limit flag is read from the host's cgroup files and is off where they cannot be read. A
-  program that ignores the file-size signal (Python does) ends with a normal failure, not `disk_limit`.
-  Neither can turn a failed command into a pass.
+- The process and memory limits are read from the host's cgroup counters, before any restart. Where they
+  cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
+  is for a development machine without them). A program that ignores the file-size signal (Python does)
+  ends with a normal failure, not `disk_limit`.
+- A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
+  or fingerprint is dropped.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

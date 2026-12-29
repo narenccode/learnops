@@ -69,6 +69,14 @@ def _json(text: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _limit_reached(done: ExecResult) -> str | None:
+    if done.out_of_memory:
+        return "memory_limit"
+    if done.pids_limit:
+        return "pids_limit"
+    return "disk_limit" if done.disk_full else None
+
+
 class _Lease:
     """Extends the lease while the job runs; `lost` is set when the database says it is not ours."""
 
@@ -161,9 +169,15 @@ class _Job:
     def fixed_checks(self) -> None:
         """Before any command, so learner code cannot change what these see."""
 
+        hit: dict[str, str] = {}  # helper module -> the limit its run reached
+
         def run(argv: Sequence[str], timeout_s: float) -> fixed_helpers.ExecResult:
             limit = min(timeout_s, self.deadline - self.clock())
             done = self.backend.run(self.claim.job_id, argv, timeout_s=limit, data=True)
+            reason = _limit_reached(done)
+            if reason is not None:  # whatever it printed, it is not an answer
+                hit.update({word: reason for word in argv})
+                return fixed_helpers.ExecResult(None, b"", done.timed_out)
             return fixed_helpers.ExecResult(
                 done.exit_code, done.output.encode(), done.timed_out
             )
@@ -184,6 +198,11 @@ class _Job:
         )
         self.results.update({row["key"]: row for row in outcome.results})
         self.readme, self.fingerprint = outcome.readme, outcome.fingerprint
+        reason = hit.get(fixed_helpers.FILE_HELPER)
+        if reason is not None:
+            for check in self.checks:
+                if check["name"] in ("repo_file", "readme_sections"):
+                    self.results[check["key"]] = _result(check, "error", reason)
 
     def commands(self, lost: threading.Event) -> None:
         spent = 0.0
@@ -227,14 +246,11 @@ class _Job:
         check: Mapping[str, Any], done: ExecResult, timeout_reason: str, took: float
     ) -> dict[str, Any]:
         # A limit that was hit beats the exit code: a killed program proves nothing either way.
-        for hit, reason in (
-            (done.timed_out, timeout_reason),
-            (done.out_of_memory, "memory_limit"),
-            (done.pids_limit, "pids_limit"),
-            (done.disk_full, "disk_limit"),
-        ):
-            if hit:
-                return _result(check, "error", reason, done.output, int(took * 1000))
+        reached = timeout_reason if done.timed_out else _limit_reached(done)
+        if reached is None and done.limits_unknown:
+            reached = "limits_unknown"
+        if reached is not None:
+            return _result(check, "error", reached, done.output, int(took * 1000))
         result = "pass" if done.exit_code == 0 else "fail"
         return _result(check, result, "exit_nonzero", done.output, int(took * 1000))
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,8 +23,14 @@ class Container:
         self.status = "created"
         self.processes = 2
         mode = options.get("network_mode", options.get("network"))
+        work = next(iter(options.get("volumes") or {"": {}}))
         self.attrs: dict[str, Any] = {
+            "Config": {"User": options.get("user")},
+            "Mounts": [{"Type": "volume", "Name": work, "Destination": "/work"}],
             "HostConfig": {
+                "Tmpfs": options.get("tmpfs"),
+                "IpcMode": options.get("ipc_mode"),
+                "Ulimits": [dict(u) for u in options.get("ulimits") or []],
                 "NetworkMode": mode,
                 "ReadonlyRootfs": options.get("read_only"),
                 "CapDrop": options.get("cap_drop"),
@@ -273,3 +280,85 @@ def test_changed_settings_are_not_isolated(key: str, value: object) -> None:
     engine.live["sbx-exec-j"].attrs["HostConfig"][key] = value
     engine.exit_code = 0
     assert not runner.isolated("j")
+
+
+@pytest.mark.parametrize(
+    ("where", "key", "value"),
+    [
+        ("Config", "User", "0"),
+        ("HostConfig", "IpcMode", "host"),
+        ("HostConfig", "PidMode", "host"),
+        ("HostConfig", "Ulimits", []),
+        ("HostConfig", "Memory", 4 << 30),
+        ("HostConfig", "MemorySwap", -1),
+        ("HostConfig", "Devices", [{"PathOnHost": "/dev/sda"}]),
+        (None, "Mounts", [{"Type": "bind", "Name": None, "Destination": "/host"}]),
+    ],
+)
+def test_an_unexpected_user_mount_or_limit_is_not_isolated(
+    where: str | None, key: str, value: object
+) -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE)
+    assert runner.isolated("j")
+    attrs = engine.live["sbx-exec-j"].attrs
+    (attrs[where] if where else attrs)[key] = value
+    assert not runner.isolated("j")
+
+
+def _counters(root: Path, pids: int, oom: int) -> None:
+    folder = root / "docker-sbx-exec-j.scope"
+    folder.mkdir(exist_ok=True)
+    (folder / "pids.events").write_text(f"max {pids}\n", encoding="ascii")
+    (folder / "memory.events").write_text(f"low 0\noom_kill {oom}\n", encoding="ascii")
+
+
+def test_limits_are_read_from_the_host_and_unknown_is_not_zero(tmp_path: Path) -> None:
+    runner, engine, _ = _runner()
+    runner._cgroups = tmp_path
+    runner.create_execution("j", IMAGE)
+    assert runner.run("j", ["x"], timeout_s=5).limits_unknown
+
+    _counters(tmp_path, 0, 0)
+    quiet = runner.run("j", ["x"], timeout_s=5)
+    assert not (quiet.limits_unknown or quiet.pids_limit or quiet.out_of_memory)
+
+    def busy(*_: object, **__: object) -> Any:
+        _counters(tmp_path, 1, 1)
+        yield b""
+
+    engine.exec_start = busy  # type: ignore[method-assign]
+    hit = runner.run("j", ["x"], timeout_s=5)
+    assert hit.pids_limit and hit.out_of_memory
+
+
+def test_a_kill_we_did_not_send_counts_as_out_of_memory() -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE)
+    engine.exit_code = 137
+    assert runner.run("j", ["x"], timeout_s=5).out_of_memory
+
+
+def test_limit_evidence_is_read_before_a_timeout_restarts_the_container(
+    tmp_path: Path,
+) -> None:
+    runner, engine, _ = _runner()
+    runner._cgroups = tmp_path
+    runner.create_execution("j", IMAGE)
+    _counters(tmp_path, 0, 0)
+    container = engine.live["sbx-exec-j"]
+    restart = container.start
+
+    def fresh_cgroup() -> None:
+        _counters(tmp_path, 0, 0)
+        restart()
+
+    def stuck(*_: object, **__: object) -> Any:
+        _counters(tmp_path, 1, 1)
+        engine.hang.wait(5)
+        yield b""
+
+    container.start = fresh_cgroup  # type: ignore[method-assign]
+    engine.exec_start = stuck  # type: ignore[method-assign]
+    done = runner.run("j", ["x"], timeout_s=0.2)
+    assert done.timed_out and done.pids_limit and done.out_of_memory

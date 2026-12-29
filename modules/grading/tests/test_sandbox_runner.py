@@ -9,6 +9,7 @@ import json
 import time
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -225,6 +226,7 @@ def test_a_failed_step_runs_no_learner_code_and_still_cleans_up(
         (ExecResult(0, out_of_memory=True), "memory_limit"),
         (ExecResult(0, pids_limit=True), "pids_limit"),
         (ExecResult(0, disk_full=True), "disk_limit"),
+        (ExecResult(0, limits_unknown=True), "limits_unknown"),
     ],
 )
 def test_a_limit_beats_exit_code_zero(done: ExecResult, reason: str) -> None:
@@ -345,3 +347,33 @@ def test_the_fixed_helpers_run_in_isolated_mode() -> None:
     _run(Recording())
     helpers = [a for a in seen if any(w.startswith("grading.sandbox.") for w in a)]
     assert len(helpers) == 2 and all(a[:3] == ["python", "-I", "-m"] for a in helpers)
+
+
+@pytest.mark.parametrize(
+    ("flag", "reason"),
+    [
+        ("out_of_memory", "memory_limit"),
+        ("pids_limit", "pids_limit"),
+        ("disk_full", "disk_limit"),
+    ],
+)
+def test_a_helper_that_reached_a_limit_is_not_believed(flag: str, reason: str) -> None:
+    class Limited(FakeBackend):
+        def run(
+            self,
+            job_id: str,
+            argv: Sequence[str],
+            *,
+            timeout_s: float,
+            data: bool = False,
+        ) -> ExecResult:
+            done = super().run(job_id, argv, timeout_s=timeout_s, data=data)
+            return replace(done, **{flag: True}) if data else done
+
+    database = FakeDatabase()
+    results = _run(Limited(), database)
+
+    assert results["1.2"] == results["1.3"] == ("error", reason)
+    assert database.submitted
+    assert database.submitted[2] is None
+    assert database.submitted[3]["status"] == "not_checked"

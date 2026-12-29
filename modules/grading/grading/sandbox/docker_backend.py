@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from docker.errors import APIError, NotFound
 from docker.types import LogConfig, Ulimit
+from docker.utils import parse_bytes
 
 from grading.sandbox.backend import ExecResult
 from grading.sandbox.fixed_helpers import FixedSettings
@@ -64,6 +65,9 @@ class DockerSettings:
     tmpfs_mb: int = 64
     output_kb: int = 64
     probe: tuple[str, int] = ("192.0.2.1", 443)
+    # False only for development on a machine that has no such cgroup files: a command is then
+    # judged without knowing whether the memory or process limit was hit.
+    require_counters: bool = True
 
 
 def _pinned(image: str) -> str:
@@ -78,10 +82,10 @@ class DockerBackend:
         client: Any,  # docker.DockerClient; the SDK has no types
         settings: DockerSettings,
         volumes: Volumes,
-        pids_events: Path = Path("/sys/fs/cgroup/system.slice"),
+        cgroups: Path = Path("/sys/fs/cgroup/system.slice"),
     ) -> None:
         self.client, self.settings, self.volumes = client, settings, volumes
-        self._pids_events = pids_events
+        self._cgroups = cgroups
         self._names: dict[str, str] = {}  # job -> volume name
 
     # -- containers --
@@ -127,16 +131,20 @@ class DockerBackend:
             pids_limit=s.pids,
             init=True,
             ipc_mode="private",
-            ulimits=[
-                Ulimit(name="nofile", soft=s.nofile, hard=s.nofile),
-                Ulimit(name="fsize", soft=s.file_mb << 20, hard=s.file_mb << 20),
-                Ulimit(name="core", soft=0, hard=0),
-            ],
+            ulimits=self._ulimits(),
             log_config=LogConfig(type="none"),
             restart_policy={"Name": "no"},
             **options,
         )
         container.start()
+
+    def _ulimits(self) -> list[Any]:
+        s = self.settings
+        return [
+            Ulimit(name="nofile", soft=s.nofile, hard=s.nofile),
+            Ulimit(name="fsize", soft=s.file_mb << 20, hard=s.file_mb << 20),
+            Ulimit(name="core", soft=0, hard=0),
+        ]
 
     # -- Backend --
 
@@ -178,25 +186,40 @@ class DockerBackend:
         attached = set(container.attrs["NetworkSettings"]["Networks"] or {})
         if mode != "none" or attached - {"none"}:
             return False
-        if not self._locked_down(container.attrs["HostConfig"]):
+        if not self._locked_down(job_id, container.attrs):
             return False
         host, port = self.settings.probe
         probe = ["python", "-I", "-c", PROBE, host, str(port)]
         return self._exec(container.name, probe, 15).exit_code == 0
 
-    def _locked_down(self, host: Mapping[str, Any]) -> bool:
+    def _locked_down(self, job_id: str, attrs: Mapping[str, Any]) -> bool:
         """The settings of design 9.2.3, as the Engine reports them for the container."""
         s = self.settings
+        host = attrs["HostConfig"]
+        mounts = [
+            (m.get("Type"), m.get("Name"), m.get("Destination"))
+            for m in attrs.get("Mounts") or []
+            if m.get("Type") != "tmpfs"
+        ]
+        limits = {(u["Name"], u["Soft"], u["Hard"]) for u in host.get("Ulimits") or []}
+        memory = parse_bytes(s.memory)
         return bool(
-            host.get("ReadonlyRootfs") is True
+            attrs["Config"].get("User") == USER
+            and mounts == [("volume", self._names.get(job_id), "/work")]
+            and set(host.get("Tmpfs") or {}) == {"/tmp"}
+            and not host.get("Devices")
+            and host.get("IpcMode") == "private"
+            and not host.get("PidMode")
+            and limits == {(u["Name"], u["Soft"], u["Hard"]) for u in self._ulimits()}
+            and host.get("ReadonlyRootfs") is True
             and host.get("CapDrop") == ["ALL"]
             and not host.get("CapAdd")
             and not host.get("Privileged")
             and "no-new-privileges" in (host.get("SecurityOpt") or [])
             and host.get("PidsLimit") == s.pids
             and host.get("NanoCpus") == int(s.cpus * 1_000_000_000)
-            and (host.get("Memory") or 0) > 0
-            and host.get("MemorySwap") == host.get("Memory")
+            and host.get("Memory") == memory
+            and host.get("MemorySwap") == memory
             and (host.get("RestartPolicy") or {}).get("Name") in ("no", "")
         )
 
@@ -240,20 +263,27 @@ class DockerBackend:
             LOG.warning("sandbox_restart_failed container=%s", name)
             return False
 
-    def _pids_hits(self, container_id: str) -> int:
-        """Times the process limit refused a process; 0 where the host's counter cannot be read."""
-        file = self._pids_events / f"docker-{container_id}.scope" / "pids.events"
+    def _counter(self, container_id: str, file: str, key: str) -> int | None:
+        """A counter the host's cgroup keeps for the container; None where it cannot be read."""
+        path = self._cgroups / f"docker-{container_id}.scope" / file
         try:
-            return int(file.read_text(encoding="ascii").split()[1])
-        except (OSError, ValueError, IndexError):
-            return 0
+            lines = path.read_text(encoding="ascii").splitlines()
+            return int(dict(line.split() for line in lines)[key])
+        except (OSError, ValueError, KeyError):
+            return None
+
+    def _limit_counters(self, container_id: str) -> tuple[int | None, int | None]:
+        return (
+            self._counter(container_id, "pids.events", "max"),
+            self._counter(container_id, "memory.events", "oom_kill"),
+        )
 
     def _exec(
         self, name: str, argv: list[str], timeout_s: float, *, data: bool = False
     ) -> ExecResult:
         api = self.client.api
         container = self.client.containers.get(name)
-        before = self._pids_hits(container.id)
+        before = self._limit_counters(container.id)
         exec_id = api.exec_create(container.id, argv, user=USER, stderr=not data)["Id"]
         cap = DATA_BYTES + 1 if data else self.settings.output_kb * 1024
         output = bytearray()
@@ -271,6 +301,10 @@ class DockerBackend:
         reader.start()
         reader.join(max(timeout_s, 0))
         timed_out = reader.is_alive()
+        # Before any restart: a new cgroup starts its counters at zero.
+        after = self._limit_counters(container.id)
+        container.reload()
+        oom_flag = bool(container.attrs["State"].get("OOMKilled"))
         if timed_out:
             if not self._restart(name):
                 raise RuntimeError("a timed-out command could not be stopped")
@@ -280,12 +314,20 @@ class DockerBackend:
         code = KILLED if timed_out else api.exec_inspect(exec_id)["ExitCode"]
         if code is None:
             raise RuntimeError("the exit code could not be read")
-        container.reload()
+        if not timed_out:  # the command may have ended just after the first sample
+            after = self._limit_counters(container.id)
+            container.reload()
+            oom_flag = bool(container.attrs["State"].get("OOMKilled"))
+        hits = [
+            a is not None and b is not None and a > b for a, b in zip(after, before)
+        ]
         return ExecResult(
             exit_code=code,
             output=bytes(output).decode("utf-8", "replace"),
             timed_out=timed_out,
-            out_of_memory=bool(container.attrs["State"].get("OOMKilled")),
-            pids_limit=self._pids_hits(container.id) > before,
+            # A SIGKILL we did not send is most likely the kernel's out-of-memory kill.
+            out_of_memory=oom_flag or hits[1] or (code == KILLED and not timed_out),
+            pids_limit=hits[0],
+            limits_unknown=self.settings.require_counters and None in (*before, *after),
             disk_full=code == FILE_SIZE_SIGNAL,
         )
