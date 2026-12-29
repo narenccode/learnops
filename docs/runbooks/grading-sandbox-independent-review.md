@@ -152,6 +152,9 @@ hand). The evidence is private; a copy with addresses replaced was sent to the r
 - **Condition 5, database route.** TLS on with a certificate from a database-only CA (its key readable by root only,
   on the tools VM); the port published by a local override file, restricted to the sandbox VM by a `DOCKER-USER` rule
   that a small service re-adds; a first login from the sandbox VM over TLS with the certificate verified.
+  **Limits:** the `sudo` output (firewall rule and CA folder) was run by the maintainer and read by the reviewer; the
+  first TLS login came after the route review, is as the maintainer reported, and used a small script, not the worker
+  or libpq.
   **Open:** the rule has not been checked after a reboot of the tools VM (tested by restarting the service only);
   check it after the next restart and report on #112. The design text of §9.2.6 still has to say which CA is used.
 - **Also checked:** the kill-and-restart of the execution container (design 9.2.2, agreed in [8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)) passed
