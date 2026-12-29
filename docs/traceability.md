@@ -4148,3 +4148,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
+
+## `libs/h5p` question-set writer (FR-V-14, part), Release 5
+
+Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
+not met. Demo step: upload a written file to an H5P activity on the lab Moodle 5.3 and answer it.
+Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The file holds `h5p.json` and `content/content.json` and no library folder | B7, decision 0008 | `test_the_file_holds_only_the_two_documents_and_no_library_folder` |
+| The question set version matches the B7 pin; `H5P.MultiChoice` 1.16 as checked in the lab | B7 | `test_versions_match_the_b7_pin_and_the_lab_check` |
+| Order is kept and each question has exactly one correct answer | B7, FR-S-12 | `test_each_question_keeps_its_order_and_has_one_correct_answer`, `test_a_question_without_exactly_one_clear_answer_is_refused`, `test_a_set_needs_a_title_and_a_question` |
+| Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
+| The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
+| Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
