@@ -4475,3 +4475,17 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
+
+## FR-G-02 (part): the check config loader and the repository link on the fetch plan (design 4.3(c), 5.3; Q33)
+
+Tests in `modules/grading/tests/test_check_config_loader.py` and `test_fetch.py`. Nothing calls either yet and nothing
+is queued, so FR-G-02 is not met by this change. The guide has no objection to the draft waiting for both jobs
+([#112, 8184273991](https://github.com/narenccode/learnops/issues/112#issuecomment-8184273991)); that is a later pull request.
+`GRADING_CHECKS_DIR` is not a setting yet and `.env.example` is unchanged. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The file of a course is `<dir>/<site>/<shortname>.yaml`; no file is "no config", a broken one names the field | C3.5, Q33 | `test_the_file_of_the_course_is_read`, `test_the_site_and_the_shortname_pick_the_file`, `test_no_file_and_no_folder_mean_no_config`, `test_a_broken_file_says_which_field_to_fix` |
+| A site or shortname that is not a plain file name is refused before any file is looked at | SEC-04, A7 | `test_a_shortname_that_is_not_a_plain_file_name_is_refused`, `test_a_site_that_is_not_a_plain_file_name_is_refused`, `test_a_name_is_refused_before_any_file_is_looked_at` |
+| A link, a folder, an oversize file and a file that is not UTF-8 are refused | SEC-04 | `test_a_link_is_not_followed`, `test_a_folder_with_the_file_name_is_not_read`, `test_a_file_over_the_limit_is_refused_without_reading_it`, `test_a_file_that_is_not_utf8_is_refused` |
+| The learner's repository link is kept for the check job and never shown; no link means `None` with the reason in `parts` | FR-G-02, C-02 | `test_the_repository_link_is_kept_for_the_check_job`, `test_no_usable_repository_link_means_none_and_the_reason_stays_in_parts`, `test_work_that_is_not_graded_has_no_repository_link`, `test_the_repository_link_is_not_shown_when_the_plan_is_printed` |

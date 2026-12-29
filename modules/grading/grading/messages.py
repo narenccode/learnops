@@ -440,6 +440,18 @@ CHECK_CONFIG_FILE: Final = "file"
 CHECK_CONFIG_FILE_TOO_LARGE: Final = (
     "it is larger than {limit} KiB; keep only the commands the course needs"
 )
+CHECK_CONFIG_SITE: Final = "site"
+CHECK_CONFIG_SHORTNAME: Final = "course shortname"
+CHECK_CONFIG_NAME_NOT_ALLOWED: Final = (
+    "it cannot be used in a file name; use letters, digits, '.', '_' and '-', start with a letter or digit, "
+    "and keep it to {limit} characters or fewer (for a course shortname, change it in Moodle)"
+)
+CHECK_CONFIG_NOT_A_FILE: Final = (
+    "it is not a plain file (a link or a folder is not read); put the file itself there"
+)
+CHECK_CONFIG_UNREADABLE: Final = (
+    "it cannot be read; check that the user running Grading may read it"
+)
 CHECK_CONFIG_NOT_UTF8: Final = "it contains a character that cannot be written as UTF-8; read the file as UTF-8 and try again"
 CHECK_CONFIG_NOT_YAML: Final = "it is not valid YAML (line {line})"
 CHECK_CONFIG_NOT_YAML_NO_LINE: Final = "it is not valid YAML"

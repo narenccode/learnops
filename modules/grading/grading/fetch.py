@@ -95,6 +95,10 @@ class SubmissionPlan:
     # The report text when found: learner-originated, held in memory only. The fetch job stores a
     # scrubbed, capped excerpt of it (grading/excerpts.py); never printed or put in a snapshot.
     report_text: str | None = field(default=None, repr=False)
+    # The repository link when found: learner-originated, like the demo link: never printed or stored
+    # in a table. The sandbox `check` job carries it in its payload and nowhere else (design §5.3).
+    # When it is not found, `parts["repository"]` says why.
+    repo_url: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -219,7 +223,7 @@ def _submission_plan(
     status = submission_status(submission)
     if status != "to_grade":
         return SubmissionPlan(submission.user_id, submission.attempt_number, status, {})
-    parts, demo_url, report_text = _parts(submission, read_file)
+    parts, demo_url, report_text, repo_url = _parts(submission, read_file)
     return SubmissionPlan(
         submission.user_id,
         submission.attempt_number,
@@ -227,6 +231,7 @@ def _submission_plan(
         parts,
         demo_url,
         report_text,
+        repo_url,
     )
 
 
@@ -245,19 +250,19 @@ def submission_status(submission: Submission) -> SubmissionStatus:
 
 def _parts(
     submission: Submission, read_file: ReadFile | None
-) -> tuple[dict[str, str], str | None, str | None]:
-    """Each part's "found" or reason code, and the demo link and report text when found."""
+) -> tuple[dict[str, str], str | None, str | None, str | None]:
+    """Each part's "found" or reason code, and the demo link, report text and repository link when found."""
     text = ""
     kind: Literal["html", "plain"] = "plain"
     if submission.online_text is not None:
         format_ = TEXT_FORMATS.get(submission.online_text.format)
         if format_ is None:
-            return dict.fromkeys(PARTS, "text_format_not_read"), None, None
+            return dict.fromkeys(PARTS, "text_format_not_read"), None, None, None
         text, kind = submission.online_text.text, format_
     try:
         content = read_submission_content(text, kind, {})
     except NotDefinedInV1 as refused:
-        return dict.fromkeys(PARTS, f"not_defined_{refused.reason}"), None, None
+        return dict.fromkeys(PARTS, f"not_defined_{refused.reason}"), None, None, None
     found: dict[str, str] = {
         "repository": content.repository.error or "found",
         "demo": content.demo.error or "found",
@@ -269,7 +274,7 @@ def _parts(
         found["report"], report_text = _report_from_file(
             text, kind, report_file, read_file
         )
-    return found, content.demo.value, report_text
+    return found, content.demo.value, report_text, content.repository.value
 
 
 def _report_file(files: Sequence[SubmittedFile]) -> SubmittedFile | None:

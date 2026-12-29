@@ -228,8 +228,20 @@ limits:                          # optional; can only lower the platform limits
   newline or other control character in it is shown as `?` and a name over 64 characters is cut. At most 10
   problems are shown. With a bad file the `command:` checks of the course
   cannot run and need grading by hand; other checks still run.
-- **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
-  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
+- **The loader** (`grading.check_config_loader.load_course_check_config(directory, site_id, shortname)`) finds the
+  file `<directory>/<site>/<shortname>.yaml` and hands its text to the parser. No file gives `None` (the plan then
+  says `course_checks_missing`); a broken file raises the same `CheckConfigError`. It refuses, before the format is
+  looked at: a site or shortname that is not a plain file name (letters, digits, `.`, `_`, `-`; it starts with a
+  letter or digit, has no `..` and is at most 100 characters; a course whose shortname does not fit needs its
+  shortname changed in Moodle); a link or a folder in place of the file (`lstat`, and the file is opened without
+  following a link where the system allows it); and a file over 64 KiB. Nothing reads a learner's repository. Nothing
+  calls the loader yet, and `GRADING_CHECKS_DIR` is not a setting yet: it is added with the code that queues a
+  `check` job.
+- **The repository link** the check job will clone is kept on the fetch plan: `SubmissionPlan.repo_url` (the
+  learner's link when found, otherwise `None`, with the reason in `parts["repository"]`). Like `demo_url` it is
+  never printed, stored in a table or logged.
+- **Not done:** the image list, the `requires` pre-check, `command_not_configured` for a name missing from the file
+  (the planner does that), `GRADING_CHECKS_DIR` as a setting, and queueing the job. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
   tests both `bin:` and `python:` entries (another kind only if B8.4 needs one), and `starter_hashes` hash raw bytes.
   There is nothing to undo: the module only reads text.
 
