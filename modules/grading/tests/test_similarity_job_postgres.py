@@ -23,6 +23,7 @@ from grading import messages
 from grading.jobs import similarity_job
 from grading.jobs.queue import Job
 from grading.jobs.runner import Failed, JobContext
+from grading.similarity.code_fingerprint import code_method_version
 from grading.similarity.settings import SimilaritySettings
 from grading.worker import main as worker_main
 
@@ -182,11 +183,13 @@ def test_the_score_is_the_larger_containment_ratio() -> None:
 
 def test_each_kind_uses_its_own_threshold(db: Any) -> None:
     a, b = version(db, 21), version(db, 22)
-    for kind in ("report", "code"):
-        prints(db, a, SAME, kind=kind)
-        prints(db, b, HALF, kind=kind)
+    code_method = code_method_version(SimilaritySettings().method)
+    for kind, method in (("report", METHOD), ("code", code_method)):
+        prints(db, a, SAME, kind=kind, method=method)
+        prints(db, b, HALF, kind=kind, method=method)
     # 0.5 reaches the report threshold 0.45 but not the code threshold 0.6.
-    compare(db, threshold_report=0.45, threshold_code=0.6)
+    outcome = compare(db, threshold_report=0.45, threshold_code=0.6)
+    assert outcome.compared == {"report": 2, "code": 2}  # both kinds were read
     assert [row[2:5] for row in flags(db)] == [("report", 0.5, 0.45)]
 
 
