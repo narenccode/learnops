@@ -10,7 +10,7 @@ from grading.similarity.fingerprint import Method
 from grading.similarity.settings import SimilaritySettings, load_similarity_settings
 
 
-def test_the_provisional_defaults() -> None:
+def test_the_defaults() -> None:
     settings = load_similarity_settings({})
     assert settings == SimilaritySettings()
     assert settings.method == Method(k=7, window=4)
