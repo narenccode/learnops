@@ -22,7 +22,7 @@ CREATE TABLE video.checkpoint (
     CONSTRAINT checkpoint_lesson_revision_chapter_key UNIQUE (lesson_id, revision, chapter_number),
     CONSTRAINT checkpoint_state_check CHECK (state IN ('draft', 'approved', 'dropped', 'stale')),
     CONSTRAINT checkpoint_revision_check CHECK (revision >= 1),
-    CONSTRAINT checkpoint_chapter_number_check CHECK (chapter_number >= 1),
+    CONSTRAINT checkpoint_chapter_number_check CHECK (chapter_number BETWEEN 1 AND 99),
     CONSTRAINT checkpoint_times_check CHECK (chapter_start >= 0 AND chapter_end > chapter_start),
     CONSTRAINT checkpoint_idnumber_check CHECK (idnumber ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     CONSTRAINT checkpoint_questions_check CHECK (jsonb_typeof(questions) = 'array'),

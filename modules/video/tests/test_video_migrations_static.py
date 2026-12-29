@@ -371,7 +371,7 @@ def test_questions_are_a_json_array_and_the_idnumber_follows_b1_2_rule_6() -> No
 def test_numbers_and_times_of_a_checkpoint_are_sane() -> None:
     body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
     assert "CHECK (revision >= 1)" in body
-    assert "CHECK (chapter_number >= 1)" in body
+    assert "CHECK (chapter_number BETWEEN 1 AND 99)" in body
     assert "CHECK (chapter_start >= 0 AND chapter_end > chapter_start)" in body
 
 

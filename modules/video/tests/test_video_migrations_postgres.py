@@ -255,6 +255,7 @@ def test_a_checkpoint_defaults_to_a_draft_with_an_empty_list(conn: Any) -> None:
     [
         {"revision": 0},
         {"chapter_number": 0},
+        {"chapter_number": 100},  # the idnumber has two digits for the chapter
         {"chapter_start": -1.0},
         {"chapter_end": 0.0},  # not after the start
         {"idnumber": ""},
