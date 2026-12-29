@@ -1227,6 +1227,9 @@ With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's chec
 run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
 at once, and only `word_count` can pass. To undo, set it back to `false`.
 
+The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
+review sign-offs and the guide's final gate decision** (design 5.3).
+
 An unavailable sandbox never blocks a draft. A check job that has waited `GRADING_SANDBOX_WAIT_S`
 (default one hour) while no sandbox worker held or ended any check job is ended with
 `sandbox_unavailable`: its checks are stored as `error`, never a pass, and the draft is queued. A busy
