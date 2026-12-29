@@ -29,7 +29,7 @@ Undo: delete the folder.
 | `partial` | one of two files copied whole, the other file different |
 
 The split is a hash of the seed and the pair id, so it is fixed by `manifest.yaml`. Thresholds are chosen on
-the development pairs only. **The test pairs are used once**, after the thresholds are frozen, with
+the development pairs only. **The test pairs are used once** (done on 29 December 2026, see below), after the thresholds are frozen, with
 `python -m grading.similarity.calibrate <folder> --split test --threshold-code T` from `modules/grading`
 (`PYTHONPATH=../../libs`); it writes a marker file and refuses a second run.
 
@@ -60,5 +60,18 @@ reordered (0.879 to 0.987) and partial (0.364 to 0.729) pair is found. A starter
 0.381 to 0.688, so it must be listed by its hash. The margin is small and the set is made by rule, so real work
 may need another value: that is a new, separate run.
 
-**The test pairs have not been used yet.** They are used once, after this change is merged, with
-`--split test --threshold-code 0.30 --k 7`, and the result is reported whatever it is.
+**The test pairs were used once, on 29 December 2026,** after the freeze was merged (`main` at `fe84c8df`), with
+`--split test --threshold-code 0.30 --k 7`. The result is reported whatever it is
+([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8181639187)):
+
+| Class | Score range (10 pairs each) | Found at 0.30 |
+|---|---|---|
+| unrelated | 0.016 to 0.174 | none flagged |
+| boilerplate (starter listed) | 0.000 to 0.190 | none flagged |
+| renamed | 1.000 | 10 of 10 |
+| reordered | 0.853 to 0.981 | 10 of 10 |
+| partial | 0.276 to 0.795 | **9 of 10** (one scored 0.276, just under 0.30) |
+
+False flags 0, not checked 0. No value was changed in response; another threshold would need a new, separate run.
+The pairs are made by rule from twelve invented programs, so copies are easier to find than in real work. The run
+wrote a marker file that refuses a second run; the marker lives where the pairs were made, not in this repository.

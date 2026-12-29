@@ -4095,13 +4095,14 @@ each failed tests. **Not covered here:** the matched files and line ranges
 in the review view (merged later, in #653), and the threshold values. Those were calibrated in the next steps:
 the **code threshold is frozen at 0.30**, chosen on the development pairs only (#660); the **report threshold
 (0.4) is not calibrated**, because the calibration set has no report pairs; and the held-out code test pairs
-are evaluated once, after #660 merges.
+were evaluated once on 29 December 2026, after #660 merged (see the next section).
 ## FR-G-04 (part): the code threshold is frozen at 0.30 (design 3.1, Q68; guide, #112 8169335074)
 
 `GRADING_SIMILARITY_THRESHOLD_CODE` goes from 0.5 to 0.30 (k=7 and window=4 unchanged; the report threshold 0.4 is unchanged and not
 calibrated). Chosen on the development pairs only: lowest clean threshold 0.24 plus a 0.06 margin; no unrelated or listed-starter pair is
-flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs are not used yet**; they are used once
-after this is merged. Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
+flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs were used once, on 29 December 2026, after this merged:** at 0.30 no unrelated or listed-starter pair was flagged (highest
+0.190), 10 of 10 renamed and 10 of 10 reordered pairs were found, and **9 of 10 partial** copies (one scored 0.276). Nothing was changed in response.
+Reported on [#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8181639187). Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
 
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
@@ -4109,8 +4110,8 @@ Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `tes
 **Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
 125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
 thresholds and k=7, window=4 as they were (then 0.5 code, 0.4 report, provisional; the guide's decision of 29 December 2026
-and the frozen code value of 0.30 are in the section above, #660). **The test split has
-not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+and the frozen code value of 0.30 are in the section above, #660). **The test split was used once, on 29 December 2026 (see the
+frozen-threshold section above).** Only the generator, the programs and a digest are stored; the pairs are made on demand.
 
 | Requirement | Tests |
 |---|---|
@@ -4274,6 +4275,26 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 | Base pinned by the listed digest; only the two helpers and what they import, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_two_helpers_and_what_they_import_are_copied_in`, `test_every_helper_the_worker_runs_is_in_the_image`, `test_nothing_is_installed` |
 | Helpers cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
 
+## Grading: sandbox Docker runner (FR-G-02 in part, SEC-04; design 9.2.2 to 9.2.4)
+
+Unit tests with a faked Engine. **T27 to T31 and T43 to T57 are not run.**
+
+**Acceptance boundary:** this is not accepted as a complete backend and nothing starts it. The size-capped
+work volume (Q59) is a separate pull request that must merge before the `grading sandbox` command. The
+kill-and-restart behaviour was checked on the sandbox VM by script on 29 December 2026
+([#112 comment](https://github.com/narenccode/learnops/issues/112#issuecomment-8176899656)), not by this worker; it
+counts after Shraddha's re-review of the design text (Q64).
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_docker_backend.py` |
+|---|---|
+| Kill-and-restart (design 9.2.2 step 6, guide 29 December 2026): inspection repeated after a restart, run stopped if it fails | `test_changed_settings_are_not_isolated`, `test_isolation_lost_after_a_restart_stops_the_later_commands` (`test_sandbox_runner.py`) |
+| Partial creation and cleanup errors fail closed | `test_a_container_that_was_created_but_did_not_start_is_still_removed`, `test_a_container_that_cannot_be_removed_keeps_the_volume_and_blocks_reuse`, `test_a_volume_that_cannot_be_deleted_is_not_reported_as_gone` |
+| Limit evidence is never lost or assumed: helper flags, unreadable counters, restart, unexpected kill | `test_limits_are_read_from_the_host_and_unknown_is_not_zero`, `test_limit_evidence_is_read_before_a_timeout_restarts_the_container`, `test_a_kill_we_did_not_send_counts_as_out_of_memory`, `test_a_helper_that_reached_a_limit_is_not_believed` (`test_sandbox_runner.py`) |
+| User, mounts, IPC, devices, ulimits and memory are part of the inspection | `test_an_unexpected_user_mount_or_limit_is_not_isolated` |
+| A fixed helper's answer is not cut like a command's log and holds no error text | `test_a_helpers_answer_is_not_cut_and_holds_no_error_text` |
+| Container settings; network only for the preparation container; images pinned by digest | `test_both_containers_are_locked_down_and_only_the_first_has_a_network`, `test_an_image_without_a_digest_is_refused` |
+| Isolation checked from the host; limits and failures never become a pass; full cleanup | `test_a_network_or_a_probe_that_connects_is_not_isolated`, `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_a_timeout_stops_the_container_and_reports_it`, `test_a_missing_exit_code_is_a_runtime_failure`, `test_a_process_that_outlives_the_restart_is_reported`, `test_destroy_is_true_only_when_everything_is_gone` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4375,3 +4396,74 @@ Bloom level: Create.
 | Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
+
+## FR-V-14 checkpoint cues (part): the activity idnumber and the `cues.json` builder, Release 5
+
+Pure code in `modules/video/video/checkpoints/cues.py` (design 15.3). No command, job or page calls it yet, so
+FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The idnumber is `cp-<module>-<lesson>-r<revision>-<chapter>`, or `cp-live-<cohort>-<nn>-r<revision>-<chapter>` for a live class, built from the folder numbers | B1.2 rule 6, design 15.3 | `test_the_idnumber_is_built_from_the_folder_numbers_the_revision_and_the_chapter`, `test_every_idnumber_follows_b1_2_rule_6` |
+| A new revision, lesson or chapter never reuses an idnumber | B1.2 rule 6 | `test_a_new_revision_never_reuses_an_idnumber`, `test_two_lessons_of_one_course_get_different_idnumbers` |
+| A name that is not a B6 lesson folder, a bad revision or a chapter outside 1 to 99 is refused with a message | UI-05, B6.1 | `test_a_lesson_id_that_is_not_a_b6_folder_is_refused_with_a_message`, `test_a_revision_must_be_a_whole_number_from_1`, `test_a_chapter_number_must_be_a_whole_number_from_1_to_99` |
+| A supplied chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
+| One cue per approved chapter at its end: `h5p`, the idnumber, the label `Check: <title>`, never required | FR-V-14, B6.2 | `test_a_cue_sits_at_the_end_of_its_chapter_and_names_the_activity`, `test_a_checkpoint_cue_can_always_be_skipped`, `test_the_label_is_the_chapter_title_on_one_line` |
+| Nothing approved gives an empty list; cues come in time order | B6.2 | `test_no_approved_chapter_gives_an_empty_list_that_is_a_valid_cues_file`, `test_cues_come_in_time_order_whatever_the_order_given` |
+| The result passes the B6 cue schema and the video length; a chapter past the end builds nothing | B6.2 | `test_the_result_is_valid_against_the_b6_cues_schema_and_the_duration`, `test_a_chapter_ending_after_the_video_is_refused_and_nothing_is_built`, `test_a_cue_at_exactly_the_end_of_the_video_is_allowed` |
+| Bad times, a missing title, a repeated chapter or idnumber are refused; messages hold no title | UI-05, C-02 | `test_a_time_that_is_not_a_time_is_refused`, `test_a_chapter_without_a_title_is_refused`, `test_the_same_chapter_twice_is_refused`, `test_the_messages_say_what_to_do_and_never_hold_a_title` |
+
+## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
+
+Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
+|---|---|
+| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
+| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
+| An unconfirmed cleanup submits nothing | `test_an_unconfirmed_cleanup_submits_nothing` |
+| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
+| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
+
+## FR-V-14 checkpoint download (part): the zip of `.h5p` files and the `course.yaml` fragment, Release 5
+
+Pure code in `modules/video/video/checkpoints/download.py` (design 15.5, 15.6). No route calls it yet, so
+FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds one `.h5p` file per approved chapter under `checkpoints/` and the fragment, nothing else, with relative names only | B7, C-08 | `test_the_zip_holds_one_h5p_file_per_chapter_and_the_fragment`, `test_nothing_in_the_zip_is_outside_the_checkpoints_folder_except_the_fragment`, `test_no_url_and_no_full_path_is_written` |
+| Each file is a question set with the chapter's questions, titled `Check: <chapter title>` | B7, FR-V-14 | `test_each_h5p_file_is_a_question_set_with_its_questions`, `test_the_activity_title_is_check_and_the_chapter_title` |
+| Every entry is an ungraded `h5p` activity that names its file and is valid against the B1 activity schema | B1.2, B7 R1 | `test_every_entry_is_an_ungraded_h5p_activity_that_names_its_file`, `test_every_entry_is_valid_against_the_b1_activity_schema` |
+| Entries are in chapter order and the fragment says where they go (directly after the Page that embeds the video) | B7 decision 11 | `test_the_entries_are_in_chapter_order_whatever_the_order_given`, `test_the_fragment_says_where_the_activities_go` |
+| A title with YAML characters comes back the same; model text with markup is never written as markup | SEC-05, design 15.7 | `test_a_title_with_yaml_characters_comes_back_the_same`, `test_model_text_with_markup_is_not_written_as_markup` |
+| Nothing approved, a repeated chapter or idnumber, a bad idnumber, no usable title or no questions builds nothing; messages hold no title | UI-05, C-09 | `test_nothing_approved_gives_no_download`, `test_the_same_chapter_or_idnumber_twice_is_refused`, `test_an_idnumber_that_breaks_the_rule_is_refused`, `test_a_chapter_without_a_usable_title_is_refused`, `test_a_refusal_builds_nothing_and_never_holds_a_title` |
+| The same chapters always give the same bytes | B7 R5 | `test_the_same_chapters_give_the_same_bytes` |
+| The image holds `libs/h5p` | OPS-02 | `test_every_shared_library_the_module_imports_is_in_the_image` |
+| A chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
+
+## FR-V-14 checkpoint storage (part): migration `0006_checkpoint`, Release 5
+
+The table that holds drafted checkpoint questions (design section 15.4). Nothing reads or writes it yet,
+so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The table has the columns of the design, `uuid` id and `timestamptz` times | FR-V-14, design 15.4 | `test_every_column_of_the_design_is_present_and_no_other`, `test_primary_key_is_a_generated_uuid`, `test_every_time_is_timestamptz` |
+| One row per lesson, revision and chapter; a lesson with checkpoints cannot be deleted | design 15.4 | `test_a_checkpoint_is_unique_per_lesson_revision_and_chapter`, `test_a_lesson_with_checkpoints_cannot_be_deleted` |
+| The state is `draft`, `approved`, `dropped` or `stale`; a new row is a draft; an approved row names who approved it and when | C-09, design 15.4 | `test_every_state_list_is_a_check_with_exactly_the_design_values`, `test_a_checkpoint_defaults_to_a_draft_with_an_empty_list`, `test_a_checkpoint_that_breaks_a_rule_is_refused` |
+| The `idnumber` follows B1.2 rule 6; questions are a JSON list; revision starts at 1 and the chapter number is 1 to 99 (two digits in the idnumber); times are in order | B1.2, B7 | `test_questions_are_a_json_array_and_the_idnumber_follows_b1_2_rule_6`, `test_numbers_and_times_of_a_checkpoint_are_sane` |
+| The job kind and step name checks accept `checkpoints` | design 15.4 | `test_0006_widens_the_job_kind_and_step_name_checks_with_checkpoints`, `test_every_state_of_the_design_list_is_accepted` |
+| The down migration deletes the `checkpoints` steps and jobs first, then narrows the checks and drops the table, also with data in them | OPS-07, design 15.4 | `test_0006_down_deletes_the_checkpoint_rows_before_it_narrows_the_checks`, `test_down_with_checkpoint_rows_removes_them_and_narrows_the_checks` |
+
+## FR-V-14 checkpoint question drafting (part), Release 5
+
+Tests in `modules/video/tests/checkpoints/test_checkpoint_step.py`, with the fake model only. No
+command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only the chapter's speech is sent, in time order, condensed when too long | FR-V-14, C-02 | `test_the_model_gets_only_this_chapters_speech_in_time_order`, `test_a_chapter_with_no_speech_stops_before_the_model`, `test_a_long_chapter_is_condensed_to_the_budget` |
+| Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
+| Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
+| Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |

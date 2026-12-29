@@ -105,10 +105,10 @@ The guide accepts this record as sign-off 1 under Q64 ([comment 8032222042](http
 |---|---|---|
 | 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run. Met: 28 December 2026 (recheck below) |
 | 2 | Docker version approved by the guide | any test run. Met: guide, 24 December 2026 ([comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)) |
-| 3 | Images built and an approved digest list; the reviewer rechecks them | any container test. Not met: only the base image is approved (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))); the clone-helper and course check images are not listed |
-| 4 | No DNS from the clone network, shown by a test: (1) a lookup of a non-approved name fails, including through Docker's DNS, and is shown dropped on the VM; (2) the clone works with `--add-host` with certificate checking on; (3) the address comes from configuration and matches the firewall's allowed destination; (4) no outbound DNS rule on the VM. Was "DNS resolver rule set up"; reworded by the guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104)). The §9.2.4 design change needs a repeat review (Q64) | any clone or network test. The four checks may run to show it is met: 1, 3 and 4 with the approved base image, 2 after the clone-helper digest is listed |
-| 5 | Database route installed and reviewed: the Grading lab database on the tools host, TLS only, the restricted role (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any database test |
-| 6 | Time sync stays "not passed"; the clock is set by hand before each test session and every evidence record is marked "clock not synchronised" (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any test run |
+| 3 | Images built and an approved digest list; the reviewer rechecks them | any container test. Met: 29 December 2026, confirmed by the reviewer ([8185905491](https://github.com/narenccode/learnops/issues/112#issuecomment-8185905491)); recorded below |
+| 4 | No DNS from the clone network, shown by a test: (1) a lookup of a non-approved name fails, including through Docker's DNS, and is shown dropped on the VM; (2) the clone works with certificate checking on, by the code server's address, with no `--add-host` (reworded by the guide, 29 December 2026, [comment 8184273991](https://github.com/narenccode/learnops/issues/112#issuecomment-8184273991): the lab server's certificate lists only its address); (3) the address comes from configuration and matches the firewall's allowed destination; (4) no outbound DNS rule on the VM. Was "DNS resolver rule set up"; reworded by the guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104)). The §9.2.4 design change needs a repeat review (Q64) | any clone or network test. The four checks may run to show it is met: 1, 3 and 4 with the approved base image, 2 after the clone-helper digest is listed. Met: 29 December 2026, confirmed by the reviewer ([8185827987](https://github.com/narenccode/learnops/issues/112#issuecomment-8185827987)); recorded below |
+| 5 | Database route installed and reviewed: the Grading lab database on the tools host, TLS only, the restricted role (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any database test. Met: 29 December 2026, route reviewed ([8177282414](https://github.com/narenccode/learnops/issues/112#issuecomment-8177282414)); the reboot check is open, recorded below |
+| 6 | Time sync stays "not passed"; the clock is set by hand before each test session and every evidence record is marked "clock not synchronised" (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any test run. Recorded as "not passed", as the guide decided |
 | 7 | T28 and T55 reworded for the two-container design | any test run. Met: #625, merged 24 December 2026 |
 | 8 | A numbered test (T46) for symlink escape, git-hook payload and writing outside the work directory | any test run. Met: #625, merged 24 December 2026 |
 | 9 | T27 extended so a container on `docker0` reaches nothing | any test run. Met: #625, merged 24 December 2026 |
@@ -132,6 +132,34 @@ and their output read by the reviewer. Nothing was changed by the reviewer.
 - The reviewer's inbound SSH rule is not saved; it goes with the reviewer account when the review ends.
 
 No test was run.
+
+### Conditions 3 to 5 (29 December 2026)
+
+Run by the maintainer (Harshitha) on the sandbox VM and the tools VM. The VM clock is **not synchronised** (set by
+hand). The evidence is private; a copy with addresses replaced was sent to the reviewer. No learner code ran.
+
+- **Condition 3, images.** The guide approved the two new digests ([8184273991](https://github.com/narenccode/learnops/issues/112#issuecomment-8184273991), #663). The saved builds were
+  loaded without a rebuild and the VM shows the listed IDs. T45 passed for both. The base image's listed digest is the
+  tag index; the VM shows the configuration digest of its `linux/amd64` manifest, a link the reviewer checked at the
+  registry. **Limits:** the load and layer comparison are as the maintainer reported. The T45 script's compiler
+  pattern was corrected afterwards to catch symlinks; the corrected script has run on a laptop, not on the VM.
+- **Condition 4, no DNS.** Check 1: a lookup of an unapproved name failed, its packets were stopped on the VM, and
+  none was captured on the network card. Check 2: the fictional test repository was cloned by address with
+  certificate checking on and no `--add-host`; without the lab CA the clone failed. Check 3: the address came from a
+  configuration file on the VM and matched the firewall rule. Check 4: no port 53 rule, live or saved.
+  **Limits:** run by script, not by the worker; with addresses replaced, the reviewer relied on the maintainer for
+  check 3's address being the allowed one.
+- **Condition 5, database route.** TLS on with a certificate from a database-only CA (its key readable by root only,
+  on the tools VM); the port published by a local override file, restricted to the sandbox VM by a `DOCKER-USER` rule
+  that a small service re-adds; a first login from the sandbox VM over TLS with the certificate verified.
+  **Limits:** the `sudo` output (firewall rule and CA folder) was run by the maintainer and read by the reviewer; the
+  first TLS login came after the route review, is as the maintainer reported, and used a small script, not the worker
+  or libpq.
+  **Open:** the rule has not been checked after a reboot of the tools VM (tested by restarting the service only);
+  check it after the next restart and report on #112. The design text of §9.2.6 still has to say which CA is used.
+- **Also checked:** the kill-and-restart of the execution container (design 9.2.2, agreed in [8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)) passed
+  with a plain Docker volume, not the capped one. The design text of §9.2.2 and §9.2.3 still has to change, with a
+  repeat review; the check counts only then.
 
 ### C. Part-one decision
 
@@ -193,7 +221,8 @@ Q64 requires a repeat review after any change to §9.2 controls. Record the chan
 
 | Changed §9.2 commit | Affected controls | Part-one re-review | Part-two re-review, if required | Reviewer / date |
 |---|---|---|---|---|
-| Pending | — | Pending | Pending | |
+| `58717837` (#649) | §9.2.4, §9.2.11: no DNS resolver; `--add-host` | Passed | — | shraddha0103, 28 December 2026 |
+| `61e75142` (#673) | §9.2.4: the lab code server is cloned by address | Passed | — | shraddha0103, 29 December 2026 |
 
 ## Related decisions and dependencies
 
