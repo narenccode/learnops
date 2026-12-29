@@ -4377,6 +4377,22 @@ Bloom level: Create.
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
 
+## FR-V-14 checkpoint cues (part): the activity idnumber and the `cues.json` builder, Release 5
+
+Pure code in `modules/video/video/checkpoints/cues.py` (design 15.3). No command, job or page calls it yet, so
+FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The idnumber is `cp-<module>-<lesson>-r<revision>-<chapter>`, or `cp-live-<cohort>-<nn>-r<revision>-<chapter>` for a live class, built from the folder numbers | B1.2 rule 6, design 15.3 | `test_the_idnumber_is_built_from_the_folder_numbers_the_revision_and_the_chapter`, `test_every_idnumber_follows_b1_2_rule_6` |
+| A new revision, lesson or chapter never reuses an idnumber | B1.2 rule 6 | `test_a_new_revision_never_reuses_an_idnumber`, `test_two_lessons_of_one_course_get_different_idnumbers` |
+| A name that is not a B6 lesson folder, a bad revision or a chapter outside 1 to 99 is refused with a message | UI-05, B6.1 | `test_a_lesson_id_that_is_not_a_b6_folder_is_refused_with_a_message`, `test_a_revision_must_be_a_whole_number_from_1`, `test_a_chapter_number_must_be_a_whole_number_from_1_to_99` |
+| A supplied chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
+| One cue per approved chapter at its end: `h5p`, the idnumber, the label `Check: <title>`, never required | FR-V-14, B6.2 | `test_a_cue_sits_at_the_end_of_its_chapter_and_names_the_activity`, `test_a_checkpoint_cue_can_always_be_skipped`, `test_the_label_is_the_chapter_title_on_one_line` |
+| Nothing approved gives an empty list; cues come in time order | B6.2 | `test_no_approved_chapter_gives_an_empty_list_that_is_a_valid_cues_file`, `test_cues_come_in_time_order_whatever_the_order_given` |
+| The result passes the B6 cue schema and the video length; a chapter past the end builds nothing | B6.2 | `test_the_result_is_valid_against_the_b6_cues_schema_and_the_duration`, `test_a_chapter_ending_after_the_video_is_refused_and_nothing_is_built`, `test_a_cue_at_exactly_the_end_of_the_video_is_allowed` |
+| Bad times, a missing title, a repeated chapter or idnumber are refused; messages hold no title | UI-05, C-02 | `test_a_time_that_is_not_a_time_is_refused`, `test_a_chapter_without_a_title_is_refused`, `test_the_same_chapter_twice_is_refused`, `test_the_messages_say_what_to_do_and_never_hold_a_title` |
+
 ## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
 
 Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
@@ -4403,6 +4419,23 @@ Component `CheckpointCards` in `modules/video/frontend/src/pages/CheckpointCards
 | Approved, stale and dropped cards are read-only and can be drafted again | design 15.4 | `an approved card is read-only and can be drafted again`, `a stale card says it was made for an earlier version and offers no approval`, `a dropped card says so and can be drafted again` |
 | The download needs an approved chapter and tells the mentor to set the grade type to None | design 15.10 A2 | `the download is refused until a chapter is approved, and then tells the grade type` |
 | A failed action shows an alert and keeps the edits; every field has a label | UI-05, UI-03 | `an action that fails shows its message as an alert and keeps the edits`, `each card is a labelled region and every field has a label` |
+
+## FR-V-14 checkpoint download (part): the zip of `.h5p` files and the `course.yaml` fragment, Release 5
+
+Pure code in `modules/video/video/checkpoints/download.py` (design 15.5, 15.6). No route calls it yet, so
+FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds one `.h5p` file per approved chapter under `checkpoints/` and the fragment, nothing else, with relative names only | B7, C-08 | `test_the_zip_holds_one_h5p_file_per_chapter_and_the_fragment`, `test_nothing_in_the_zip_is_outside_the_checkpoints_folder_except_the_fragment`, `test_no_url_and_no_full_path_is_written` |
+| Each file is a question set with the chapter's questions, titled `Check: <chapter title>` | B7, FR-V-14 | `test_each_h5p_file_is_a_question_set_with_its_questions`, `test_the_activity_title_is_check_and_the_chapter_title` |
+| Every entry is an ungraded `h5p` activity that names its file and is valid against the B1 activity schema | B1.2, B7 R1 | `test_every_entry_is_an_ungraded_h5p_activity_that_names_its_file`, `test_every_entry_is_valid_against_the_b1_activity_schema` |
+| Entries are in chapter order and the fragment says where they go (directly after the Page that embeds the video) | B7 decision 11 | `test_the_entries_are_in_chapter_order_whatever_the_order_given`, `test_the_fragment_says_where_the_activities_go` |
+| A title with YAML characters comes back the same; model text with markup is never written as markup | SEC-05, design 15.7 | `test_a_title_with_yaml_characters_comes_back_the_same`, `test_model_text_with_markup_is_not_written_as_markup` |
+| Nothing approved, a repeated chapter or idnumber, a bad idnumber, no usable title or no questions builds nothing; messages hold no title | UI-05, C-09 | `test_nothing_approved_gives_no_download`, `test_the_same_chapter_or_idnumber_twice_is_refused`, `test_an_idnumber_that_breaks_the_rule_is_refused`, `test_a_chapter_without_a_usable_title_is_refused`, `test_a_refusal_builds_nothing_and_never_holds_a_title` |
+| The same chapters always give the same bytes | B7 R5 | `test_the_same_chapters_give_the_same_bytes` |
+| The image holds `libs/h5p` | OPS-02 | `test_every_shared_library_the_module_imports_is_in_the_image` |
+| A chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
 
 ## FR-V-14 checkpoint storage (part): migration `0006_checkpoint`, Release 5
 
