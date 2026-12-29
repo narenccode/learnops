@@ -1193,13 +1193,30 @@ the independent review allows it.
 - Stopping processes kills the execution container and starts it again, then repeats the isolation and
   settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
 - **It must not be enabled without the size-capped work volume** (Q59). `sandbox/volumes.py` supplies it
-  (see "The work volume helper" below); nothing starts the worker yet.
+  (see "The work volume helper" below); `--run` refuses to start without it.
 - The process and memory limits are read from the host's cgroup counters, before any restart. Where they
   cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
   is for a development machine without them). A program that ignores the file-size signal (Python does)
   ends with a normal failure, not `disk_limit`.
 - A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
   or fingerprint is dropped.
+
+### Running jobs
+
+```bash
+python -m grading.sandbox --run --dry-run   # the settings only; claims nothing
+python -m grading.sandbox --run --check     # the database, the images and the network probes
+python -m grading.sandbox --run --once      # at most one job
+python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the current job finishes
+```
+
+It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
+review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
+check image, fixed git host addresses and a database address with certificate checking. One process runs
+one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.
+
+Not built: a private CA for the clone step (a git server with one cannot be cloned yet), the worker
+heartbeat, and the service file that starts it on the sandbox host.
 
 ### The work volume helper
 

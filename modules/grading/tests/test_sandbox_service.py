@@ -1,0 +1,147 @@
+"""FR-G-02: `--run` is off by default, refuses unsafe settings and survives a failed job."""
+
+from __future__ import annotations
+
+import io
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+pytest.importorskip("docker")
+
+from grading.sandbox import service  # noqa: E402
+from grading.sandbox.__main__ import main  # noqa: E402
+
+DIGEST = "sha256:" + "a" * 64
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> dict[str, str]:
+    listed = tmp_path / "digests.txt"
+    listed.write_text(
+        f"learnops-clone-helper {DIGEST}\nlearnops-check-python312 {DIGEST}\n",
+        encoding="utf-8",
+    )
+    return {
+        "GRADING_SANDBOX_ENABLED": "true",
+        "GRADING_SANDBOX_DATABASE_URL": "postgresql://u@db.example.test/d?sslmode=verify-ca",
+        "GRADING_SANDBOX_IMAGE_DIGESTS": str(listed),
+        "GRADING_SANDBOX_CLONE_HOSTS": "git.example.test=192.0.2.7",
+        "GRADING_SANDBOX_VOLUME_HELPER": "sudo -n /usr/local/sbin/learnops-workvolume",
+    }
+
+
+def test_good_settings_load(env: dict[str, str]) -> None:
+    config = service.load(env)
+    assert config.jobs.images == {"python312": DIGEST}
+    assert config.docker.hosts == {"git.example.test": "192.0.2.7"}
+    assert config.helper[:2] == ["sudo", "-n"]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("GRADING_SANDBOX_ENABLED", ""),
+        ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db.example.test/d"),
+        ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db/d?sslmode=require"),
+        ("GRADING_SANDBOX_IMAGE_DIGESTS", "no-such-file"),
+        ("GRADING_SANDBOX_CLONE_HOSTS", "git.example.test=not-an-address"),
+        ("GRADING_SANDBOX_CLONE_HOSTS", ""),
+        ("GRADING_SANDBOX_VOLUME_HELPER", ""),
+        ("GRADING_SANDBOX_PIDS", "0"),
+    ],
+)
+def test_a_missing_or_unsafe_setting_stops_the_start(
+    env: dict[str, str], name: str, value: str
+) -> None:
+    out = io.StringIO()
+    code = main(
+        ["--run"],
+        environ={**env, name: value},
+        connect=lambda: pytest.fail("connected"),
+        out=out,
+    )
+    assert code == 2 and name in out.getvalue()
+
+
+def test_a_dry_run_connects_to_nothing(env: dict[str, str]) -> None:
+    out = io.StringIO()
+    code = main(
+        ["--run", "--dry-run"],
+        environ=env,
+        connect=lambda: pytest.fail("docker"),
+        database=lambda _: pytest.fail("database"),
+        out=out,
+    )
+    assert code == 0 and "python312" in out.getvalue()
+    assert "example.test" not in out.getvalue()
+
+
+class Connection:
+    closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> list[Connection]:
+    made: list[Connection] = []
+    stop = threading.Event()
+
+    def connect() -> Connection:
+        made.append(Connection())
+        return made[-1]
+
+    def one(*_: object) -> str | None:
+        outcome = outcomes.pop(0)
+        if not outcomes:
+            stop.set()
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(service, "run_once", one)
+    settings = service.Settings(images={})
+    service.serve(connect, None, settings, lambda: None, stop, poll_s=0)  # type: ignore[arg-type]
+    return made
+
+
+def test_a_failed_job_drops_the_connection_and_the_loop_goes_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = _serve(monkeypatch, [RuntimeError("docker"), "ok", None])
+    assert len(made) == 2 and made[0].closed and not made[1].closed
+
+
+def test_once_says_whether_the_job_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for outcome, code in ((None, 0), (RuntimeError("x"), 1)):
+
+        def one(*_: object, result: Any = outcome) -> Any:
+            if result:
+                raise result
+
+        monkeypatch.setattr(service, "run_once", one)
+        got = service.serve(
+            Connection,
+            None,  # type: ignore[arg-type]
+            service.Settings(images={}),
+            lambda: None,
+            threading.Event(),
+            once=True,
+        )
+        assert got == code
+
+
+def test_the_reaper_before_a_job_also_prunes_old_folders() -> None:
+    pruned: list[tuple[int, bool]] = []
+    empty = SimpleNamespace(list=lambda **_: [])
+    volumes = SimpleNamespace(
+        delete=lambda job: True,
+        prune=lambda age, *, dry_run: pruned.append((age, dry_run)),
+    )
+    client = SimpleNamespace(containers=empty, volumes=empty)
+    service.reap_with(client, 720, volumes, 2e9)  # type: ignore[arg-type]
+    assert pruned == [(720, False)]
