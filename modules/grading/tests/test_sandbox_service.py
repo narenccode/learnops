@@ -83,15 +83,43 @@ def test_a_dry_run_connects_to_nothing(env: dict[str, str]) -> None:
     assert "example.test" not in out.getvalue()
 
 
-CERTIFICATE = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+# A throwaway self-signed certificate for `example.test`, made for this test; its key was not kept.
+CERTIFICATE = """-----BEGIN CERTIFICATE-----
+MIIDDzCCAfegAwIBAgIUO3gSNOxAHq7SCLck5KGZrTJocPUwDQYJKoZIhvcNAQEL
+BQAwFzEVMBMGA1UEAwwMZXhhbXBsZS50ZXN0MB4XDTI2MTIyOTE4MzE0MFoXDTM2
+MTIyNjE4MzE0MFowFzEVMBMGA1UEAwwMZXhhbXBsZS50ZXN0MIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2U0I8Qk3euX3fW5njQgYRm41WcswSj+VSCBx
+H0l2iqUYXjuqShjqdtV1FHKP4EebmlrVRPi1exw1AhyXazJOc7r2M+UFNfo9kwuV
+0D8TdwWyjQ4ALTjZPBqo+m67Qm0qPeeAEJ9fUThzAXoRjvybepAXUC192jolZWa6
+KHdLlfrOkBZxcTV41XqsvcoPA7jb9e3B5JWalygTqlerrxci3z4jlB2xpJwd2iye
+bDcZ19EW9urOWARAu7sWJsxUf9DSJbGV251x6IzrB8T0yVT+CrP3cUbFPuUjFE8W
+2p8BCfjVPgSPKlZnsgleSxgsOUqTTfxGvkN2uV5XwqcCeboMZQIDAQABo1MwUTAd
+BgNVHQ4EFgQUFKHtujHPJ+UetD26pkxBmON3Z7kwHwYDVR0jBBgwFoAUFKHtujHP
+J+UetD26pkxBmON3Z7kwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+AQEA0EJsBDRDb5VLFdkF15bjBZxj8wvl20HKh+yN4v4YZZNujU7zebV7C3j7aCE1
+3pP1iH2ESiAJr6arWlJKaN1trdTBhVoyiA6qIpWFfHqynfRm6VGDYJhzeHkcyThh
+I5Owt6s7ibiQtLk2hLYzmSHWoxPI2WjaiaIyATcbn/AWl2oxPJtEtP1tLkx8dwuS
+i/kw0LEk7hUwJjpm6OcWsYOJ1ipxDlDrOBNwFs7XPhuLOde9i27oeJUOYpfEhuno
+k4+3jLrBQcBbHX5rQpxuQIQ4ZMkKnPaJLbX1IhiUU1Qwgdu3m1L1KYG1rFPYZldF
+6naiIT5HM4vFi6Nk8qoFhkm2rQ==
+-----END CERTIFICATE-----
+"""
+BROKEN = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+OTHER_BLOCK = "-----BEGIN ANYTHING ELSE-----\nAAAA\n-----END ANYTHING ELSE-----\n"
 
 
 @pytest.mark.parametrize(
     ("content", "accepted"),
     [
-        (CERTIFICATE * 2, True),
+        (CERTIFICATE, True),
+        ("\n" + CERTIFICATE + "\n" + CERTIFICATE, True),
         ("not a certificate", False),
-        (CERTIFICATE + "-----BEGIN ANYTHING ELSE-----\n", False),
+        (CERTIFICATE + "some other text\n", False),
+        (CERTIFICATE + "some other text\n" + CERTIFICATE, False),
+        ("some other text\n" + CERTIFICATE, False),
+        (BROKEN, False),
+        (CERTIFICATE + BROKEN, False),
+        (CERTIFICATE + OTHER_BLOCK, False),
         (None, False),  # no such file
     ],
 )

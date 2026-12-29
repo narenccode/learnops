@@ -10,6 +10,7 @@ import ipaddress
 import logging
 import re
 import shlex
+import ssl
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -82,9 +83,14 @@ def _hosts(env: Mapping[str, str]) -> dict[str, str]:
     return hosts
 
 
+_PEM_CERTIFICATE = re.compile(
+    r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+?-----END CERTIFICATE-----"
+)
+
+
 def _ca_file(env: Mapping[str, str]) -> str | None:
-    """Optional. It is mounted into a container that talks to the git server, so every block in it
-    must be a certificate: anything else, a key above all, is refused."""
+    """Optional. It is mounted into a container that talks to the git server, so the whole file must be
+    certificates that load, with only blank space around them: any other block or text is refused."""
     name = "GRADING_SANDBOX_CLONE_CA_FILE"
     value = env.get(name, "").strip()
     if not value:
@@ -92,11 +98,21 @@ def _ca_file(env: Mapping[str, str]) -> str | None:
     path = Path(value)
     try:
         text = path.read_text(encoding="ascii")
-    except (OSError, ValueError) as error:
+        blocks = _PEM_CERTIFICATE.findall(text)
+        if (
+            not path.is_absolute()
+            or not blocks
+            or _PEM_CERTIFICATE.sub("", text).strip()
+        ):
+            raise SettingError(name)
+        for (
+            block
+        ) in blocks:  # one at a time: loading them together skips what it cannot read
+            ssl.create_default_context().load_verify_locations(
+                cadata=ssl.PEM_cert_to_DER_cert(block)
+            )
+    except (OSError, ValueError, ssl.SSLError) as error:
         raise SettingError(name) from error
-    blocks = re.findall(r"-----BEGIN ([^-]*)-----", text)
-    if not path.is_absolute() or not blocks or set(blocks) != {"CERTIFICATE"}:
-        raise SettingError(name)
     return value
 
 
