@@ -1108,6 +1108,21 @@ when not (the JSON says why), and 2 for a wrong command or config file. It write
 is nothing to undo. There is no image or worker yet, so nothing calls it, and it has not been run on
 a real repository.
 
+## Sandbox test repositories (SEC-04; design 9.2, T43 to T55)
+
+`tests/sandbox_repos.py` writes fictional malicious repositories, to be pushed to the lab Git server for the
+sandbox security tests. It runs nothing from them, and each payload refuses to run outside `/work`.
+
+```bash
+python modules/grading/tests/sandbox_repos.py <folder> --dry-run   # list them
+python modules/grading/tests/sandbox_repos.py <folder>             # write them
+python modules/grading/tests/sandbox_repos.py <folder> --check     # compare with what is expected
+rm -rf <folder>                                                    # undo
+```
+
+**Do not clone and run them on a laptop or a shared machine.** Not covered by a repository: non-HTTPS URLs
+and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
+
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due

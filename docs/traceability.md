@@ -4157,6 +4157,16 @@ Static checks only. **T45 is not run**: it needs a built image and is gated by t
 | Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
 | A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
 
+## SEC-04: sandbox test repositories (design 9.2; T43 to T55)
+
+The repositories are inputs for the security tests. **None of those tests has been run.**
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_repos.py`) |
+|---|---|
+| Every sample is written with stable commit ids; `--check`, `--dry-run` and no overwrite | `test_every_sample_is_written_and_passes_check`, `test_check_notices_a_missing_or_different_repository`, `test_dry_run_writes_nothing_and_an_existing_folder_is_not_overwritten` |
+| `--check` reads every object; a payload counts only the refusal or cap it tests | `test_check_reads_the_objects_and_not_only_the_head`, `test_the_disk_payload_counts_only_a_full_capped_volume`, `test_the_process_payload_counts_only_the_process_limit`, `test_the_inode_payload_counts_only_a_full_capped_volume`, `test_the_privilege_payload_counts_only_a_refusal` |
+| Symlinks and the submodule entry are kept; payloads refuse to run outside `/work` | `test_links_and_the_submodule_keep_their_git_kinds`, `test_a_payload_refuses_to_run_outside_the_sandbox` |
+
 ## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
 
 | Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
