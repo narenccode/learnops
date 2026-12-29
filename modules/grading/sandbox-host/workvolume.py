@@ -37,6 +37,9 @@ MAX_INODES = 65536
 INODES_PER_MB = 128  # one per 8 KB, so a small volume can hold its inode table
 
 MOUNTINFO = Path("/proc/self/mountinfo")
+LOOPS = Path(
+    "/sys/block"
+)  # loopN/loop/backing_file names the image a loop device serves
 
 Run = Callable[[Sequence[str]], None]
 
@@ -68,9 +71,10 @@ class Volumes:
         run: Run = _run,
         mounted: Callable[[Path], bool] = os.path.ismount,
         mountinfo: Path = MOUNTINFO,
+        loops: Path = LOOPS,
     ) -> None:
         self.base, self.config, self.run, self.mounted = base, config, run, mounted
-        self.mountinfo = mountinfo
+        self.mountinfo, self.loops = mountinfo, loops
 
     def _paths(self, job_id: str) -> tuple[Path, Path]:
         if not JOB_ID.fullmatch(job_id):
@@ -121,28 +125,42 @@ class Volumes:
     def delete(self, job_id: str) -> None:
         """Safe to repeat. Raises while the volume is still in use, and leaves it then."""
         image, folder = self._paths(job_id)
+        # Asked first and always: `umount` of the folder succeeds while a bind mount (a container's
+        # volume) of the same device exists, and a later call finds the folder already unmounted.
+        device = self._loop_device(image) if image.exists() else None
+        if device is None and folder.exists() and self.mounted(folder):
+            raise Refused("the volume is mounted but its device cannot be found")
+        if device is not None and self._used_elsewhere(device, folder):
+            raise Refused("the volume is still in use")
         if folder.exists():
             if self.mounted(folder):
-                # `umount` alone would succeed while a bind mount (a container's volume) exists.
-                if self._mounted_elsewhere(folder):
-                    raise Refused("the volume is still in use")
                 self.run([TOOLS["umount"], str(folder)])
             folder.rmdir()  # never recursive: a folder that is not empty was not unmounted
         image.unlink(missing_ok=True)
 
-    def _mounted_elsewhere(self, folder: Path) -> bool:
-        """Is the folder's file system also mounted somewhere else? Unknown counts as yes."""
+    def _loop_device(self, image: Path) -> str | None:
+        """The `major:minor` of the loop device that serves the image, or None if none does.
+
+        Raises Refused when the kernel's list cannot be read: unknown counts as in use.
+        """
+        if not self.loops.is_dir():
+            raise Refused("the loop devices cannot be listed")
+        for backing in sorted(self.loops.glob("loop*/loop/backing_file")):
+            name = backing.read_text(encoding="utf-8", errors="replace").strip()
+            if name.removesuffix(" (deleted)") == str(image):
+                return (
+                    (backing.parent.parent / "dev").read_text(encoding="ascii").strip()
+                )
+        return None
+
+    def _used_elsewhere(self, device: str, folder: Path) -> bool:
+        """Is that device mounted anywhere but the job's own folder? An unreadable table raises."""
         lines = self.mountinfo.read_text(
             encoding="utf-8", errors="replace"
         ).splitlines()
         # Fields 3 and 5 of a line: the device (major:minor) and the mount point.
         mounts = [(f[2], f[4]) for f in (line.split() for line in lines) if len(f) > 4]
-        devices = {device for device, point in mounts if point == str(folder)}
-        if not devices:
-            return True
-        return any(
-            device in devices and point != str(folder) for device, point in mounts
-        )
+        return any(d == device and point != str(folder) for d, point in mounts)
 
     def older_than(self, seconds: int) -> list[str]:
         if not self.base.is_dir():

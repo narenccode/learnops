@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -36,7 +37,10 @@ class Host:
             run=self.run,
             mounted=lambda _: "mount" in self.calls,
             mountinfo=tmp_path / "mountinfo",
+            loops=tmp_path / "loops",
         )
+        (tmp_path / "loops").mkdir()
+        self.tmp_path = tmp_path
 
     def run(self, argv: Sequence[str]) -> None:
         tool = Path(argv[0]).name.split(".")[0]
@@ -45,6 +49,14 @@ class Host:
         self.calls.append(tool)
         if tool == "mount":
             self.mount_at(argv[-1])
+            self.attach(argv[-2])
+
+    def attach(self, image: str) -> None:
+        """The kernel's view: a loop device serves the image (3 is the device in `mount_at`)."""
+        loop = self.tmp_path / "loops" / "loop3"
+        (loop / "loop").mkdir(parents=True, exist_ok=True)
+        (loop / "loop" / "backing_file").write_text(image + "\n", encoding="utf-8")
+        (loop / "dev").write_text("7:3\n", encoding="ascii")
 
     def mount_at(self, point: str | Path, mode: str = "w") -> None:
         with self.volumes.mountinfo.open(mode, encoding="utf-8") as file:
@@ -87,6 +99,41 @@ def test_a_volume_mounted_elsewhere_is_kept(tmp_path: Path) -> None:
     host.volumes.older_than = lambda _: [JOB]
     assert helper.main(["prune", "--older-than", "600"], host.volumes) == 1
     assert image.exists()
+
+
+def test_a_volume_whose_own_folder_is_already_unmounted_is_still_kept(
+    tmp_path: Path,
+) -> None:
+    """The first umount succeeded and a bind mount of the same device remains (review of #676)."""
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 0
+    host.mount_at(
+        "/var/lib/docker/volumes/x/_data"
+    )  # the table now holds only this one
+    host.volumes.mounted = lambda _: False  # the job's own folder is not mounted
+    image = tmp_path / "volumes" / f"{JOB}.img"
+    assert helper.main(["delete", JOB], host.volumes) == 2
+    assert image.exists() and "umount" not in host.calls
+    host.volumes.older_than = lambda _: [JOB]
+    assert helper.main(["prune", "--older-than", "600"], host.volumes) == 1
+    assert image.exists()
+
+
+def test_a_mounted_volume_whose_device_cannot_be_found_is_kept(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 0
+    (tmp_path / "loops" / "loop3" / "loop" / "backing_file").write_text("/elsewhere\n")
+    assert helper.main(["delete", JOB], host.volumes) == 2
+    assert (tmp_path / "volumes" / f"{JOB}.img").exists()
+    assert "umount" not in host.calls
+
+
+def test_an_unreadable_list_of_loop_devices_keeps_the_volume(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 0
+    shutil.rmtree(tmp_path / "loops")
+    assert helper.main(["delete", JOB], host.volumes) == 2
+    assert (tmp_path / "volumes" / f"{JOB}.img").exists()
 
 
 def test_an_unreadable_mount_table_keeps_the_volume(tmp_path: Path) -> None:
