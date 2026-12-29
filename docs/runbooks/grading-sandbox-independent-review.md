@@ -103,17 +103,35 @@ The guide accepts this record as sign-off 1 under Q64 ([comment 8032222042](http
 
 | # | Condition | Before |
 |---|---|---|
-| 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run |
+| 1 | Reboot check of the firewall and IPv6, including the `docker0` drop | any test run. Met: 28 December 2026 (recheck below) |
 | 2 | Docker version approved by the guide | any test run. Met: guide, 24 December 2026 ([comment 8032222042](https://github.com/narenccode/learnops/issues/112#issuecomment-8032222042)) |
-| 3 | Images built and an approved digest list; the reviewer rechecks them | any container test |
-| 4 | DNS resolver rule set up | any clone or network test |
-| 5 | Database route installed and reviewed | any database test |
-| 6 | Time sync stays "not passed"; test evidence is marked as from an unsynchronised clock | any test run |
+| 3 | Images built and an approved digest list; the reviewer rechecks them | any container test. Not met: only the base image is approved (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))); the clone-helper and course check images are not listed |
+| 4 | No DNS from the clone network, shown by a test: (1) a lookup of a non-approved name fails, including through Docker's DNS, and is shown dropped on the VM; (2) the clone works with `--add-host` with certificate checking on; (3) the address comes from configuration and matches the firewall's allowed destination; (4) no outbound DNS rule on the VM. Was "DNS resolver rule set up"; reworded by the guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104)). The §9.2.4 design change needs a repeat review (Q64) | any clone or network test. The four checks may run to show it is met: 1, 3 and 4 with the approved base image, 2 after the clone-helper digest is listed |
+| 5 | Database route installed and reviewed: the Grading lab database on the tools host, TLS only, the restricted role (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any database test |
+| 6 | Time sync stays "not passed"; the clock is set by hand before each test session and every evidence record is marked "clock not synchronised" (guide, 28 December 2026 ([comment 8149334104](https://github.com/narenccode/learnops/issues/112#issuecomment-8149334104))) | any test run |
 | 7 | T28 and T55 reworded for the two-container design | any test run. Met: #625, merged 24 December 2026 |
 | 8 | A numbered test (T46) for symlink escape, git-hook payload and writing outside the work directory | any test run. Met: #625, merged 24 December 2026 |
 | 9 | T27 extended so a container on `docker0` reaches nothing | any test run. Met: #625, merged 24 December 2026 |
 
 Also noted, not conditions: no patch schedule is stated (Q63), and the code server was not tested from the VM.
+
+### Recheck after the VM was restored (28 December 2026)
+
+The VM was reverted to its pre-hardening snapshot and the settings were applied again (reported by the maintainer,
+Harshitha), then rebooted. The reviewer rechecked what changed. Commands needing `sudo` were typed by the maintainer
+and their output read by the reviewer. Nothing was changed by the reviewer.
+
+- **Seen, after the reboot:** IPv4 and IPv6 default policy DROP; `DOCKER-USER` ends in a drop for all other forwarded
+  traffic, including from `docker0`; IPv6 disabled with no address or TCP listener; TCP listeners are SSH (IPv4) and
+  the local resolver; SSH allowed from two addresses; Docker 29.9.3 held, same server, containerd and runc builds;
+  daemon settings as before; no containers; clock not synchronised.
+- **Changed since 24 December:** two images are present (`alpine/git` 2.47.2 and `busybox` 1.37, reported by the
+  maintainer as test images brought back by the revert). They are not approved check images and stay unused.
+- **Reported, shown as text by the maintainer:** the netplan file turns off link-local addressing and router
+  advertisements.
+- The reviewer's inbound SSH rule is not saved; it goes with the reviewer account when the review ends.
+
+No test was run.
 
 ### C. Part-one decision
 

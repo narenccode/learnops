@@ -62,7 +62,7 @@ its own tool; a tool without its own settings uses `LTI_CLIENT_ID` and `LTI_DEPL
 ## Run it
 
 ```bash
-uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --host 0.0.0.0 --port 8000
+uvicorn --app-dir libs --factory lti.gateway.app:app_from_env --no-access-log --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
 
 Logins and launches are checked by `lti.launch.LaunchValidator` against the one Moodle site in
@@ -74,12 +74,28 @@ Moodle's keys, and every launch answers `401` "could not be verified".
 
 Put it behind one HTTPS reverse proxy that also serves every tool behind the gateway (Video, Grading,
 Course Studio and the checker) on the same origin as `GATEWAY_BASE_URL`: the `__Host-` cookie reaches
-only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: sessions are in memory.
+only that origin, and the CSRF check compares the browser's `Origin` with it. Run **one** worker: pending logins are held in memory, and so are sessions without `GATEWAY_DATABASE_URL`.
 
-Sessions are held in memory so far, so the gateway **refuses to start** unless
-`LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06, OI-07). Set it only for local
-tests and the lab. A deployment with more than one process, or one that must survive a restart, needs a
-PostgreSQL store, which does not exist yet.
+### In a container, on the machine that runs the reverse proxy
+
+Put the `LTI_*` and `GATEWAY_*` settings (see `.env.example`) in a file outside the repository, then,
+from the repository root:
+
+```bash
+export GATEWAY_ENV_FILE=<path of the settings file> GATEWAY_CA_FILE=<path of the CA certificate>
+docker compose -f libs/lti/compose.gateway.yaml up --build -d
+```
+
+The container uses the host's network and listens on `127.0.0.1:8000` only, so nothing else on that
+machine may use port 8000 (Course Studio's web service defaults to it: set `STUDIO_WEB_PORT`).
+`GATEWAY_CA_FILE` is the certificate of the private authority that signed Moodle's HTTPS certificate;
+the gateway trusts it when it fetches Moodle's keys. Undo: `docker compose -f libs/lti/compose.gateway.yaml down`.
+
+Set `GATEWAY_DATABASE_URL` to keep sessions in PostgreSQL (`shared.lti_session`; first run
+`PYTHONPATH=libs python -m db_migrate up`). Sessions then survive a restart. Without it the gateway
+**refuses to start** unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` is set (ADR 0001 OI-06,
+OI-07); set that only for local tests and the lab. To undo, unset the variable and run
+`python -m db_migrate down shared` (it ends every session).
 
 ## Checker and Studio launches, and CSRF
 
@@ -112,8 +128,6 @@ the gateway at start, and the messages never repeat the token or the database ad
 
 ## Not done yet
 
-- Session storage in PostgreSQL, with migrations (ADR 0001 OI-06, OI-07). Until then
-  `InMemorySessionStore`; a database store implements the same `SessionStore` protocol.
 - No tool calls `csrf_ok` yet; each web API must, on every request that changes something.
 - A rate limit on `/lti/login`. Moodle's issuer and client id are public, so a script could fill
   the 10,000 pending logins and push out a real one.

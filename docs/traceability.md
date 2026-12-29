@@ -1220,8 +1220,9 @@ Files: `libs/speech_eval/` (WER arithmetic, input validation, report, CLI),
 `libs/speech_eval/tests/test_speech_eval.py`, `docs/evaluation/g6-wer-procedure.md`,
 `docs/evaluation/g6-wer-report-template.md`. Requirements: PRD G-6, §C4.7 (third box), App-C 7.
 
-**Status: PENDING.** The official G-6 evaluation has **not** been run. The B8.5 set is COMPLETE (#169), but
-the WER target is not set (it comes from the first baseline run). The method `official-v1` (ADR 0002 section 7.7) was accepted on Issue #112; its spoken-form conventions are **still to be confirmed** by the owner and the peer.
+**Status: measured, not judged.** The first official run was made on 28 December 2026: pooled WER 16.66 %
+(decision 0035). The WER target is not set (the guide fixes it from this run), so acceptance stays PENDING. The method
+`official-v1` (ADR 0002 section 7.7) was accepted on Issue #112 and its conventions were confirmed by the peer there.
 
 | Rule | Source | Test(s) |
 |---|---|---|
@@ -2092,7 +2093,7 @@ database row of design 5.2 (the checker has no database yet). Tests: `modules/ch
 
 ## Course Checker integration harness (`modules/checker/checker/integration.py`, `harness_browser.py`), Release 1
 
-FR-C-08, part: **not complete** (no grading or video smoke test; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
+FR-C-08, part: **not complete** (the grading and video smoke stages are wired to the modules' commands but take a mentor session set by hand; lab run on the branch 28 December 2026, `integration-20261228T094840Z-e7b972`: Video smoke pass, Grading smoke not run; the Studio build stage is built with `--build-id` and not yet run on a real Studio build). Lab runs on Moodle 5.3+,
 run and reported by the module owner, on the branch before merge. 11 December 2026 (before the check stage
 was added): restore, enrol and 25 of 25 role checks passed, and `--undo` deleted a restored course.
 **15 December 2026**, over https with the temporary merged-baseline backup (v3): the check, restore, enrol and
@@ -2110,6 +2111,7 @@ harness enrolling the test accounts (decision 0030).
 | Undo deletes exactly the recorded courses, even one made before a failure, and keeps what it cannot delete | Design 6.3, OPS-05 | `test_undo_deletes_exactly_the_courses_of_that_run_and_its_files`, `test_a_course_made_before_a_failure_is_still_found_and_deleted`, `test_a_course_that_cannot_be_deleted_stays_recorded`, `test_delete_presses_only_when_the_page_names_the_harness_course` |
 | Neither the report nor an error holds the lab address or a password | A7 rule 3 | `test_the_report_holds_no_address_or_password`, `test_a_missing_control_stops_with_the_step_and_a_screenshot_but_no_address` |
 | Restore, enrol and look-up through Moodle's own pages | FR-C-08, A7 rule 1 | `test_restore_goes_through_the_pages_and_returns_the_new_course_id`, `test_enrol_picks_the_account_and_the_named_role`, `test_find_course_knows_a_missing_course` |
+| Video and Grading smoke commands run as stages; unset is "not run"; an untrustworthy result, a timeout or a command that cannot start is `fail`; no session in the report | FR-C-08 | `test_harness_smoke.py` |
 | `--dry-run` and `--check` open no browser | OPS-05 | `test_dry_run_opens_nothing`, `test_check_reports_the_site_and_leftover_courses_without_a_browser` |
 | `--undo` refuses an edited record that names another course or has a bad id, and deletes nothing | Design 6.3, OPS-05 | `test_undo_refuses_a_record_that_was_changed` |
 
@@ -3416,6 +3418,7 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 |---|---|---|---|
 | FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; code fingerprints and the calibration set (T34) follow | Apply |
 | FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Provisional defaults 7, 4, 0.5, 0.4 | Apply |
+| FR-G-04, design §3.1: code fingerprints of a repository folder. Comments dropped; identifiers, strings and numbers become placeholders; keywords and operators kept; Python, JavaScript and TypeScript, HTML (with its script and style blocks), CSS and a plain-text fallback. Left out: `.git` and vendored or generated folders, lock files, binary and non-UTF-8 files, files over the size cap, links, and starter files by the SHA-256 of their bytes. A repository that cannot be fingerprinted is refused with a reason (shown as "not checked", never "no similarity"). Reads text only: nothing from the folder is run, imported or followed | `test_similarity_code_fingerprint.py` (`test_renamed_names_give_the_same_tokens`, `test_comments_and_blank_lines_do_not_count`, `test_strings_and_numbers_are_placeholders`, `test_a_copy_with_renamed_names_and_new_comments_matches`, `test_unrelated_programs_do_not_match_at_the_default_settings`, `test_reordered_functions_still_match_in_part`, `test_git_vendored_generated_and_lock_files_are_skipped`, `test_a_starter_file_is_left_out_by_the_hash_of_its_bytes`, `test_a_link_is_never_followed`, `test_no_usable_file_is_refused_not_an_empty_fingerprint`, `test_too_many_files_or_too_many_bytes_is_refused`, `test_marks_hold_hashes_relative_paths_and_lines_never_text`, `test_the_module_imports_only_the_standard_library_and_the_fingerprint_file`) | **Not run on any real repository.** Synthetic text only. The sandbox is not built, so nothing calls this on a submission yet; the helper program, the path to the database and the calibration set are later steps. The size caps (256 KiB a file, 2,000 files, 8 MiB in all) are proposed and untuned. `method_version` for code is `winnow1-k<k>-w<window>-code1`. Verified on a laptop, 28 Dec 2026: 47 tests passed; seven planted breaks (identifiers kept, comments kept, links followed, starter hash ignored, numbers kept, size cap ignored, absolute paths) each failed tests | Unit |
 
 ## Course Studio: importing a backup over the web (FR-S-08)
 
@@ -4108,3 +4111,40 @@ to the draft worker only. All four were already in `.env.example`.
 
 **Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
 the lab steps in the Week 3 plan.
+
+## FR-G-02 (part): clone-helper image (design 9.2.1, 9.2.3, row 17)
+
+Static checks only. **T45 is not run**: it needs a built image and is gated by the sandbox review.
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_clone_image.py` |
+|---|---|
+| Base pinned by the listed digest; only the clone helper and its two pinned packages | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_clone_helper_is_copied_in`, `test_the_packages_come_from_the_pinned_requirements` |
+| No package manager or setuid file; non-root user | `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+
+## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
+
+**The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
+
+| Behaviour | Requirement | Tests (`libs/lti/gateway/tests/test_pg_sessions.py`) |
+|---|---|---|
+| Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
+| A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
+
+## SEC-04: sandbox test repositories (design 9.2; T43 to T55)
+
+The repositories are inputs for the security tests. **None of those tests has been run.**
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_repos.py`) |
+|---|---|
+| Every sample is written with stable commit ids; `--check`, `--dry-run` and no overwrite | `test_every_sample_is_written_and_passes_check`, `test_check_notices_a_missing_or_different_repository`, `test_dry_run_writes_nothing_and_an_existing_folder_is_not_overwritten` |
+| `--check` reads every object; a payload counts only the refusal or cap it tests | `test_check_reads_the_objects_and_not_only_the_head`, `test_the_disk_payload_counts_only_a_full_capped_volume`, `test_the_process_payload_counts_only_the_process_limit`, `test_the_inode_payload_counts_only_a_full_capped_volume`, `test_the_privilege_payload_counts_only_a_refusal` |
+| Symlinks and the submodule entry are kept; payloads refuse to run outside `/work` | `test_links_and_the_submodule_keep_their_git_kinds`, `test_a_payload_refuses_to_run_outside_the_sandbox` |
+
+## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
+
+| Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
+|---|---|---|
+| Listens on loopback only and believes forwarded headers from the local proxy only | SEC-01, OPS-01 | `test_it_listens_on_loopback_and_believes_only_the_local_proxy` |
+| No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
+| The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
+| Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |

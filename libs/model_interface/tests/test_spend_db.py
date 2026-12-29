@@ -115,11 +115,11 @@ def spent(db: Any) -> Decimal:
 def test_the_migration_goes_up_down_and_up_again(
     db: Any, migrations: list[Any]
 ) -> None:
-    newest = migrations[-1]
-    assert "hosted_spend" in newest.name
-    db.execute(newest.down_sql)
+    # by name: a later shared migration may be newer than this one
+    spend = next(m for m in migrations if "hosted_spend" in m.name)
+    db.execute(spend.down_sql)
     assert db.execute(f"SELECT to_regprocedure('{FUNCTION}')").fetchone() == (None,)  # noqa: S608
-    db.execute(newest.up_sql)
+    db.execute(spend.up_sql)
     assert db.execute(f"SELECT to_regprocedure('{FUNCTION}')").fetchone() != (None,)  # noqa: S608
 
 

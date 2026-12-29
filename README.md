@@ -5,8 +5,28 @@ Open-source AI tools for course authoring, quality checks, grading and video, bu
 - Specification: [docs/PRD.md](docs/PRD.md)
 - New here: [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)
 - How pull requests are reviewed: [docs/REVIEW-PROCESS.md](docs/REVIEW-PROCESS.md)
-- How a release is frozen: [docs/RELEASING.md](docs/RELEASING.md); notes: [Release 2](docs/releases/r2.md), [Release 1](docs/releases/r1.md), [Release 0](docs/releases/r0.md)
+- How a release is frozen: [docs/RELEASING.md](docs/RELEASING.md); notes: [Release 3](docs/releases/r3.md), [Release 2](docs/releases/r2.md), [Release 1](docs/releases/r1.md), [Release 0](docs/releases/r0.md)
 - Rules for every contributor: [CLAUDE.md](CLAUDE.md). LearnOps never modifies Moodle or BigBlueButton.
+
+## What Release 3 is
+
+Release 3 is the **video** release, the Video service (PRD §C4). A mentor uploads a lecture recording, or a
+BigBlueButton recording is taken in, and the service makes a 720p video, captions, chapters and a slide index on the
+college's own computers. The mentor checks the draft, approves it and pastes a video snippet into a Moodle Page.
+
+| Part | What it does |
+|---|---|
+| Upload | Resumable upload of a recording, up to 4 GB |
+| Processing | Transcode, captions from speech, chapters, slide thumbnails, `lesson.json`; a summary if `FEATURE_SUMMARIES` is on |
+| Review | Edit chapter titles, approve or discard, process again. AI output stays a draft until a mentor approves it |
+| Snippet | A plain player with captions, pasted into a Moodle 5.3 Page |
+| BigBlueButton intake | Optional service that takes in published recordings |
+| Care of files | Remove and restore a lesson, retention, backup and restore, a smoke test |
+
+Partial: learners get the video and captions only, not the chapters, slides or summary (the learner player is Release
+6). Processing is slow without a GPU, and the 90-minute target was met by a small margin, on a looped recording, with a
+condensed chapters input. What was run on the lab, what was not, and the other limits are in the
+[Release 3 notes](docs/releases/r3.md). The release is **not frozen until the guide tags it** (`r3-v1.0`).
 
 ## What Release 2 is
 
@@ -46,6 +66,9 @@ of Release 1. A release is **not frozen until the guide tags it** (`r1-v1.0`).
 - For the mentor page and Studio's pages as well: Docker with Compose, PostgreSQL 16, the LTI gateway (`libs/lti`)
   and a reverse proxy with https, and a Moodle **5.3** test copy to restore a built file into. Node is only needed to
   build the pages outside Docker (`.nvmrc`).
+- For the Video service: a Linux host with Docker Compose, PostgreSQL 16, the LTI gateway, one https reverse proxy and
+  a Moodle **5.3** test copy. The chapter model alone needs 8 GiB of memory and about 4.4 GiB of downloaded weights,
+  besides the speech service.
 
 ## Install
 
@@ -153,10 +176,23 @@ Expected: the first prints "no B1 errors found" and some "Not checked" lines (ex
 
 Follow [Course Studio](modules/studio/README.md): **Install**, **Configure**, **Database** and **Run**, with [libs/db_migrate](libs/db_migrate/README.md) for the database and [libs/lti](libs/lti/README.md) for the LTI registration in Moodle (`STUDIO_APP_URL`). A mentor then launches Studio from a Moodle course; a learner launch is refused.
 
+### Video service (needs a Linux host, a database, the gateway and a Moodle test copy)
+
+Follow [Video service](modules/video/README.md#install): **Install** steps 1 to 6 (code, tables, database account,
+settings, build and start, proxy), with [libs/lti](libs/lti/README.md) for the LTI registration in Moodle. Then:
+
+1. Launch Video from a Moodle course as a mentor (a learner launch is refused).
+2. **Upload a video** with a short recording that has speech (use made-up content only), and wait for **Ready**.
+3. Open the lesson, check the captions and chapters, **Approve**, then copy the snippet into a Moodle Page.
+
+For BigBlueButton recordings see [BigBlueButton intake](modules/video/README.md#bigbluebutton-intake-fr-v-09-part).
+These install steps have **not been followed on a clean host**: the lab was set up by hand.
+
 ### Release 0 foundation
 
 ```bash
 python libs/contracts/validate_examples.py                  # contract examples against their schemas
+# The next two print nothing when they succeed; `echo $?` then shows 0
 python scripts/demos/demo_d5_course_input.py --check        # the B1 package validator on the B8.2 sample
 python scripts/demos/demo_d2_course_package_checker.py check testdata/b8-2-sample-course/package --check
 PYTHONPATH=libs python -B modules/video/demo/paths_demo.py  # media paths and lesson manifest
@@ -176,14 +212,31 @@ pip install pre-commit mypy                                    # CI installs the
 SKIP=no-commit-to-branch,gitleaks pre-commit run --all-files   # format, lint, secret check (gitleaks runs in CI)
 python -m mypy libs                                            # types for the shared libraries
 python libs/contracts/validate_examples.py                     # contract examples
-python -m pytest -q                                            # unit, contract and data-set tests
+python -m pytest -q -rs                                        # unit, contract and data-set tests; -rs says why a test was skipped
 python -m pytest -q .github/scripts/tests                     # the CI's own script tests
 pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-video-demo.txt   # known vulnerabilities
 ```
 
-Everything above must pass. A test that is skipped is reported with its reason (`-rs`); a skip is not a pass.
-The Studio database tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database; otherwise they are skipped and reported. Studio's front-end checks and its `/health` check are in the module README under **Check**.
-Security records: [Release 2](docs/release-2/security-review-studio.md), [Release 1](docs/releases/r1-security-review.md), [Release 0](docs/release-0/security-review.md).
+Everything above must pass. A skip is not a pass.
+
+**Database tests.** They run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database; otherwise they
+are skipped. With Docker, this runs them as the CI `database` job does, against a throwaway database that accepts
+connections without a password, from this computer only:
+
+```bash
+docker run -d --rm --name learnops-testdb -e POSTGRES_DB=learnops_test \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:16
+until docker exec learnops-testdb pg_isready -h 127.0.0.1 -U postgres -d learnops_test; do sleep 1; done
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/learnops_test \
+  python -m pytest -q -rs $(grep -rlE TEST_DATABASE_URL --include='test_*.py' libs modules)
+docker stop learnops-testdb                                    # removes the database and its data
+```
+
+Studio's front-end checks and its `/health` check are in the module README under **Check**.
+
+**Video service, once installed:** `curl http://127.0.0.1:8010/health` answers `"status": "ok"`, `docker compose ps`
+shows its services healthy, and the [smoke test](modules/video/README.md#smoke-test-ops-01) takes one lesson through.
+Security records: [Release 3](docs/release-3/security-review-video.md), [Release 2](docs/release-2/security-review-studio.md), [Release 1](docs/releases/r1-security-review.md), [Release 0](docs/release-0/security-review.md).
 
 ## Undo
 
@@ -195,8 +248,19 @@ Security records: [Release 2](docs/release-2/security-review-studio.md), [Releas
   tool registration on Moodle's own screens.
 - **Studio command line:** delete the file or folder you wrote with `--output`. A real `studio build` also has `studio build --undo <build id>`, which deletes the record and the stored file.
 - **Studio pages:** `docker compose stop studio-web studio-worker`. `docker compose down` keeps the volume `studio-packages`; `down -v` **deletes every package file**. `PYTHONPATH=libs python -m db_migrate down studio` undoes the newest Studio migration, and the last one **deletes every package, version and build row**: back up the database first (module README, **Database**). Remove the tool registration on Moodle's own screens and delete any test course you restored.
-- **This folder:** `deactivate; rm -rf .venv .r1-demo`, delete `.env`, and remove generated files (`__pycache__`,
-  `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, a `processed-lessons/` folder, a downloaded `*.mbz`).
+- **Video service:** follow [Undo](modules/video/README.md#undo). Removing the containers keeps the media, database and
+  weights; removing the data too **cannot be undone**, so back up first. One lesson: `python -m video.remove`, undone
+  within 30 days with `python -m video.retention --restore`.
+- **This folder:** the commands below remove the virtual environment, the downloads and the generated files. Delete
+  `.env` yourself if you made one.
+
+  ```bash
+  deactivate
+  rm -rf .venv .r1-demo processed-lessons .pytest_cache .mypy_cache .ruff_cache
+  find . -name __pycache__ -type d -prune -exec rm -rf {} +
+  rm -f testdata/b8-1-template-course/*.mbz
+  ```
+
 - `checker check` and `checker diff` only read files, so they need no undo. Never rewrite `main`.
 
 ## Where things are
@@ -209,6 +273,7 @@ Security records: [Release 2](docs/release-2/security-review-studio.md), [Releas
 | Traceability | `docs/traceability.md` |
 | Contracts | `contracts/*.schema.json`, `contracts/*.md`, `contracts/examples/` |
 | Test data | `testdata/README.md` (large files by download script) |
+| Release 3 notes, security record and demo script | `docs/releases/r3.md`, `docs/release-3/security-review-video.md`, `docs/demos/video-release-3.md` |
 | Release 2 notes and security record | `docs/releases/r2.md`, `docs/release-2/security-review-studio.md` |
 | Release 1 notes and security record | `docs/releases/r1.md`, `docs/releases/r1-security-review.md` |
 | Release 0 notes and records | `docs/releases/r0.md`, `docs/release-0/` |

@@ -1,7 +1,10 @@
 # Release 3: Video security items (PRD §A13) and dependency scan (§D2 item 6)
 
 **Status: prepared by the Video owner (Student 4) for review. Not a guide approval.** Rewritten 24 December 2026 against
-`main` `c1aa83e5`; it replaces the text of 14 and 15 December. Repeat it on the release tree if `main` changes before the tag.
+`main` `c1aa83e5`; it replaces the text of 14 and 15 December. Checked again on 28 December against `main` `e1ec8e16`: the
+Video changes since are the chapters step reading the length of `720p.mp4` (with the same ffprobe input limits as the other
+steps), the default chapters budget, and page text and styles; no route, upload check, session or log field changed. The
+scan in section 3 is from that commit.
 
 "Met (read)" means there is code, usually with a test, on `main`. "Run" means it was also seen on the lab.
 
@@ -13,13 +16,13 @@
 | SEC-02 Authorisation per request | Met (read): role and course come from the gateway session; another course's lesson is "not found"; uploads are checked before each request reaches `tusd` | `tests/status`, `tests/review`, `tests/lessons`, `tests/uploads/test_upload_auth_route.py` | — |
 | SEC-03 Moodle service token | Video calls no Moodle web service | No use of `libs/moodle_ws` in `modules/video/video` | — |
 | SEC-04 Untrusted learner code | Not applicable (Grading) | — | — |
-| SEC-05 Uploads: size | Met (read): at most 4 GB, in the upload check and in `tusd -max-size`; a deferred size is refused | `tests/uploads` | A 700 MB upload through a 100 MB proxy was not run |
+| SEC-05 Uploads: size | Met (read): at most 4 GB, in the upload check and in `tusd -max-size`; a deferred size is refused. Run (lab, 28 December): 700 MB through a 100 MB limit, with one reload | `tests/uploads`; release notes | — |
 | SEC-05 Uploads: type | Met (read): first bytes checked, then ffprobe over the whole file; every ffmpeg call allows only the `file` protocol and MP4, MOV, Matroska and WebM | `tests/uploads/test_upload_checks.py`, `tests/transcode/test_input_limits.py` | The Matroska byte check is a first filter only |
 | SEC-05 Not served before processing | Run (lab, 22 December): only `courses/` files of type mp4, jpg, png and vtt are served; `raw/` and `tus/` answer 404 | Proxy configuration on the lab | The proxy is not part of the repository |
 | SEC-05 Virus scanning | **Not done.** Written down (#591): only mentors and administrators are trusted to upload | Video README, `docs/data-map.md` | For the guide to accept at the gate |
 | SEC-06 No extra personal data | Met (read): the pseudonymous LTI `sub`, issuer and course id | `docs/data-map.md`; the log field allow-list | Lectures hold voices and faces: test recordings only |
 | SEC-07 Data sent to a model | The lab uses the `local` providers, so no audio or transcript left the lab | `docs/data-map.md`; decisions 0011, 0031, 0032 | A hosted provider is not approved for real recordings |
-| SEC-08 Dependencies scanned | Met on `c1aa83e5` | Section 3 | Repeat on the release tree |
+| SEC-08 Dependencies scanned | Met on `e1ec8e16` | Section 3 | — |
 | SEC-09 CSRF and Origin | Met (read): every state-changing route checks the header and the Origin, each with a refusal test | `tests/lessons`, `tests/review`, `tests/status`, `tests/uploads` | — |
 | SEC-09 Session cookie | Set by the gateway: `__Host-`, `Secure; HttpOnly; SameSite=Lax` | `libs/lti` (read) | — |
 
@@ -48,14 +51,15 @@ ports are published on localhost only.
 
 ## 3. Dependency and secret scan
 
-From the CI run of `main` `c1aa83e5` (24 December 2026, workflow `ci`):
+From the CI run of `main` `e1ec8e16` (28 December 2026, workflow `ci`,
+[run](https://github.com/narenccode/learnops/actions/runs/52280425802)):
 
 | Check | Result |
 |---|---|
 | `pip-audit` on the pinned Python requirements | No known vulnerabilities found |
 | Video pages: lock file install, `npm audit --audit-level=critical` | 0 vulnerabilities |
-| `gitleaks` over the whole history | 772 commits scanned, no leaks found |
-| Open Dependabot alerts (GitHub API, 24 December) | 0 |
+| `gitleaks` over the whole history | 792 commits scanned, no leaks found |
+| Open Dependabot alerts (GitHub API, 28 December) | 0 |
 
 **Not scanned:** the base container images, PostgreSQL, `tusd`, the speech and model images, and the pinned ffmpeg build
 (LGPL, decision 0026; not decided for real learners).

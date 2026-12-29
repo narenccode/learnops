@@ -5,7 +5,7 @@ are in `docs/releases/`.
 
 ## Release 3 (in preparation; not tagged or accepted) — Video
 
-Updated 22 December 2026 after the lab runs. Contents, measured results and every open point are in
+Updated 28 December 2026 after the lab runs. Contents, measured results and every open point are in
 `docs/releases/r3.md`; only the guide freezes and tags (PRD D2).
 
 ### Added
@@ -23,9 +23,10 @@ Updated 22 December 2026 after the lab runs. Contents, measured results and ever
 
 ### Known limitations
 
-See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met once (25 min 54 s) and
-only with the condensed chapters input at a budget of 4000 (merged, but the default budget is 20,000 and took 44 minutes); caption word error rate is not measured;
-the BigBlueButton course link is now written by the gateway (#592, live on the lab), but the intake has not yet been checked end to end with a row the gateway wrote (the one lab check used a hand-made row); learners do not see the AI summary,
+See `docs/releases/r3.md`. The main ones: the 30-minute target for a 90-minute recording was met twice (25 min 54 s and 29 min 25 s),
+only with the condensed chapters input at a budget of 4000 (now the default; a budget of 20,000 took 44 minutes), both on a
+looped recording already at 720p, with upload time not counted and chapter quality not yet evaluated; the caption word error rate (16.66 % on the first run, decision 0035) has no target yet;
+the BigBlueButton course link is now written by the gateway (#592, live on the lab), and the intake passed end to end with it on 28 December, with a short test meeting only (no real class recording); learners do not see the AI summary,
 chapters or slides until the learner player (Release 6); media signing is off and uploads are not scanned for viruses.
 
 ### Upgrade steps
@@ -52,13 +53,15 @@ First release of this module: apply the migrations in `modules/video/migrations`
 - The Studio front-end checks in CI.
 - Import of a Moodle backup runs in the worker through a queue, with `POST /api/imports` answering 202 and a page that polls.
 - Studio runs on the lab tools server behind the gateway. `/app` without the slash redirects to a relative `app/`, so a
-  path prefix and https are kept (#590: merged, **not yet deployed on the lab**; a temporary nginx line stands in).
+  path prefix and https are kept (#590: deployed on the lab on 28 December; the temporary nginx line was removed).
 
 ### Known limitations
 
 See `docs/releases/r2.md`: activities cannot be added or removed, a changed order is not saved, there is no
 autosave, `sections-only` is not offered by the worker, the routes or `studio build`, and G-1 was measured once
-(about 2 minutes, by the checker owner, for a ready-made package).
+(about 2 minutes, by the checker owner, for a ready-made package). The guide waived these on 28 December 2026 (issue 112),
+each with its end: FR-S-01 in a later release, FR-S-07 and FR-S-11 when design test row 500 passes, G-1 when the full
+15-minute workflow is measured on the deployed Studio.
 
 ## Release 1 (in preparation; not tagged or accepted)
 
