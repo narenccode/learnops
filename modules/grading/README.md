@@ -1219,6 +1219,21 @@ sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can
 sudo learnops-workvolume delete <job-id>                    # undo of create
 ```
 
+### The reaper and `--check`
+
+Run on the sandbox host, with the settings in `.env.example`:
+
+```bash
+python -m grading.sandbox --dry-run   # list what would be removed
+python -m grading.sandbox             # remove expired sandbox containers and volumes, once
+python -m grading.sandbox --check     # image digests and network probes; runs no learner code
+```
+
+With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the helper, so its capped
+folder goes too. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
+check job runs again when its lease ends. Nothing runs the reaper periodically yet. `--check` cannot see
+the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists.
+
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due

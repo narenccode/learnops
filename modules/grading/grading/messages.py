@@ -894,3 +894,26 @@ CHECK_COURSE_CHECKS_MISSING: Final = (
 CHECK_COMMAND_NOT_CONFIGURED: Final = (
     "The command {name} is not in this course's check configuration, so it was not run."
 )
+
+# -- python -m grading.sandbox --
+
+SANDBOX_HELP = (
+    "Remove what finished or dead sandbox jobs left behind, or check the sandbox host."
+)
+SANDBOX_BOTH_MODES = "Use --dry-run or --check, not both."
+SANDBOX_BAD_SETTING = (
+    "{name} is missing or wrong. Set it as in .env.example and run again."
+)
+SANDBOX_NO_DOCKER = (
+    "Docker cannot be reached. Start it, or run this on the sandbox host."
+)
+SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
+SANDBOX_REMOVED = "removed {kind} {name}"
+SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
+SANDBOX_NOTHING = "Nothing to remove."
+SANDBOX_PASS = "pass  {what}"
+SANDBOX_FAIL = "FAIL  {what}"
+SANDBOX_NOT_CHECKED = (
+    "not checked: DNS queries dropped on the host, firewall rules, outbound DNS rules "
+    "and whether the reaper is running. Check these on the sandbox host."
+)
