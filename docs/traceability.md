@@ -4501,3 +4501,11 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 |---|---|---|
 | Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
 | An empty list is allowed (every question dropped); markup stays text; the input is not changed | design 15.5, 15.7 | `test_an_empty_list_is_allowed_and_means_every_question_was_dropped`, `test_markup_is_kept_as_text_because_every_place_that_shows_it_escapes_it`, `test_the_input_is_not_changed` |
+
+## FR-V-14 checkpoint repository (part), Release 5
+
+The SQL the drafting command will use (`modules/video/video/checkpoints/repository.py`, design 15.4), tested on PostgreSQL 16 (skipped without `TEST_DATABASE_URL`). No command, job, route or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The SQL finds an approved lesson, saves and replaces a draft, never replaces an approved row, audits without lesson text, removes the rows; the lesson is checked again under a lock when saving, and only drafts can be written | OPS-06, design 15.4 | `test_an_approved_ready_lesson_is_found_and_others_are_not`, `test_a_draft_is_saved_and_read_back`, `test_an_approved_row_is_never_replaced`, `test_a_save_writes_one_audit_entry_without_lesson_text`, `test_remove_deletes_every_row_of_the_lesson_and_counts_them`, `test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written`, `test_save_draft_takes_no_state_so_only_drafts_can_be_written` |
