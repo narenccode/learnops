@@ -4298,6 +4298,18 @@ Unit tests with faked commands. The caps were checked by hand on Linux; **T29 is
 |---|---|
 | Only a job id and a bounded size; nothing left behind; a volume in use is kept | `modules/grading/tests/test_sandbox_work_volume.py`: all tests |
 
+## Grading: sandbox reaper and `--check` (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Unit tests with a faked Engine. **T31 is not run.**
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_reaper.py` |
+|---|---|
+| `--check`: a probe that never ends fails and is removed; probes carry the sandbox label; images are named as `digests.txt` names them | `test_a_probe_that_connects_or_never_ends_fails_the_check`, `test_the_images_it_looks_for_are_named_as_the_approved_list_names_them` |
+| Only old, labelled, unused things are removed; dry run; failures reported | `test_only_old_unused_labelled_things_are_removed`, `test_dry_run_removes_nothing`, `test_something_that_stays_is_reported`, `test_wrong_use_stops_before_docker`, `test_no_docker_is_said_plainly` |
+| `--check` fails closed on images and network probes | `test_check_passes_only_when_every_probe_is_blocked`, `test_a_probe_that_connects_fails_the_check`, `test_an_image_that_is_not_listed_fails_the_check` |
+| The reaper deletes a job volume through the helper, then prunes old folders Docker no longer knows | `test_a_job_volume_is_deleted_through_the_helper`, `test_old_folders_docker_no_longer_knows_are_pruned`, `test_a_folder_the_helper_could_not_delete_is_reported_and_retried` |
+| Without the helper the reaper says the folders were not checked and exits 1 | `test_without_the_helper_the_host_is_not_reported_clean` |
+| A container removed while being listed is not an error | `test_a_container_that_vanishes_while_listed_is_not_an_error` |
 ## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
 
 | Requirement | Tests |
@@ -4493,13 +4505,21 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
 
+## FR-V-14 checkpoint question checks (part), Release 5
+
+`modules/video/video/checkpoints/questions.py` (design 15.5): the checks on questions a mentor edited, before they are saved. No route calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
+| An empty list is allowed (every question dropped); markup stays text; the input is not changed | design 15.5, 15.7 | `test_an_empty_list_is_allowed_and_means_every_question_was_dropped`, `test_markup_is_kept_as_text_because_every_place_that_shows_it_escapes_it`, `test_the_input_is_not_changed` |
+
 ## FR-V-14 checkpoint review routes (part): read, edit and approve, Release 5
 
 `GET /lessons/{id}/checkpoints`, `PATCH /lessons/{id}/checkpoints/{chapter}` and `POST /lessons/{id}/checkpoints/approve` (design 15.5), on only when `FEATURE_CHECKPOINTS=true`. The draft and download routes, the command and the page are later pull requests, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
 
 | What is checked | PRD | Test |
 |---|---|---|
-| Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
 | Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
 | The routes are not there when the feature is off | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
 | A draft is never in `cues.json`; approving one chapter or all writes only approved chapters' cues, with the title in `chapters.json` now, valid against B6 and within the video length | C-09, B6.2, design 15.4 | `test_a_draft_is_never_in_cues_json`, `test_approving_one_chapter_writes_only_its_cue_with_the_current_title`, `test_approving_all_drafts_writes_every_cue_in_time_order`, `test_a_cue_that_cannot_be_valid_rolls_the_approval_back` |
