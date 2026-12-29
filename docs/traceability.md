@@ -4405,6 +4405,23 @@ Tested with a fake container runtime; **no container was run** and T27 to T57 ar
 | Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
 | Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
 
+## FR-V-14 checkpoint download (part): the zip of `.h5p` files and the `course.yaml` fragment, Release 5
+
+Pure code in `modules/video/video/checkpoints/download.py` (design 15.5, 15.6). No route calls it yet, so
+FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds one `.h5p` file per approved chapter under `checkpoints/` and the fragment, nothing else, with relative names only | B7, C-08 | `test_the_zip_holds_one_h5p_file_per_chapter_and_the_fragment`, `test_nothing_in_the_zip_is_outside_the_checkpoints_folder_except_the_fragment`, `test_no_url_and_no_full_path_is_written` |
+| Each file is a question set with the chapter's questions, titled `Check: <chapter title>` | B7, FR-V-14 | `test_each_h5p_file_is_a_question_set_with_its_questions`, `test_the_activity_title_is_check_and_the_chapter_title` |
+| Every entry is an ungraded `h5p` activity that names its file and is valid against the B1 activity schema | B1.2, B7 R1 | `test_every_entry_is_an_ungraded_h5p_activity_that_names_its_file`, `test_every_entry_is_valid_against_the_b1_activity_schema` |
+| Entries are in chapter order and the fragment says where they go (directly after the Page that embeds the video) | B7 decision 11 | `test_the_entries_are_in_chapter_order_whatever_the_order_given`, `test_the_fragment_says_where_the_activities_go` |
+| A title with YAML characters comes back the same; model text with markup is never written as markup | SEC-05, design 15.7 | `test_a_title_with_yaml_characters_comes_back_the_same`, `test_model_text_with_markup_is_not_written_as_markup` |
+| Nothing approved, a repeated chapter or idnumber, a bad idnumber, no usable title or no questions builds nothing; messages hold no title | UI-05, C-09 | `test_nothing_approved_gives_no_download`, `test_the_same_chapter_or_idnumber_twice_is_refused`, `test_an_idnumber_that_breaks_the_rule_is_refused`, `test_a_chapter_without_a_usable_title_is_refused`, `test_a_refusal_builds_nothing_and_never_holds_a_title` |
+| The same chapters always give the same bytes | B7 R5 | `test_the_same_chapters_give_the_same_bytes` |
+| The image holds `libs/h5p` | OPS-02 | `test_every_shared_library_the_module_imports_is_in_the_image` |
+| A chapter number outside 1 to 99, or an idnumber that does not end in its own chapter's two digits, builds nothing | B6.1, design 15.3 | `test_a_supplied_chapter_number_must_be_a_whole_number_from_1_to_99`, `test_chapter_2_with_an_idnumber_that_ends_in_another_chapter_is_refused`, `test_a_mismatch_builds_nothing_even_when_other_chapters_are_fine` |
+
 ## FR-V-14 checkpoint storage (part): migration `0006_checkpoint`, Release 5
 
 The table that holds drafted checkpoint questions (design section 15.4). Nothing reads or writes it yet,
