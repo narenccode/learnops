@@ -4376,3 +4376,15 @@ Bloom level: Create.
 | Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
+
+## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
+
+Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
+|---|---|
+| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
+| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
+| An unconfirmed cleanup submits nothing | `test_an_unconfirmed_cleanup_submits_nothing` |
+| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
+| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
