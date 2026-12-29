@@ -889,7 +889,14 @@ CHECK_UNKNOWN: Final = "The check {name} is not one this step knows, so it was n
 CHECK_NO_REPO_EVIDENCE: Final = "No usable repository link was found in the submission ({reason}), so this check was not run."
 CHECK_URL_NOT_ALLOWED: Final = "The repository link is not a plain https link, so it was not cloned and this check was not run."
 CHECK_COURSE_CHECKS_MISSING: Final = (
-    "This course has no check configuration, so this check was not run."
+    "This course has no usable check configuration, so this check was not run. "
+    "Ask the operator to add or fix the course's check file."
+)
+CHECK_CONFIG_NOT_A_FILE: Final = (
+    "it is not a plain file (a link or a folder is not read); put the file itself there"
+)
+CHECK_CONFIG_UNREADABLE: Final = (
+    "the file cannot be read; check that the user running Grading may read it"
 )
 CHECK_COMMAND_NOT_CONFIGURED: Final = (
     "The command {name} is not in this course's check configuration, so it was not run."

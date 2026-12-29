@@ -1262,6 +1262,12 @@ With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's chec
 run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
 at once, and only `word_count` can pass. To undo, set it back to `false`.
 
+The file is read as a plain file only: a link or a folder in its place is refused, a file over 64 KiB is refused
+without being opened, and text that is not UTF-8 is refused. No file is normal (a course need not have one); any other
+refusal, and a file the parser rejects, is logged as `check_config_unusable` with what to fix (the field and what is
+allowed, never a value from the file). In every case the course's `command:` checks are stored as not run, and the
+mentor is told the course has no *usable* check configuration and to ask the operator to add or fix the file.
+
 The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
 review sign-offs and the guide's final gate decision** (design 5.3).
 

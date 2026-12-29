@@ -4551,3 +4551,18 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
 | A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
 | The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
+
+## FR-G-02 (part): the check config reader refuses links and big files, and says why (design 4.3(c), Q33)
+
+`SandboxChecks.config()` (#678) read any file at the course's path, followed links, read a whole oversize file before the parser
+cut it, and logged only a generic warning, so a broken file looked the same as no file. Now a link or a folder is refused, an
+oversize file is not opened, a file that is not UTF-8 is refused, and the log names the field to fix without a value from the file.
+No file is no longer a warning. The evidence text a mentor sees says the course has no *usable* check configuration. Course names
+are handled as before (`T&amp;1` still finds `T&1.yaml`). Tests in `modules/grading/tests/test_check_jobs.py`. Demo step: none yet.
+Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A link, a folder and an oversize file are refused; an oversize file is never opened | SEC-04, FR-G-02 | `test_a_link_is_not_followed`, `test_a_folder_in_place_of_the_file_is_refused`, `test_a_file_over_the_limit_is_refused_and_the_log_says_so`, `test_a_file_over_the_limit_is_not_even_opened` |
+| A file that is not UTF-8 is refused; a broken file is logged with its field and never a value | SEC-04, C-09 | `test_a_file_that_is_not_utf8_is_refused_and_the_log_says_so`, `test_a_broken_file_is_logged_with_the_field_to_fix_and_never_a_value` |
+| No file is not a warning; the mentor's text says "usable" and names the operator | UI-05 | `test_a_course_without_a_file_is_not_a_warning`, `test_the_mentor_is_told_the_check_file_may_be_unusable_not_only_missing` |
