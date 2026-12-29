@@ -9,6 +9,7 @@ import json
 import time
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -121,7 +122,9 @@ class FakeBackend:
         self.calls.append("isolated")
         return self.no_network
 
-    def run(self, job_id: str, argv: Sequence[str], *, timeout_s: float) -> ExecResult:
+    def run(
+        self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
+    ) -> ExecResult:
         if "grading.sandbox.file_check_helper" in argv:
             self.calls.append("helper")
             return ExecResult(1, HELPER_OUTPUT)
@@ -171,10 +174,13 @@ def test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass() -> None:
         "isolated",
         "helper",
         "fingerprint",
+        "isolated",
         "command",
         "kill",
+        "isolated",
         "command",
         "kill",
+        "isolated",
         "destroy",
     ]
     assert database.submitted
@@ -220,6 +226,7 @@ def test_a_failed_step_runs_no_learner_code_and_still_cleans_up(
         (ExecResult(0, out_of_memory=True), "memory_limit"),
         (ExecResult(0, pids_limit=True), "pids_limit"),
         (ExecResult(0, disk_full=True), "disk_limit"),
+        (ExecResult(0, limits_unknown=True), "limits_unknown"),
     ],
 )
 def test_a_limit_beats_exit_code_zero(done: ExecResult, reason: str) -> None:
@@ -293,6 +300,19 @@ def test_a_runtime_failure_submits_nothing_and_cleans_up() -> None:
     assert database.submitted is None and backend.calls[-1] == "destroy"
 
 
+def test_isolation_lost_after_a_restart_stops_the_later_commands() -> None:
+    class Changed(FakeBackend):
+        def isolated(self, job_id: str) -> bool:
+            return "kill" not in self.calls
+
+    backend = Changed()
+    results = _run(backend)
+
+    assert results["1.5"] == ("pass", None)
+    assert results["1.6"] == ("error", "sandbox_isolation_failed")
+    assert backend.calls.count("command") == 1 and backend.calls[-1] == "destroy"
+
+
 def test_an_unconfirmed_cleanup_submits_nothing() -> None:
     """The job stays claimed until its lease runs out, then it is tried again."""
     database, backend = FakeDatabase(), FakeBackend(destroyed=False)
@@ -313,11 +333,47 @@ def test_the_fixed_helpers_run_in_isolated_mode() -> None:
 
     class Recording(FakeBackend):
         def run(
-            self, job_id: str, argv: Sequence[str], *, timeout_s: float
+            self,
+            job_id: str,
+            argv: Sequence[str],
+            *,
+            timeout_s: float,
+            data: bool = False,
         ) -> ExecResult:
             seen.append(list(argv))
+            assert data == any(w.startswith("grading.sandbox.") for w in argv)
             return super().run(job_id, argv, timeout_s=timeout_s)
 
     _run(Recording())
     helpers = [a for a in seen if any(w.startswith("grading.sandbox.") for w in a)]
     assert len(helpers) == 2 and all(a[:3] == ["python", "-I", "-m"] for a in helpers)
+
+
+@pytest.mark.parametrize(
+    ("flag", "reason"),
+    [
+        ("out_of_memory", "memory_limit"),
+        ("pids_limit", "pids_limit"),
+        ("disk_full", "disk_limit"),
+    ],
+)
+def test_a_helper_that_reached_a_limit_is_not_believed(flag: str, reason: str) -> None:
+    class Limited(FakeBackend):
+        def run(
+            self,
+            job_id: str,
+            argv: Sequence[str],
+            *,
+            timeout_s: float,
+            data: bool = False,
+        ) -> ExecResult:
+            done = super().run(job_id, argv, timeout_s=timeout_s, data=data)
+            return replace(done, **{flag: True}) if data else done
+
+    database = FakeDatabase()
+    results = _run(Limited(), database)
+
+    assert results["1.2"] == results["1.3"] == ("error", reason)
+    assert database.submitted
+    assert database.submitted[2] is None
+    assert database.submitted[3]["status"] == "not_checked"

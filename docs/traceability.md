@@ -4275,6 +4275,26 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 | Base pinned by the listed digest; only the two helpers and what they import, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_two_helpers_and_what_they_import_are_copied_in`, `test_every_helper_the_worker_runs_is_in_the_image`, `test_nothing_is_installed` |
 | Helpers cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
 
+## Grading: sandbox Docker runner (FR-G-02 in part, SEC-04; design 9.2.2 to 9.2.4)
+
+Unit tests with a faked Engine. **T27 to T31 and T43 to T57 are not run.**
+
+**Acceptance boundary:** this is not accepted as a complete backend and nothing starts it. The size-capped
+work volume (Q59) is a separate pull request that must merge before the `grading sandbox` command. The
+kill-and-restart behaviour was checked on the sandbox VM by script on 29 December 2026
+([#112 comment](https://github.com/narenccode/learnops/issues/112#issuecomment-8176899656)), not by this worker; it
+counts after Shraddha's re-review of the design text (Q64).
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_docker_backend.py` |
+|---|---|
+| Kill-and-restart (design 9.2.2 step 6, guide 29 December 2026): inspection repeated after a restart, run stopped if it fails | `test_changed_settings_are_not_isolated`, `test_isolation_lost_after_a_restart_stops_the_later_commands` (`test_sandbox_runner.py`) |
+| Partial creation and cleanup errors fail closed | `test_a_container_that_was_created_but_did_not_start_is_still_removed`, `test_a_container_that_cannot_be_removed_keeps_the_volume_and_blocks_reuse`, `test_a_volume_that_cannot_be_deleted_is_not_reported_as_gone` |
+| Limit evidence is never lost or assumed: helper flags, unreadable counters, restart, unexpected kill | `test_limits_are_read_from_the_host_and_unknown_is_not_zero`, `test_limit_evidence_is_read_before_a_timeout_restarts_the_container`, `test_a_kill_we_did_not_send_counts_as_out_of_memory`, `test_a_helper_that_reached_a_limit_is_not_believed` (`test_sandbox_runner.py`) |
+| User, mounts, IPC, devices, ulimits and memory are part of the inspection | `test_an_unexpected_user_mount_or_limit_is_not_isolated` |
+| A fixed helper's answer is not cut like a command's log and holds no error text | `test_a_helpers_answer_is_not_cut_and_holds_no_error_text` |
+| Container settings; network only for the preparation container; images pinned by digest | `test_both_containers_are_locked_down_and_only_the_first_has_a_network`, `test_an_image_without_a_digest_is_refused` |
+| Isolation checked from the host; limits and failures never become a pass; full cleanup | `test_a_network_or_a_probe_that_connects_is_not_isolated`, `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_a_timeout_stops_the_container_and_reports_it`, `test_a_missing_exit_code_is_a_runtime_failure`, `test_a_process_that_outlives_the_restart_is_reported`, `test_destroy_is_true_only_when_everything_is_gone` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
