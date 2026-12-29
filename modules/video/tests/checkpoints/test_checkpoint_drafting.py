@@ -456,3 +456,127 @@ def test_a_model_setting_error_on_a_chapter_is_recorded_and_the_rest_are_tried(
     assert len(calls) == 2 and [r["chapter"] for r in repo.rows] == [2]
     out = capsys.readouterr()
     assert "PRIVATE-SETTING-DETAIL" not in out.out + out.err
+
+
+SECRET_TITLE = "PRIVATE-CHAPTER-TITLE"
+
+
+def test_a_model_error_at_the_top_level_shows_only_its_type(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from video.checkpoints import drafting
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise ProviderUnavailable("PRIVATE-PROVIDER-DETAIL")
+
+    monkeypatch.setattr(drafting, "draft_lesson", boom)
+    assert run(store, FakeRepo()) == 2
+    shown = capsys.readouterr()
+    assert "PRIVATE-PROVIDER-DETAIL" not in shown.out + shown.err
+    assert "ProviderUnavailable" in shown.err
+
+
+def test_a_model_setting_error_at_the_top_level_shows_only_its_type(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from video.checkpoints import drafting
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise ModelConfigError("PRIVATE-SETTING-DETAIL")
+
+    monkeypatch.setattr(drafting, "draft_lesson", boom)
+    assert run(store, FakeRepo()) == 2
+    shown = capsys.readouterr()
+    assert "PRIVATE-SETTING-DETAIL" not in shown.out + shown.err
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"not json PRIVATE-CHAPTER-TITLE",
+        json.dumps([{"start": 9, "end": 5, "title": SECRET_TITLE}]).encode(),
+        json.dumps({"title": SECRET_TITLE}).encode(),
+    ],
+)
+def test_a_broken_chapters_file_is_refused_without_quoting_it_or_its_path(
+    store: LocalStore, capsys: pytest.CaptureFixture[str], content: bytes
+) -> None:
+    store.put_bytes(f"{FOLDER}/chapters.json", content)
+    assert run(store, FakeRepo()) == 2
+    shown = capsys.readouterr()
+    assert "PRIVATE-CHAPTER-TITLE" not in shown.out + shown.err
+    assert FOLDER not in shown.out + shown.err
+
+
+def test_a_missing_chapters_file_message_does_not_repeat_the_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty = LocalStore(tmp_path / "empty")
+    assert run(empty, FakeRepo()) == 2
+    shown = capsys.readouterr()
+    assert FOLDER not in shown.out + shown.err and "chapters.json" in shown.err
+
+
+def _config(tmp_path: Path, text: str) -> str:
+    path = tmp_path / "c.yaml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_the_command_line_can_turn_off_what_the_config_turned_on(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    repo = FakeRepo()
+    repo.rows = [{"revision": 1, "chapter": 1, "state": "draft"}]
+    config = _config(tmp_path, "remove: true\n")
+    assert run(store, repo, "--config", config, "--no-remove", "--check") == 1
+    assert repo.rows != [] and repo.removed == 0
+
+
+def test_the_command_line_can_turn_on_what_the_config_turned_off(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    repo = FakeRepo()
+    repo.rows = [{"revision": 1, "chapter": 1, "state": "draft"}]
+    config = _config(tmp_path, "remove: false\n")
+    assert run(store, repo, "--config", config, "--remove") == 0
+    assert repo.rows == [] and repo.removed == 1
+
+
+def test_the_command_line_can_turn_off_a_dry_run_from_the_config(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    repo = FakeRepo()
+    answers({"questions": [item()]}, {"questions": [item()]})
+    config = _config(tmp_path, "dry-run: true\n")
+    assert run(store, repo, "--config", config, "--no-dry-run") == 0
+    assert [r["chapter"] for r in repo.rows] == [1, 2]
+
+
+def test_a_dry_run_remove_from_the_config_deletes_nothing_unless_the_command_line_says_so(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    repo = FakeRepo()
+    repo.rows = [{"revision": 1, "chapter": 1, "state": "draft"}]
+    config = _config(tmp_path, "remove: true\ndry-run: true\n")
+    assert run(store, repo, "--config", config) == 0
+    assert repo.rows != [] and repo.removed == 0
+    assert run(store, repo, "--config", config, "--no-dry-run") == 0
+    assert repo.rows == [] and repo.removed == 1
+
+
+def test_the_dry_run_names_the_revision_it_would_use(
+    store: LocalStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = FakeRepo()
+    repo.rows = [
+        {"revision": 1, "chapter": 1, "state": "stale"},
+        {"revision": 1, "chapter": 2, "state": "stale"},
+    ]
+    assert run(store, repo, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "revision 2" in out and "the current" not in out

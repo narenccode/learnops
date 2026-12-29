@@ -50,13 +50,22 @@ def _parser() -> _Parser:
     parser.add_argument("lesson", nargs="?", help="courses/<course>/<module>/<lesson>")
     parser.add_argument("--chapter", help="draft only this chapter (a number)")
     parser.add_argument(
-        "--dry-run", action="store_true", help="show the plan, change nothing"
+        "--dry-run",
+        action=argparse.BooleanOptionalAction,
+        default=None,  # None = not given, so the --config value applies
+        help="show the plan, change nothing (--no-dry-run turns off what --config turned on)",
     )
     parser.add_argument(
-        "--check", action="store_true", help="say which chapters have questions"
+        "--check",
+        action=argparse.BooleanOptionalAction,
+        default=None,  # None = not given, so the --config value applies
+        help="say which chapters have questions (--no-check turns off what --config turned on)",
     )
     parser.add_argument(
-        "--remove", action="store_true", help="undo: delete the lesson's checkpoints"
+        "--remove",
+        action=argparse.BooleanOptionalAction,
+        default=None,  # None = not given, so the --config value applies
+        help="undo: delete the lesson's checkpoints (--no-remove turns off what --config turned on)",
     )
     parser.add_argument("--config", type=Path, help="YAML file of these options")
     return parser
@@ -77,6 +86,11 @@ def _read_config(path: Path) -> dict[str, Any]:
         if wanted is int and isinstance(value, bool):
             raise _Refused(messages.CONFIG_FAILED)
     return loaded
+
+
+def _flag(given: bool | None, config: Mapping[str, Any], key: str) -> bool:
+    """The command line wins, also when it says false; the config file only fills what was not given."""
+    return given if given is not None else bool(config.get(key))
 
 
 def _chapter_number(value: object) -> int | None:
@@ -103,12 +117,14 @@ def _repository(env: Mapping[str, str], connect: Callable[[str], Any]) -> Any:
     return PostgresRepository(connect(url))
 
 
-def _plan(env: Mapping[str, str], chapters: list[drafting.Chapter], kept: int) -> int:
+def _plan(
+    env: Mapping[str, str], chapters: list[drafting.Chapter], kept: int, revision: int
+) -> int:
     print(
         messages.DRY_RUN.format(
             count=len(chapters),
             questions=step.question_count(env),
-            revision="the current",
+            revision=revision,
             kept=kept,
         )
     )
@@ -150,9 +166,9 @@ def main(
         chapter_option = (
             options.chapter if options.chapter is not None else config.get("chapter")
         )
-        dry_run = options.dry_run or bool(config.get("dry-run"))
-        check = options.check or bool(config.get("check"))
-        remove = options.remove or bool(config.get("remove"))
+        dry_run = _flag(options.dry_run, config, "dry-run")
+        check = _flag(options.check, config, "check")
+        remove = _flag(options.remove, config, "remove")
         if check and remove:
             raise _Refused(messages.CONFLICT)
         if not drafting.enabled(env):
@@ -182,8 +198,11 @@ def main(
         if check:
             return _check(chapters, rows)
         if dry_run:
-            kept = drafting.approved_in(rows, drafting.revision_for(rows))
-            return _plan(env, chosen, len([c for c in chosen if c.number in kept]))
+            revision = drafting.revision_for(rows)
+            kept = drafting.approved_in(rows, revision)
+            return _plan(
+                env, chosen, len([c for c in chosen if c.number in kept]), revision
+            )
         # The call is logged to shared.model_calls (PRD B5.3); without a logger no model is called.
         with model_calls_logged(env, connect, enabled=log_calls):
             outcome = drafting.draft_lesson(
@@ -203,9 +222,9 @@ def main(
         # The error's text can hold paths or bucket details, so it is not shown.
         print(messages.STORE_FAILED, file=sys.stderr)
     except (ModelError, ModelConfigError) as error:
+        # Only the type: the error's text can hold addresses, keys or parts of the request.
         print(
-            f"The model could not be used ({type(error).__name__}): {error}",
-            file=sys.stderr,
+            messages.MODEL_FAILED_RUN.format(kind=type(error).__name__), file=sys.stderr
         )
     except Exception as error:  # noqa: BLE001 - a crash would exit 1, which means "--check found problems"
         print(messages.FAILED.format(kind=type(error).__name__), file=sys.stderr)

@@ -88,18 +88,14 @@ def read_chapters(store: MediaStore, folder: str) -> list[Chapter]:
     try:
         document = json.loads(store.read_bytes(key))
     except NotFoundError:
-        raise DraftError(messages.NO_CHAPTERS_FILE.format(key=key)) from None
+        raise DraftError(messages.NO_CHAPTERS_FILE) from None
     except StorageError:
         raise DraftError(messages.STORE_FAILED) from None
     except ValueError:
-        raise DraftError(
-            messages.BAD_CHAPTERS_FILE.format(key=key, detail="not JSON")
-        ) from None
+        raise DraftError(messages.BAD_CHAPTERS_FILE) from None
     issues = chapters_step.chapter_issues(document, None)
     if issues:
-        raise DraftError(
-            messages.BAD_CHAPTERS_FILE.format(key=key, detail=issues[0].message)
-        )
+        raise DraftError(messages.BAD_CHAPTERS_FILE)
     ordered = sorted(document, key=lambda item: (item["start"], item["end"]))
     if len(ordered) > MAX_PATH_NUMBER:
         raise DraftError(messages.TOO_MANY.format(count=len(ordered)))

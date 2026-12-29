@@ -371,6 +371,8 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 - **`--dry-run`** shows the plan and calls no model. **`--check`** says which chapters have no questions or
   are stale (exit 1), and changes nothing. **`--remove`** is the undo: it deletes the lesson's checkpoint rows
   (with `--dry-run` it only counts them); it needs only that the lesson exists, so it still works after the lesson stopped being approved, and it does not read the media store; activities already added to Moodle are removed there by hand.
+- **`--config FILE`:** a YAML file with the keys `lesson`, `chapter`, `dry-run`, `check` and `remove`. The command line wins, also when it turns an option off: `--no-dry-run`, `--no-check` and `--no-remove` override a `true` in the file.
+- **Errors:** every message says what happened and what to do and holds no lesson text, chapter title, folder name or raw error text; a model failure shows only its type. `--dry-run` names the revision it would use.
 - **Exit codes:** 0 done or OK, 1 a chapter was not drafted or `--check` found a problem, 2 error. A model or provider failure on one chapter is recorded for that chapter (its type only) and the other chapters are still tried.
 - Every draft and every removal writes an audit entry without lesson text (OPS-06); model calls are logged to
   `shared.model_calls`.
