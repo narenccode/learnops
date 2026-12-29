@@ -1,0 +1,130 @@
+"""FR-G-02: the root helper accepts only a job id and a bounded size (commands faked)."""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from typing import Any
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "sandbox-host/workvolume.py"
+JOB = "01234567-89ab-cdef-0123-456789abcdef"
+
+
+def _load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("workvolume", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+helper = _load()
+
+
+class Host:
+    def __init__(self, tmp_path: Path, fail: str = "") -> None:
+        self.calls: list[str] = []
+        self.fail = fail
+        self.volumes = helper.Volumes(
+            base=tmp_path / "volumes",
+            config=tmp_path / "workvolume.conf",
+            run=self.run,
+            mounted=lambda _: "mount" in self.calls,
+        )
+
+    def run(self, argv: Sequence[str]) -> None:
+        tool = Path(argv[0]).name.split(".")[0]
+        if tool == self.fail:
+            raise subprocess.CalledProcessError(1, tool)
+        self.calls.append(tool)
+
+
+@pytest.mark.parametrize("job", ["..", "../../etc", JOB + "/x", JOB.upper(), ""])
+def test_anything_but_a_job_id_is_refused(tmp_path: Path, job: str) -> None:
+    host = Host(tmp_path)
+    for action in ("create", "delete"):
+        assert helper.main([action, job], host.volumes) == 2
+    assert not host.calls
+
+
+@pytest.mark.parametrize("size", ["0", "2049"])
+def test_the_size_is_bounded(tmp_path: Path, size: str) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB, "--size-mb", size], host.volumes) == 2
+    assert not host.calls
+
+
+def test_create_then_delete_leaves_nothing(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB, "--size-mb", "1"], host.volumes) == 0
+    assert (tmp_path / "volumes" / f"{JOB}.img").stat().st_size == 1 << 20
+    assert helper.main(["create", JOB], host.volumes) == 2  # never reused
+    assert helper.main(["delete", JOB], host.volumes) == 0
+    assert helper.main(["delete", JOB], host.volumes) == 0
+    assert host.calls == ["mkfs", "mount", "umount"]
+    assert not list((tmp_path / "volumes").iterdir())
+
+
+def test_a_failed_mount_leaves_nothing(tmp_path: Path) -> None:
+    host = Host(tmp_path, fail="mount")
+    assert helper.main(["create", JOB], host.volumes) == 1
+    assert not list((tmp_path / "volumes").iterdir())
+
+
+def test_a_wrong_owner_in_the_configuration_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "workvolume.conf").write_text("owner=0\n", encoding="ascii")
+    host = Host(tmp_path)
+    assert helper.main(["create", JOB], host.volumes) == 2
+    assert not host.calls
+
+
+def test_prune_refuses_a_young_age_and_dry_run_keeps_files(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    assert helper.main(["prune", "--older-than", "10"], host.volumes) == 2
+    helper.main(["--dry-run", "create", JOB], host.volumes)
+    assert not host.calls and not (tmp_path / "volumes").exists()
+
+
+class Docker:
+    def __init__(self) -> None:
+        self.volumes = self
+        self.made: dict[str, dict[str, Any]] = {}
+        self.busy = False
+
+    def create(self, name: str, **options: Any) -> None:
+        self.made[name] = options
+
+    def get(self, name: str) -> Any:
+        from docker.errors import APIError
+
+        def remove() -> None:
+            if self.busy:
+                raise APIError("in use")
+            del self.made[name]
+
+        return SimpleNamespace(remove=remove)
+
+
+def test_docker_gets_the_capped_folder_and_a_busy_volume_is_kept() -> None:
+    pytest.importorskip("docker")
+    from grading.sandbox.volumes import HelperVolumes
+
+    docker, calls = Docker(), []
+
+    def run(argv: Sequence[str]) -> str:
+        calls.append(list(argv))
+        return "/capped/folder"
+
+    volumes = HelperVolumes(docker, ["helper"], size_mb=64, run=run)
+    name = volumes.create(JOB)
+    assert docker.made[name]["driver_opts"]["device"] == "/capped/folder"
+    assert calls[0] == ["helper", "create", JOB, "--size-mb", "64"]
+    docker.busy = True
+    assert not volumes.delete(JOB) and len(calls) == 1
+    docker.busy = False
+    assert volumes.delete(JOB) and calls[1] == ["helper", "delete", JOB]
