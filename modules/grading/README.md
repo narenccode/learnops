@@ -1089,6 +1089,23 @@ The exit status is 0 when every check passes, 1 when any check fails or errors (
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
 
+### The course check image
+
+`sandbox-images/check-python312.Dockerfile` is the image for the execution container: Python's standard
+library, the file-check and fingerprint helpers, with no pip, apt, dpkg, setuid or setgid file, user 10001. A `command:` check
+that needs another package does not work in it; add the package, pinned, in a new image (design 9.2.12).
+The helpers are installed as a library, so they are run with `python -I -m grading.sandbox.<helper>`
+and a folder named `grading` in a learner's repository cannot replace them. Build it from the repository
+root, **not on the sandbox VM**:
+
+```bash
+docker build -f modules/grading/sandbox-images/check-python312.Dockerfile -t learnops-check-python312 .
+docker image rm learnops-check-python312   # undo
+```
+
+It must not be loaded on the sandbox VM until the independent review allows it. Its own digest is added
+to `sandbox-images/digests.txt`, with the guide's approval, before any container test.
+
 ## Sandbox code fingerprint helper (FR-G-04 in part; design 3.1, 9.2.2)
 
 `grading/sandbox/fingerprint_helper.py` reads a cloned repository and runs nothing from it. It

@@ -4255,6 +4255,15 @@ Static checks only. **T45 is not run**: it needs a built image and is gated by t
 | Base pinned by the listed digest; only the clone helper and its two pinned packages | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_clone_helper_is_copied_in`, `test_the_packages_come_from_the_pinned_requirements` |
 | No package manager or setuid file; non-root user | `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
 
+## Grading: course check image (FR-G-02 in part, SEC-04; design 9.2.3, 9.2.12)
+
+Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated by the sandbox review.
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_check_image.py` |
+|---|---|
+| Base pinned by the listed digest; only the two helpers and what they import, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_two_helpers_and_what_they_import_are_copied_in`, `test_every_helper_the_worker_runs_is_in_the_image`, `test_nothing_is_installed` |
+| Helpers cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
