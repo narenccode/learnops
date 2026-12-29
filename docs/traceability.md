@@ -4009,8 +4009,10 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 
 Tests in `modules/grading/tests/test_sandbox_fingerprint_helper.py`. **Not run on any real repository,
 and nothing calls the helper:** no sandbox image or worker. The size limit (262,144 bytes as jsonb text,
-the submit function's) is computed here with `json.dumps` spacing and **not checked against a real
-PostgreSQL**; the path through the submit function is the next step. A repository whose fingerprint would
+the submit function's) is computed with `json.dumps` spacing, and
+`test_sandbox_fingerprint_size_postgres.py` checks that figure against `octet_length(... ->> 'value')` on a real
+PostgreSQL 16 (byte for byte on plain, accented, CJK and emoji paths; skipped in CI, which has no PostgreSQL). **The path
+through the submit function itself, and the exact 262,144-byte boundary against it, are the next step.** A repository whose fingerprint would
 be over that limit is `not_checked`, which a large repository may reach. Measured on the two small sample programs
 in the tests: about 36 bytes a mark with a short path (more with a long one) and 1.6 to 2.5 marks a line, so roughly
 3,000 to 4,500 lines with short paths and fewer with long ones; two samples only. The limit may need to rise (a
