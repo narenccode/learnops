@@ -22,7 +22,7 @@ import docker
 from docker.errors import DockerException
 
 from grading import messages
-from grading.sandbox import check, reaper, service
+from grading.sandbox import check, firewall, reaper, service
 from grading.sandbox.docker_backend import DockerBackend
 from grading.sandbox.volumes import HelperVolumes
 
@@ -74,8 +74,25 @@ def _run(
             say(messages.SANDBOX_FAIL.format(what="the database accepts a connection"))
             return 1
         say(messages.SANDBOX_PASS.format(what="the database accepts a connection"))
-        return _checks(client, env, say)
+        return _checks(client, env, say, args.firewall_rules)
+    path = env.get("GRADING_SANDBOX_LOCK_FILE", "").strip() or service.LOCK_FILE
+    try:
+        lock = service.lock_host(path)
+    except OSError:
+        say(messages.SANDBOX_BAD_SETTING.format(name="GRADING_SANDBOX_LOCK_FILE"))
+        return 2
+    if lock is None:  # held until the process ends
+        say(messages.SANDBOX_ALREADY_RUNNING)
+        return 2
     volumes = HelperVolumes(client, config.helper, config.work_mb)
+    try:
+        clean = service.clean_start(client, volumes, time.time())
+    except DockerException:
+        say(messages.SANDBOX_NO_DOCKER)
+        return 2
+    if not clean:
+        say(messages.SANDBOX_NOT_CLEAN)
+        return 1
     max_age = config.jobs.total_timeout_s + grace
     stop = threading.Event()
     for number in (signal.SIGINT, signal.SIGTERM):
@@ -90,7 +107,12 @@ def _run(
     )
 
 
-def _checks(client: Any, env: Mapping[str, str], say: Callable[[str], None]) -> int:
+def _checks(
+    client: Any,
+    env: Mapping[str, str],
+    say: Callable[[str], None],
+    rules_from: str | None = None,
+) -> int:
     images = check.listed_images(Path(env["GRADING_SANDBOX_IMAGE_DIGESTS"].strip()))
     network = env.get("GRADING_SANDBOX_CLONE_NETWORK", "").strip()
     passed = True
@@ -98,7 +120,27 @@ def _checks(client: Any, env: Mapping[str, str], say: Callable[[str], None]) -> 
         line = messages.SANDBOX_PASS if ok else messages.SANDBOX_FAIL
         say(line.format(what=what))
         passed = passed and ok
-    say(messages.SANDBOX_NOT_CHECKED)
+    if rules_from is None:
+        say(messages.SANDBOX_NOT_CHECKED)
+        return 0 if passed else 1
+    try:
+        text = (
+            sys.stdin.read()
+            if rules_from == "-"
+            else Path(rules_from).read_text("utf-8")
+        )
+        addresses = list(service._hosts(env).values())
+    except service.SettingError as error:
+        say(messages.SANDBOX_BAD_SETTING.format(name=error))
+        return 2
+    except (OSError, ValueError):
+        say(messages.SANDBOX_NO_RULES)
+        return 2
+    for what, ok in firewall.check_rules(text, addresses):
+        line = messages.SANDBOX_PASS if ok else messages.SANDBOX_FAIL
+        say(line.format(what=what))
+        passed = passed and ok
+    say(messages.SANDBOX_STILL_NOT_CHECKED)
     return 0 if passed else 1
 
 
@@ -123,6 +165,7 @@ def main(
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--firewall-rules", metavar="FILE")
     args = parser.parse_args(argv)
     if args.dry_run and args.check:
         say(messages.SANDBOX_BOTH_MODES)
@@ -147,7 +190,7 @@ def main(
         client = connect()
         client.ping()
         if args.check:
-            return _checks(client, env, say)
+            return _checks(client, env, say, args.firewall_rules)
         helper = shlex.split(env.get("GRADING_SANDBOX_VOLUME_HELPER", ""))
         volumes = HelperVolumes(client, helper) if helper else None
         delete_work = volumes.delete if volumes else None

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import os
 import re
 import shlex
 import ssl
@@ -29,6 +30,8 @@ LOG = logging.getLogger(__name__)
 CHECK_PREFIX = "learnops-check-"
 POLL_S = 5
 TLS_MODE = "verify-full"  # design 9.2.6: the chain and the address
+LOCK_FILE = "/run/lock/learnops-sandbox-worker.lock"
+PRUNE_MIN_S = 600  # the volume helper refuses a younger age
 
 
 class SettingError(ValueError):
@@ -208,3 +211,29 @@ def reap_with(
     for leftover in reaper.expired(client, max_age_s, now, volumes.delete):
         reaper.remove(leftover)
     volumes.prune(int(max_age_s), dry_run=False)  # folders Docker no longer knows
+
+
+def lock_host(path: str) -> int | None:
+    """One worker per host: the open file that holds the lock, or None when another holds it. The
+    clean-up at start removes every labelled container, so a second worker must not get that far."""
+    import fcntl  # Linux only, as the sandbox host is
+
+    descriptor = os.open(
+        path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600
+    )
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(descriptor)
+        return None
+    return descriptor
+
+
+def clean_start(client: Any, volumes: HelperVolumes, now: float) -> bool:
+    """Design 9.2.7: whatever is left from before cannot belong to a live job of this worker, whatever
+    its age. False when something could not be removed."""
+    done = True
+    for leftover in reaper.expired(client, -1, now, volumes.delete):
+        done = reaper.remove(leftover) and done
+    volumes.prune(PRUNE_MIN_S, dry_run=False)  # folders Docker no longer knows
+    return done
