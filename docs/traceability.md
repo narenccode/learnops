@@ -3418,6 +3418,7 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 |---|---|---|---|
 | FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; code fingerprints and the calibration set (T34) follow | Apply |
 | FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Provisional defaults 7, 4, 0.5, 0.4 | Apply |
+| FR-G-04, design §3.1: code fingerprints of a repository folder. Comments dropped; identifiers, strings and numbers become placeholders; keywords and operators kept; Python, JavaScript and TypeScript, HTML (with its script and style blocks), CSS and a plain-text fallback. Left out: `.git` and vendored or generated folders, lock files, binary and non-UTF-8 files, files over the size cap, links, and starter files by the SHA-256 of their bytes. A repository that cannot be fingerprinted is refused with a reason (shown as "not checked", never "no similarity"). Reads text only: nothing from the folder is run, imported or followed | `test_similarity_code_fingerprint.py` (`test_renamed_names_give_the_same_tokens`, `test_comments_and_blank_lines_do_not_count`, `test_strings_and_numbers_are_placeholders`, `test_a_copy_with_renamed_names_and_new_comments_matches`, `test_unrelated_programs_do_not_match_at_the_default_settings`, `test_reordered_functions_still_match_in_part`, `test_git_vendored_generated_and_lock_files_are_skipped`, `test_a_starter_file_is_left_out_by_the_hash_of_its_bytes`, `test_a_link_is_never_followed`, `test_no_usable_file_is_refused_not_an_empty_fingerprint`, `test_too_many_files_or_too_many_bytes_is_refused`, `test_marks_hold_hashes_relative_paths_and_lines_never_text`, `test_the_module_imports_only_the_standard_library_and_the_fingerprint_file`) | **Not run on any real repository.** Synthetic text only. The sandbox is not built, so nothing calls this on a submission yet; the helper program, the path to the database and the calibration set are later steps. The size caps (256 KiB a file, 2,000 files, 8 MiB in all) are proposed and untuned. `method_version` for code is `winnow1-k<k>-w<window>-code1`. Verified on a laptop, 28 Dec 2026: 47 tests passed; seven planted breaks (identifiers kept, comments kept, links followed, starter hash ignored, numbers kept, size cap ignored, absolute paths) each failed tests | Unit |
 
 ## Course Studio: importing a backup over the web (FR-S-08)
 
@@ -4111,6 +4112,15 @@ to the draft worker only. All four were already in `.env.example`.
 **Verified:** the compose tests pass on a laptop (21 passed). **NOT VERIFIED:** a hosted draft run on the lab; it needs the free key and
 the lab steps in the Week 3 plan.
 
+## FR-G-02 (part): clone-helper image (design 9.2.1, 9.2.3, row 17)
+
+Static checks only. **T45 is not run**: it needs a built image and is gated by the sandbox review.
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_clone_image.py` |
+|---|---|
+| Base pinned by the listed digest; only the clone helper and its two pinned packages | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_clone_helper_is_copied_in`, `test_the_packages_come_from_the_pinned_requirements` |
+| No package manager or setuid file; non-root user | `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4178,6 +4188,16 @@ key's project. No code changed in this entry. The Week 3 submissions were resubm
 
 **NOT VERIFIED:** a write for Moodle users 15 and 16; an undo by LearnOps itself (none exists); a hosted run on a billed key; a result for the
 `word_count` check, so Reflection stays "decide yourself" for every learner until a worker runs it.
+
+## SEC-04: sandbox test repositories (design 9.2; T43 to T55)
+
+The repositories are inputs for the security tests. **None of those tests has been run.**
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_repos.py`) |
+|---|---|
+| Every sample is written with stable commit ids; `--check`, `--dry-run` and no overwrite | `test_every_sample_is_written_and_passes_check`, `test_check_notices_a_missing_or_different_repository`, `test_dry_run_writes_nothing_and_an_existing_folder_is_not_overwritten` |
+| `--check` reads every object; a payload counts only the refusal or cap it tests | `test_check_reads_the_objects_and_not_only_the_head`, `test_the_disk_payload_counts_only_a_full_capped_volume`, `test_the_process_payload_counts_only_the_process_limit`, `test_the_inode_payload_counts_only_a_full_capped_volume`, `test_the_privilege_payload_counts_only_a_refusal` |
+| Symlinks and the submodule entry are kept; payloads refuse to run outside `/work` | `test_links_and_the_submodule_keep_their_git_kinds`, `test_a_payload_refuses_to_run_outside_the_sandbox` |
 
 ## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
 

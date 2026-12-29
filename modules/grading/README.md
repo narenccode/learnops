@@ -1042,6 +1042,21 @@ the repository to answer over verified HTTPS. Neither creates or fetches anythin
 the folder. There is no image or worker yet, so nothing calls it. The size is polled while the clone
 runs and can overshoot briefly; the capped work volume (design 9.2.5) is the backstop.
 
+### Its image
+
+`sandbox-images/clone.Dockerfile` holds the helper, Dulwich and urllib3, and nothing else of Grading: no pip,
+no apt or dpkg, no setuid or setgid file, user 10001. The base is pinned by the digest in
+`sandbox-images/digests.txt`. Build it from the repository root, **not on the sandbox VM**:
+
+```bash
+docker build -f modules/grading/sandbox-images/clone.Dockerfile -t learnops-clone-helper .
+docker image rm learnops-clone-helper   # undo
+```
+
+It must not be loaded on the sandbox VM until the independent review allows it (design 13, row 18).
+Its own digest is added to the list, with the guide's approval, before any container test. `--config`
+needs PyYAML, which the image does not hold: pass the options on the command line.
+
 ## Sandbox file-check helper (FR-G-02 in part; design 9.2.2 step 5)
 
 `grading/sandbox/file_check_helper.py` reads a cloned repository and runs nothing from it. It does
@@ -1064,6 +1079,21 @@ A path that could leave the folder, also through a symlink, gives `error` / `pat
 The exit status is 0 when every check passes, 1 when any check fails or errors (the JSON says which),
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
+
+## Sandbox test repositories (SEC-04; design 9.2, T43 to T55)
+
+`tests/sandbox_repos.py` writes fictional malicious repositories, to be pushed to the lab Git server for the
+sandbox security tests. It runs nothing from them, and each payload refuses to run outside `/work`.
+
+```bash
+python modules/grading/tests/sandbox_repos.py <folder> --dry-run   # list them
+python modules/grading/tests/sandbox_repos.py <folder>             # write them
+python modules/grading/tests/sandbox_repos.py <folder> --check     # compare with what is expected
+rm -rf <folder>                                                    # undo
+```
+
+**Do not clone and run them on a laptop or a shared machine.** Not covered by a repository: non-HTTPS URLs
+and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
