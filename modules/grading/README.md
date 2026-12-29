@@ -1131,6 +1131,28 @@ rm -rf <folder>                                                    # undo
 
 **Do not clone and run them on a laptop or a shared machine.** Not covered by a repository: non-HTTPS URLs
 and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
+## Check job payload and the fixed-helpers step (FR-G-02, FR-G-04 in part; design 5.3, 9.2.2)
+
+Two pieces of the sandbox check job that need no Docker. Nothing calls them yet: there is no worker, no
+image, and `fetch_job` does not queue a `check` job.
+
+- `grading/jobs/check_job.py` plans the job. `sandbox_checks(table)` lists the checks the sandbox answers
+  (`repo_file`, `readme_sections`, `word_count`, `command`, keyed `<criterion>.<check>` like `http_ok`).
+  `plan_checks(...)` takes them, the parsed check config, the repository link and the report's word count,
+  and returns the payload (`check_run`, `repo_url`, `image`, `checks` with resolved `argv`, `timeout_s` and
+  `requires` for each `command`, `limits`, `starter_hashes`, `word_count`) and the checks that cannot run.
+  Those are stored at once by `store_not_run` as `fail` (no link, or two) or `error` (an unreadable link,
+  a link that is not plain `https`, no check config for the course, a command the config does not name),
+  never as a pass. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
+- `grading/sandbox/fixed_helpers.py` runs on the sandbox worker. `run_fixed_helpers(run, ...)` asks the
+  file-check helper and the fingerprint helper (through the worker's `docker exec`, passed in as `run`) and
+  returns what `grading.sandbox_submit` takes: the result of each fixed check, the README excerpt (scrubbed
+  and cut again) and the fingerprint. An answer that is not exactly the expected shape is never repaired:
+  the fixed checks become `error` / `helper_failed` and the fingerprint `not_checked`. The evidence is fixed
+  wording with the check's own argument, never text from a helper. `command` keys come back as `pending`:
+  the submit function needs a result for every listed key in one call, so the worker adds them.
+
+The worker must send an absent README as SQL `NULL`; a JSON `null` is refused (`bad_readme`).
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

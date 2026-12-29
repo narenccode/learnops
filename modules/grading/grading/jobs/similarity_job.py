@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from typing import Any, Final
 
+from ..similarity.code_fingerprint import code_method_version
 from ..similarity.fingerprint import Fingerprint, FingerprintError, containment
 from ..similarity.settings import SimilaritySettings
 from .queue import Database, Job, JobQueue, JobRequest, QueueSettings, still_held
@@ -36,6 +37,11 @@ from .runner import Failed, Handler, JobContext
 # Proposed: 200 versions give 19,900 pairs of set intersections, well under a minute.
 SIMILARITY_MAX_RUN_S: Final = 300.0
 KINDS: Final = ("report", "code")
+
+
+def kind_method(kind: str, method_version: str, code_version: str) -> str:
+    """The method version a kind's fingerprints are stored under: code ones name their tokenizer too."""
+    return code_version if kind == "code" else method_version
 
 
 def queue_similarity(
@@ -144,10 +150,12 @@ def compare_cohort(
         if len(versions) > settings.max_cohort:
             raise Failed("cohort_too_large")
         method = settings.method.version
+        code_version = code_method_version(settings.method)
         compared: dict[str, int] = {}
         pairs: list[Pair] = []
         for kind in KINDS:
-            prints = _fingerprints(database, versions, kind, method)
+            used = kind_method(kind, method, code_version)
+            prints = _fingerprints(database, versions, kind, used)
             compared[kind] = len(prints)
             pairs += flag_pairs(prints, kind, settings.threshold(kind))
         if not held():
@@ -164,7 +172,7 @@ def compare_cohort(
                     pair.score,
                     pair.threshold,
                     pair.kind,
-                    method,
+                    kind_method(pair.kind, method, code_version),
                 ),
             ).fetchone()
             stored += inserted is not None

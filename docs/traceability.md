@@ -4044,8 +4044,8 @@ Tests in `modules/grading/tests/test_sandbox_fingerprint_helper.py`. **Not run o
 and nothing calls the helper:** no sandbox image or worker. The size limit (262,144 bytes as jsonb text,
 the submit function's) is computed with `json.dumps` spacing, and
 `test_sandbox_fingerprint_size_postgres.py` checks that figure against `octet_length(... ->> 'value')` on a real
-PostgreSQL 16 (byte for byte on plain, accented, CJK and emoji paths; skipped in CI, which has no PostgreSQL). **The path
-through the submit function itself, and the exact 262,144-byte boundary against it, are the next step.** A repository whose fingerprint would
+PostgreSQL 16 (byte for byte on plain, accented, CJK and emoji paths; skipped in CI, which has no PostgreSQL).
+The path through the submit function itself, and the exact 262,144-byte boundary against it, are checked in the next section. A repository whose fingerprint would
 be over that limit is `not_checked`, which a large repository may reach. Measured on the two small sample programs
 in the tests: about 36 bytes a mark with a short path (more with a long one) and 1.6 to 2.5 marks a line, so roughly
 3,000 to 4,500 lines with short paths and fewer with long ones; two samples only. The limit may need to rise (a
@@ -4066,6 +4066,78 @@ migration), a decision for the guide.
 **Verified on a laptop, 28 Dec 2026:** 29 tests passed; eight planted breaks (refusal exits 0, no size check,
 a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
 `not_checked` saying `ok`, a wrong default `k`) each failed tests.
+
+## FR-G-04 (part): code similarity from the helper's output to a flag (design 3.1, 9.2.6)
+
+Tests in `modules/grading/tests/test_code_similarity_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`,
+and CI has no PostgreSQL). **Synthetic repositories only: no learner code, sandbox image or worker exists, and
+nothing has run on a real submission or on the lab.** The helper's output goes through the real
+`grading.sandbox_submit` as the sandbox role, then the similarity job, the review query and the bulk-approve rule.
+The step found a gap: the job read code fingerprints under the report method version (`winnow1-k7-w4`), but code
+ones are stored under `winnow1-k7-w4-code1`, so a code flag could never have been made. The job now reads and flags
+each kind under its own method version (`kind_method`). The flag's `method_version` for code is therefore the code one.
+
+| Requirement | Tests |
+|---|---|
+| A renamed copy is flagged (score 0.9 or more), an unrelated program is not, and the flag is stored smaller id first | `test_a_renamed_copy_is_flagged_and_an_unrelated_program_is_not` |
+| The code method version (`winnow1-k7-w4-code1`) is stored with the fingerprint | `test_the_code_method_version_is_stored_with_the_fingerprint` |
+| A starter file is no match when listed by hash, and is one when not listed | `test_a_file_shared_by_everyone_is_not_a_match_when_it_is_a_starter_file`, `test_the_same_shared_file_is_a_match_when_it_is_not_listed_as_a_starter` |
+| A repository that could not be fingerprinted is stored `not_checked` and is left out, never "no similarity" | `test_a_repository_that_could_not_be_fingerprinted_is_not_checked_never_clean` |
+| The review query lists the code flag from either side, not yet acknowledged | `test_the_review_query_lists_the_code_flag_from_either_side` |
+| An unacknowledged code flag keeps both versions out of bulk approve; acknowledging releases them (the rule is the route's SQL, run here directly) | `test_an_unacknowledged_code_flag_keeps_both_versions_out_of_bulk_approve` |
+| A value of exactly 262,144 bytes is accepted by the real function and one byte more is `bad_fingerprint`; PostgreSQL measures it as the helper does, also with non-ASCII paths | `test_a_value_of_exactly_the_limit_is_accepted_and_one_byte_more_is_refused`, `test_the_helper_value_is_measured_like_the_database_for_non_ascii_paths` |
+| Each kind is read under its own method version, and each kind keeps its own threshold | `test_each_kind_uses_its_own_threshold` (now stores code under the code version and checks both kinds were read) |
+
+**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container:** 9 new tests and the three
+neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; four planted breaks in the job
+(code read under the report version, flag stored under it, one version for all kinds, the code version for report)
+each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
+the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
+are not calibrated (step 4).
+## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
+
+Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
+**Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
+125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
+thresholds (0.5 code, 0.4 report) and k=7, window=4 stay provisional until the guide decides. **The test split has
+not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+
+| Requirement | Tests |
+|---|---|
+| At least 10 pairs per class (25 here: 15 development, 10 test) in the five classes of design 3.1; the split is fixed by the seed | `test_each_class_has_25_pairs_15_development_and_10_test`, `test_the_split_follows_the_seed_only` |
+| The set is reproducible: the same seed gives the digest in `manifest.yaml`, another seed does not | `test_the_set_is_the_one_in_the_manifest_digest`, `test_the_same_seed_gives_the_same_files_and_another_seed_does_not` |
+| Each class is what it says: unrelated share nothing; boilerplate share only the starter file; partial share one file; renamed keep no original identifier; reordered keep every block in another order | `test_the_classes_are_built_as_they_are_defined`, `test_a_renamed_copy_keeps_none_of_the_original_identifiers`, `test_a_reordered_copy_has_the_same_blocks_in_another_order`, `test_every_reference_is_valid_and_lists_only_identifiers_it_uses` |
+| A starter file that is not listed scores as a copy (so starter hashes must be configured) | `test_a_starter_file_that_is_not_listed_scores_as_a_copy` |
+| Thresholds are found on the development pairs only: the lowest value at which no unrelated and no boilerplate pair is flagged, with the share of copies found | `test_the_development_report_flags_no_negative_pair_at_its_threshold`, `test_the_lowest_clean_threshold_is_one_step_above_the_highest_negative`, `test_the_development_default_reports_three_values_of_k` |
+| The test split is used once: it needs the frozen threshold and one k, writes a marker, and a second run is refused | `test_the_test_split_needs_a_threshold_and_one_k_and_writes_a_marker_once`, `test_the_development_split_refuses_a_threshold` |
+| A pair that cannot be fingerprinted is "not checked" and never counts as found | `test_a_pair_that_could_not_be_fingerprinted_is_not_checked_and_never_counts_as_found` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` score and write nothing; the script writes only the marker; `--config` (decision 0020); a wrong index or k is a usage error | `test_dry_run_and_check_write_and_score_nothing`, `test_the_script_only_reads_and_writes_the_marker`, `test_the_config_file_supplies_the_options_and_the_command_line_wins`, `test_a_wrong_index_is_a_usage_error_not_a_traceback`, `test_check_sees_a_missing_pair_folder`, `test_a_pair_folder_outside_the_folder_is_refused`, `test_a_bad_k_is_a_usage_error` |
+
+**Verified on a laptop, 28 Dec 2026:** 37 tests passed; twelve planted breaks (marker not written, a second test
+run allowed, a float rounding error in the threshold, boilerplate left out of the negatives, the starter list
+ignored, the test split reading development pairs, the folder-escape check removed, a split that ignores the
+seed, a reordered copy in the same order, a partial copy sharing nothing, a rename that skips a name, a not
+checked pair counted as found) each failed tests.
+
+## FR-G-02, FR-G-04 (part): the check job's payload and the fixed-helpers step (design 5.3, 9.2.2 step 5)
+
+Tests in `modules/grading/tests/test_check_job.py`, `test_sandbox_fixed_helpers.py` and
+`test_check_job_postgres.py` (skipped without `TEST_DATABASE_URL`). **Not wired:** nothing queues a `check` job
+yet, because three things are open: the repository link is not in `SubmissionPlan`, no loader reads
+`GRADING_CHECKS_DIR`, and no rule says which of the `http_check` and `check` jobs queues the draft. No
+Docker call, image or worker exists, and no learner code was run.
+
+| Requirement | Tests |
+|---|---|
+| The payload has the check list with resolved commands, image, limits, starter hashes, the word count and the repository link; the key is `check:<version>:<check_run>`; the sandbox role claims exactly that payload | `test_the_payload_carries_everything_the_sandbox_host_needs`, `test_the_job_request_has_the_designs_key_and_the_version`, `test_the_sandbox_role_claims_the_payload_the_planner_made` |
+| A check that cannot run is stored as `fail` or `error`, never a pass: no link, two links, a link that is not plain https (credentials, spaces, a port that is not a number, over 2,048 characters), no course config, a command the config does not name | `test_no_usable_repository_link_stores_the_results_now_like_a_missing_demo`, `test_a_link_that_is_not_a_plain_https_link_is_not_cloned`, `test_a_course_without_a_check_config_runs_nothing_and_says_why`, `test_a_check_that_the_config_does_not_know_is_not_run_and_never_a_pass`, `test_unrun_checks_are_stored_in_the_table_the_draft_reads` |
+| What the fixed step returns is accepted by `sandbox_submit` and stored (results, README, fingerprint); a failure and a `not_checked` fingerprint are stored as they are; a `command` key left without a result is refused | `test_what_the_fixed_step_returns_is_what_submit_accepts`, `test_failures_and_not_checked_are_stored_as_they_are`, `test_a_command_check_needs_a_result_so_the_fixed_step_alone_is_refused` |
+| Damaged, oversized, timed-out or hostile helper output is never a pass and never "no similarity"; evidence is fixed wording | `test_damaged_file_check_output_makes_every_fixed_check_an_error`, `test_damaged_fingerprint_output_is_not_checked_never_an_empty_ok`, `test_a_helper_that_failed_or_timed_out_is_an_error_and_not_checked`, `test_learner_text_in_the_output_is_never_in_the_evidence` |
+| The README is scrubbed and cut again by the worker; the fingerprint is checked against the method version and the 262,144-byte limit | `test_the_scrub_and_the_cap_are_applied_by_the_worker_to_what_the_helper_sent`, `test_a_fingerprint_with_another_method_version_is_not_used`, `test_a_value_that_is_not_a_fingerprint_is_not_used_and_one_over_the_limit_is_not_used` |
+
+**Verified on a laptop, 28 Dec 2026:** 31 + 46 + 6 new tests passed with PostgreSQL 16 (116 with the related
+suites); planted breaks in `fixed_helpers.py` (22) and `check_job.py` (19) each failed a test, apart from one
+equivalent change (selecting "every name but http_ok" gives the same list, since the table has no other name).
 
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
@@ -4269,3 +4341,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
+
+## `libs/h5p` question-set writer (FR-V-14, part), Release 5
+
+Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
+not met. Demo step: upload a written file to an H5P activity on the lab Moodle 5.3 and answer it.
+Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The file holds `h5p.json` and `content/content.json` and no library folder | B7, decision 0008 | `test_the_file_holds_only_the_two_documents_and_no_library_folder` |
+| The question set version matches the B7 pin; `H5P.MultiChoice` 1.16 as checked in the lab | B7 | `test_versions_match_the_b7_pin_and_the_lab_check` |
+| Order is kept and each question has exactly one correct answer | B7, FR-S-12 | `test_each_question_keeps_its_order_and_has_one_correct_answer`, `test_a_question_without_exactly_one_clear_answer_is_refused`, `test_a_set_needs_a_title_and_a_question` |
+| Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
+| The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
+| Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
