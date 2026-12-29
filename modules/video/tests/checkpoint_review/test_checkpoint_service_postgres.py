@@ -326,3 +326,93 @@ def test_approving_a_first_run_leaves_the_questions_as_they_are(
     store.put_bytes(f"{FOLDER}/lesson.json", json.dumps({"duration_s": 120.0}).encode())
     approval.approve(db, store, lesson, approval.Who("mentor-1", ISS, CONTEXT))
     assert set(states(db).values()) == {"draft"}
+
+
+class CommitFails:
+    """A connection whose transaction does its work, then fails when it commits: the database rolls
+    back, which is what a lost connection or a full disk at COMMIT does (review of #687)."""
+
+    def __init__(self, db: Any) -> None:
+        self._db = db
+
+    def execute(self, *args: Any, **kwargs: Any) -> Any:
+        return self._db.execute(*args, **kwargs)
+
+    def transaction(self) -> Any:
+        inner = self._db.transaction()
+
+        class Failing:
+            def __enter__(self) -> Any:
+                return inner.__enter__()
+
+            def __exit__(self, kind: Any, error: Any, trace: Any) -> Any:
+                if kind is not None:
+                    return inner.__exit__(kind, error, trace)
+                failure = RuntimeError("commit failed")
+                inner.__exit__(RuntimeError, failure, None)  # rolls the work back
+                raise failure
+
+        return Failing()
+
+
+def test_a_commit_that_fails_after_the_file_was_written_puts_the_old_cues_back(
+    db: Any, store: LocalStore
+) -> None:
+    make(db)
+    before = store.read_bytes(f"{FOLDER}/cues.json")
+    broken = PostgresCheckpoints(lambda: nullcontext(CommitFails(db)), store)
+    with pytest.raises(RuntimeError):
+        broken.approve(
+            MENTOR, str(db.execute("SELECT id FROM video.lesson").fetchone()[0]), None
+        )
+    assert states(db) == {1: "draft", 2: "draft"}
+    assert store.read_bytes(f"{FOLDER}/cues.json") == before
+
+
+def test_a_commit_that_fails_after_an_edit_keeps_the_approved_cue_in_the_file(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    before = store.read_bytes(f"{FOLDER}/cues.json")
+    assert len(cue_file(store)) == 1
+    broken = PostgresCheckpoints(lambda: nullcontext(CommitFails(db)), store)
+    with pytest.raises(RuntimeError):
+        broken.edit(MENTOR, lesson, 1, [{**QUESTION, "question": "A new question?"}])
+    assert states(db)[1] == "approved"
+    assert store.read_bytes(f"{FOLDER}/cues.json") == before
+
+
+def test_after_a_failed_commit_the_next_approval_works_and_the_file_matches_the_database(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    broken = PostgresCheckpoints(lambda: nullcontext(CommitFails(db)), store)
+    with pytest.raises(RuntimeError):
+        broken.approve(MENTOR, lesson, 2)
+    service(db, store).approve(MENTOR, lesson, 1)
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-01"]
+    assert states(db) == {1: "approved", 2: "draft"}
+
+
+def test_if_the_old_file_cannot_be_put_back_the_next_change_rewrites_it_from_the_database(
+    db: Any, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lesson = make(db)
+    broken = PostgresCheckpoints(lambda: nullcontext(CommitFails(db)), store)
+    real = store.put_bytes
+    writes: list[int] = []
+
+    def put(key: str, data: bytes) -> None:
+        writes.append(1)
+        if len(writes) == 2:  # the put-back after the failed commit
+            raise OSError("disk full")
+        real(key, data)
+
+    monkeypatch.setattr(store, "put_bytes", put)
+    with pytest.raises(RuntimeError):  # the commit error, not the put-back error
+        broken.approve(MENTOR, lesson, None)
+    assert states(db) == {1: "draft", 2: "draft"}
+    monkeypatch.setattr(store, "put_bytes", real)
+    service(db, store).approve(MENTOR, lesson, 1)
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-01"]

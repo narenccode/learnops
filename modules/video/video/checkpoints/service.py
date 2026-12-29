@@ -10,8 +10,8 @@ edit writes an audit entry (OPS-06) holding no question, title or spoken word.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -77,6 +77,14 @@ def _card(row: _Row) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class _Undo:
+    """What `cues.json` held before this call wrote it (None: it did not exist)."""
+
+    key: str
+    previous: bytes | None
+
+
 class PostgresCheckpoints:
     def __init__(
         self,
@@ -129,7 +137,8 @@ class PostgresCheckpoints:
             cleaned = questions.clean(raw_questions)
         except questions.QuestionError as error:
             raise Refusal(422, "questions", str(error)) from None
-        with self._connect() as db, db.transaction():
+        undo: list[_Undo] = []
+        with self._file_follows_commit(undo), self._connect() as db, db.transaction():
             lesson = self._lesson(db, who, lesson_id)
             self._lock(db, lesson)
             row = self._row(self._rows(db, lesson), chapter)
@@ -148,13 +157,14 @@ class PostgresCheckpoints:
             if (
                 row.state == "approved"
             ):  # an edit takes the cue away until it is approved again
-                self._write_cues(db, lesson)
+                self._write_cues(db, lesson, undo)
         return {"chapter": chapter, "state": state}
 
     def approve(
         self, who: Principal, lesson_id: str, chapter: int | None
     ) -> dict[str, Any]:
-        with self._connect() as db, db.transaction():
+        undo: list[_Undo] = []
+        with self._file_follows_commit(undo), self._connect() as db, db.transaction():
             lesson = self._lesson(db, who, lesson_id)
             self._lock(db, lesson)
             rows = _current(self._rows(db, lesson))
@@ -192,8 +202,28 @@ class PostgresCheckpoints:
                     db, who, "checkpoint.approve", lesson, {"chapter": str(row.chapter)}
                 )
             # Every call: the file always equals the approved rows.
-            self._write_cues(db, lesson)
+            self._write_cues(db, lesson, undo)
         return {"approved": [r.chapter for r in chosen]}
+
+    @contextmanager
+    def _file_follows_commit(self, undo: list[_Undo]) -> Iterator[None]:
+        """The database and `cues.json` cannot share a transaction. The file is written inside it, so a
+        file that fails rolls the database back; if anything fails after the file was written (the
+        commit itself, say), the old file is put back, so it never shows cues for approvals that did
+        not commit. If even that fails, the next approval or edit rewrites the whole file from the
+        database (every call does), so the two meet again without a manual step."""
+        try:
+            yield
+        except BaseException:
+            for item in reversed(undo):
+                try:
+                    if item.previous is None:
+                        self._store.delete(item.key)
+                    else:
+                        self._store.put_bytes(item.key, item.previous)
+                except Exception:  # noqa: BLE001 - the original error is the one to report
+                    pass
+            raise
 
     def _lock(self, db: Any, lesson: _Lesson) -> None:
         """Serialise approvals and edits of one lesson, and check it is still approved."""
@@ -234,10 +264,11 @@ class PostgresCheckpoints:
             ),
         )
 
-    def _write_cues(self, db: Any, lesson: _Lesson) -> None:
+    def _write_cues(self, db: Any, lesson: _Lesson, undo: list[_Undo]) -> None:
         """Replace `cues.json` in one step with a cue for each approved chapter and nothing else.
         The titles are the ones in `chapters.json` now (design 15.4). Called inside the transaction,
-        so a file that cannot be written rolls the approval back."""
+        so a file that cannot be written rolls the approval back. The reverse, a commit that fails after
+        the file was written, is handled by `_file_follows_commit`."""
         approved = [
             r for r in _current(self._rows(db, lesson)) if r.state == "approved"
         ]
@@ -256,8 +287,15 @@ class PostgresCheckpoints:
                 ],
                 duration_s=duration,
             )
+            key = f"{lesson.folder}/{CUES_FILE}"
+            try:
+                previous: bytes | None = self._store.read_bytes(key)
+            except NotFoundError:
+                previous = None
+            # Noted before the write: a write that stops half way is put back too.
+            undo.append(_Undo(key, previous))
             self._store.put_bytes(
-                f"{lesson.folder}/{CUES_FILE}",
+                key,
                 json.dumps(built, indent=2, ensure_ascii=False).encode("utf-8"),
             )
         except cues.CueError as error:

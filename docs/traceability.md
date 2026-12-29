@@ -4534,6 +4534,7 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | A mentor of another course gets not found and changes nothing; a lesson that is not approved cannot have its questions approved | design 15.5 | `test_a_mentor_of_another_course_gets_not_found_and_changes_nothing`, `test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved` |
 | Approving a re-processed version makes the questions stale and leaves an empty `cues.json` | design 15.4 | `test_approving_a_re_processed_version_makes_the_questions_stale`, `test_approving_a_first_run_leaves_the_questions_as_they_are` |
 | Every approve and edit is audited without lesson text | OPS-06 | `test_every_approve_and_edit_is_audited_without_lesson_text` |
+| `cues.json` never shows approvals that did not commit: a commit that fails after the file was written puts the old file back; if that fails too, the next change rewrites it from the database | design 15.4, OPS-06 | `test_a_commit_that_fails_after_the_file_was_written_puts_the_old_cues_back`, `test_a_commit_that_fails_after_an_edit_keeps_the_approved_cue_in_the_file`, `test_after_a_failed_commit_the_next_approval_works_and_the_file_matches_the_database`, `test_if_the_old_file_cannot_be_put_back_the_next_change_rewrites_it_from_the_database` |
 
 ## FR-V-14 checkpoint drafting command (part), Release 5
 
