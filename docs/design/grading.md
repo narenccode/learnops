@@ -419,6 +419,7 @@ State-changing requests need CSRF protection and secure, same-site cookies (PRD 
 | `/courses/{c}/write` | POST | Queues write jobs for versions that are fully approved and not stale |
 | `/courses/{c}/write-attempts/{id}/retry` | POST | Retry after a failed or unknown write (PRD §C3.8), using §10.1: only the version's latest attempt, ended `refused` or `unknown` (not `needs_mentor_confirmation`, which the mentor confirms), with unchanged approvals; a new attempt with its own key (`<approval key>:r<n>`) that runs every precondition again (owner and peer decision, guide 21 Dec 2026) |
 | `/courses/{c}/flags/{id}/acknowledge` | POST | Mentor acknowledges a similarity flag |
+| `/courses/{c}/flags/{id}/matches` | GET | Read-only: for one similarity flag, the files and line ranges of each of the two submissions that the other one matches (§3.1). Paths and line numbers only, never source text or hashes; the same course check as every route; a flag of another course is 404; `available: false` if a fingerprint is gone or damaged, never an empty list; cut at 20 files per side and 20 ranges per file, and says `truncated`. Guide decision 29 Dec 2026 ([comment 8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074), item 1); added at implementation |
 | `/courses/{c}/jobs` | GET | The status page's job list, newest first, optionally one status (PRD UI-04) |
 | `/courses/{c}/jobs/{id}` | GET | Progress for the status page (PRD UI-04) |
 | `/courses/{c}/jobs/{id}/cancel` | POST | Cancels a queued or running job |

@@ -122,6 +122,16 @@ export interface SimilarityFlag {
   acknowledged_at: string | null;
 }
 
+// Where two flagged submissions match (matches_route.py): files and line ranges, never text or hashes.
+// `available` is false when a stored fingerprint is gone: that is "could not look", not "no match".
+export interface FlagMatches {
+  flag: string;
+  kind: string;
+  available: boolean;
+  truncated: boolean;
+  sides: { version: string; files: { path: string; ranges: [number, number][] }[] }[];
+}
+
 // The status page (jobs_route.py): one job, never its payload, requester or lease owner.
 export interface Job {
   job: string;
