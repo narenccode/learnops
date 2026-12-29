@@ -4095,13 +4095,14 @@ each failed tests. **Not covered here:** the matched files and line ranges
 in the review view (merged later, in #653), and the threshold values. Those were calibrated in the next steps:
 the **code threshold is frozen at 0.30**, chosen on the development pairs only (#660); the **report threshold
 (0.4) is not calibrated**, because the calibration set has no report pairs; and the held-out code test pairs
-are evaluated once, after #660 merges.
+were evaluated once on 29 December 2026, after #660 merged (see the next section).
 ## FR-G-04 (part): the code threshold is frozen at 0.30 (design 3.1, Q68; guide, #112 8169335074)
 
 `GRADING_SIMILARITY_THRESHOLD_CODE` goes from 0.5 to 0.30 (k=7 and window=4 unchanged; the report threshold 0.4 is unchanged and not
 calibrated). Chosen on the development pairs only: lowest clean threshold 0.24 plus a 0.06 margin; no unrelated or listed-starter pair is
-flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs are not used yet**; they are used once
-after this is merged. Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
+flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs were used once, on 29 December 2026, after this merged:** at 0.30 no unrelated or listed-starter pair was flagged (highest
+0.190), 10 of 10 renamed and 10 of 10 reordered pairs were found, and **9 of 10 partial** copies (one scored 0.276). Nothing was changed in response.
+Reported on [#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8181639187). Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
 
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
@@ -4109,8 +4110,8 @@ Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `tes
 **Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
 125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
 thresholds and k=7, window=4 as they were (then 0.5 code, 0.4 report, provisional; the guide's decision of 29 December 2026
-and the frozen code value of 0.30 are in the section above, #660). **The test split has
-not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+and the frozen code value of 0.30 are in the section above, #660). **The test split was used once, on 29 December 2026 (see the
+frozen-threshold section above).** Only the generator, the programs and a digest are stored; the pairs are made on demand.
 
 | Requirement | Tests |
 |---|---|
