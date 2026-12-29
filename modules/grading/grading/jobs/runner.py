@@ -119,6 +119,7 @@ class Runner:
         idle_s: float = IDLE_S,
         outage_max_s: float = OUTAGE_MAX_S,
         queue_class: Callable[[Database, QueueSettings], JobQueue] = JobQueue,
+        before_claim: Callable[[Database], object] | None = None,
         max_run_s: float | None = None,
     ) -> None:
         if not handlers:
@@ -137,6 +138,7 @@ class Runner:
         self._idle_s = idle_s
         self._outage_max_s = outage_max_s
         self._max_run_s = max_run_s
+        self._before_claim = before_claim
         self._connection: Database | None = None
         self._queue: JobQueue | None = None
         self._next_beat = 0.0  # a monotonic time; 0 means "now"
@@ -148,6 +150,8 @@ class Runner:
             try:
                 queue = self._open()
                 self._beat_if_due(queue)
+                if before_claim := self._before_claim:
+                    before_claim(self._connection)
                 job = queue.claim(self.owner, list(self._handlers))
             except Exception as error:  # noqa: BLE001 - the database did not answer
                 self._lost_database(error)

@@ -49,6 +49,8 @@ from moodle_ws import (
     load_site,
 )
 
+from ..check_config import CheckConfig
+from ..check_jobs import SandboxChecks, enqueue_check_job, sandbox_checks
 from ..excerpts import ExcerptSettings, excerpt, load_excerpt_settings
 from ..similarity.fingerprint import Method, report_fingerprint
 from ..similarity.settings import SimilaritySettings, load_similarity_settings
@@ -67,6 +69,9 @@ from .queue import (
 from .runner import Failed, Handler, JobContext, Retry
 
 # Evidence for an http_ok check that could not run: the reason code, never the submission's text.
+NO_REPOSITORY_EVIDENCE: Final = (
+    "No usable repository link in the submission ({reason})."
+)
 NO_DEMO_EVIDENCE: Final = "No demo link was read from the submission ({reason})."
 # Proposed: well above a course of a few hundred submissions, each a few Moodle calls.
 FETCH_MAX_RUN_S: Final = 600.0
@@ -168,6 +173,7 @@ def fetch_course(
     queue_settings: QueueSettings | None = None,
     excerpt_settings: ExcerptSettings | None = None,
     similarity_settings: SimilaritySettings | None = None,
+    sandbox: SandboxChecks | None = None,
 ) -> FetchSummary:
     """Read the course and store its confirmed assignments. `keep_going` is asked between
     assignments, so a job that lost its lease stops early. `job` is the fetch job, named by the
@@ -177,6 +183,7 @@ def fetch_course(
         raise Failed("course_not_found")
     assignments = get_assignments(client, course.id)
     keys = _confirmed(database, site_id, course.id)
+    config = sandbox.config(site_id, course.shortname) if sandbox else None
     first = plan_fetch(course, assignments, {})
     wanted = [a for a in first.assignments if a.status == "to_grade"]
     if not remember_assignments(
@@ -203,6 +210,8 @@ def fetch_course(
             queue_settings or QueueSettings(),
             excerpt_settings or ExcerptSettings(),
             (similarity_settings or SimilaritySettings()).method,
+            sandbox is not None,
+            config,
         )
         stored, already = stored + new, already + old
     return FetchSummary(stored, already, sum(1 for a in wanted if a.cmid not in keys))
@@ -274,6 +283,8 @@ def _store(
     settings: QueueSettings,
     kept: ExcerptSettings,
     method: Method,
+    sandboxed: bool = False,
+    config: CheckConfig | None = None,
 ) -> tuple[int, int]:
     """(new versions, versions already stored) for one assignment, in one transaction. A new
     version's checks are started in the same transaction (`_start_checks`)."""
@@ -371,6 +382,8 @@ def _store(
                         inserted[0],
                         table,
                         plan,
+                        sandboxed,
+                        config,
                     )
         if new:
             # The cohort changed: compare it again, once per run, with the versions it is about.
@@ -445,14 +458,20 @@ def _start_checks(
     version_id: uuid.UUID,
     table: MarkingTable,
     plan: SubmissionPlan,
+    sandboxed: bool = False,
+    config: CheckConfig | None = None,
 ) -> None:
-    """One check run for a new version whose table has an http_ok check. With a demo link, an
+    """One check run for a new version whose table has a check to run. With a demo link, an
     http_check job tests it (the link is only in the job's payload); without one, the result is
     stored now: `fail` when the learner gave none or two, `error` when the text could not be
-    read. Neither counts as a pass. The sandboxed checks will join the same run."""
+    read. Neither counts as a pass.
+
+    With the sandbox on, the other checks join the same run as a `check` job; its draft is then queued
+    by the draft worker, once the sandbox has submitted (check_jobs.queue_waiting_drafts)."""
     checks = http_ok_checks(table)
     run_id = job.run_id if job else uuid.uuid4()
-    if not checks:
+    others = sandbox_checks(table) if sandboxed else []
+    if not checks and not others:
         # Nothing to test here: the draft can start (its sandboxed criteria wait, checks_not_run).
         queue_draft(database, settings, run_id, site_id, course_id, version_id, None)
         return
@@ -460,6 +479,20 @@ def _start_checks(
         "INSERT INTO grading.check_run (version_id, job_id) VALUES (%s, %s) RETURNING id",
         (version_id, job.id if job else None),
     ).fetchone()[0]
+    queued_check = False
+    if others and plan.repo_url is not None:
+        words = None if plan.report_text is None else len(plan.report_text.split())
+        enqueue_check_job(
+            database, settings, run_id, site_id, course_id, version_id, run, others,
+            plan.repo_url, words, config,
+        )  # fmt: skip
+        queued_check = True
+    elif others:
+        _store_without_repository(database, run, others, plan)
+    if not checks:
+        if not queued_check:
+            queue_draft(database, settings, run_id, site_id, course_id, version_id, run)
+        return
     if plan.demo_url is None:
         reason = plan.parts.get("demo", "field_missing")
         result = "fail" if reason in ("field_missing", "field_repeated") else "error"
@@ -477,7 +510,8 @@ def _start_checks(
                     NO_DEMO_EVIDENCE.format(reason=reason),
                 ),
             )
-        queue_draft(database, settings, run_id, site_id, course_id, version_id, run)
+        if not queued_check:
+            queue_draft(database, settings, run_id, site_id, course_id, version_id, run)
         return
     JobQueue(database, settings).enqueue(
         JobRequest(
@@ -494,6 +528,46 @@ def _start_checks(
             version_id=version_id,
         )
     )
+
+
+def _store_without_repository(
+    database: Database,
+    run: uuid.UUID,
+    checks: list[dict[str, str | None]],
+    plan: SubmissionPlan,
+) -> None:
+    """No usable repository link: nothing to clone, so the results are stored now. `word_count` needs
+    no repository and is still checked."""
+    reason = plan.parts.get("repository", "field_missing")
+    missing = "fail" if reason in ("field_missing", "field_repeated") else "error"
+    for check in checks:
+        result, why, evidence = (
+            missing,
+            reason,
+            NO_REPOSITORY_EVIDENCE.format(reason=reason),
+        )
+        if check["name"] == "word_count":
+            wanted = str(check["arg"])
+            if plan.report_text is None or not wanted.isdecimal():
+                result, why, evidence = "error", "report_unreadable", ""
+            else:
+                words = len(plan.report_text.split())
+                result = "pass" if words >= int(wanted) else "fail"
+                why, evidence = "too_few_words", f"{words} words"
+        database.execute(
+            "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, "
+            "check_arg, result, reason_code, evidence, learner_originated, duration_ms) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, false, 0)",
+            (
+                run,
+                check["key"],
+                check["name"],
+                check["arg"],
+                result,
+                None if result == "pass" else why,
+                evidence,
+            ),
+        )
 
 
 def fetch_handler(
@@ -530,6 +604,7 @@ def fetch_handler(
                 queue_settings=load_queue_settings(environ),
                 excerpt_settings=load_excerpt_settings(environ),
                 similarity_settings=load_similarity_settings(environ),
+                sandbox=SandboxChecks.from_env(environ),
             )
         except MoodleUnreachable:
             raise Retry("moodle_unreachable") from None

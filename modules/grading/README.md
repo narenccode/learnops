@@ -1219,6 +1219,26 @@ sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can
 sudo learnops-workvolume delete <job-id>                    # undo of create
 ```
 
+### Check jobs (tools host)
+
+With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for
+`repo_clone`, `repo_file`, `readme_sections`, `command:` and `word_count`, with the commands read from
+`GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
+run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
+at once, and only `word_count` can pass. To undo, set it back to `false`.
+
+The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
+review sign-offs and the guide's final gate decision** (design 5.3).
+
+An unavailable sandbox never blocks a draft. A check job that has waited `GRADING_SANDBOX_WAIT_S`
+(default one hour) while no sandbox worker held or ended any check job is ended with
+`sandbox_unavailable`: its checks are stored as `error`, never a pass, and the draft is queued. A busy
+sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
+again does not rerun the checks of a version already stored.
+
+Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
+variables to the workers yet.
+
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
 The sandbox host's database login has no table access. It may run `grading.sandbox_claim()` (one due
