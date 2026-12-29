@@ -524,10 +524,7 @@ Demonstration code outside this plan: the paths demo (PR #117, merged) and the l
 
 ## 15. Addendum: FR-V-14 checkpoint questions (Release 5, stretch)
 
-**Status: Draft, not approved.** The approval in section 14 covers sections 1 to 13 (Release 3) and
-not this addendum. The guide's go of 29 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8173691427))
-covers only the lab check of 15.6 and the shared `libs/h5p` library. The rest of the code starts when the
-guide approves this addendum.
+**Status: Approved.** The guide approved this addendum on 29 December 2026 on issue 112 ([comment](https://github.com/narenccode/learnops/issues/112#issuecomment-8184268576)), after the peer approval of #645, and gave the go for pull requests 1 to 5 of 15.9, in that order. `FEATURE_CHECKPOINTS` stays off by default, and the default of 3 questions per chapter stays provisional until the G-9 lab run. The approval in section 14 covers sections 1 to 13 (Release 3).
 
 ### 15.1 Scope
 
