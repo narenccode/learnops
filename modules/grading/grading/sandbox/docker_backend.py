@@ -93,15 +93,18 @@ class DockerBackend:
             return None
 
     def _remove(self, name: str) -> bool:
-        container = self._get(name)
-        if container is not None:
-            try:
-                container.remove(force=True)
-            except NotFound:
-                pass
-            except APIError:
-                LOG.warning("sandbox_remove_failed container=%s", name)
-        return self._get(name) is None
+        """True only when the Engine says the container is not there; any error is not a yes."""
+        try:
+            container = self._get(name)
+            if container is not None:
+                try:
+                    container.remove(force=True)
+                except NotFound:
+                    pass
+            return self._get(name) is None
+        except APIError:
+            LOG.warning("sandbox_remove_failed container=%s", name)
+            return False
 
     def _start(self, name: str, job_id: str, image: str, **options: Any) -> None:
         s = self.settings
@@ -175,9 +178,27 @@ class DockerBackend:
         attached = set(container.attrs["NetworkSettings"]["Networks"] or {})
         if mode != "none" or attached - {"none"}:
             return False
+        if not self._locked_down(container.attrs["HostConfig"]):
+            return False
         host, port = self.settings.probe
         probe = ["python", "-I", "-c", PROBE, host, str(port)]
         return self._exec(container.name, probe, 15).exit_code == 0
+
+    def _locked_down(self, host: Mapping[str, Any]) -> bool:
+        """The settings of design 9.2.3, as the Engine reports them for the container."""
+        s = self.settings
+        return bool(
+            host.get("ReadonlyRootfs") is True
+            and host.get("CapDrop") == ["ALL"]
+            and not host.get("CapAdd")
+            and not host.get("Privileged")
+            and "no-new-privileges" in (host.get("SecurityOpt") or [])
+            and host.get("PidsLimit") == s.pids
+            and host.get("NanoCpus") == int(s.cpus * 1_000_000_000)
+            and (host.get("Memory") or 0) > 0
+            and host.get("MemorySwap") == host.get("Memory")
+            and (host.get("RestartPolicy") or {}).get("Name") in ("no", "")
+        )
 
     def run(
         self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
@@ -191,7 +212,12 @@ class DockerBackend:
         gone = self.remove_preparation(job_id)
         gone = self._remove(f"sbx-exec-{job_id}") and gone
         # Containers first: a volume in use cannot be deleted.
-        gone = gone and self.volumes.delete(job_id)
+        if gone:
+            try:
+                gone = self.volumes.delete(job_id)
+            except Exception:
+                LOG.warning("sandbox_volume_delete_failed job=%s", job_id)
+                gone = False
         if gone:
             self._names.pop(job_id, None)
         return gone

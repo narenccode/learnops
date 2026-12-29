@@ -1190,9 +1190,11 @@ limits, `dependency_missing`, cancellation and the heartbeat. The course check i
 Nothing starts it yet (there is no `grading sandbox` command), and it must not run learner code before
 the independent review allows it.
 
-- Stopping processes restarts the execution container (no rights on the host are needed). Design 9.2.2
-  step 6 says `cgroup.kill`: this difference needs the guide's agreement and a design change.
-- **It is not complete without the capped work volume** (Q59), which is passed in as `Volumes`.
+- Stopping processes kills the execution container and starts it again, then repeats the isolation and
+  settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
+- **It is not complete and must not be enabled without the size-capped work volume** (Q59). The backend
+  takes a `Volumes` implementation and ships none. The volume helper is a separate pull request, which
+  must merge before the `grading sandbox` command that would start the worker.
 - The process-limit flag is read from the host's cgroup files and is off where they cannot be read. A
   program that ignores the file-size signal (Python does) ends with a normal failure, not `disk_limit`.
   Neither can turn a failed command into a pass.

@@ -173,10 +173,13 @@ def test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass() -> None:
         "isolated",
         "helper",
         "fingerprint",
+        "isolated",
         "command",
         "kill",
+        "isolated",
         "command",
         "kill",
+        "isolated",
         "destroy",
     ]
     assert database.submitted
@@ -293,6 +296,19 @@ def test_a_runtime_failure_submits_nothing_and_cleans_up() -> None:
     with pytest.raises(IndexError):
         run_once(database, backend, SETTINGS)  # type: ignore[arg-type]
     assert database.submitted is None and backend.calls[-1] == "destroy"
+
+
+def test_isolation_lost_after_a_restart_stops_the_later_commands() -> None:
+    class Changed(FakeBackend):
+        def isolated(self, job_id: str) -> bool:
+            return "kill" not in self.calls
+
+    backend = Changed()
+    results = _run(backend)
+
+    assert results["1.5"] == ("pass", None)
+    assert results["1.6"] == ("error", "sandbox_isolation_failed")
+    assert backend.calls.count("command") == 1 and backend.calls[-1] == "destroy"
 
 
 def test_an_unconfirmed_cleanup_submits_nothing() -> None:

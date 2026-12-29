@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("docker")
 
-from docker.errors import NotFound  # noqa: E402
+from docker.errors import APIError, NotFound  # noqa: E402
 
 from grading.sandbox.docker_backend import DockerBackend, DockerSettings  # noqa: E402
 
@@ -23,12 +23,24 @@ class Container:
         self.processes = 2
         mode = options.get("network_mode", options.get("network"))
         self.attrs: dict[str, Any] = {
-            "HostConfig": {"NetworkMode": mode},
+            "HostConfig": {
+                "NetworkMode": mode,
+                "ReadonlyRootfs": options.get("read_only"),
+                "CapDrop": options.get("cap_drop"),
+                "SecurityOpt": options.get("security_opt"),
+                "PidsLimit": options.get("pids_limit"),
+                "NanoCpus": options.get("nano_cpus"),
+                "Memory": 2 << 30,
+                "MemorySwap": 2 << 30,
+                "RestartPolicy": options.get("restart_policy"),
+            },
             "NetworkSettings": {"Networks": {mode: {}}},
             "State": {"OOMKilled": False},
         }
 
     def start(self) -> None:
+        if self.engine.start_fails:
+            raise APIError("cannot start")
         self.status = "running"
 
     def reload(self) -> None: ...
@@ -43,6 +55,8 @@ class Container:
         return {"Processes": [[]] * self.processes}
 
     def remove(self, force: bool = False) -> None:
+        if self.name in self.engine.stuck:
+            raise APIError("cannot remove")
         del self.engine.live[self.name]
 
 
@@ -57,6 +71,8 @@ class Engine:
         self.chunks: list[bytes] = [b"ok"]
         self.blocks = False
         self.hang = threading.Event()
+        self.start_fails = False
+        self.stuck: set[str] = set()
 
     def get(self, name: str) -> Container:
         if name not in self.live:
@@ -206,3 +222,54 @@ def test_a_helpers_answer_is_not_cut_and_holds_no_error_text() -> None:
     assert engine.stderr is False
     assert len(runner.run("j", ["command"], timeout_s=5).output) == 1024
     assert engine.stderr is True
+
+
+def test_a_container_that_was_created_but_did_not_start_is_still_removed() -> None:
+    runner, engine, volumes = _runner()
+    engine.start_fails = True
+    with pytest.raises(APIError):
+        runner.create_execution("j", IMAGE)
+
+    assert "sbx-exec-j" in engine.live
+    assert runner.destroy("j") and not engine.live and not volumes.live
+
+
+def test_a_container_that_cannot_be_removed_keeps_the_volume_and_blocks_reuse() -> None:
+    runner, engine, volumes = _runner()
+    runner.clone("j", "https://git.example.test/a/b", timeout_s=30)
+    runner.create_execution("j", IMAGE)
+    engine.stuck = {"sbx-prep-j"}
+
+    assert not runner.destroy("j")
+    assert "sbx-exec-j" not in engine.live  # the other one is still attempted
+    assert volumes.live == {"j"}
+    with pytest.raises(RuntimeError, match="leftovers"):
+        runner.create_volume("j")
+
+
+def test_a_volume_that_cannot_be_deleted_is_not_reported_as_gone() -> None:
+    runner, _, volumes = _runner()
+
+    def broken(job_id: str) -> bool:
+        raise OSError("busy")
+
+    volumes.delete = broken  # type: ignore[method-assign]
+    assert not runner.destroy("j")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("ReadonlyRootfs", False),
+        ("CapDrop", None),
+        ("PidsLimit", 0),
+        ("Privileged", True),
+        ("RestartPolicy", {"Name": "always"}),
+    ],
+)
+def test_changed_settings_are_not_isolated(key: str, value: object) -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE)
+    engine.live["sbx-exec-j"].attrs["HostConfig"][key] = value
+    engine.exit_code = 0
+    assert not runner.isolated("j")

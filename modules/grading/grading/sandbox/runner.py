@@ -212,6 +212,15 @@ class _Job:
             if not self.backend.kill_processes(self.claim.job_id):
                 self.stop("processes_left")
                 return
+            if not self.still_isolated():
+                return
+
+    def still_isolated(self) -> bool:
+        """The container may have been restarted (design 9.2.2 step 6), so look again from the host."""
+        if self.backend.isolated(self.claim.job_id):
+            return True
+        self.stop("sandbox_isolation_failed")
+        return False
 
     @staticmethod
     def _command_result(
@@ -244,7 +253,8 @@ class _Job:
         if not self.backend.isolated(job):
             return self.stop("sandbox_isolation_failed")
         self.fixed_checks()
-        self.commands(lost)
+        if self.still_isolated():  # a helper that timed out restarts the container
+            self.commands(lost)
 
 
 def run_once(
