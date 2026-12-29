@@ -3727,10 +3727,12 @@ test in `test_grading_app_role_postgres.py` (as the application role, which alre
 and `frontend/src/pages/similarity.test.tsx`. Design §3.1 says the review view shows "matched files and line
 ranges"; this is that part. **Synthetic only:** no real submission has a code fingerprint yet (the sandbox is not
 built), so it has been seen on made-up fingerprints and the front end's fake service, never on the lab. The route
-is not in the design's route table (§6.1); adding the row needs the guide's approval of the design.
+is in the design's route table (§6.1) since this pull request: the guide agreed on 29 December 2026
+([#112, item 1 of 8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)), to be reviewed as a normal design change.
 
 | Requirement | Tests |
 |---|---|
+| The route is a row of design §6.1 with the same course check as the other routes (guide, 29 Dec 2026) | `docs/design/grading.md` §6.1, `test_a_flag_of_another_course_is_not_found`, `test_another_courses_flag_is_not_found` |
 | The answer is paths and line ranges for each side, the course comes from the link, and it is never cached | `test_the_answer_has_paths_and_line_ranges_for_each_side_and_nothing_else`, `test_the_files_and_lines_of_each_side_come_from_the_stored_fingerprints` |
 | Each side gets its own lines of the shared hashes, not the other side's | `test_each_side_gets_its_own_lines_of_the_shared_hashes` |
 | A gone, damaged or not-checked fingerprint is "not available", never "no match"; nothing shared is an empty list | `test_a_flag_whose_fingerprints_are_gone_is_not_available_never_no_match`, `test_a_missing_or_damaged_fingerprint_is_not_available`, `test_a_side_with_no_fingerprint_row_is_not_available_never_no_match`, `test_a_not_checked_row_on_either_side_is_not_available_too`, `test_nothing_shared_is_an_empty_list_on_each_side_not_unavailable` |
