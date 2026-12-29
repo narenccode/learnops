@@ -4005,6 +4005,35 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
 
+## FR-G-04 (part): sandbox code fingerprint helper (design 3.1, 9.2.2)
+
+Tests in `modules/grading/tests/test_sandbox_fingerprint_helper.py`. **Not run on any real repository,
+and nothing calls the helper:** no sandbox image or worker. The size limit (262,144 bytes as jsonb text,
+the submit function's) is computed with `json.dumps` spacing, and
+`test_sandbox_fingerprint_size_postgres.py` checks that figure against `octet_length(... ->> 'value')` on a real
+PostgreSQL 16 (byte for byte on plain, accented, CJK and emoji paths; skipped in CI, which has no PostgreSQL). **The path
+through the submit function itself, and the exact 262,144-byte boundary against it, are the next step.** A repository whose fingerprint would
+be over that limit is `not_checked`, which a large repository may reach. Measured on the two small sample programs
+in the tests: about 36 bytes a mark with a short path (more with a long one) and 1.6 to 2.5 marks a line, so roughly
+3,000 to 4,500 lines with short paths and fewer with long ones; two samples only. The limit may need to rise (a
+migration), a decision for the guide.
+
+| Requirement | Tests |
+|---|---|
+| Prints the `p_fingerprint` shape (`method_version`, `status`, `value`) and the files used and skipped; the value reads back as the same fingerprint | `test_it_prints_the_fingerprint_in_the_shape_the_submit_function_takes` |
+| The defaults equal the similarity settings; `--k` and `--window` change the method version | `test_the_defaults_are_the_similarity_settings_defaults`, `test_k_and_window_change_the_method_version` |
+| Only hashes, relative paths and lines are printed, never text or the folder's path | `test_nothing_of_the_files_is_printed_only_hashes_paths_and_lines` |
+| The size limit is measured as jsonb text with its spaces; at the limit it passes, one byte over is `not_checked`, never cut | `test_the_value_fits_the_size_the_database_accepts`, `test_the_size_limit_is_measured_as_jsonb_text_with_its_spaces`, `test_a_fingerprint_too_big_for_the_database_is_not_checked_not_cut` |
+| A repository with nothing to read is `not_checked` (exit 1), never an empty fingerprint | `test_a_folder_with_nothing_to_read_is_not_checked_never_empty` |
+| Starter files are left out by the SHA-256 of their bytes; a bad hash is refused (exit 2) | `test_a_starter_file_is_left_out_by_its_hash`, `test_a_starter_hash_must_be_64_lower_case_hex_digits` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` read no file; both together are refused; nothing in the folder changes | `test_dry_run_says_what_it_would_do_and_reads_no_file`, `test_check_says_whether_the_folder_can_be_read_and_reads_no_file`, `test_dry_run_and_check_together_are_refused`, `test_it_changes_nothing_in_the_folder` |
+| PRD OPS-05, decision 0020: `--config`; the command line wins; a wrong file or an out-of-range `k` or `window` exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_a_usage_error`, `test_a_k_or_window_outside_the_method_range_is_a_usage_error` |
+| Runs as a module and imports only the standard library and the fingerprint files (and `grading.config` only when a config file is used) | `test_it_runs_as_a_module_and_prints_json`, `test_it_imports_only_the_standard_library_the_fingerprint_files_and_the_lazy_config` |
+
+**Verified on a laptop, 28 Dec 2026:** 29 tests passed; eight planted breaks (refusal exits 0, no size check,
+a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
+`not_checked` saying `ok`, a wrong default `k`) each failed tests.
+
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no

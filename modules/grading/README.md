@@ -1080,6 +1080,34 @@ The exit status is 0 when every check passes, 1 when any check fails or errors (
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
 
+## Sandbox code fingerprint helper (FR-G-04 in part; design 3.1, 9.2.2)
+
+`grading/sandbox/fingerprint_helper.py` reads a cloned repository and runs nothing from it. It
+fingerprints the source and text files (comments dropped; identifiers, strings and numbers
+replaced by placeholders; keywords and operators kept) and prints one JSON document whose
+`fingerprint` object is what the sandbox submit function takes (`method_version`, `status`
+`ok` or `not_checked`, `value`). Only hashes, relative paths and line numbers are printed, never text.
+
+```
+python -m grading.sandbox.fingerprint_helper <cloned folder> [--k 7] [--window 4] [--starter-hash <sha256>]... [--dry-run | --check] [--config <file>]
+```
+
+The defaults are the similarity settings (7 and 4); the worker passes its own values, because the
+helper reads no environment variable. `--starter-hash` is the SHA-256 (64 lower-case hex digits) of
+the raw bytes of a starter file, and a file with that hash is left out. The config file is YAML with
+the option names as keys (`k` and `window`, in quotes; `starter-hash`, one comma-separated list;
+`dry-run`; `check`). The command line wins (decision 0020).
+
+`--dry-run` says what would run and reads no file. `--check` only sees that the folder can be read.
+
+A repository that cannot be fingerprinted is `not_checked` with a `reason`, never an empty
+fingerprint: `no_files`, `too_many_files`, `repository_too_large`, or `fingerprint_too_large`
+(the value would be over 262,144 bytes of jsonb text, which the submit function refuses; the helper
+does not cut it, because that would change its matches). The exit status is 0 when fingerprinted, 1
+when not (the JSON says why), and 2 for a wrong command or config file. It writes nothing, so there
+is nothing to undo. There is no image or worker yet, so nothing calls it, and it has not been run on
+a real repository.
+
 ## Sandbox test repositories (SEC-04; design 9.2, T43 to T55)
 
 `tests/sandbox_repos.py` writes fictional malicious repositories, to be pushed to the lab Git server for the
