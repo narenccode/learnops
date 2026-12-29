@@ -623,8 +623,15 @@ an H5P activity, and which `H5P.MultiChoice` version a question set needs inside
 check before the packing code is written.
 
 Course Studio (FR-S-12) needs the same file format, and code is never copied between modules (EXT-09).
-**Proposed:** a small shared library `libs/h5p` that turns a list of questions into the file; agreed
-with the Studio owner before it is written.
+**Proposed:** a small shared library `libs/h5p`, agreed by the Studio owner (28 December 2026):
+
+- One writer per content type, each taking plain models. Video builds the question-set writer; Studio
+  adds its types (FR-S-12: drag-and-drop or ordering, branching scenario, B7 §2) without changing it.
+- The escaping rule (model text is written as text, never HTML) and the pinned H5P library versions
+  (B7, decision 0008) live in the library, in one place.
+
+**Proposed:** Video runs the lab check above for the question set; Studio has not yet confirmed this
+split.
 
 ### 15.7 Security and privacy
 
@@ -657,7 +664,7 @@ course and restored ungraded.
 | 2 | Migration, drafting job, CLI, flag | 1 |
 | 3 | Review routes, approval, `cues.json` | 2 |
 | 4 | Front-end cards | 3 |
-| 5 | `libs/h5p` and the download | lab check in 15.6; Studio owner |
+| 5 | `libs/h5p` and the download | lab check in 15.6 |
 
 ### 15.10 Open questions
 
@@ -665,7 +672,7 @@ course and restored ungraded.
 |---|---|---|---|
 | A1 | The tool cannot add activities to Moodle (no web services here, Moodle unchanged). Is a download the mentor adds by hand enough, with a course package as the other way? | Guide | Yes |
 | A2 | An H5P activity added by hand in Moodle gets a grade unless the mentor sets the grade type to None. Is an instruction on the download page enough? | Guide | Yes; the checker (CK-11) catches it in a package or backup |
-| A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Studio owner, guide | Yes |
+| A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Guide (Studio owner agreed) | Yes |
 | A4 | New task in `libs/model_interface` | Grading owner | **Agreed** (peer review on PR #645); starts only after the guide's go |
 | A5 | Questions per chapter: a setting, default 3, checked against G-9 (a week also holds FR-S-12's items) | Owner, peer | Peer: fine as a default, do not fix it before the lab run |
 | A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity, and a re-process can change the chapters. Is a `revision` in the `idnumber` enough? | Guide | Yes (peer: do not reuse) |
