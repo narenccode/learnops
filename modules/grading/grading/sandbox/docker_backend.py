@@ -23,6 +23,7 @@ from grading.sandbox.fixed_helpers import FixedSettings
 
 LOG = logging.getLogger(__name__)
 IDLE = ["sleep", "infinity"]
+LABEL = "learnops.sandbox"  # on everything a job creates
 USER = "10001:10001"
 ENV = {"HOME": "/work/home", "LANG": "C.UTF-8"}
 FILE_SIZE_SIGNAL = 128 + 25  # SIGXFSZ: a file passed the size limit
@@ -119,7 +120,7 @@ class DockerBackend:
             command=[],
             user=USER,
             environment=ENV,
-            labels={"learnops.sandbox.job": job_id},
+            labels={LABEL: "1", f"{LABEL}.job": job_id},
             volumes={self._names[job_id]: {"bind": "/work", "mode": "rw"}},
             read_only=True,
             tmpfs={"/tmp": f"rw,nosuid,nodev,noexec,size={s.tmpfs_mb}m"},

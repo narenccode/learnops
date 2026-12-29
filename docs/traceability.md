@@ -1964,7 +1964,6 @@ SEC-02 are only partly met until the verifier and each tool's own authorisation 
 | A non-ASCII posted state is a normal 401 refusal (review finding A) | SEC-01, UI-05 | `test_non_ascii_state_is_a_normal_refusal` |
 | The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
 
-
 ## Video manifest step (FR-V-08), Release 3
 
 `python -m video.manifest` (`modules/video/video/manifest/`). Fake ffprobe: **NOT VERIFIED** with a real
@@ -3623,7 +3622,6 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 |---|---|---|---|
 | SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
 
-
 ## Grading: the review pages, part 1, the submissions list (`modules/grading/frontend`), Release 4
 
 FR-G-05 in part (the list), PRD C3.4, UI-01 to UI-07, EXT-07. Tests run with vitest against the same fake service
@@ -3644,7 +3642,6 @@ Demo step: `npm run dev`, open the list, go to page 3, narrow the window to a ph
 `GRADING_FAKE_ROLE=learner npm run dev` shows the refusal. Checked by hand in a browser at 1366, 683 and 375 px: no
 horizontal scrolling (UI-02). Bloom level: Apply.
 
-
 ## Grading: the review pages, part 2, the submission detail (`modules/grading/frontend`), Release 4
 
 FR-G-05 in part (per-submission detail), PRD C3.4, design §6.1 and §9.5, UI-02, UI-05, UI-07. Tests run with vitest
@@ -3664,7 +3661,6 @@ against the fake service (`dev/fakeApi.ts`, made-up data). **Not served yet**, a
 Demo step: `npm run dev`, open the list, open Moodle user 9002 (every criterion scored: the preview shows the total and
 text) and Moodle user 9001 (one criterion not drafted: no preview yet). Checked by hand in a browser at 1366, 683 and
 375 px: no horizontal scrolling, one card per criterion on the phone (UI-02). Bloom level: Apply.
-
 
 ## Grading: the review pages, part 3, decisions (`modules/grading/frontend`), Release 4
 
@@ -3718,7 +3714,6 @@ Bloom level: Apply.
 | An existing folder is never written into; a broken file writes nothing | UI-05 | test_an_existing_folder_is_never_written_into, test_a_missing_or_broken_file_exits_2_and_writes_nothing |
 
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
-
 
 ## Where a flagged pair matches (`web/matches_route.py`), FR-G-04 (part)
 
@@ -4280,7 +4275,7 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 Unit tests with a faked Engine. **T27 to T31 and T43 to T57 are not run.**
 
 **Acceptance boundary:** this is not accepted as a complete backend and nothing starts it. The size-capped
-work volume (Q59) is a separate pull request that must merge before the `grading sandbox` command. The
+work volume (Q59, below) must be in place before the `grading sandbox` command. The
 kill-and-restart behaviour was checked on the sandbox VM by script on 29 December 2026
 ([#112 comment](https://github.com/narenccode/learnops/issues/112#issuecomment-8176899656)), not by this worker; it
 counts after Shraddha's re-review of the design text (Q64).
@@ -4294,6 +4289,14 @@ counts after Shraddha's re-review of the design text (Q64).
 | A fixed helper's answer is not cut like a command's log and holds no error text | `test_a_helpers_answer_is_not_cut_and_holds_no_error_text` |
 | Container settings; network only for the preparation container; images pinned by digest | `test_both_containers_are_locked_down_and_only_the_first_has_a_network`, `test_an_image_without_a_digest_is_refused` |
 | Isolation checked from the host; limits and failures never become a pass; full cleanup | `test_a_network_or_a_probe_that_connects_is_not_isolated`, `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_a_timeout_stops_the_container_and_reports_it`, `test_a_missing_exit_code_is_a_runtime_failure`, `test_a_process_that_outlives_the_restart_is_reported`, `test_destroy_is_true_only_when_everything_is_gone` |
+
+## Grading: sandbox work volume helper (FR-G-02 in part, SEC-04; design 9.2.2, 9.2.5, Q59)
+
+Unit tests with faked commands. The caps were checked by hand on Linux; **T29 is not run**.
+
+| Requirement | Tests |
+|---|---|
+| Only a job id and a bounded size; nothing left behind; a volume in use is kept | `modules/grading/tests/test_sandbox_work_volume.py`: all tests |
 
 ## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
 
