@@ -21,6 +21,9 @@ class ExecResult:
     )
     pids_limit: bool = False
     disk_full: bool = False
+    limits_unknown: bool = (
+        False  # a counter could not be read, so "no limit hit" is not known
+    )
 
 
 class Backend(Protocol):
@@ -43,8 +46,11 @@ class Backend(Protocol):
         ...
 
     def run(
-        self, job_id: str, argv: Sequence[str], *, timeout_s: float
-    ) -> ExecResult: ...
+        self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
+    ) -> ExecResult:
+        """`data`: the program is a fixed helper whose answer is read, so the output is its standard
+        output only, with the helpers' larger limit."""
+        ...
 
     def kill_processes(self, job_id: str) -> bool:
         """Kill all but the init process from the host; True only when the host sees it alone."""

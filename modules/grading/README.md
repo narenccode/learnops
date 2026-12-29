@@ -1176,13 +1176,31 @@ The worker must send an absent README as SQL `NULL`; a JSON `null` is refused (`
 `grading/sandbox/runner.py` takes one `check` job from claim to submit: clone, removal of the preparation
 container, execution container, isolation check, the fixed helpers (`fixed_helpers.py`), then command
 checks, and cleanup on every path. It reaches containers only through `sandbox/backend.py` and the database only through the three
-functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command.
+functions. **It cannot run yet:** there is no `grading sandbox` command.
 
 If removal of the containers and volume is not confirmed, nothing is submitted and the job is tried
 again when its lease runs out.
 
 Not built here: the setup and cleanup time budgets (the runner applies them), a course's CPU and memory
 limits, `dependency_missing`, cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
+
+### The Docker runner
+
+`grading/sandbox/docker_backend.py` runs the two containers of design 9.2.2 with the settings of 9.2.3.
+Nothing starts it yet (there is no `grading sandbox` command), and it must not run learner code before
+the independent review allows it.
+
+- Stopping processes kills the execution container and starts it again, then repeats the isolation and
+  settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
+- **It is not complete and must not be enabled without the size-capped work volume** (Q59). The backend
+  takes a `Volumes` implementation and ships none. The volume helper is a separate pull request, which
+  must merge before the `grading sandbox` command that would start the worker.
+- The process and memory limits are read from the host's cgroup counters, before any restart. Where they
+  cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
+  is for a development machine without them). A program that ignores the file-size signal (Python does)
+  ends with a normal failure, not `disk_limit`.
+- A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
+  or fingerprint is dropped.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
