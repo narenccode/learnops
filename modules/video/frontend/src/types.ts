@@ -46,3 +46,23 @@ export interface NewLesson {
   lesson: string;
   folder?: string; // not known when the lesson is found again after a lost answer
 }
+
+export type CheckpointState = "draft" | "approved" | "dropped" | "stale";
+
+/** One question as the model drafted it and the mentor edits it (design 15.3). All plain text. */
+export interface CheckpointQuestion {
+  question: string;
+  correct_answer: string;
+  distractors: string[];
+  explanation: string;
+}
+
+/** The card of one chapter (design 15.5): its questions and where they stand. */
+export interface Checkpoint {
+  chapter: number;
+  title: string;
+  start: number;
+  end: number;
+  state: CheckpointState;
+  questions: CheckpointQuestion[];
+}
