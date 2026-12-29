@@ -910,6 +910,10 @@ SANDBOX_NO_DOCKER = (
 SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
 SANDBOX_REMOVED = "removed {kind} {name}"
 SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
+SANDBOX_WOULD_RUN = (
+    "would take check jobs and run them with check images [{images}] and {hosts} clone host(s). "
+    "Nothing is claimed in a dry run."
+)
 SANDBOX_NOTHING = "Nothing to remove."
 SANDBOX_FOLDERS_NOT_CHECKED = (
     "work folders not checked: set GRADING_SANDBOX_VOLUME_HELPER and run again"

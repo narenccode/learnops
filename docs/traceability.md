@@ -4317,6 +4317,13 @@ Unit tests with a faked Engine. **T31 is not run.**
 | Off unless enabled; the course's own check config only | `modules/grading/tests/test_check_jobs.py`: all tests |
 | One check job per new version; the draft waits for every check of the run; no repository never passes a repository check | `modules/grading/tests/test_check_jobs_postgres.py`: all tests |
 
+## Grading: sandbox run loop (FR-G-02 in part, SEC-04; design 9.2)
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_service.py` |
+|---|---|
+| Off unless enabled; unsafe or missing settings stop the start; a dry run connects to nothing | `test_good_settings_load`, `test_a_missing_or_unsafe_setting_stops_the_start`, `test_a_dry_run_connects_to_nothing` |
+| A failed job does not stop the loop or submit anything | `test_a_failed_job_drops_the_connection_and_the_loop_goes_on`, `test_once_says_whether_the_job_failed` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
