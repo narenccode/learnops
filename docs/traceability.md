@@ -570,7 +570,7 @@ Test names are in `test_moodle_ws_v1.py`.
 | A grade write uses workflow state `readyforrelease`, never `released`, and counts as done only when both the state and the grade value are confirmed; the grade value is read with `mod_assign_get_grades` (R1); `libs/moodle_ws` enforces the write rules in `write_draft_grade`, the only grade-write path (see the `libs/moodle_ws` section below); only approved drafts are written | B4, C-09 |
 | B4 lab checks are recorded in decision 0019: fifteen pass, check 5 is partly covered, and check 18 is closed; Moodle 4.5 is out of scope. A manual transport read run and report-file download are also recorded in the library README. The full grading fetch flow has not been verified end to end against the lab. | B4, App-C 1 |
 
-B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path. The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
+B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path (done on the lab on 28 Dec 2026, section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"). The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
 
 ## `libs/moodle_ws` client and transport, FR-G-01 / FR-G-06 support
 
@@ -620,7 +620,7 @@ not recorded: lab checks 4 and 12 to 16 are open.
 
 Not covered: these automated grade-write tests run against a scripted fake transport. Separately,
 `libs/moodle_ws/README.md` records one manual 5.3 draft-grade write and direct reads. The remaining
-FR-G-01 lab gap is the full grading fetch workflow; automated responses are fictional rather than
+FR-G-01 lab gap was the full grading fetch workflow (closed on the lab on 28 Dec 2026, see the section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"); automated responses are fictional rather than
 captured lab fixtures.
 
 ## B7 H5P practice output contract (v1), Release 0 foundation
@@ -4158,6 +4158,65 @@ Static checks only. **T45 is not run**: it needs a built image and is gated by t
 |---|---|---|
 | Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
 | A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
+
+## Grading: FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026 (Release 4)
+
+By hand on the tools VM, test data only (course DEMO-GRADING, the Week 3 task), through the queued fetch worker and the review pages.
+No code changed; this records a lab result. It closes the lab gap named under "Not covered" for the fetch command and in the B4 note
+above (the full grading fetch workflow, including the persisted worker path).
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-01, B1.3, EXT-09: the marking table is read from the assignment description | Week 3 task: 5 criteria, 100 points; Weeks 1 and 2: 2 criteria, 100 points | `test_fetch.py`, `test_fetch_cli.py` | Apply |
+| FR-G-01, design §4.1: assignments that cannot be graded are skipped with the reason | a team submission, a marking workflow that is off, and a description with no marking table were each listed with why | `test_fetch.py` | Apply |
+| FR-G-01, B4 R3: work already ready for release in Moodle is listed and not graded | two Week 1 learners listed "already ready for release (not written)" | `test_fetch_cli.py` | Apply |
+| FR-G-01, B1.5 rule 7: a submission whose text has no labels is fetched, and the three parts are reported `field_missing` | two Week 3 learners: fetched, each part `field_missing` | `test_submission_content.py` | Apply |
+| FR-G-01, design §5.4: the mentor confirms an assignment by slug before its submissions are stored | `week-3-task` confirmed on the Assignments page; the fetch then stored both Week 3 submissions | `test_fetch_job_postgres.py` | Apply |
+| FR-G-01, design §5.2: a real fetch queues the fetch worker, which stores | fetch jobs Done on attempt 1 of 5; the Submissions page lists the rows as "Fetched" | `test_fetch_job_postgres.py` | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, read from the dry-run output and the Assignments, Submissions and Status pages
+(screenshots kept by the owner; no addresses or credentials in this file).
+
+**Seen the same day, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
+`not_checked`). The drafts, the review and the write-back are in the next section.
+
+**NOT VERIFIED (FR-G-01):** repository and demo parts found on Week 3 data (the Week 3 task has no check that reads them, so the texts
+carried only a `Report:` section; the parts were found on Week 1 and Week 2 submissions in the dry run).
+
+## Grading: Week 3 drafts, review and write-back on the Moodle 5.3 lab, 28 December 2026 (FR-G-03, FR-G-05, FR-G-06, Release 4)
+
+By hand on the tools VM and in the review pages, test data only, the free Gemini key (`gemini-3.5-flash-lite`), no billing set up on that
+key's project. No code changed in this entry. The Week 3 submissions were resubmitted with a `Report:` line, fetched again, and drafted.
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-03, design §4.3d: the draft worker makes one hosted model call per version, through the spending guard and the call log | three Week 3 versions drafted (Moodle users 14, 15, 16), each "4 flagged, 1 unavailable"; `shared.model_calls` has an `ok` row with token counts for each | `test_draft_job_postgres.py` | Apply |
+| FR-G-03, design §4.3d: a criterion whose check has no result is left out of the call and stored `unavailable` (`checks_not_run`), never guessed | Reflection (its `word_count` check has no result in this build): "No draft: decide yourself, its checks have not run" | `test_draft_job_postgres.py` | Apply |
+| FR-G-05, PRD A7 rule 5: every draft shows quoted evidence from the learner's own text and is flagged for the mentor | evidence lines quoted exactly from the submission; judgement-only criteria show "Needs attention" | `test_web_review_route_postgres.py` | Apply |
+| FR-G-05, FR-G-06: nothing is written until the mentor approves; the page shows exactly what would be written | "What would be written to Moodle": total 100/100 and the feedback per criterion, the mentor's own mark and text for Reflection | `test_web_review_route_postgres.py`, `test_web_write_route_postgres.py` | Apply |
+| FR-G-06, PRD A7 rule 1: an approved grade is written as a draft, ready for release, never released | Moodle grading table, Learner A: grade 100/100, marking workflow state "Ready for release", final grade empty | `test_write_job_postgres.py` | Apply |
+| FR-G-06: the mentor undoes the write in Moodle | grade, feedback and workflow state cleared; "Not marked"; the learner's online text unchanged | (manual) | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, from the review pages, the Status page, `shared.model_calls` and the Moodle grading table
+(screenshots kept by the owner; no addresses, keys or credentials in this file).
+
+**Seen on the way (not requirement results):**
+
+- **Provider capacity.** Gemini answered some requests with HTTP 503 "high demand" (one of six direct calls with the same input). A failed hosted
+  call has no recorded cost, so `shared.hosted_unreconciled_attempts()` became 1 and the guard refused every later hosted call
+  (`UnreconciledSpend`, shown as `model_log_unavailable`) until the owner of the shared schema recorded a reconciliation
+  (`shared.hosted_reconciliation`) after checking that the key's project has no billing. This happened three times that day. This is the
+  documented strict rule (model interface README); a 503 is known not to be billed, so a question for the guide is whether such a status
+  may be left out of the rule.
+- **A failed draft job cannot be retried from the pages** (no Retry for a failed draft job; redraft needs a drafted version). The three
+  jobs were put back in the queue by hand with the owner's account, which is not a documented operation.
+- **Compose.** The draft worker did not receive the hosted settings until #634, and the lab's own `compose.tools.yaml` (not in the
+  repository) needs an entry for `grading-worker-draft` to put it on the database network, as for the other Grading services.
+- **Resubmission.** A Week 3 text that has no `Report:` line has no excerpt, so every judgement-only criterion is `no_evidence`
+  ("Nothing to judge it on") and the model is not called; the first drafts on 28 Dec were exactly that.
+
+**NOT VERIFIED:** a write for Moodle users 15 and 16; an undo by LearnOps itself (none exists); a hosted run on a billed key; a result for the
+`word_count` check, so Reflection stays "decide yourself" for every learner until a worker runs it.
 
 ## SEC-04: sandbox test repositories (design 9.2; T43 to T55)
 
