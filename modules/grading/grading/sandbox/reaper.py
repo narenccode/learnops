@@ -41,7 +41,11 @@ def expired(
     """Containers first: a volume can only be removed once no container uses it."""
     mine = {"label": f"{LABEL}=1"}
     used: set[str] = set()
-    for container in client.containers.list(all=True, filters=mine):
+    for container in client.containers.list(
+        all=True,
+        filters=mine,
+        ignore_removed=True,  # a running job removes its own
+    ):
         if _age_s(container.attrs["Created"], now) > max_age_s:
             yield Leftover(
                 "container", container.name, lambda c=container: c.remove(force=True)

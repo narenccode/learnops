@@ -63,6 +63,25 @@ class HelperVolumes:
             raise
         return name
 
+    def prune(self, older_than_s: int, *, dry_run: bool) -> tuple[list[str], bool]:
+        """Old capped folders, whether or not Docker still knows them (design 9.2.7). Returns the job
+        ids deleted (or, in a dry run, found) and False if anything could not be deleted. The helper
+        keeps one that is in use and refuses an age under 600 seconds."""
+        argv = [*self.command, *(["--dry-run"] if dry_run else []), "prune"]
+        argv += ["--older-than", str(max(older_than_s, 600))]
+        ok = True
+        try:
+            out = self.run(argv)
+        except subprocess.CalledProcessError as error:
+            out, ok = error.stdout or "", False  # it deleted what it could
+        except (OSError, subprocess.SubprocessError):
+            out, ok = "", False
+        done = ("would delete ", "deleted ")
+        jobs = [line.split()[-1] for line in out.splitlines() if line.startswith(done)]
+        if not ok:
+            LOG.warning("sandbox_volume_prune_failed")
+        return jobs, ok
+
     def delete(self, job_id: str) -> bool:
         try:
             self.client.volumes.get(f"sbx-work-{job_id}").remove()

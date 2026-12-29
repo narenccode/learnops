@@ -911,9 +911,13 @@ SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
 SANDBOX_REMOVED = "removed {kind} {name}"
 SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
 SANDBOX_NOTHING = "Nothing to remove."
+SANDBOX_PRUNE_FAILED = (
+    "could not remove every old work folder: run again, or check the volume helper"
+)
 SANDBOX_PASS = "pass  {what}"
 SANDBOX_FAIL = "FAIL  {what}"
 SANDBOX_NOT_CHECKED = (
-    "not checked: DNS queries dropped on the host, firewall rules, outbound DNS rules "
-    "and whether the reaper is running. Check these on the sandbox host."
+    "not checked: DNS queries dropped on the host, firewall rules, that the approved "
+    "addresses match them, outbound DNS rules and whether the reaper is running. "
+    "Check these on the sandbox host."
 )

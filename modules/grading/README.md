@@ -1230,9 +1230,12 @@ python -m grading.sandbox --check     # image digests and network probes; runs n
 ```
 
 With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the helper, so its capped
-folder goes too. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
+folder goes too, and the helper's `prune` then removes old folders Docker no longer knows (a failed
+delete, or a crash). There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
 check job runs again when its lease ends. Nothing runs the reaper periodically yet. `--check` cannot see
-the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists.
+the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists. It also does not compare the approved git host addresses with the firewall's
+allowed destinations (design 9.2.4 asks for this; not built).
+
 ### Check jobs (tools host)
 
 With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for

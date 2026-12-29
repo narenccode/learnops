@@ -81,7 +81,8 @@ def main(
             say(messages.SANDBOX_NOT_CHECKED)
             return 0 if passed else 1
         helper = shlex.split(env.get("GRADING_SANDBOX_VOLUME_HELPER", ""))
-        delete_work = HelperVolumes(client, helper).delete if helper else None
+        volumes = HelperVolumes(client, helper) if helper else None
+        delete_work = volumes.delete if volumes else None
         found = failed = 0
         for one in reaper.expired(client, max_age, time.time(), delete_work):
             found += 1
@@ -92,6 +93,19 @@ def main(
             else:
                 line, failed = messages.SANDBOX_NOT_REMOVED, failed + 1
             say(line.format(kind=one.kind, name=one.name))
+        if volumes:  # after Docker's own: folders Docker no longer knows, or never did
+            jobs, pruned = volumes.prune(max_age, dry_run=args.dry_run)
+            line = (
+                messages.SANDBOX_WOULD_REMOVE
+                if args.dry_run
+                else messages.SANDBOX_REMOVED
+            )
+            for job in jobs:
+                found += 1
+                say(line.format(kind="work folder", name=job))
+            if not pruned:
+                found, failed = found + 1, failed + 1
+                say(messages.SANDBOX_PRUNE_FAILED)
         if not found:
             say(messages.SANDBOX_NOTHING)
         return 1 if failed else 0

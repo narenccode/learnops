@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ pytest.importorskip("docker")
 from docker.errors import APIError, DockerException  # noqa: E402
 
 from requests.exceptions import ReadTimeout  # noqa: E402
-from grading.sandbox import check, reaper  # noqa: E402
+from grading.sandbox import check, reaper, volumes  # noqa: E402
 from grading.sandbox.__main__ import main  # noqa: E402
 
 OLD, NEW = "2020-01-01T00:00:00.123456789Z", datetime.now(UTC).isoformat()
@@ -211,3 +212,41 @@ def test_a_job_volume_is_deleted_through_the_helper(deleted: bool) -> None:
     (one,) = reaper.expired(_engine([], [volume]), 1, 2e9, delete_work)
     assert reaper.remove(one) is deleted
     assert asked == ["j"] and not volume.removed
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_old_folders_docker_no_longer_knows_are_pruned(
+    monkeypatch: pytest.MonkeyPatch, dry_run: bool
+) -> None:
+    asked: list[list[str]] = []
+
+    def run(argv: list[str]) -> str:
+        asked.append(list(argv))
+        return ("would delete " if dry_run else "deleted ") + "job-1"
+
+    monkeypatch.setattr(volumes.HelperVolumes.__init__, "__defaults__", (512, run))
+    argv = ["--dry-run"] if dry_run else []
+    code, said = _run(_engine([], []), *argv, GRADING_SANDBOX_VOLUME_HELPER="helper")
+    assert code == 0 and "work folder job-1" in said and "Nothing" not in said
+    assert asked == [["helper", *argv, "prune", "--older-than", "720"]]
+
+
+def test_a_folder_the_helper_could_not_delete_is_reported_and_retried() -> None:
+    def run(argv: list[str]) -> str:
+        raise subprocess.CalledProcessError(1, argv, output="deleted job-2\n")
+
+    helper = volumes.HelperVolumes(None, ["helper"], run=run)
+    assert helper.prune(1, dry_run=False) == (["job-2"], False)
+
+
+def test_a_container_that_vanishes_while_listed_is_not_an_error() -> None:
+    seen: dict[str, object] = {}
+
+    def listed(**options: object) -> list[Thing]:
+        seen.update(options)
+        return []
+
+    engine = _engine([], [])
+    engine.containers = SimpleNamespace(list=listed)
+    assert list(reaper.expired(engine, 1, 2e9)) == []
+    assert seen["ignore_removed"] is True

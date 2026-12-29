@@ -4307,7 +4307,8 @@ Unit tests with a faked Engine. **T31 is not run.**
 | `--check`: a probe that never ends fails and is removed; probes carry the sandbox label; images are named as `digests.txt` names them | `test_a_probe_that_connects_or_never_ends_fails_the_check`, `test_the_images_it_looks_for_are_named_as_the_approved_list_names_them` |
 | Only old, labelled, unused things are removed; dry run; failures reported | `test_only_old_unused_labelled_things_are_removed`, `test_dry_run_removes_nothing`, `test_something_that_stays_is_reported`, `test_wrong_use_stops_before_docker`, `test_no_docker_is_said_plainly` |
 | `--check` fails closed on images and network probes | `test_check_passes_only_when_every_probe_is_blocked`, `test_a_probe_that_connects_fails_the_check`, `test_an_image_that_is_not_listed_fails_the_check` |
-| The reaper deletes a job volume through the helper | `test_a_job_volume_is_deleted_through_the_helper` |
+| The reaper deletes a job volume through the helper, then prunes old folders Docker no longer knows | `test_a_job_volume_is_deleted_through_the_helper`, `test_old_folders_docker_no_longer_knows_are_pruned`, `test_a_folder_the_helper_could_not_delete_is_reported_and_retried` |
+| A container removed while being listed is not an error | `test_a_container_that_vanishes_while_listed_is_not_an_error` |
 ## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
 
 | Requirement | Tests |
