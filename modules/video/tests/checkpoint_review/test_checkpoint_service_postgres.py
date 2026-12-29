@@ -416,3 +416,42 @@ def test_if_the_old_file_cannot_be_put_back_the_next_change_rewrites_it_from_the
     monkeypatch.setattr(store, "put_bytes", real)
     service(db, store).approve(MENTOR, lesson, 1)
     assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-01"]
+
+
+def test_a_failed_put_back_is_reconciled_by_the_next_edit_of_a_draft_row(
+    db: Any, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    broken = PostgresCheckpoints(lambda: nullcontext(CommitFails(db)), store)
+    real = store.put_bytes
+    writes: list[int] = []
+
+    def put(key: str, data: bytes) -> None:
+        writes.append(1)
+        if len(writes) == 2:  # the put-back after the failed commit
+            raise OSError("disk full")
+        real(key, data)
+
+    monkeypatch.setattr(store, "put_bytes", put)
+    with pytest.raises(RuntimeError):
+        broken.approve(MENTOR, lesson, 2)
+    monkeypatch.setattr(store, "put_bytes", real)
+    # The file now names chapter 2, which was never approved.
+    assert [c["ref"] for c in json.loads(store.read_bytes(f"{FOLDER}/cues.json"))] == [
+        "cp-01-02-r1-01",
+        "cp-01-02-r1-02",
+    ]
+    service(db, store).edit(MENTOR, lesson, 2, [{**QUESTION, "question": "Another?"}])
+    assert states(db) == {1: "approved", 2: "draft"}
+    assert [c["ref"] for c in cue_file(store)] == ["cp-01-02-r1-01"]
+
+
+def test_an_edit_that_drops_a_draft_row_also_reconciles_the_file(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    store.put_bytes(f"{FOLDER}/cues.json", b'[{"stale": "cue"}]')
+    service(db, store).edit(MENTOR, lesson, 1, [])
+    assert states(db)[1] == "dropped"
+    assert store.read_bytes(f"{FOLDER}/cues.json") == b"[]"

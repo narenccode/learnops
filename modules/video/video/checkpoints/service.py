@@ -154,10 +154,9 @@ class PostgresCheckpoints:
                 (json.dumps(cleaned), state, lesson.id, row.revision, chapter),
             )
             self._audit(db, who, "checkpoint.edit", lesson, {"chapter": str(chapter)})
-            if (
-                row.state == "approved"
-            ):  # an edit takes the cue away until it is approved again
-                self._write_cues(db, lesson, undo)
+            # Every edit, not only one of an approved chapter: the file is always rebuilt from the
+            # approved rows, which also heals a file whose put-back failed (`_file_follows_commit`).
+            self._write_cues(db, lesson, undo)
         return {"chapter": chapter, "state": state}
 
     def approve(
