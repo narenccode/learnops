@@ -23,9 +23,11 @@ _WHOLE: Final = {
     # Q49 (guide, 20 Dec 2026): above it a cohort is "not checked"; pairs grow with its square.
     "GRADING_SIMILARITY_MAX_COHORT": (200, 2, 1000),
 }
-# name: default. A threshold is a share of fingerprints, above 0 and at most 1.
+# name: default. A threshold is a share of fingerprints, above 0 and at most 1. The code value is the
+# frozen 0.30 (the guide's rule, #112 8169335074): 0.24 is the lowest clean value on the development pairs,
+# plus a margin. The report value is still provisional.
 _THRESHOLDS: Final = {
-    "GRADING_SIMILARITY_THRESHOLD_CODE": 0.5,
+    "GRADING_SIMILARITY_THRESHOLD_CODE": 0.3,
     "GRADING_SIMILARITY_THRESHOLD_REPORT": 0.4,
 }
 # ASCII only, at most three decimals: "0.45", "1", "1.0". Not "1e-1", ".5" or " 0.5".
@@ -35,7 +37,7 @@ _FRACTION: Final = re.compile(r"(?:0|1)(?:\.[0-9]{1,3})?")
 @dataclass(frozen=True)
 class SimilaritySettings:
     method: Method = field(default_factory=lambda: Method(k=7, window=4))
-    threshold_code: float = 0.5
+    threshold_code: float = 0.3
     threshold_report: float = 0.4
     max_cohort: int = 200
 
