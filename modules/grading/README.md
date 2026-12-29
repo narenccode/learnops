@@ -1219,6 +1219,24 @@ sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can
 sudo learnops-workvolume delete <job-id>                    # undo of create
 ```
 
+### The reaper and `--check`
+
+Run on the sandbox host, with the settings in `.env.example`:
+
+```bash
+python -m grading.sandbox --dry-run   # list what would be removed
+python -m grading.sandbox             # remove expired sandbox containers and volumes, once
+python -m grading.sandbox --check     # image digests and network probes; runs no learner code
+```
+
+With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the helper, so its capped
+folder goes too, and the helper's `prune` then removes old folders Docker no longer knows (a failed
+delete, or a crash). Without the helper setting the reaper still removes containers and volumes, then
+says the work folders were not checked and exits 1. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
+check job runs again when its lease ends. Nothing runs the reaper periodically yet. `--check` cannot see
+the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists. It also does not compare the approved git host addresses with the firewall's
+allowed destinations (design 9.2.4 asks for this; not built).
+
 ### Check jobs (tools host)
 
 With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for

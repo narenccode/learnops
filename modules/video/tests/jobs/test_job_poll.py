@@ -31,8 +31,11 @@ def test_an_object_store_runs_no_jobs() -> None:
 
 
 def test_the_worker_keeps_running_after_a_failed_poll_and_logs_only_the_type(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A test that built the web app before this one turned propagation off (`configure_logging`), so
+    # caplog on the root logger would see nothing: this test must not depend on the order it runs in.
+    monkeypatch.setattr(logging.getLogger("video"), "propagate", True)
     stop, calls = threading.Event(), []
 
     def poll() -> None:

@@ -4298,6 +4298,18 @@ Unit tests with faked commands. The caps were checked by hand on Linux; **T29 is
 |---|---|
 | Only a job id and a bounded size; nothing left behind; a volume in use is kept | `modules/grading/tests/test_sandbox_work_volume.py`: all tests |
 
+## Grading: sandbox reaper and `--check` (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Unit tests with a faked Engine. **T31 is not run.**
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_reaper.py` |
+|---|---|
+| `--check`: a probe that never ends fails and is removed; probes carry the sandbox label; images are named as `digests.txt` names them | `test_a_probe_that_connects_or_never_ends_fails_the_check`, `test_the_images_it_looks_for_are_named_as_the_approved_list_names_them` |
+| Only old, labelled, unused things are removed; dry run; failures reported | `test_only_old_unused_labelled_things_are_removed`, `test_dry_run_removes_nothing`, `test_something_that_stays_is_reported`, `test_wrong_use_stops_before_docker`, `test_no_docker_is_said_plainly` |
+| `--check` fails closed on images and network probes | `test_check_passes_only_when_every_probe_is_blocked`, `test_a_probe_that_connects_fails_the_check`, `test_an_image_that_is_not_listed_fails_the_check` |
+| The reaper deletes a job volume through the helper, then prunes old folders Docker no longer knows | `test_a_job_volume_is_deleted_through_the_helper`, `test_old_folders_docker_no_longer_knows_are_pruned`, `test_a_folder_the_helper_could_not_delete_is_reported_and_retried` |
+| Without the helper the reaper says the folders were not checked and exits 1 | `test_without_the_helper_the_host_is_not_reported_clean` |
+| A container removed while being listed is not an error | `test_a_container_that_vanishes_while_listed_is_not_an_error` |
 ## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
 
 | Requirement | Tests |
@@ -4493,6 +4505,15 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
 | Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
 
+## FR-V-14 checkpoint question checks (part), Release 5
+
+`modules/video/video/checkpoints/questions.py` (design 15.5): the checks on questions a mentor edited, before they are saved. No route calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Edited questions are trimmed, limited as the model's answer is, refused when they hold a link, repeat an answer or are not in the form; messages name the question and never quote it | C-09, UI-05 | `test_good_questions_come_back_trimmed_and_in_order`, `test_a_question_that_cannot_be_used_is_refused_with_a_message`, `test_a_link_in_any_field_is_refused`, `test_the_message_never_holds_the_text_that_was_refused` |
+| An empty list is allowed (every question dropped); markup stays text; the input is not changed | design 15.5, 15.7 | `test_an_empty_list_is_allowed_and_means_every_question_was_dropped`, `test_markup_is_kept_as_text_because_every_place_that_shows_it_escapes_it`, `test_the_input_is_not_changed` |
+
 ## FR-V-14 checkpoint repository (part), Release 5
 
 The SQL the drafting command will use (`modules/video/video/checkpoints/repository.py`, design 15.4), tested on PostgreSQL 16 (skipped without `TEST_DATABASE_URL`). No command, job, route or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
@@ -4513,3 +4534,13 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | One chapter's failure leaves the others; only an approved lesson is drafted | design 15.2 | `test_a_chapter_that_fails_leaves_the_others_and_the_exit_code_says_so`, `test_a_provider_failure_on_one_chapter_does_not_stop_the_others`, `test_a_model_error_at_the_top_level_shows_only_its_type`, `test_a_broken_chapters_file_is_refused_without_quoting_it_or_its_path`, `test_the_command_line_can_turn_off_what_the_config_turned_on`, `test_the_command_line_can_turn_on_what_the_config_turned_off`, `test_the_dry_run_names_the_revision_it_would_use`, `test_a_model_setting_error_on_a_chapter_is_recorded_and_the_rest_are_tried`, `test_only_an_approved_lesson_is_drafted`, `test_an_unknown_lesson_is_refused` |
 | `--dry-run`, `--check`, `--remove` and `--config` follow the CLI rules; messages hold no lesson text | PRD A7 rule 9, UI-05 | `test_a_dry_run_calls_no_model_and_writes_nothing`, `test_check_reports_a_chapter_without_questions`, `test_remove_deletes_the_lessons_rows`, `test_remove_with_dry_run_deletes_nothing`, `test_remove_works_even_when_the_lesson_is_no_longer_approved_or_ready`, `test_remove_does_not_open_the_media_store`, `test_a_config_file_gives_the_options`, `test_no_message_holds_lesson_text` |
 | Bad lesson names, chapter numbers, chapter files and settings are refused before any model call | B6.1, OPS-02 | `test_a_name_that_is_not_a_lesson_folder_is_refused`, `test_a_chapter_that_does_not_exist_is_refused`, `test_more_than_99_chapters_are_refused`, `test_a_bad_question_count_stops_before_any_call` |
+
+## FR-V-14 checkpoint review routes (part), Release 5
+
+`GET /lessons/{id}/checkpoints`, `PATCH /lessons/{id}/checkpoints/{chapter}` and `POST /lessons/{id}/checkpoints/approve` (design 15.5), tested with a fake service. Nothing builds the real service yet, so the routes are in the app only when a service is given and FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
+| A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
+| The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
