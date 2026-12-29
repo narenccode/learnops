@@ -6,6 +6,8 @@ Fictional jobs only. Nothing runs a container; the Docker runner has its own tes
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Sequence
@@ -18,7 +20,7 @@ from grading.check_config import parse_check_config
 from grading.jobs.check_job import plan_checks
 from grading.sandbox.backend import ExecResult
 from grading.sandbox.database import Claim
-from grading.sandbox.runner import Settings, run_once
+from grading.sandbox.runner import REQUIRES_PROBE, Settings, run_once
 
 CHECKS = [
     {"key": "1.1", "name": "repo_clone", "arg": None},
@@ -377,3 +379,84 @@ def test_a_helper_that_reached_a_limit_is_not_believed(flag: str, reason: str) -
     assert database.submitted
     assert database.submitted[2] is None
     assert database.submitted[3]["status"] == "not_checked"
+
+
+class Image(FakeBackend):
+    """An image that lacks what `lacking` names; `probe` is what the pre-check gives."""
+
+    probe = ExecResult(0, '{"missing": ["python:pytest"]}')
+    limits: dict[str, int] = {}
+    ran: list[list[str]]
+
+    def create_execution(self, job_id: str, image: str, **limits: int) -> None:
+        self.limits = limits
+        super().create_execution(job_id, image)
+
+    def run(
+        self, job_id: str, argv: Sequence[str], *, timeout_s: float, data: bool = False
+    ) -> ExecResult:
+        if "-c" in argv and argv[3] == REQUIRES_PROBE:
+            self.calls.append("requires")
+            self.wanted = list(argv[4:])
+            return self.probe
+        return super().run(job_id, argv, timeout_s=timeout_s, data=data)
+
+
+def _needing(**changes: Any) -> dict[str, Any]:
+    checks = [
+        {
+            "key": key,
+            "name": "command",
+            "arg": name,
+            "argv": [name],
+            "timeout_s": 10,
+            "requires": needs,
+        }
+        for key, name, needs in (
+            ("1.1", "tests", ["python:pytest", "bin:python"]),
+            ("1.2", "build", ["bin:python"]),
+        )
+    ]
+    return {**PAYLOAD, "checks": checks, **changes}
+
+
+def test_a_missing_package_is_an_error_and_its_command_is_not_run() -> None:
+    backend = Image(commands=[ExecResult(0, "ok")])
+    results = _run(backend, FakeDatabase(_needing()))
+    assert results == {
+        "1.1": ("error", "dependency_missing"),
+        "1.2": ("pass", None),
+    }
+    assert backend.wanted == ["bin:python", "python:pytest"]
+    assert backend.calls.index("requires") < backend.calls.index("command")
+    assert backend.calls.count("command") == 1
+
+
+@pytest.mark.parametrize(
+    "probe", [ExecResult(1, ""), ExecResult(0, "not json"), ExecResult(0, "{}")]
+)
+def test_an_unanswered_requires_check_is_never_a_fail(probe: ExecResult) -> None:
+    backend = Image(commands=[], probe=probe)
+    results = _run(backend, FakeDatabase(_needing()))
+    assert set(results.values()) == {("error", "helper_failed")}
+    assert "command" not in backend.calls
+
+
+def test_a_course_memory_and_cpu_limit_reach_the_container() -> None:
+    backend = Image(commands=[ExecResult(0, ""), ExecResult(0, "")])
+    payload = _needing(limits={"memory_mb": 512, "cpus": 1, "total_timeout_s": 500})
+    _run(backend, FakeDatabase(payload))
+    assert backend.limits == {"memory_mb": 512, "cpus": 1}
+
+
+def test_the_requires_probe_finds_what_is_there() -> None:
+    wanted = ["bin:no-such-program", "python:pytest", "python:no-such-package"]
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", REQUIRES_PROBE, *wanted],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(done.stdout) == {
+        "missing": ["bin:no-such-program", "python:no-such-package"]
+    }

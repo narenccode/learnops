@@ -4640,3 +4640,13 @@ Bloom level: Apply.
 | The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
+## Grading: check config `requires` and `limits` (FR-G-02 in part; design 4.3c, 9.2.12)
+
+Faked runtime; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
+| A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
+| Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |

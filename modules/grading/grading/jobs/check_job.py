@@ -26,6 +26,7 @@ from ..check_config import CheckConfig
 from .queue import Database, JobRequest
 
 SANDBOX_NAMES: Final = ("repo_file", "readme_sections", "word_count", "command")
+DEFAULT_IMAGE: Final = "python312"  # for a course whose table needs no `command:` check
 MAX_URL_CHARS: Final = 2048
 _NOT_FOUND: Final = (
     "field_missing",
@@ -98,16 +99,6 @@ def plan_checks(
     """None when the table has no sandbox check. Otherwise the payload and the unrun checks."""
     if not checks:
         return None
-    if config is None:
-        return CheckPlan(
-            None,
-            _all(
-                checks,
-                "error",
-                "course_checks_missing",
-                messages.CHECK_COURSE_CHECKS_MISSING,
-            ),
-        )
     if repo_url is None:
         reason = repo_reason or "field_missing"
         result = "fail" if reason in _NOT_FOUND else "error"
@@ -131,14 +122,16 @@ def plan_checks(
     for key, name, arg in checks:
         entry: dict[str, Any] = {"key": key, "name": name, "arg": arg}
         if name == "command":
-            command = config.commands.get(arg) if arg is not None else None
+            command = config.commands.get(arg) if config and arg is not None else None
             if command is None:
+                reason = "command_not_configured"
                 text = messages.CHECK_COMMAND_NOT_CONFIGURED.format(
                     name=(arg or "")[:60]
                 )
-                not_run.append(
-                    NotRun(key, name, arg, "error", "command_not_configured", text)
-                )
+                if config is None:  # the other checks need no config and still run
+                    reason = "course_checks_missing"
+                    text = messages.CHECK_COURSE_CHECKS_MISSING
+                not_run.append(NotRun(key, name, arg, "error", reason, text))
                 continue
             entry |= {
                 "argv": list(command.argv),
@@ -151,10 +144,12 @@ def plan_checks(
     payload: dict[str, Any] = {
         "check_run": str(check_run),
         "repo_url": repo_url,
-        "image": config.image,
+        "image": config.image if config else DEFAULT_IMAGE,
         "checks": listed,
-        "limits": config.limits.model_dump(exclude_none=True) if config.limits else {},
-        "starter_hashes": list(config.starter_hashes),
+        "limits": config.limits.model_dump(exclude_none=True)
+        if config and config.limits
+        else {},
+        "starter_hashes": list(config.starter_hashes) if config else [],
         "word_count": word_count,
     }
     return CheckPlan(payload, tuple(not_run))
