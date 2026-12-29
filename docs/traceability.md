@@ -4405,6 +4405,20 @@ FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
 | The same chapters always give the same bytes | B7 R5 | `test_the_same_chapters_give_the_same_bytes` |
 | The image holds `libs/h5p` | OPS-02 | `test_every_shared_library_the_module_imports_is_in_the_image` |
 
+## FR-V-14 checkpoint storage (part): migration `0006_checkpoint`, Release 5
+
+The table that holds drafted checkpoint questions (design section 15.4). Nothing reads or writes it yet,
+so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The table has the columns of the design, `uuid` id and `timestamptz` times | FR-V-14, design 15.4 | `test_every_column_of_the_design_is_present_and_no_other`, `test_primary_key_is_a_generated_uuid`, `test_every_time_is_timestamptz` |
+| One row per lesson, revision and chapter; a lesson with checkpoints cannot be deleted | design 15.4 | `test_a_checkpoint_is_unique_per_lesson_revision_and_chapter`, `test_a_lesson_with_checkpoints_cannot_be_deleted` |
+| The state is `draft`, `approved`, `dropped` or `stale`; a new row is a draft; an approved row names who approved it and when | C-09, design 15.4 | `test_every_state_list_is_a_check_with_exactly_the_design_values`, `test_a_checkpoint_defaults_to_a_draft_with_an_empty_list`, `test_a_checkpoint_that_breaks_a_rule_is_refused` |
+| The `idnumber` follows B1.2 rule 6; questions are a JSON list; revision starts at 1 and the chapter number is 1 to 99 (two digits in the idnumber); times are in order | B1.2, B7 | `test_questions_are_a_json_array_and_the_idnumber_follows_b1_2_rule_6`, `test_numbers_and_times_of_a_checkpoint_are_sane` |
+| The job kind and step name checks accept `checkpoints` | design 15.4 | `test_0006_widens_the_job_kind_and_step_name_checks_with_checkpoints`, `test_every_state_of_the_design_list_is_accepted` |
+| The down migration deletes the `checkpoints` steps and jobs first, then narrows the checks and drops the table, also with data in them | OPS-07, design 15.4 | `test_0006_down_deletes_the_checkpoint_rows_before_it_narrows_the_checks`, `test_down_with_checkpoint_rows_removes_them_and_narrows_the_checks` |
+
 ## FR-V-14 checkpoint question drafting (part), Release 5
 
 Tests in `modules/video/tests/checkpoints/test_checkpoint_step.py`, with the fake model only. No

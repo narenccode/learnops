@@ -1,6 +1,6 @@
 # Video database migrations
 
-The tables `video.lesson`, `video.upload`, `video.job` and `video.step` (PRD C4.5), as in
+The tables `video.lesson`, `video.upload`, `video.job` and `video.step` (PRD C4.5), and for Release 5 `video.checkpoint`, as in
 `docs/design/video.md` section 5. Plain SQL `up` and `down` files (design Q7), laid out as
 [decision 0024](../../../docs/decisions/0024-shared-migrations-layout-and-driver.md) says: numbered from `0001`
 without gaps, the first creates the `video` schema, and each touches only that schema.
@@ -12,6 +12,7 @@ without gaps, the first creates the `video` schema, and each touches only that s
 | `0003_upload` | `video.upload`; indexes for resuming an upload and by lesson |
 | `0004_job` | `video.job` (the job queue); indexes for claiming a job and by lesson |
 | `0005_step` | `video.step` |
+| `0006_checkpoint` | `video.checkpoint` (FR-V-14, Release 5: drafted checkpoint questions); widens the `video.job` kind and `video.step` name checks with `checkpoints` |
 
 ## Run, check and undo
 
