@@ -39,6 +39,7 @@ def make_poll(
 
     from media_storage.config import create_store
 
+    from video.checkpoints import drafting as checkpoint_drafting
     from video.checkpoints import jobs as checkpoint_jobs
     from video.jobs.pipeline import Steps
     from video.jobs.runner import run_one
@@ -60,16 +61,18 @@ def make_poll(
             ):
                 log.info("job_run", extra={"action": "job run"})
             # Drafting checkpoint questions (FR-V-14): only with FEATURE_CHECKPOINTS=true, and after
-            # the pipeline jobs, which a learner is waiting for.
-            ran = checkpoint_jobs.run_due(
-                database,
-                create_store(storage),
-                worker,
-                env,
-                connect,
-                stop,
-                stale_after_s=settings.step_timeout_seconds + STALE_MARGIN_S,
-            )
+            # the pipeline jobs, which a learner is waiting for. The media store is opened only then.
+            ran = 0
+            if checkpoint_drafting.enabled(env):
+                ran = checkpoint_jobs.run_due(
+                    database,
+                    create_store(storage),
+                    worker,
+                    env,
+                    connect,
+                    stop,
+                    stale_after_s=settings.step_timeout_seconds + STALE_MARGIN_S,
+                )
             if ran:
                 log.info("checkpoint_job_run", extra={"action": "checkpoint job run"})
 

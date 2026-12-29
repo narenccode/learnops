@@ -2,6 +2,7 @@
 
 import logging
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -93,7 +94,7 @@ def test_a_poll_touches_no_checkpoint_job_unless_the_flag_is_on(
 
 
 def test_a_poll_with_the_flag_on_recovers_stale_checkpoint_jobs_and_runs_due_ones(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from contextlib import nullcontext
 
