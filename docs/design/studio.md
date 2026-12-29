@@ -619,7 +619,7 @@ One requirement (or one tightly related group) per pull request. Feature work st
 ## 15. Addendum: FR-S-12 practice step (Release 5, stretch)
 
 **Status: Draft, not approved.** The approval in section 14 covers sections 1 to 13 (Release 2) and not
-this addendum. No FR-S-12 code starts until the guide says go on it. It closes open item 23 (§12).
+this addendum. The guide said go on 29 December for the lab check of 15.6 and the shared `libs/h5p` (merged, #655); the rest of the FR-S-12 code starts when the guide approves this addendum. It closes open item 23 (§12).
 Release 5 may start at any time, in parallel with the other releases (guide, 28 December 2026), and is
 frozen only after Releases 2 and 3 are frozen (PRD §D1).
 
@@ -632,12 +632,12 @@ PRD C5 adds: AI-drafted only, mentor-approved, ungraded, no points, levels or le
 and the placement decisions 8 and 9 apply (`contracts/h5p-practice.v1.md`).
 
 **In:** question set (`H5P.QuestionSet`), drag-and-drop for ordering and matching (`H5P.DragQuestion`; B7 says
-ordering is done with Drag and Drop), drag-the-words (`H5P.DragText`) only if question A8 says yes, and one
-branching scenario (`H5P.BranchingScenario`); review cards; a preview; writing approved items into a new package
+ordering is done with Drag and Drop), and one
+branching scenario per package (`H5P.BranchingScenario`); review cards; a preview; writing approved items into a new package
 version; writing `h5pactivity` into the `.mbz` and reading it back in reverse import (the Release 2 limitation of
 §12 item 28).
 
-**Out:** interactive video (lab demonstrations only, B7); playing a cue (FR-X-12, Release 6); video
+**Out:** drag-the-words (`H5P.DragText`; the guide decided against it on 29 December, A8); interactive video (lab demonstrations only, B7); playing a cue (FR-X-12, Release 6); video
 checkpoints (FR-V-14, the Video module); writing anything into Moodle from this tool; grading of any kind.
 
 ### 15.2 Flow
@@ -646,10 +646,12 @@ checkpoints (FR-V-14, the Video module); writing anything into Moodle from this 
    when `STUDIO_PRACTICE_ENABLED` is on).
 2. The web service queues a draft job (PRD OPS-10) and answers 202; the worker takes the week's text from the
    stored package version, calls `libs/model_interface`, and stores the result as a **draft** (a review card).
-3. The mentor sees the review card: question, correct answer, distractors, explanation. She can keep, edit,
-   regenerate or drop it. Nothing leaves Studio at this point.
-4. **Approve** packs the kept items into a **new package version**: one `.h5p` file per item under a relative path,
-   plus one `h5p` activity entry each (B1, B7: `graded: false`, `file`), placed in the run directly after the week's
+3. A draft is one **set**: one week and one kind. The mentor sees one review card per **item** in it (question,
+   correct answer, distractors, explanation). She can keep, edit, regenerate or drop each item. Nothing leaves
+   Studio at this point.
+4. **Approve** packs the kept items into a **new package version**: for a question set one `.h5p` file with the kept
+   questions inside it, for drag-and-drop one file per kept item, for the branching scenario one file per package
+   (A2); each file has a relative path and one `h5p` activity entry (B1, B7: `graded: false`, `file`), placed in the run directly after the week's
    guide Page (B7 decision 8). Earlier versions are not changed.
 5. The next build writes the items as `h5pactivity` into the `.mbz`; the harness restores it like any build.
 
@@ -660,8 +662,8 @@ A draft is never part of a package version, never in a build and never reaches M
 | Contract | Use | Change |
 |---|---|---|
 | B1 course package | `h5p` activity: `idnumber`, `title`, `graded: false`, `file` (relative path ending in `.h5p`) | none |
-| B5 model interface | New tasks for the three kinds (or one task with a kind: question A4), each with a prompt that says the week text is data, not instructions, a fake-provider response so tests call no model, an output schema, one retry. Output per item: `question`, `correct_answer`, `distractors`, `explanation` (drag-and-drop: the items and their target zones or order; branching scenario: a start node, nodes with text, choices and the node each choice leads to, with the ends marked; the exact fields are settled in slice 2) | Studio registers its tasks from its own module and owns their prompt folders (as Grading and Video do); the `libs/model_interface` owner reviews them (as for A4 in the Video addendum). No change to the library's code |
-| B7 H5P practice | Content types and pinned versions (`H5P.QuestionSet` 1.21.14, `H5P.DragQuestion` 1.15.37, `H5P.DragText` 1.10.50 (only if A8 says yes), `H5P.BranchingScenario` 1.11.2, decision 0008) | none |
+| B5 model interface | Three new tasks, one per kind (A4, decided): `studio_practice_question_set`, `studio_practice_drag_and_drop` and `studio_practice_branching` (lower case, digits and underscores, unique in the repository, so they cannot clash with Video's `video_*` tasks), each with a prompt that says the week text is data, not instructions, a fake-provider response so tests call no model, an output schema, one retry. Output per item: `question`, `correct_answer`, `distractors`, `explanation` (drag-and-drop: the items and their target zones or order; branching scenario: a start node, nodes with text, choices and the node each choice leads to, with the ends marked; the exact fields are settled in slice 2) | Studio registers its tasks from its own module. **Proposal:** the prompts live under `libs/model_interface/prompts/<task>/v1.md`, the same place as Video's tasks, so the library's owners have one place; the owner reviews them (as for A4 in the Video addendum). No change to the library's code |
+| B7 H5P practice | Content types and pinned versions (`H5P.QuestionSet` 1.21.14, `H5P.DragQuestion` 1.15.37, `H5P.BranchingScenario` 1.11.2, decision 0008) | none |
 | B2 / CK-11 | The checker rule that a practice item is ungraded must pass on every build | none |
 
 **B7 defines no JSON structure for a draft or a review card** (B7 §5, last line). The card is Studio's own
@@ -678,9 +680,9 @@ One reversible migration (OPS-07), table `studio.practice_draft` (**Proposal**):
 | Column | Meaning |
 |---|---|
 | `id`, `package_id`, `package_version_id` | The draft belongs to a package and records the version it was drafted from |
-| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching_scenario` (`drag_text` only if question A8 says yes) |
-| `card` | The review card as JSON (validated against the task's output schema on write) |
-| `state` | `queued` \| `drafting` \| `ready` \| `kept` \| `dropped` \| `approved` \| `failed` |
+| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching_scenario` |
+| `card` | The set's review cards as JSON: a list of items, each with its own id and keep state (validated against the task's output schema on write) |
+| `state` | The set's state: `queued` \| `drafting` \| `ready` \| `kept` \| `dropped` \| `approved` \| `failed`; `kept` means at least one item is kept (the choice per item is inside `card`); a set with no kept item is not packed |
 | `prompt_version`, `provider`, `model` | From the model call's metadata (B5), for the comparison with B8.6 |
 | `requested_by_iss`, `requested_by_sub`, `reviewed_by_iss`, `reviewed_by_sub` | LTI `iss` and `sub`, as for versions; no names or emails |
 | `created_at`, `reviewed_at` | Timestamps |
@@ -699,8 +701,8 @@ refused as everywhere else. With the flag off they answer 404 (**Proposal**). Ro
 |---|---|
 | `POST /api/packages/{id}/practice-drafts` | Queue a draft for a week and a kind; 202 with the draft id |
 | `GET /api/packages/{id}/practice-drafts` and `.../{draft_id}` | List drafts; read one with its state |
-| `PATCH .../{draft_id}` | Edit the card (revalidated on every save) |
-| `POST .../{draft_id}/regenerate`, `/keep`, `/drop` | The review actions |
+| `PATCH .../{draft_id}` | Edit one item's card (revalidated on every save) |
+| `POST .../{draft_id}/regenerate`, `/keep`, `/drop` | The review actions, on one item (`item_id`) of the set |
 | `POST /api/packages/{id}/practice-drafts/approve` | Pack the kept drafts into a new package version |
 | `GET .../{draft_id}/preview` | The preview (15.6) |
 
@@ -712,10 +714,10 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 ### 15.6 The `.h5p` file, the `.mbz` and the preview
 
 - **The file.** A zip with `h5p.json` and `content/content.json` for the chosen library, written by the shared
-  `libs/h5p` (question A1 here; question A3 and §15.6 in the Video addendum, #645) so Studio and the Video module do not each build one (EXT-09). The Video owner builds the library, starting with the question-set writer, and runs the first lab check; Studio adds its own writers later without changing theirs (agreed with the Video owner on 28 December; the guide's go is still needed). It carries no H5P library
+  `libs/h5p` (question A1 here; question A3 and §15.6 in the Video addendum, #645) so Studio and the Video module do not each build one (EXT-09). The Video owner built it, starting with the question-set writer (#655, merged); Studio adds its own writers without changing theirs (decided by the guide, 29 December). It carries no H5P library
   folders and relies on the libraries installed on the Moodle site (decision 0008).
   **Not verified:** that Moodle 5.3 accepts such a file in an H5P activity, and which versions the inner content
-  types need. That is a lab check before any packing code is written (the same check as in the Video addendum).
+  types need. That is a lab check before any packing code is written (the same check as in the Video addendum). The guide's go of 29 December covers this check first: a hand-made question-set `.h5p` accepted by an H5P activity on the lab Moodle 5.3, test data only.
 - **The `.mbz`.** The build writes an `h5pactivity` with no grade item and the right completion setting; reverse
   import reads it back instead of listing it as skipped. A package with an `h5p` entry stops failing the build with
   "not supported until Release 5" (§12 item 28). **Not verified:** the exact backup structure Moodle 5.3 expects for
@@ -724,6 +726,9 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
   the `.h5p` file does not carry, so Studio would have to ship its own copy of them. **Not verified:** the licence of
   each (C-11 forbids GPL and AGPL; some H5P parts have used GPL). **Proposal:** the first slice previews the review
   card as plain text, with no player; a player is added only after its licence and size are checked (question A3).
+  Until a player is added, **that part of FR-S-12 is not met**: the Release 5 notes list it as an open requirement
+  at the release gate, and it is closed by a later pull request or waived in writing by the guide (PRD §D2); it is
+  never counted as passed.
 
 ### 15.7 Security and privacy
 
@@ -743,9 +748,10 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
   of `<`, `&` and quotes, the written `.h5p` (library name and pinned version, no library folders), the idnumber
   rule and revision, placement after the guide Page (B7 decision 8), CK-11 on a built package, the route guards
   (learner refused, flag off gives 404, CSRF), migration up, down, up, and "no real `.h5p` file in the repository" (R5).
-- **Acceptance (PRD C1.7, stretch):** mentor review of one week's practice in 5 minutes or less (G-9), measured by
-  hand on the lab with a timer; practice restores ungraded on Moodle 5.3 (by hand first, then by the harness
+- **Acceptance (PRD C1.7, stretch):** mentor review of one week's practice in 5 minutes or less (G-9) for FR-S-12 and FR-V-14 items together, measured by
+  hand on the lab with a timer (the default of 3 questions is provisional until that run); practice restores ungraded on Moodle 5.3 (by hand first, then by the harness
   extension, which is the checker owner's).
+- **Recorded as not met:** FR-S-12's H5P player, until slice 8 lands (15.6).
 - **Not run in CI:** the model quality on real lecture-like text. B8.6 holds the fixed practice inputs for the
   model comparison.
 
@@ -753,28 +759,28 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 
 | # | Slice | Needs |
 |---|---|---|
-| 1 | `libs/h5p`: question-set writer and its tests (shared with FR-V-14; built by the Video owner) | the lab check in 15.6; question A1 |
+| 1 | `libs/h5p`: question-set writer and its tests (shared with FR-V-14; built by the Video owner; **done**, #655) | none |
 | 2 | B5 tasks and prompts for the kinds | `libs/model_interface` owner |
 | 3 | Migration and draft store (`studio.practice_draft`) | slice 2 |
 | 3b | Queue step and routes (no UI) | slice 3 |
 | 4 | Review cards in the editor | slice 3b |
-| 5 | `libs/h5p`: drag-and-drop writer (drag-the-words only if question A8 says yes) | slice 1 |
+| 5 | `libs/h5p`: drag-and-drop writer (the Studio owner adds it) | none (slice 1 is merged) |
 | 6 | `h5pactivity` in the `.mbz` writer and in reverse import | the lab restore in 15.6 |
 | 7 | Branching scenario (writer, task, card) | slices 1 to 3 |
 | 8 | Preview with a player (only if question A3 allows) | licence check |
 | 9 | Docs: traceability, `docs/data-map.md`, `.env.example`, README | each slice |
 
-Each slice starts from `main`; none changes a contract. Slices 3 to 8 (including 3b) stay behind the flag.
+Each slice starts from `main`; none changes a contract. Slices 3 to 8 (including 3b) stay behind the flag. Slices 2 to 9 start when the guide approves this addendum.
 
 ### 15.10 Open questions
 
-| # | Question | Who | Proposed |
+| # | Question | Who | Proposed or decided |
 |---|---|---|---|
-| A1 | A shared `libs/h5p` for FR-S-12 and FR-V-14, with one writer per content type | Studio owner, Video owner, guide | Yes; the Video owner builds the library and the question-set writer first, Studio adds the others without changing it (agreed with the Video owner, 28 December; guide's go needed) |
-| A2 | The branching scenario: one per package, or one per week? PRD says "one branching scenario" | Guide | One per package, drafted for a chosen week on request |
-| A3 | The preview: card text first, a player later, or a player now? Licence and size of the content-type libraries | Owner, guide | Card text first; a player only after the licence check (C-11) |
-| A4 | B5: one task per kind, or one task with a kind | `libs/model_interface` owner | One task per kind (different output shapes) |
-| A5 | Questions per set: a setting, default 3, checked against G-9 (a week also holds FR-V-14's items) | Owner, peer | Default 3; do not fix it before the lab timing |
-| A6 | Does a regenerated item get a new `revision` (B1.2 rule 6)? | Guide | Yes, never reuse an `idnumber` |
+| A1 | A shared `libs/h5p` for FR-S-12 and FR-V-14, with one writer per content type | Studio owner, Video owner, guide | **Decided: yes** (guide, 29 December). The Video owner built it (#655); Studio adds its own writers without changing hers |
+| A2 | The branching scenario: one per package, or one per week? PRD says "one branching scenario" | Guide | **Decided: one per package**, drafted for a chosen week on request (guide, 29 December) |
+| A3 | The preview: card text first, a player later, or a player now? Licence and size of the content-type libraries | Owner, guide | **Decided** as proposed: card text first; a player only after the licence check (C-11); the player part of FR-S-12 stays not met until then (15.6) |
+| A4 | B5: one task per kind, or one task with a kind | `libs/model_interface` owner | **Decided:** one task per kind, named in 15.3 (Harshitha agreed on #652) |
+| A5 | Questions per set: a setting, default 3, checked against G-9 (a week also holds FR-V-14's items) | Owner, peer | **Decided** as proposed: default 3, provisional until the G-9 lab run; one shared limit with FR-V-14 (15.8) |
+| A6 | Does a regenerated item get a new `revision` (B1.2 rule 6)? | Guide | **Decided: yes**, a new `revision`; an `idnumber` is never reused (guide, 29 December) |
 | A7 | The lab checks in 15.6 (the `.h5p` file accepted; `h5pactivity` restore) and who runs them | Studio owner, checker owner | The Video owner runs the `.h5p` file check with the question-set writer; the Studio owner runs the `h5pactivity` restore check by hand; the checker owner adds the harness step |
-| A8 | Is `H5P.DragText` (drag-the-words) in scope next to drag-and-drop? | Guide | No; drag-and-drop covers ordering and matching (B7 §3) |
+| A8 | Is `H5P.DragText` (drag-the-words) in scope next to drag-and-drop? | Guide | **Decided: no** (guide, 29 December); drag-and-drop covers ordering and matching (B7 §3) |
