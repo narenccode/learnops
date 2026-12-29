@@ -1208,8 +1208,13 @@ With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's chec
 `repo_clone`, `repo_file`, `readme_sections`, `command:` and `word_count`, with the commands read from
 `GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
 run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
-at once, and only `word_count` can pass. To undo, set it back to `false`; versions already queued keep
-waiting until a sandbox worker takes their jobs.
+at once, and only `word_count` can pass. To undo, set it back to `false`.
+
+An unavailable sandbox never blocks a draft. A check job that has waited `GRADING_SANDBOX_WAIT_S`
+(default one hour) while no sandbox worker held or ended any check job is ended with
+`sandbox_unavailable`: its checks are stored as `error`, never a pass, and the draft is queued. A busy
+sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
+again does not rerun the checks of a version already stored.
 
 Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
 variables to the workers yet.

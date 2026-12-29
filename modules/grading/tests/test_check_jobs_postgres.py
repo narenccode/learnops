@@ -107,3 +107,58 @@ def test_without_a_repository_nothing_passes_except_the_word_count(db: Any) -> N
         ("command", "fail", "field_missing"),
         ("word_count", "pass", None),
     ]
+
+
+def _age(db: Any, seconds: int) -> None:
+    db.execute(
+        "UPDATE grading.job SET created_at = now() - make_interval(secs => %s) "
+        "WHERE type = 'check'",
+        (seconds,),
+    )
+
+
+def test_a_check_no_sandbox_takes_does_not_block_the_draft(db: Any) -> None:
+    _start(db, "https://git.example.test/a/b")
+    _age(db, 30)
+    assert queue_waiting_drafts(db, QueueSettings(), wait_s=60) == 0
+    _age(db, 61)
+    assert queue_waiting_drafts(db, QueueSettings(), wait_s=60) == 1
+    assert queue_waiting_drafts(db, QueueSettings(), wait_s=60) == 0
+    job = db.execute(
+        "SELECT status, error_code FROM grading.job WHERE type = 'check'"
+    ).fetchone()
+    assert job == ("failed", "sandbox_unavailable")
+    rows = db.execute(
+        "SELECT DISTINCT result, reason_code FROM grading.submission_check"
+    ).fetchall()
+    assert rows == [("error", "sandbox_unavailable")]
+
+
+@pytest.mark.parametrize(
+    "sign_of_life",
+    [
+        "status = 'running', lease_owner = 'sandbox', lease_expires_at = now() + interval '1 minute'",
+        "status = 'done', finished_at = now()",
+    ],
+)
+def test_a_busy_sandbox_is_not_called_unavailable(db: Any, sign_of_life: str) -> None:
+    _start(db, "https://git.example.test/a/b")
+    _age(db, 61)
+    db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, "
+        "max_attempts, idempotency_key, payload) "
+        "SELECT run_id, type, site_id, moodle_course_id, version_id, max_attempts, "
+        "'check:other', jsonb_build_object('check_run', gen_random_uuid()) FROM grading.job"
+    )
+    db.execute(
+        f"UPDATE grading.job SET {sign_of_life} WHERE idempotency_key = 'check:other'"  # noqa: S608
+    )
+    db.execute(
+        "UPDATE grading.job SET created_at = now() WHERE idempotency_key = 'check:other'"
+    )
+    queue_waiting_drafts(db, QueueSettings(), wait_s=60)
+    status = db.execute(
+        "SELECT status FROM grading.job WHERE idempotency_key LIKE 'check:%' "
+        "AND idempotency_key <> 'check:other'"
+    ).fetchone()[0]
+    assert status == "queued"

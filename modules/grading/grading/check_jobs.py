@@ -1,9 +1,11 @@
 """Create the sandbox `check` job of a new submission version, and queue its draft once every check of
 the run is in (FR-G-02; design 4.3c, 9.2).
 
-Off unless `GRADING_SANDBOX_CHECKS_ENABLED=true`: with no sandbox worker to run them, the jobs would
-wait for ever and their drafts with them. The sandbox host never reads the check config: the commands
-and the image key travel in the job's payload.
+Off unless `GRADING_SANDBOX_CHECKS_ENABLED=true`. The sandbox host never reads the check config: the
+commands and the image key travel in the job's payload.
+
+An unavailable sandbox never blocks a draft (design 5.3, 9.2.2): after `GRADING_SANDBOX_WAIT_S` with
+no sign of a sandbox worker, a waiting check job is ended and its checks are recorded as `error`.
 """
 
 from __future__ import annotations
@@ -18,11 +20,19 @@ from typing import Any
 
 from .check_config import CheckConfig, CheckConfigError, parse_check_config
 from .jobs.draft_job import queue_draft
-from .jobs.queue import Database, JobQueue, JobRequest, QueueSettings
+from .jobs.queue import Database, JobQueue, JobRequest, QueueSettings, whole_number
 
 LOG = logging.getLogger(__name__)
 SANDBOX_CHECKS = ("repo_clone", "repo_file", "readme_sections", "command", "word_count")
 DEFAULT_IMAGE = "python312"  # for a course whose table needs no `command:` check
+UNAVAILABLE = "sandbox_unavailable"
+UNAVAILABLE_EVIDENCE = "Checks are paused: the sandbox is not available."
+# name: default, lowest, highest
+_SETTINGS = {"GRADING_SANDBOX_WAIT_S": (3600, 60, 86400)}
+
+
+def load_wait_s(env: Mapping[str, str]) -> int:
+    return whole_number("GRADING_SANDBOX_WAIT_S", env, _SETTINGS)
 
 
 @dataclass(frozen=True)
@@ -113,11 +123,58 @@ LIMIT 100
 """
 
 
-def queue_waiting_drafts(database: Database, settings: QueueSettings) -> int:
+# Waiting too long, and no sign of a sandbox worker in that time: none holds a live lease and none has
+# ended a job. A busy sandbox with a backlog is therefore not "unavailable". The jobs this statement
+# ended do not count as a sign of life.
+_END_UNAVAILABLE = """
+UPDATE grading.job AS j
+SET status = 'failed', error_code = %(code)s, lease_owner = NULL, lease_expires_at = NULL,
+    finished_at = now()
+WHERE j.type = 'check'
+  AND ((j.status = 'queued' AND j.created_at < now() - make_interval(secs => %(wait)s))
+    OR (j.status = 'running' AND j.lease_expires_at < now() - make_interval(secs => %(wait)s)))
+  AND NOT EXISTS (SELECT 1 FROM grading.job AS s WHERE s.type = 'check'
+      AND ((s.status = 'running' AND s.lease_expires_at >= now())
+        OR (s.status IN ('done', 'failed') AND s.error_code IS DISTINCT FROM %(code)s
+            AND s.finished_at >= now() - make_interval(secs => %(wait)s))))
+RETURNING j.payload
+"""
+
+
+def end_unavailable(database: Database, wait_s: int) -> int:
+    """End the check jobs no sandbox worker is coming for, and store each check as `error`, never a
+    pass. Call it inside the caller's transaction."""
+    rows = database.execute(
+        _END_UNAVAILABLE, {"code": UNAVAILABLE, "wait": wait_s}
+    ).fetchall()
+    for (payload,) in rows:
+        for check in payload["checks"]:
+            database.execute(
+                "INSERT INTO grading.submission_check (check_run_id, check_key, check_name, "
+                "check_arg, result, reason_code, evidence, learner_originated, duration_ms) "
+                "VALUES (%s, %s, %s, %s, 'error', %s, %s, false, 0) "
+                "ON CONFLICT (check_run_id, check_key) DO NOTHING",
+                (
+                    uuid.UUID(payload["check_run"]),
+                    check["key"],
+                    check["name"],
+                    check["arg"],
+                    UNAVAILABLE,
+                    UNAVAILABLE_EVIDENCE,
+                ),
+            )
+        LOG.warning("sandbox_unavailable check_run=%s", payload["check_run"])
+    return len(rows)
+
+
+def queue_waiting_drafts(
+    database: Database, settings: QueueSettings, wait_s: int = 3600
+) -> int:
     """Safe to repeat: the draft job's key is unique. A failed check job still gets a draft, whose
     sandboxed criteria then show that the checks did not run."""
     queued = 0
     with database.transaction():
+        end_unavailable(database, wait_s)
         for run_id, site_id, course_id, version_id, check_run in database.execute(
             _WAITING
         ).fetchall():

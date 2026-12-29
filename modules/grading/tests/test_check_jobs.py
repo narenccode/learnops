@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from grading.check_jobs import SandboxChecks
+from grading.check_jobs import SandboxChecks, load_wait_s
+from grading.jobs.queue import SettingsError
 
 CONFIG = """schema: learnops.checks/v1
 image: python312
@@ -36,3 +37,11 @@ def test_a_course_name_cannot_leave_the_folder(tmp_path: Path, name: str) -> Non
     (tmp_path / "secret.yaml").write_text(CONFIG, encoding="utf-8")
     (tmp_path / "moodle53").mkdir()
     assert SandboxChecks(tmp_path).config("moodle53", name) is None
+
+
+def test_the_wait_for_a_sandbox_is_bounded() -> None:
+    assert load_wait_s({}) == 3600
+    assert load_wait_s({"GRADING_SANDBOX_WAIT_S": "60"}) == 60
+    for wrong in ("0", "86401", "soon", ""):
+        with pytest.raises(SettingsError):
+            load_wait_s({"GRADING_SANDBOX_WAIT_S": wrong})
