@@ -54,12 +54,15 @@ def drafts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
 
 class Database:
-    def __init__(self, held: bool = True) -> None:
+    def __init__(self, held: bool = True, check_job: bool = False) -> None:
+        self.check_job = check_job
         self.rows: list[tuple[Any, ...]] = []
         self.closed = False
         self.held = held
 
     def execute(self, query: str, params: Any = None) -> Any:
+        if "type = 'check'" in query:
+            return LeaseCursor(self.check_job)
         if "SELECT 1 FROM grading.job" in query:
             assert "FOR UPDATE" in query
             assert params[1:] == ("w", 1)
@@ -125,6 +128,13 @@ def test_storing_the_result_queues_the_versions_draft(
     ((run_id, site, course, version, check_run),) = drafts
     assert (site, course, check_run) == ("moodle53", 6, RUN)
     assert version is not None and run_id is not None
+
+
+def test_a_run_with_sandbox_checks_leaves_its_draft_for_later(
+    drafts: list[tuple[Any, ...]],
+) -> None:
+    db, _ = run(payload(), database=Database(check_job=True))
+    assert db.rows and drafts == []
 
 
 def test_a_job_whose_lease_was_lost_stores_and_queues_nothing(

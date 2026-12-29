@@ -1964,7 +1964,6 @@ SEC-02 are only partly met until the verifier and each tool's own authorisation 
 | A non-ASCII posted state is a normal 401 refusal (review finding A) | SEC-01, UI-05 | `test_non_ascii_state_is_a_normal_refusal` |
 | The in-memory session store is refused unless `LTI_GATEWAY_ALLOW_MEMORY_STORE_LAB_ONLY=true` (review finding C) | ADR 0001 OI-06, OI-07 | `test_the_memory_store_is_refused_without_the_lab_setting`, `test_another_session_store_needs_no_lab_setting` |
 
-
 ## Video manifest step (FR-V-08), Release 3
 
 `python -m video.manifest` (`modules/video/video/manifest/`). Fake ffprobe: **NOT VERIFIED** with a real
@@ -3623,7 +3622,6 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 |---|---|---|---|
 | SEC-05: the pages at `/app/` carry a content security policy, `nosniff` and `no-referrer`, and the policy allows the preview frame's style | `test_the_pages_carry_security_headers_that_allow_the_preview_style`, `preview.test.tsx`; the frame's look was checked in the built-in browser | Open `/app/` and read the response headers | Understand |
 
-
 ## Grading: the review pages, part 1, the submissions list (`modules/grading/frontend`), Release 4
 
 FR-G-05 in part (the list), PRD C3.4, UI-01 to UI-07, EXT-07. Tests run with vitest against the same fake service
@@ -3644,7 +3642,6 @@ Demo step: `npm run dev`, open the list, go to page 3, narrow the window to a ph
 `GRADING_FAKE_ROLE=learner npm run dev` shows the refusal. Checked by hand in a browser at 1366, 683 and 375 px: no
 horizontal scrolling (UI-02). Bloom level: Apply.
 
-
 ## Grading: the review pages, part 2, the submission detail (`modules/grading/frontend`), Release 4
 
 FR-G-05 in part (per-submission detail), PRD C3.4, design §6.1 and §9.5, UI-02, UI-05, UI-07. Tests run with vitest
@@ -3664,7 +3661,6 @@ against the fake service (`dev/fakeApi.ts`, made-up data). **Not served yet**, a
 Demo step: `npm run dev`, open the list, open Moodle user 9002 (every criterion scored: the preview shows the total and
 text) and Moodle user 9001 (one criterion not drafted: no preview yet). Checked by hand in a browser at 1366, 683 and
 375 px: no horizontal scrolling, one card per criterion on the phone (UI-02). Bloom level: Apply.
-
 
 ## Grading: the review pages, part 3, decisions (`modules/grading/frontend`), Release 4
 
@@ -3718,7 +3714,6 @@ Bloom level: Apply.
 | An existing folder is never written into; a broken file writes nothing | UI-05 | test_an_existing_folder_is_never_written_into, test_a_missing_or_broken_file_exits_2_and_writes_nothing |
 
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
-
 
 ## Where a flagged pair matches (`web/matches_route.py`), FR-G-04 (part)
 
@@ -4313,6 +4308,12 @@ Unit tests with a faked Engine. **T31 is not run.**
 | Only old, labelled, unused things are removed; dry run; failures reported | `test_only_old_unused_labelled_things_are_removed`, `test_dry_run_removes_nothing`, `test_something_that_stays_is_reported`, `test_wrong_use_stops_before_docker`, `test_no_docker_is_said_plainly` |
 | `--check` fails closed on images and network probes | `test_check_passes_only_when_every_probe_is_blocked`, `test_a_probe_that_connects_fails_the_check`, `test_an_image_that_is_not_listed_fails_the_check` |
 | The reaper deletes a job volume through the helper | `test_a_job_volume_is_deleted_through_the_helper` |
+## Grading: sandbox check jobs (FR-G-02 in part; design 4.3c, 9.2)
+
+| Requirement | Tests |
+|---|---|
+| Off unless enabled; the course's own check config only | `modules/grading/tests/test_check_jobs.py`: all tests |
+| One check job per new version; the draft waits for every check of the run; no repository never passes a repository check | `modules/grading/tests/test_check_jobs_postgres.py`: all tests |
 
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
