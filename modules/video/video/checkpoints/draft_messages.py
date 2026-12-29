@@ -42,6 +42,7 @@ KEPT = "Chapter {number}: already approved, kept."
 SUMMARY = "{drafted} of {total} chapters drafted. Nothing is approved or published: a mentor approves each chapter first."
 UNDO = "To undo, run this command again with --remove."
 NO_ANSWER = "the model gave no usable answer"
+MODEL_FAILED = "the model could not be used ({kind})"
 
 CHECK_MISSING = "Chapter {number} has no questions yet. Draft it."
 CHECK_STALE = (

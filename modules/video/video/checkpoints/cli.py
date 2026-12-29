@@ -161,11 +161,11 @@ def main(
             raise drafting.DraftError(messages.NOT_A_LESSON)
         course, lesson_id = drafting.split_folder(lesson)
         only = _chapter_number(chapter_option)
-        if store is None:
-            store = create_store(StorageSettings.from_env(os.environ))
         repo = repository if repository is not None else _repository(env, connect)
-        record = drafting.check_lesson(repo, course, lesson_id)
         if remove:
+            # Removal only needs the lesson to exist: it must work after the lesson stopped being
+            # approved or ready, and it never reads the media store.
+            record = drafting.find_lesson(repo, course, lesson_id)
             count = repo.remove(record, dry_run=dry_run)
             print(
                 (messages.REMOVE_DRY if dry_run else messages.REMOVED).format(
@@ -173,6 +173,9 @@ def main(
                 )
             )
             return 0
+        record = drafting.check_lesson(repo, course, lesson_id)
+        if store is None:
+            store = create_store(StorageSettings.from_env(os.environ))
         chapters = drafting.read_chapters(store, lesson)
         chosen = drafting.targets(chapters, only)
         rows = repo.rows_of(record)

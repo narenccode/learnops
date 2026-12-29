@@ -7,6 +7,8 @@ from typing import Any
 
 import pytest
 from media_storage.local import LocalStore
+from model_interface.config import ConfigError as ModelConfigError
+from model_interface.errors import ProviderUnavailable
 from model_interface.providers import get_provider, reset_provider
 
 from video.checkpoints import cli, drafting, step
@@ -393,3 +395,64 @@ def test_the_flag_check_reads_only_the_exact_word_true() -> None:
     assert drafting.enabled({"FEATURE_CHECKPOINTS": "true"})
     assert drafting.enabled({"FEATURE_CHECKPOINTS": " TRUE "})
     assert not drafting.enabled({})
+
+
+@pytest.mark.parametrize("which", ["ready", "approved"])
+def test_remove_works_even_when_the_lesson_is_no_longer_approved_or_ready(
+    store: LocalStore, which: str
+) -> None:
+    repo = FakeRepo(ready=which != "ready", approved=which != "approved")
+    repo.rows = [{"revision": 1, "chapter": 1, "state": "draft"}]
+    assert run(store, repo, "--remove") == 0
+    assert repo.rows == [] and repo.removed == 1
+
+
+def test_remove_does_not_open_the_media_store(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo = FakeRepo()
+    repo.rows = [{"revision": 1, "chapter": 1, "state": "draft"}]
+    code = cli.main([FOLDER, "--remove"], env=ON, repository=repo, log_calls=False)
+    assert code == 0 and repo.rows == []
+
+
+def test_remove_still_needs_the_lesson_to_exist(store: LocalStore) -> None:
+    repo = FakeRepo()
+    repo.known = False
+    assert run(store, repo, "--remove") == 2
+
+
+def test_a_provider_failure_on_one_chapter_does_not_stop_the_others(
+    store: LocalStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = FakeRepo()
+    fake = answers({"questions": [item()]}, {"questions": [item()]})
+    fake.fail_next(ProviderUnavailable("PRIVATE-PROVIDER-DETAIL"))
+    assert run(store, repo) == 1
+    assert [r["chapter"] for r in repo.rows] == [2]
+    out = capsys.readouterr()
+    assert "Chapter 1" in out.out
+    assert "PRIVATE-PROVIDER-DETAIL" not in out.out + out.err
+
+
+def test_a_model_setting_error_on_a_chapter_is_recorded_and_the_rest_are_tried(
+    store: LocalStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo = FakeRepo()
+    answers({"questions": [item()]}, {"questions": [item()]})
+    real = step.draft_questions
+    calls: list[int] = []
+
+    def flaky(inputs: dict[str, Any]) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise ModelConfigError("PRIVATE-SETTING-DETAIL")
+        return real(inputs)
+
+    monkeypatch.setattr(step, "draft_questions", flaky)
+    assert run(store, repo) == 1
+    assert len(calls) == 2 and [r["chapter"] for r in repo.rows] == [2]
+    out = capsys.readouterr()
+    assert "PRIVATE-SETTING-DETAIL" not in out.out + out.err

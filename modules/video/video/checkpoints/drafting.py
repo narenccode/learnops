@@ -14,6 +14,8 @@ from typing import Any, Final, Protocol
 
 from media_paths import MAX_PATH_NUMBER, require_slug, validate_relative_path
 from media_storage.base import MediaStore, NotFoundError, StorageError
+from model_interface import ModelError
+from model_interface.config import ConfigError as ModelConfigError
 from model_interface.errors import InvalidOutput as _OutputRefused
 
 from video.chapters import step as chapters_step
@@ -127,10 +129,18 @@ def targets(chapters: list[Chapter], only: int | None) -> list[Chapter]:
     return [chapters[only - 1]]
 
 
-def check_lesson(repo: Repository, course: str, lesson_id: str) -> LessonRecord:
+def find_lesson(repo: Repository, course: str, lesson_id: str) -> LessonRecord:
+    """The lesson's record. It only has to exist: removing checkpoints must work after the lesson
+    stopped being approved or ready."""
     record = repo.lesson(course, lesson_id)
     if record is None:
         raise DraftError(messages.NOT_FOUND)
+    return record
+
+
+def check_lesson(repo: Repository, course: str, lesson_id: str) -> LessonRecord:
+    """The record of a lesson that questions may be drafted for: ready and approved."""
+    record = find_lesson(repo, course, lesson_id)
     if not (record.ready and record.approved):
         raise DraftError(messages.NOT_APPROVED)
     return record
@@ -186,6 +196,16 @@ def draft_lesson(
             continue
         except _OutputRefused:
             failed.append((chapter.number, messages.NO_ANSWER))
+            continue
+        except (ModelError, ModelConfigError) as error:
+            # The model or its settings failed for this chapter. Only the type is kept: its text can
+            # hold addresses. The other chapters are still tried.
+            failed.append(
+                (
+                    chapter.number,
+                    messages.MODEL_FAILED.format(kind=type(error).__name__),
+                )
+            )
             continue
         repo.save_draft(
             record,
