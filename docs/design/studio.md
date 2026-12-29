@@ -712,7 +712,7 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 ### 15.6 The `.h5p` file, the `.mbz` and the preview
 
 - **The file.** A zip with `h5p.json` and `content/content.json` for the chosen library, written by the shared
-  `libs/h5p` (question A1 here; question A3 and §15.6 in the Video addendum, #645) so Studio and the Video module do not each build one (EXT-09). It carries no H5P library
+  `libs/h5p` (question A1 here; question A3 and §15.6 in the Video addendum, #645) so Studio and the Video module do not each build one (EXT-09). The Video owner builds the library, starting with the question-set writer, and runs the first lab check; Studio adds its own writers later without changing theirs (agreed with the Video owner on 28 December; the guide's go is still needed). It carries no H5P library
   folders and relies on the libraries installed on the Moodle site (decision 0008).
   **Not verified:** that Moodle 5.3 accepts such a file in an H5P activity, and which versions the inner content
   types need. That is a lab check before any packing code is written (the same check as in the Video addendum).
@@ -753,7 +753,7 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 
 | # | Slice | Needs |
 |---|---|---|
-| 1 | `libs/h5p`: question-set writer and its tests (shared with FR-V-14) | the lab check in 15.6; question A1 |
+| 1 | `libs/h5p`: question-set writer and its tests (shared with FR-V-14; built by the Video owner) | the lab check in 15.6; question A1 |
 | 2 | B5 tasks and prompts for the kinds | `libs/model_interface` owner |
 | 3 | Migration and draft store (`studio.practice_draft`) | slice 2 |
 | 3b | Queue step and routes (no UI) | slice 3 |
@@ -770,11 +770,11 @@ Each slice starts from `main`; none changes a contract. Slices 3 to 8 (including
 
 | # | Question | Who | Proposed |
 |---|---|---|---|
-| A1 | A shared `libs/h5p` for FR-S-12 and FR-V-14, with one writer per content type | Studio owner, Video owner, guide | Yes; the question-set writer first, Studio adds the others without changing it |
+| A1 | A shared `libs/h5p` for FR-S-12 and FR-V-14, with one writer per content type | Studio owner, Video owner, guide | Yes; the Video owner builds the library and the question-set writer first, Studio adds the others without changing it (agreed with the Video owner, 28 December; guide's go needed) |
 | A2 | The branching scenario: one per package, or one per week? PRD says "one branching scenario" | Guide | One per package, drafted for a chosen week on request |
 | A3 | The preview: card text first, a player later, or a player now? Licence and size of the content-type libraries | Owner, guide | Card text first; a player only after the licence check (C-11) |
 | A4 | B5: one task per kind, or one task with a kind | `libs/model_interface` owner | One task per kind (different output shapes) |
 | A5 | Questions per set: a setting, default 3, checked against G-9 (a week also holds FR-V-14's items) | Owner, peer | Default 3; do not fix it before the lab timing |
 | A6 | Does a regenerated item get a new `revision` (B1.2 rule 6)? | Guide | Yes, never reuse an `idnumber` |
-| A7 | The lab checks in 15.6 (the `.h5p` file accepted; `h5pactivity` restore) and who runs them | Studio owner, checker owner | Studio owner by hand first; the checker owner adds the harness step |
+| A7 | The lab checks in 15.6 (the `.h5p` file accepted; `h5pactivity` restore) and who runs them | Studio owner, checker owner | The Video owner runs the `.h5p` file check with the question-set writer; the Studio owner runs the `h5pactivity` restore check by hand; the checker owner adds the harness step |
 | A8 | Is `H5P.DragText` (drag-the-words) in scope next to drag-and-drop? | Guide | No; drag-and-drop covers ordering and matching (B7 §3) |
