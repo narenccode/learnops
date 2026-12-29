@@ -4435,6 +4435,21 @@ Tested with a fake container runtime; **no container was run** and T27 to T57 ar
 | Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
 | Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
 
+## FR-V-14 checkpoint review cards (part): the front-end component, Release 5
+
+Component `CheckpointCards` in `modules/video/frontend/src/pages/CheckpointCards.tsx` (design 15.5). It takes its data and its actions as properties and is not yet on the lesson page or tied to a route, so FR-V-14 is not met. Demo step: none yet. Bloom level: Evaluate.
+
+| What is checked | PRD | Test (`checkpoints.test.tsx`) |
+|---|---|---|
+| With no cards it says how to draft them | UI-05 | `with no cards it says how to draft them and offers the draft button` |
+| A card shows the chapter, its state and every question as editable text | FR-V-14 | `a draft card shows the chapter, its state and every question as editable text` |
+| Model text is shown as text, never as markup | SEC-05, design 15.7 | `model text is shown as text, never as markup` |
+| Saving sends only that chapter's edited questions; a question can be dropped | FR-V-14 | `saving sends the edited questions of that chapter only`, `a question can be dropped, and the rest is saved` |
+| No approval with unsaved edits; approve one chapter or all drafts | FR-V-14, A7 rule 5 | `a card cannot be approved while it has unsaved edits, and says so`, `approving one chapter and approving all drafts send what they say` |
+| Approved, stale and dropped cards are read-only and can be drafted again | design 15.4 | `an approved card is read-only and can be drafted again`, `a stale card says it was made for an earlier version and offers no approval`, `a dropped card says so and can be drafted again` |
+| The download needs an approved chapter and tells the mentor to set the grade type to None | design 15.10 A2 | `the download is refused until a chapter is approved, and then tells the grade type` |
+| A failed action shows an alert and keeps the edits; every field has a label | UI-05, UI-03 | `an action that fails shows its message as an alert and keeps the edits`, `each card is a labelled region and every field has a label` |
+
 ## FR-V-14 checkpoint download (part): the zip of `.h5p` files and the `course.yaml` fragment, Release 5
 
 Pure code in `modules/video/video/checkpoints/download.py` (design 15.5, 15.6). No route calls it yet, so
@@ -4493,3 +4508,11 @@ command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. B
 | A mentor of another course gets not found and changes nothing; a lesson that is not approved cannot have its questions approved | design 15.5 | `test_a_mentor_of_another_course_gets_not_found_and_changes_nothing`, `test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved` |
 | Approving a re-processed version makes the questions stale and leaves an empty `cues.json` | design 15.4 | `test_approving_a_re_processed_version_makes_the_questions_stale`, `test_approving_a_first_run_leaves_the_questions_as_they_are` |
 | Every approve and edit is audited without lesson text | OPS-06 | `test_every_approve_and_edit_is_audited_without_lesson_text` |
+
+## FR-V-14 checkpoint repository (part), Release 5
+
+The SQL the drafting command will use (`modules/video/video/checkpoints/repository.py`, design 15.4), tested on PostgreSQL 16 (skipped without `TEST_DATABASE_URL`). No command, job, route or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The SQL finds an approved lesson, saves and replaces a draft, never replaces an approved row, audits without lesson text, removes the rows; the lesson is checked again under a lock when saving, and only drafts can be written | OPS-06, design 15.4 | `test_an_approved_ready_lesson_is_found_and_others_are_not`, `test_a_draft_is_saved_and_read_back`, `test_an_approved_row_is_never_replaced`, `test_a_save_writes_one_audit_entry_without_lesson_text`, `test_remove_deletes_every_row_of_the_lesson_and_counts_them`, `test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written`, `test_save_draft_takes_no_state_so_only_drafts_can_be_written` |
