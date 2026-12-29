@@ -8,6 +8,7 @@ import type {
   CheckResult,
   Criterion,
   EvidenceItem,
+  FlagMatches,
   Preview,
   SimilarityFlag,
   SubmissionDetail as Detail,
@@ -414,6 +415,76 @@ function Similarity({
   );
 }
 
+type Where =
+  | { shown: false }
+  | { shown: true; loading: true }
+  | { shown: true; loading: false; matches: FlagMatches }
+  | { shown: true; loading: false; failure: { message: string; hint: string } };
+
+/** Loads where a flagged pair matches, only when the mentor asks (the answer can be large). */
+function useMatches(course: string, flag: string): Where & { toggle: () => void } {
+  const [state, setState] = useState<Where>({ shown: false });
+  function toggle() {
+    if (state.shown) {
+      setState({ shown: false });
+      return;
+    }
+    setState({ shown: true, loading: true });
+    getJson<FlagMatches>(`${course}/flags/${encodeURIComponent(flag)}/matches`)
+      .then((matches) => setState({ shown: true, loading: false, matches }))
+      .catch((error: unknown) =>
+        setState({
+          shown: true,
+          loading: false,
+          failure:
+            error instanceof ApiError
+              ? { message: error.message, hint: error.hint }
+              : { message: strings.somethingWentWrong, hint: "" },
+        }),
+      );
+  }
+  return { ...state, toggle };
+}
+
+/** Files and line ranges only: the service never sends the other learner's text, and neither do we. */
+function MatchList({ state, flag }: { state: Where; flag: SimilarityFlag }) {
+  if (!state.shown) return null;
+  if (state.loading) return <p className="hint">{strings.similarityLoading}</p>;
+  if ("failure" in state)
+    return <Problem message={state.failure.message} hint={state.failure.hint} />;
+  const { matches } = state;
+  if (!matches.available) return <p className="hint">{strings.similarityUnavailable}</p>;
+  return (
+    <div className="matches">
+      {matches.sides.map((side) => (
+        <div key={side.version}>
+          <strong>
+            {side.version === flag.other_version
+              ? strings.similarityOtherSide(flag.other_learner)
+              : strings.similarityThisSide}
+          </strong>
+          {side.files.length === 0 ? (
+            <p className="hint">{strings.similarityNoLines}</p>
+          ) : (
+            <ul>
+              {side.files.map((file) => (
+                <li key={file.path}>
+                  <code>
+                    {matches.kind === "report" ? strings.similarityReportFile : file.path}
+                  </code>
+                  {": "}
+                  {file.ranges.map(([from, to]) => strings.similarityLines(from, to)).join(", ")}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+      {matches.truncated && <p className="hint">{strings.similarityMore}</p>}
+    </div>
+  );
+}
+
 function FlagItem({
   flag,
   course,
@@ -444,6 +515,7 @@ function FlagItem({
   }
 
   const open = flag.acknowledged_at === null;
+  const where = useMatches(course, flag.flag);
   return (
     <li className={open ? "attention" : undefined}>
       {strings.similarityKinds[flag.kind] ?? flag.kind}
@@ -451,6 +523,16 @@ function FlagItem({
       {strings.similarityScore(flag.score, flag.threshold)}
       {" · "}
       <a href={submissionHref(flag.other_version)}>{strings.similarityOther(flag.other_learner)}</a>
+      <br />
+      <button
+        type="button"
+        aria-expanded={where.shown}
+        aria-label={strings.similarityShowWhereLabel(flag.other_learner)}
+        onClick={where.toggle}
+      >
+        {where.shown ? strings.similarityHideWhere : strings.similarityShowWhere}
+      </button>
+      {where.shown && <MatchList state={where} flag={flag} />}
       <br />
       {open ? (
         <button

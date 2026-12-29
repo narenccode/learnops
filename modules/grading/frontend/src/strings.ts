@@ -211,6 +211,21 @@ export const strings = {
   similarityAcknowledgeLabel: (learner: number) =>
     `Mark the similarity with Moodle user ${learner} as looked at`,
   similarityDone: "Marked as looked at. The flag stays shown; nothing else changed.",
+  similarityShowWhere: "Show where",
+  similarityHideWhere: "Hide",
+  similarityShowWhereLabel: (learner: number) =>
+    `Show the files and lines that match Moodle user ${learner}`,
+  similarityLoading: "Loading the matching lines…",
+  similarityThisSide: "This submission",
+  similarityOtherSide: (learner: number) => `Moodle user ${learner}`,
+  similarityNoLines: "No matching lines are listed for this side.",
+  similarityReportFile: "Report text",
+  similarityLines: (from: number, to: number) =>
+    from === to ? `line ${from}` : `lines ${from}\u2013${to}`,
+  similarityMore:
+    "More matches exist than are listed here, or a long file name was cut. Compare the two submissions in full.",
+  similarityUnavailable:
+    "The stored fingerprints of this pair are no longer available, so the matching lines cannot be shown. This does not mean nothing matches.",
 
   // The assignment confirmation page (FR-G-01; design §4.1, §6.1; guide, #186).
   navAssignments: "Assignments",
