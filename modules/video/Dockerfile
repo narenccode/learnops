@@ -37,6 +37,8 @@ COPY modules/video/video ./video
 COPY libs/media_storage ./media_storage
 COPY libs/media_paths ./media_paths
 COPY libs/audit_log ./audit_log
+# The .h5p writer of the checkpoint questions (FR-V-14).
+COPY libs/h5p ./h5p
 # The job steps (OPS-10) also need the model and speech interfaces (AI calls go only through them), the
 # contract checks, and the schemas those two read. The libraries look for the schemas two folders above
 # their own file, which is /contracts here.
