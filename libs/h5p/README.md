@@ -27,6 +27,26 @@ All input is plain text. The library escapes it, so model text is never read as 
 characters `<` and `>` are removed. Studio adds its drag-and-drop and branching writers beside
 `question_set.py`, using `package.py` for the versions, the escaping and the zip layout.
 
+## Moodle site prerequisite
+
+A file written here carries no H5P libraries, so the Moodle site must have them installed:
+
+| Library | Version | Where the version comes from |
+|---|---|---|
+| `H5P.QuestionSet` | 1.21 | Pinned by B7 (1.21.14) |
+| `H5P.MultiChoice` | 1.16 | **Not in B7.** It is the library a question set holds its questions in. A prerequisite of this library, checked in the lab on 29 December 2026 |
+
+**Check a site**, before first use and again after its H5P content types are updated:
+
+1. As administrator, open **Site administration > H5P > Manage H5P content types** and confirm
+   that both libraries are listed at these versions.
+2. In a test course, add an H5P activity (grade type **None**) with a file written by this library,
+   and answer one question.
+
+If either step fails, do not hand out the files. The version in `package.py` changes only together
+with this table, the test and a new run of these two steps. A site that has only a newer
+`H5P.MultiChoice` has not been tried. Step 1 has not been done on the lab site: only step 2 was.
+
 ## Install, configure, run, check, undo
 
 **Install.** Nothing beyond the root `requirements.txt` (Pydantic).

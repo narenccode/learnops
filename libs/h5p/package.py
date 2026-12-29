@@ -11,7 +11,7 @@ import zipfile
 from typing import Any
 
 # B7 section 3 pins QuestionSet 1.21.14; a package names major.minor only. MultiChoice is what a
-# question set embeds, checked on the lab Moodle 5.3 on 29 December 2026.
+# question set embeds; B7 does not pin it. It is a Moodle site prerequisite (README).
 QUESTION_SET = ("H5P.QuestionSet", 1, 21)
 MULTI_CHOICE = ("H5P.MultiChoice", 1, 16)
 
