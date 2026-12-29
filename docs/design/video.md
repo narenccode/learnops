@@ -612,7 +612,7 @@ CLI: `video checkpoints <lesson>` drafts from the command line, with `--dry-run`
 checkpoints and empties `cues.json` (activities already added to Moodle are removed there by hand).
 
 Configuration: `FEATURE_CHECKPOINTS` (default `false`, EXT-05), `VIDEO_CHECKPOINT_QUESTIONS` (questions
-per chapter, default 3; the default is confirmed only after the G-9 lab run) and `VIDEO_CHECKPOINT_INPUT_TOKENS`
+per chapter, default 3; the default is confirmed only after the G-9 lab run) and `VIDEO_CHECKPOINT_INPUT_BUDGET`
 (default 4000, the same reason as chapters). Text of a chapter over the budget is condensed as for
 chapters.
 

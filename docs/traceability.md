@@ -4355,3 +4355,15 @@ Bloom level: Create.
 | Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
+
+## FR-V-14 checkpoint question drafting (part), Release 5
+
+Tests in `modules/video/tests/checkpoints/test_checkpoint_step.py`, with the fake model only. No
+command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only the chapter's speech is sent, in time order, condensed when too long | FR-V-14, C-02 | `test_the_model_gets_only_this_chapters_speech_in_time_order`, `test_a_chapter_with_no_speech_stops_before_the_model`, `test_a_long_chapter_is_condensed_to_the_budget` |
+| Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
+| Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
+| Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |

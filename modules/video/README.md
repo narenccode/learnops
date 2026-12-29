@@ -349,6 +349,20 @@ latency, model, prompt version; no transcript or answer text) and, for the summa
 (OPS-06). The summary step makes one model call, with no step-level re-run, so its run wrote one row (`attempt 1`).
 Not measured: real recordings.
 
+## Checkpoint questions (FR-V-14, part)
+
+`video/checkpoints/step.py` drafts the questions of one chapter with the model task
+`video_checkpoints` (design 15.3). It is not yet wired to a command, a job or a page, and it stores
+nothing. Every answer is a draft for a mentor (C-09). Questions with repeated answers or a link are
+left out.
+
+| Variable | Used for | Default |
+|---|---|---|
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
+| `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
+
+Compose does not pass these two yet; the pull request that adds the job does.
+
 ## Manifest step (FR-V-08)
 
 `python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
