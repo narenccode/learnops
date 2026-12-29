@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_video_migrations_static import COLUMNS, STATE_LISTS
+from test_video_migrations_static import COLUMNS, STATE_LISTS, WIDENED
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -121,12 +121,25 @@ def _job(lesson_id: uuid.UUID | None, **overrides: Any) -> dict[str, Any]:
     } | overrides
 
 
+def _checkpoint(lesson_id: uuid.UUID, **overrides: Any) -> dict[str, Any]:
+    return {
+        "lesson_id": lesson_id,
+        "revision": 1,
+        "chapter_number": 1,
+        "chapter_start": 0.0,
+        "chapter_end": 120.5,
+        "title": "Variables",
+        "idnumber": "cp-01-02-r1-01",
+        "questions": "[]",
+    } | overrides
+
+
 def test_server_is_postgresql_16(conn: Any) -> None:
     version = conn.execute("SHOW server_version_num").fetchone()[0]
     assert int(version) // 10000 == 16, version
 
 
-def test_up_creates_the_four_tables_with_the_design_columns(conn: Any) -> None:
+def test_up_creates_the_tables_with_the_design_columns(conn: Any) -> None:
     rows = conn.execute(
         "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'video'"
     ).fetchall()
@@ -182,6 +195,8 @@ def test_every_state_outside_the_design_list_is_refused(
                 _insert(conn, "upload", _upload(lesson, **bad))
             elif table == "job":
                 _insert(conn, "job", _job(lesson, **bad))
+            elif table == "checkpoint":
+                _insert(conn, "checkpoint", _checkpoint(lesson, **bad))
             else:
                 _insert(
                     conn,
@@ -197,11 +212,74 @@ def test_every_state_of_the_design_list_is_accepted(conn: Any) -> None:
         lesson = _lesson(conn)
         for role in STATE_LISTS[("upload", "role")]:
             _insert(conn, "upload", _upload(lesson, role=role))
-        for kind in STATE_LISTS[("job", "kind")] - {"bbb_poll"}:
+        # Migration 0006 widens the job kinds and step names with `checkpoints`.
+        for kind in (STATE_LISTS[("job", "kind")] | {WIDENED}) - {"bbb_poll"}:
             _insert(conn, "job", _job(lesson, kind=kind))
         job = _insert(conn, "job", _job(lesson))
-        for name in STATE_LISTS[("step", "name")]:
+        for name in STATE_LISTS[("step", "name")] | {WIDENED}:
             _insert(conn, "step", {"job_id": job, "name": name, "state": "pending"})
+        for number, state in enumerate(STATE_LISTS[("checkpoint", "state")], start=1):
+            values = _checkpoint(lesson, chapter_number=number, state=state)
+            if state == "approved":
+                values |= {"approved_by_sub": "mentor-1", "approved_at": "2026-12-30"}
+            _insert(conn, "checkpoint", values)
+
+
+def test_a_checkpoint_is_unique_per_lesson_revision_and_chapter(conn: Any) -> None:
+    with conn.transaction(force_rollback=True):
+        lesson = _lesson(conn)
+        _insert(conn, "checkpoint", _checkpoint(lesson))
+        _insert(conn, "checkpoint", _checkpoint(lesson, chapter_number=2))
+        _insert(conn, "checkpoint", _checkpoint(lesson, revision=2))
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            _insert(conn, "checkpoint", _checkpoint(lesson))
+
+
+def test_a_checkpoint_defaults_to_a_draft_with_an_empty_list(conn: Any) -> None:
+    with conn.transaction(force_rollback=True):
+        lesson = _lesson(conn)
+        values = _checkpoint(lesson)
+        values.pop("questions")
+        row = conn.execute(
+            "INSERT INTO video.checkpoint (lesson_id, revision, chapter_number, chapter_start, "
+            "chapter_end, title, idnumber) VALUES (%s, 1, 1, 0, 10, 'T', 'cp-01-01-r1-01') "
+            "RETURNING state, questions::text, created_at IS NOT NULL, updated_at IS NOT NULL, "
+            "approved_by_sub",
+            [lesson],
+        ).fetchone()
+        assert row == ("draft", "[]", True, True, None)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"revision": 0},
+        {"chapter_number": 0},
+        {"chapter_start": -1.0},
+        {"chapter_end": 0.0},  # not after the start
+        {"idnumber": ""},
+        {"idnumber": "CP-01-01-r1-01"},
+        {"idnumber": "cp_01"},
+        {"idnumber": "cp--01"},
+        {"questions": '{"not": "a list"}'},
+        {"state": "approved"},  # no approver
+    ],
+)
+def test_a_checkpoint_that_breaks_a_rule_is_refused(
+    conn: Any, bad: dict[str, Any]
+) -> None:
+    with conn.transaction(force_rollback=True):
+        lesson = _lesson(conn)
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            _insert(conn, "checkpoint", _checkpoint(lesson, **bad))
+
+
+def test_a_lesson_with_checkpoints_cannot_be_deleted(conn: Any) -> None:
+    with conn.transaction(force_rollback=True):
+        lesson = _lesson(conn)
+        _insert(conn, "checkpoint", _checkpoint(lesson))
+        with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
+            conn.execute("DELETE FROM video.lesson WHERE id = %s", [lesson])
 
 
 def test_course_slug_and_lesson_id_are_unique_together(conn: Any) -> None:
@@ -373,6 +451,36 @@ def test_a_job_can_be_claimed_with_skip_locked(conn: Any) -> None:
             "ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED"
         ).fetchone()
         assert claimed == (job,)
+
+
+def test_down_with_checkpoint_rows_removes_them_and_narrows_the_checks(
+    conn: Any,
+) -> None:
+    """The down migration of 0006 deletes the `checkpoints` jobs and steps first, so it works on data."""
+    lesson = _lesson(conn)
+    job = _insert(conn, "job", _job(lesson, kind=WIDENED))
+    _insert(conn, "step", {"job_id": job, "name": WIDENED, "state": "pending"})
+    other = _insert(conn, "job", _job(lesson))
+    _insert(conn, "step", {"job_id": other, "name": WIDENED, "state": "pending"})
+    _insert(conn, "checkpoint", _checkpoint(lesson))
+    with conn.transaction():
+        conn.execute((MIGRATIONS / "0006_checkpoint.down.sql").read_text("utf-8"))
+    count = conn.execute(
+        "SELECT (SELECT count(*) FROM video.job WHERE kind = 'checkpoints'), "
+        "(SELECT count(*) FROM video.step WHERE name = 'checkpoints'), "
+        "(SELECT count(*) FROM video.job WHERE id = %s)",
+        [other],
+    ).fetchone()
+    assert count == (0, 0, 1)  # the other job stays, only its checkpoints step goes
+    assert not conn.execute("SELECT to_regclass('video.checkpoint')").fetchone()[0]
+    with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+        _insert(conn, "job", _job(lesson, kind=WIDENED))
+    with conn.transaction():
+        conn.execute((MIGRATIONS / "0006_checkpoint.up.sql").read_text("utf-8"))
+    _insert(conn, "job", _job(lesson, kind=WIDENED))
+    conn.execute("DELETE FROM video.step")
+    conn.execute("DELETE FROM video.job")
+    conn.execute("DELETE FROM video.lesson")
 
 
 def test_down_removes_everything_and_up_works_again(conn: Any) -> None:

@@ -81,6 +81,23 @@ COLUMNS: dict[str, set[str]] = {
         "started_at",
         "finished_at",
     },
+    # Release 5, FR-V-14: design section 15.4.
+    "checkpoint": {
+        "id",
+        "lesson_id",
+        "revision",
+        "chapter_number",
+        "chapter_start",
+        "chapter_end",
+        "title",
+        "idnumber",
+        "questions",
+        "state",
+        "approved_by_sub",
+        "approved_at",
+        "created_at",
+        "updated_at",
+    },
 }
 
 # Design section 5: every state list, as (table, column) -> values.
@@ -105,7 +122,13 @@ STATE_LISTS: dict[tuple[str, str], set[str]] = {
         "publish",
     },
     ("step", "state"): {"pending", "running", "succeeded", "failed", "skipped"},
+    ("checkpoint", "state"): {"draft", "approved", "dropped", "stale"},
 }
+
+# The job kinds and step names as the Release 3 migrations create them (0004, 0005). The
+# `STATE_LISTS` for these two columns are those of the CREATE TABLE statements; migration 0006
+# widens both checks with `checkpoints` (design section 15.4), which the tests of 0006 below check.
+WIDENED = "checkpoints"
 
 TIME_COLUMNS = {
     (table, column)
@@ -231,7 +254,7 @@ def test_down_scripts_never_cascade() -> None:
             ), path.name
 
 
-def test_the_four_tables_of_c4_5_exist() -> None:
+def test_the_tables_of_c4_5_and_section_15_exist() -> None:
     assert set(_table_bodies()) == set(COLUMNS)
 
 
@@ -317,3 +340,93 @@ def test_migrations_touch_only_the_video_schema() -> None:
         r"(?:TABLE|INDEX \w+ ON|FUNCTION|REFERENCES) ([\w]+)\.", _all_up_sql()
     ):
         assert name == "video"
+
+
+# --- 0006_checkpoint (Release 5, FR-V-14; design section 15.4) ---------------------------------
+
+CHECKPOINT_UP = MIGRATIONS / "0006_checkpoint.up.sql"
+CHECKPOINT_DOWN = MIGRATIONS / "0006_checkpoint.down.sql"
+
+
+def _sql(path: Path) -> str:
+    return re.sub(r"\s+", " ", _strip_comments(path.read_text(encoding="utf-8")))
+
+
+def test_the_checkpoint_key_is_lesson_revision_and_chapter() -> None:
+    body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
+    assert "UNIQUE (lesson_id, revision, chapter_number)" in body
+
+
+def test_a_checkpoint_belongs_to_a_lesson() -> None:
+    body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
+    assert re.search(r"lesson_id uuid NOT NULL REFERENCES video\.lesson \(id\)", body)
+
+
+def test_questions_are_a_json_array_and_the_idnumber_follows_b1_2_rule_6() -> None:
+    body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
+    assert "jsonb_typeof(questions) = 'array'" in body
+    assert "idnumber ~ '^[a-z0-9]+(-[a-z0-9]+)*$'" in body
+
+
+def test_numbers_and_times_of_a_checkpoint_are_sane() -> None:
+    body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
+    assert "CHECK (revision >= 1)" in body
+    assert "CHECK (chapter_number >= 1)" in body
+    assert "CHECK (chapter_start >= 0 AND chapter_end > chapter_start)" in body
+
+
+def test_an_approved_checkpoint_says_who_approved_it_and_when() -> None:
+    body = re.sub(r"\s+", " ", _table_bodies()["checkpoint"])
+    assert (
+        "CHECK (state <> 'approved' OR (approved_by_sub IS NOT NULL AND approved_at IS NOT NULL))"
+        in body
+    )
+
+
+@pytest.mark.parametrize(
+    ("constraint", "column"), [("job_kind_check", "kind"), ("step_name_check", "name")]
+)
+def test_0006_widens_the_job_kind_and_step_name_checks_with_checkpoints(
+    constraint: str, column: str
+) -> None:
+    table = "job" if column == "kind" else "step"
+    up = _sql(CHECKPOINT_UP)
+    assert f"ALTER TABLE video.{table} DROP CONSTRAINT {constraint}" in up
+    added = re.search(
+        rf"ALTER TABLE video\.{table} ADD CONSTRAINT {constraint} CHECK \({column} IN \(([^)]*)\)\)",
+        up,
+    )
+    assert added is not None
+    values = {v.strip().strip("'") for v in added[1].split(",")}
+    assert values == STATE_LISTS[(table, column)] | {WIDENED}
+
+
+@pytest.mark.parametrize(
+    ("constraint", "column"), [("job_kind_check", "kind"), ("step_name_check", "name")]
+)
+def test_0006_down_narrows_the_two_checks_back(constraint: str, column: str) -> None:
+    table = "job" if column == "kind" else "step"
+    down = _sql(CHECKPOINT_DOWN)
+    narrowed = re.search(
+        rf"ALTER TABLE video\.{table} ADD CONSTRAINT {constraint} CHECK \({column} IN \(([^)]*)\)\)",
+        down,
+    )
+    assert narrowed is not None
+    values = {v.strip().strip("'") for v in narrowed[1].split(",")}
+    assert values == STATE_LISTS[(table, column)]
+
+
+def test_0006_down_deletes_the_checkpoint_rows_before_it_narrows_the_checks() -> None:
+    down = _sql(CHECKPOINT_DOWN)
+    first_alter = down.index("ALTER TABLE")
+    for delete in (
+        "DELETE FROM video.step WHERE name = 'checkpoints'",
+        "DELETE FROM video.step WHERE job_id IN (SELECT id FROM video.job WHERE kind = 'checkpoints')",
+        "DELETE FROM video.job WHERE kind = 'checkpoints'",
+    ):
+        assert delete in down, delete
+        assert down.index(delete) < first_alter, delete
+    # Steps go before the jobs they belong to (the foreign key).
+    assert down.index("DELETE FROM video.step WHERE job_id IN") < down.index(
+        "DELETE FROM video.job WHERE kind"
+    )
