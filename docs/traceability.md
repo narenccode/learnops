@@ -4402,3 +4402,15 @@ so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
 | The `idnumber` follows B1.2 rule 6; questions are a JSON list; revision and chapter numbers start at 1; times are in order | B1.2, B7 | `test_questions_are_a_json_array_and_the_idnumber_follows_b1_2_rule_6`, `test_numbers_and_times_of_a_checkpoint_are_sane` |
 | The job kind and step name checks accept `checkpoints` | design 15.4 | `test_0006_widens_the_job_kind_and_step_name_checks_with_checkpoints`, `test_every_state_of_the_design_list_is_accepted` |
 | The down migration deletes the `checkpoints` steps and jobs first, then narrows the checks and drops the table, also with data in them | OPS-07, design 15.4 | `test_0006_down_deletes_the_checkpoint_rows_before_it_narrows_the_checks`, `test_down_with_checkpoint_rows_removes_them_and_narrows_the_checks` |
+
+## FR-V-14 checkpoint question drafting (part), Release 5
+
+Tests in `modules/video/tests/checkpoints/test_checkpoint_step.py`, with the fake model only. No
+command, job or page calls it yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only the chapter's speech is sent, in time order, condensed when too long | FR-V-14, C-02 | `test_the_model_gets_only_this_chapters_speech_in_time_order`, `test_a_chapter_with_no_speech_stops_before_the_model`, `test_a_long_chapter_is_condensed_to_the_budget` |
+| Output is checked against a schema and retried once | PRD B5.2 | `test_good_output_becomes_questions`, `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_fails` |
+| Unusable questions are left out; error messages hold no model text | C-09, UI-05 | `test_an_unusable_question_is_left_out`, `test_no_usable_question_stops_without_showing_model_text`, `test_sql_and_html_in_a_question_stay_as_text` |
+| Question count and input budget are settings | OPS-02, design 15.5 | `test_no_more_than_the_asked_number_is_kept`, `test_the_question_count_setting`, `test_a_bad_question_count_is_refused`, `test_the_input_budget_setting_has_its_own_name_and_default` |
