@@ -76,17 +76,28 @@ def _leftovers() -> tuple[Any, dict[str, Thing]]:
     return engine, things
 
 
-def test_only_old_unused_labelled_things_are_removed() -> None:
+HELPER = {"GRADING_SANDBOX_VOLUME_HELPER": "helper"}
+
+
+@pytest.fixture
+def no_old_folders(monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(argv: list[str]) -> str:
+        return ""
+
+    monkeypatch.setattr(volumes.HelperVolumes.__init__, "__defaults__", (512, run))
+
+
+def test_only_old_unused_labelled_things_are_removed(no_old_folders: None) -> None:
     engine, things = _leftovers()
-    code, out = _run(engine)
+    code, out = _run(engine, **HELPER)
     assert code == 0 and out.count("removed") == 2
     assert {n for n, t in things.items() if t.removed} == {"old", "old-volume"}
     assert engine.filters == [{"label": "learnops.sandbox=1"}] * 2
 
 
-def test_dry_run_removes_nothing() -> None:
+def test_dry_run_removes_nothing(no_old_folders: None) -> None:
     engine, things = _leftovers()
-    code, out = _run(engine, "--dry-run")
+    code, out = _run(engine, "--dry-run", **HELPER)
     assert code == 0 and out.count("would remove") == 2
     assert not any(t.removed for t in things.values())
 
@@ -231,12 +242,33 @@ def test_old_folders_docker_no_longer_knows_are_pruned(
     assert asked == [["helper", *argv, "prune", "--older-than", "720"]]
 
 
-def test_a_folder_the_helper_could_not_delete_is_reported_and_retried() -> None:
-    def run(argv: list[str]) -> str:
-        raise subprocess.CalledProcessError(1, argv, output="deleted job-2\n")
+def test_a_folder_the_helper_could_not_delete_is_reported_and_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = ["job-2"]
+    fails = [True, False]  # the helper fails once, then works
 
-    helper = volumes.HelperVolumes(None, ["helper"], run=run)
-    assert helper.prune(1, dry_run=False) == (["job-2"], False)
+    def run(argv: list[str]) -> str:
+        if fails.pop(0):
+            raise subprocess.CalledProcessError(1, argv, output="")
+        return f"deleted {left.pop()}"
+
+    monkeypatch.setattr(volumes.HelperVolumes.__init__, "__defaults__", (512, run))
+    helper = {"GRADING_SANDBOX_VOLUME_HELPER": "helper"}
+    code, said = _run(_engine([], []), **helper)
+    assert code == 1 and "could not remove every old work folder" in said
+    assert left == ["job-2"]
+    code, said = _run(_engine([], []), **helper)
+    assert code == 0 and "removed work folder job-2" in said and not left
+
+
+@pytest.mark.parametrize("argv", [(), ("--dry-run",)])
+def test_without_the_helper_the_host_is_not_reported_clean(
+    argv: tuple[str, ...],
+) -> None:
+    code, said = _run(_engine([], []), *argv)
+    assert code == 1 and "work folders not checked" in said
+    assert "Nothing to remove" not in said
 
 
 def test_a_container_that_vanishes_while_listed_is_not_an_error() -> None:

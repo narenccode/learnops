@@ -911,6 +911,9 @@ SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
 SANDBOX_REMOVED = "removed {kind} {name}"
 SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
 SANDBOX_NOTHING = "Nothing to remove."
+SANDBOX_FOLDERS_NOT_CHECKED = (
+    "work folders not checked: set GRADING_SANDBOX_VOLUME_HELPER and run again"
+)
 SANDBOX_PRUNE_FAILED = (
     "could not remove every old work folder: run again, or check the volume helper"
 )

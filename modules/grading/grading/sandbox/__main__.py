@@ -106,6 +106,9 @@ def main(
             if not pruned:
                 found, failed = found + 1, failed + 1
                 say(messages.SANDBOX_PRUNE_FAILED)
+        else:  # never report a clean host when the folders could not even be looked at
+            found, failed = found + 1, failed + 1
+            say(messages.SANDBOX_FOLDERS_NOT_CHECKED)
         if not found:
             say(messages.SANDBOX_NOTHING)
         return 1 if failed else 0
