@@ -161,8 +161,8 @@ hand). The evidence is private; a copy with addresses replaced was sent to the r
   **Open:** the rule has not been checked after a reboot of the tools VM (tested by restarting the service only);
   check it after the next restart and report on #112. The design text of §9.2.6 still has to say which CA is used.
 - **Also checked:** the kill-and-restart of the execution container (design 9.2.2, agreed in [8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)) passed
-  with a plain Docker volume, not the capped one. The design text of §9.2.2 and §9.2.3 still has to change, with a
-  repeat review; the check counts only then.
+  with a plain Docker volume, not the capped one. Design §9.2.2 and §9.2.3 were updated in #670 (`3eeb4791`), which
+  the reviewer approved at `c2382f35` on 29 December, so the check counts.
 
 ### C. Part-one decision
 
@@ -226,6 +226,7 @@ Q64 requires a repeat review after any change to §9.2 controls. Record the chan
 |---|---|---|---|---|
 | `58717837` (#649) | §9.2.4, §9.2.11: no DNS resolver; `--add-host` | Passed | — | shraddha0103, 28 December 2026 |
 | `61e75142` (#673) | §9.2.4: the lab code server is cloned by address | Passed | — | shraddha0103, 29 December 2026 |
+| `3eeb4791` (#670) | §9.2.2, §9.2.3: kill-and-restart, inspection repeated after a restart | Passed | — | shraddha0103, 29 December 2026 |
 
 ## Related decisions and dependencies
 
