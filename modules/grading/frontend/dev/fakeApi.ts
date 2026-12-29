@@ -706,6 +706,46 @@ export class FakeService {
         body: { attempt: retry[1], job: "44444444-0000-4000-8000-000000000001", retry: 1 },
       };
     }
+    const where = new RegExp(`^${base}/flags/([^/]+)/matches$`).exec(pathname);
+    if (method === "GET" && where !== null) {
+      const found = this.flags.find((f) => f.flag === where[1]);
+      if (found === undefined) return refused("flag_not_found");
+      const [first, second] = [this.rows[found.a], this.rows[found.b]];
+      const sides = (version: string | undefined, path: string, ranges: [number, number][]) => ({
+        version: version ?? "",
+        files: [{ path, ranges }],
+      });
+      // Made-up lines. The third flag's fingerprints are "gone": could not look, not "no match".
+      if (found.flag.endsWith("3")) {
+        return {
+          status: 200,
+          body: {
+            flag: found.flag,
+            kind: found.kind,
+            available: false,
+            truncated: false,
+            sides: [],
+          },
+        };
+      }
+      const path = found.kind === "report" ? "report" : "src/app.py";
+      return {
+        status: 200,
+        body: {
+          flag: found.flag,
+          kind: found.kind,
+          available: true,
+          truncated: false,
+          sides: [
+            sides(first?.version, path, [
+              [3, 9],
+              [14, 14],
+            ]),
+            sides(second?.version, path, [[20, 26]]),
+          ],
+        },
+      };
+    }
     const ack = new RegExp(`^${base}/flags/([^/]+)/acknowledge$`).exec(pathname);
     if (method === "POST" && ack !== null) {
       const found = this.flags.find((f) => f.flag === ack[1]);

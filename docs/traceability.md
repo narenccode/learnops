@@ -570,7 +570,7 @@ Test names are in `test_moodle_ws_v1.py`.
 | A grade write uses workflow state `readyforrelease`, never `released`, and counts as done only when both the state and the grade value are confirmed; the grade value is read with `mod_assign_get_grades` (R1); `libs/moodle_ws` enforces the write rules in `write_draft_grade`, the only grade-write path (see the `libs/moodle_ws` section below); only approved drafts are written | B4, C-09 |
 | B4 lab checks are recorded in decision 0019: fifteen pass, check 5 is partly covered, and check 18 is closed; Moodle 4.5 is out of scope. A manual transport read run and report-file download are also recorded in the library README. The full grading fetch flow has not been verified end to end against the lab. | B4, App-C 1 |
 
-B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path. The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
+B4 is frozen following the accepted Moodle 5.3 lab run (decision 0018; PR #251). For FR-G-01, remaining live verification is a complete grading fetch against the lab, including the persisted worker path (done on the lab on 28 Dec 2026, section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"). The checked-in assignment and submission tests use fictional response shapes, not captured lab responses. The direct HTTP reads (7 Dec) and report-file download (8 Dec) are recorded in `libs/moodle_ws/README.md` and decision 0019.
 
 ## `libs/moodle_ws` client and transport, FR-G-01 / FR-G-06 support
 
@@ -620,7 +620,7 @@ not recorded: lab checks 4 and 12 to 16 are open.
 
 Not covered: these automated grade-write tests run against a scripted fake transport. Separately,
 `libs/moodle_ws/README.md` records one manual 5.3 draft-grade write and direct reads. The remaining
-FR-G-01 lab gap is the full grading fetch workflow; automated responses are fictional rather than
+FR-G-01 lab gap was the full grading fetch workflow (closed on the lab on 28 Dec 2026, see the section "FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026"); automated responses are fictional rather than
 captured lab fixtures.
 
 ## B7 H5P practice output contract (v1), Release 0 foundation
@@ -3418,6 +3418,7 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 |---|---|---|---|
 | FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; code fingerprints and the calibration set (T34) follow | Apply |
 | FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Provisional defaults 7, 4, 0.5, 0.4 | Apply |
+| FR-G-04, design §3.1: code fingerprints of a repository folder. Comments dropped; identifiers, strings and numbers become placeholders; keywords and operators kept; Python, JavaScript and TypeScript, HTML (with its script and style blocks), CSS and a plain-text fallback. Left out: `.git` and vendored or generated folders, lock files, binary and non-UTF-8 files, files over the size cap, links, and starter files by the SHA-256 of their bytes. A repository that cannot be fingerprinted is refused with a reason (shown as "not checked", never "no similarity"). Reads text only: nothing from the folder is run, imported or followed | `test_similarity_code_fingerprint.py` (`test_renamed_names_give_the_same_tokens`, `test_comments_and_blank_lines_do_not_count`, `test_strings_and_numbers_are_placeholders`, `test_a_copy_with_renamed_names_and_new_comments_matches`, `test_unrelated_programs_do_not_match_at_the_default_settings`, `test_reordered_functions_still_match_in_part`, `test_git_vendored_generated_and_lock_files_are_skipped`, `test_a_starter_file_is_left_out_by_the_hash_of_its_bytes`, `test_a_link_is_never_followed`, `test_no_usable_file_is_refused_not_an_empty_fingerprint`, `test_too_many_files_or_too_many_bytes_is_refused`, `test_marks_hold_hashes_relative_paths_and_lines_never_text`, `test_the_module_imports_only_the_standard_library_and_the_fingerprint_file`) | **Not run on any real repository.** Synthetic text only. The sandbox is not built, so nothing calls this on a submission yet; the helper program, the path to the database and the calibration set are later steps. The size caps (256 KiB a file, 2,000 files, 8 MiB in all) are proposed and untuned. `method_version` for code is `winnow1-k<k>-w<window>-code1`. Verified on a laptop, 28 Dec 2026: 47 tests passed; seven planted breaks (identifiers kept, comments kept, links followed, starter hash ignored, numbers kept, size cap ignored, absolute paths) each failed tests | Unit |
 
 ## Course Studio: importing a backup over the web (FR-S-08)
 
@@ -3719,6 +3720,38 @@ Bloom level: Apply.
 Demo step: python -m studio import-mbz (the B8.2 .mbz) --dry-run. Bloom level: Apply. --config is not offered, so OPS-05 is not met.
 
 
+## Where a flagged pair matches (`web/matches_route.py`), FR-G-04 (part)
+
+Tests in `modules/grading/tests/test_web_matches_route.py` (fakes), `test_web_matches_route_postgres.py`, one
+test in `test_grading_app_role_postgres.py` (as the application role, which already has `SELECT` on both tables),
+and `frontend/src/pages/similarity.test.tsx`. Design §3.1 says the review view shows "matched files and line
+ranges"; this is that part. **Synthetic only:** no real submission has a code fingerprint yet (the sandbox is not
+built), so it has been seen on made-up fingerprints and the front end's fake service, never on the lab. The route
+is in the design's route table (§6.1) since this pull request: the guide agreed on 29 December 2026
+([#112, item 1 of 8169335074](https://github.com/narenccode/learnops/issues/112#issuecomment-8169335074)), to be reviewed as a normal design change.
+
+| Requirement | Tests |
+|---|---|
+| The route is a row of design §6.1 with the same course check as the other routes (guide, 29 Dec 2026) | `docs/design/grading.md` §6.1, `test_a_flag_of_another_course_is_not_found`, `test_another_courses_flag_is_not_found` |
+| The answer is paths and line ranges for each side, the course comes from the link, and it is never cached | `test_the_answer_has_paths_and_line_ranges_for_each_side_and_nothing_else`, `test_the_files_and_lines_of_each_side_come_from_the_stored_fingerprints` |
+| Each side gets its own lines of the shared hashes, not the other side's | `test_each_side_gets_its_own_lines_of_the_shared_hashes` |
+| A gone, damaged or not-checked fingerprint is "not available", never "no match"; nothing shared is an empty list | `test_a_flag_whose_fingerprints_are_gone_is_not_available_never_no_match`, `test_a_missing_or_damaged_fingerprint_is_not_available`, `test_a_side_with_no_fingerprint_row_is_not_available_never_no_match`, `test_a_not_checked_row_on_either_side_is_not_available_too`, `test_nothing_shared_is_an_empty_list_on_each_side_not_unavailable` |
+| Only the flag's own kind and method version are read, on both sides | `test_a_fingerprint_of_another_method_on_either_side_is_not_read`, `test_a_report_flag_reads_the_report_fingerprints_not_the_code_ones` |
+| The answer is cut (20 files, 20 ranges, 200 characters of a path) and says so; exactly the limit is not cut | `test_files_are_capped_and_the_answer_says_so`, `test_ranges_per_file_are_capped_and_the_answer_says_so`, `test_exactly_the_caps_is_not_truncated`, `test_a_long_path_is_cut_and_the_answer_says_so` |
+| No hash and no text in the answer | `test_the_answer_never_carries_a_hash`, `test_the_files_and_lines_of_each_side_come_from_the_stored_fingerprints` |
+| SEC-02: course access; another course's flag is 404; a bad id is 404 without asking the store; no database or a down one is 503 | `test_a_flag_of_another_course_is_not_found`, `test_another_courses_flag_is_not_found`, `test_a_flag_id_that_cannot_exist_is_not_found_and_the_store_is_not_asked`, `test_another_course_in_the_url_is_refused_before_the_store`, `test_without_a_database_it_is_a_503`, `test_a_database_that_does_not_answer_is_a_503`, `test_the_route_has_both_checks_and_changes_nothing` |
+| It reads only: the route's own connection cannot write | `test_the_routes_own_connection_cannot_write` |
+| The web application's database role can run it | `test_a_mentor_reads_the_matched_lines_as_the_role` |
+| The page loads nothing until asked, lists files and ranges for each side, names the report as "Report text", says "cannot be shown" (not "nothing matches") for a gone fingerprint, hides again, and shows the service's message when refused | the "where a flagged pair matches" tests in `similarity.test.tsx` |
+
+**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container (Node 20, the project asks for 22 or newer):**
+35 new Python tests and 5 new front-end tests passed; the neighbouring files (app role 51, flag route 5, review
+route 27) and the whole front-end suite (89) passed; typecheck, ESLint and Prettier are clean; thirteen planted
+breaks (the course check, each of the three caps, sides swapped, unavailable shown as empty, the method not
+checked on either side, a writable connection, no `no-store`, a gone fingerprint shown as none, loading at once,
+the report shown by path) each failed tests. One more (reading `not_checked` rows) is equivalent: such a row
+holds `{}`, which the parser already refuses.
+
 ## Similarity flags in the review view, and their acknowledgement (`web/flag_route.py`), FR-G-04 (part)
 
 Design §3.1, §6.1, §6.4; PRD C3.11 (flags only, never a decision). Tests in
@@ -4004,6 +4037,107 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
 
+## FR-G-04 (part): sandbox code fingerprint helper (design 3.1, 9.2.2)
+
+Tests in `modules/grading/tests/test_sandbox_fingerprint_helper.py`. **Not run on any real repository,
+and nothing calls the helper:** no sandbox image or worker. The size limit (262,144 bytes as jsonb text,
+the submit function's) is computed with `json.dumps` spacing, and
+`test_sandbox_fingerprint_size_postgres.py` checks that figure against `octet_length(... ->> 'value')` on a real
+PostgreSQL 16 (byte for byte on plain, accented, CJK and emoji paths; skipped in CI, which has no PostgreSQL).
+The path through the submit function itself, and the exact 262,144-byte boundary against it, are checked in the next section. A repository whose fingerprint would
+be over that limit is `not_checked`, which a large repository may reach. Measured on the two small sample programs
+in the tests: about 36 bytes a mark with a short path (more with a long one) and 1.6 to 2.5 marks a line, so roughly
+3,000 to 4,500 lines with short paths and fewer with long ones; two samples only. The limit may need to rise (a
+migration), a decision for the guide.
+
+| Requirement | Tests |
+|---|---|
+| Prints the `p_fingerprint` shape (`method_version`, `status`, `value`) and the files used and skipped; the value reads back as the same fingerprint | `test_it_prints_the_fingerprint_in_the_shape_the_submit_function_takes` |
+| The defaults equal the similarity settings; `--k` and `--window` change the method version | `test_the_defaults_are_the_similarity_settings_defaults`, `test_k_and_window_change_the_method_version` |
+| Only hashes, relative paths and lines are printed, never text or the folder's path | `test_nothing_of_the_files_is_printed_only_hashes_paths_and_lines` |
+| The size limit is measured as jsonb text with its spaces; at the limit it passes, one byte over is `not_checked`, never cut | `test_the_value_fits_the_size_the_database_accepts`, `test_the_size_limit_is_measured_as_jsonb_text_with_its_spaces`, `test_a_fingerprint_too_big_for_the_database_is_not_checked_not_cut` |
+| A repository with nothing to read is `not_checked` (exit 1), never an empty fingerprint | `test_a_folder_with_nothing_to_read_is_not_checked_never_empty` |
+| Starter files are left out by the SHA-256 of their bytes; a bad hash is refused (exit 2) | `test_a_starter_file_is_left_out_by_its_hash`, `test_a_starter_hash_must_be_64_lower_case_hex_digits` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` read no file; both together are refused; nothing in the folder changes | `test_dry_run_says_what_it_would_do_and_reads_no_file`, `test_check_says_whether_the_folder_can_be_read_and_reads_no_file`, `test_dry_run_and_check_together_are_refused`, `test_it_changes_nothing_in_the_folder` |
+| PRD OPS-05, decision 0020: `--config`; the command line wins; a wrong file or an out-of-range `k` or `window` exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_a_usage_error`, `test_a_k_or_window_outside_the_method_range_is_a_usage_error` |
+| Runs as a module and imports only the standard library and the fingerprint files (and `grading.config` only when a config file is used) | `test_it_runs_as_a_module_and_prints_json`, `test_it_imports_only_the_standard_library_the_fingerprint_files_and_the_lazy_config` |
+
+**Verified on a laptop, 28 Dec 2026:** 29 tests passed; eight planted breaks (refusal exits 0, no size check,
+a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
+`not_checked` saying `ok`, a wrong default `k`) each failed tests.
+
+## FR-G-04 (part): code similarity from the helper's output to a flag (design 3.1, 9.2.6)
+
+Tests in `modules/grading/tests/test_code_similarity_postgres.py` (PostgreSQL 16; skipped without `TEST_DATABASE_URL`,
+and CI has no PostgreSQL). **Synthetic repositories only: no learner code, sandbox image or worker exists, and
+nothing has run on a real submission or on the lab.** The helper's output goes through the real
+`grading.sandbox_submit` as the sandbox role, then the similarity job, the review query and the bulk-approve rule.
+The step found a gap: the job read code fingerprints under the report method version (`winnow1-k7-w4`), but code
+ones are stored under `winnow1-k7-w4-code1`, so a code flag could never have been made. The job now reads and flags
+each kind under its own method version (`kind_method`). The flag's `method_version` for code is therefore the code one.
+
+| Requirement | Tests |
+|---|---|
+| A renamed copy is flagged (score 0.9 or more), an unrelated program is not, and the flag is stored smaller id first | `test_a_renamed_copy_is_flagged_and_an_unrelated_program_is_not` |
+| The code method version (`winnow1-k7-w4-code1`) is stored with the fingerprint | `test_the_code_method_version_is_stored_with_the_fingerprint` |
+| A starter file is no match when listed by hash, and is one when not listed | `test_a_file_shared_by_everyone_is_not_a_match_when_it_is_a_starter_file`, `test_the_same_shared_file_is_a_match_when_it_is_not_listed_as_a_starter` |
+| A repository that could not be fingerprinted is stored `not_checked` and is left out, never "no similarity" | `test_a_repository_that_could_not_be_fingerprinted_is_not_checked_never_clean` |
+| The review query lists the code flag from either side, not yet acknowledged | `test_the_review_query_lists_the_code_flag_from_either_side` |
+| An unacknowledged code flag keeps both versions out of bulk approve; acknowledging releases them (the rule is the route's SQL, run here directly) | `test_an_unacknowledged_code_flag_keeps_both_versions_out_of_bulk_approve` |
+| A value of exactly 262,144 bytes is accepted by the real function and one byte more is `bad_fingerprint`; PostgreSQL measures it as the helper does, also with non-ASCII paths | `test_a_value_of_exactly_the_limit_is_accepted_and_one_byte_more_is_refused`, `test_the_helper_value_is_measured_like_the_database_for_non_ascii_paths` |
+| Each kind is read under its own method version, and each kind keeps its own threshold | `test_each_kind_uses_its_own_threshold` (now stores code under the code version and checks both kinds were read) |
+
+**Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container:** 9 new tests and the three
+neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; four planted breaks in the job
+(code read under the report version, flag stored under it, one version for all kinds, the code version for report)
+each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
+the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
+are not calibrated (step 4).
+## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
+
+Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
+**Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
+125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
+thresholds (0.5 code, 0.4 report) and k=7, window=4 stay provisional until the guide decides. **The test split has
+not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+
+| Requirement | Tests |
+|---|---|
+| At least 10 pairs per class (25 here: 15 development, 10 test) in the five classes of design 3.1; the split is fixed by the seed | `test_each_class_has_25_pairs_15_development_and_10_test`, `test_the_split_follows_the_seed_only` |
+| The set is reproducible: the same seed gives the digest in `manifest.yaml`, another seed does not | `test_the_set_is_the_one_in_the_manifest_digest`, `test_the_same_seed_gives_the_same_files_and_another_seed_does_not` |
+| Each class is what it says: unrelated share nothing; boilerplate share only the starter file; partial share one file; renamed keep no original identifier; reordered keep every block in another order | `test_the_classes_are_built_as_they_are_defined`, `test_a_renamed_copy_keeps_none_of_the_original_identifiers`, `test_a_reordered_copy_has_the_same_blocks_in_another_order`, `test_every_reference_is_valid_and_lists_only_identifiers_it_uses` |
+| A starter file that is not listed scores as a copy (so starter hashes must be configured) | `test_a_starter_file_that_is_not_listed_scores_as_a_copy` |
+| Thresholds are found on the development pairs only: the lowest value at which no unrelated and no boilerplate pair is flagged, with the share of copies found | `test_the_development_report_flags_no_negative_pair_at_its_threshold`, `test_the_lowest_clean_threshold_is_one_step_above_the_highest_negative`, `test_the_development_default_reports_three_values_of_k` |
+| The test split is used once: it needs the frozen threshold and one k, writes a marker, and a second run is refused | `test_the_test_split_needs_a_threshold_and_one_k_and_writes_a_marker_once`, `test_the_development_split_refuses_a_threshold` |
+| A pair that cannot be fingerprinted is "not checked" and never counts as found | `test_a_pair_that_could_not_be_fingerprinted_is_not_checked_and_never_counts_as_found` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` score and write nothing; the script writes only the marker; `--config` (decision 0020); a wrong index or k is a usage error | `test_dry_run_and_check_write_and_score_nothing`, `test_the_script_only_reads_and_writes_the_marker`, `test_the_config_file_supplies_the_options_and_the_command_line_wins`, `test_a_wrong_index_is_a_usage_error_not_a_traceback`, `test_check_sees_a_missing_pair_folder`, `test_a_pair_folder_outside_the_folder_is_refused`, `test_a_bad_k_is_a_usage_error` |
+
+**Verified on a laptop, 28 Dec 2026:** 37 tests passed; twelve planted breaks (marker not written, a second test
+run allowed, a float rounding error in the threshold, boilerplate left out of the negatives, the starter list
+ignored, the test split reading development pairs, the folder-escape check removed, a split that ignores the
+seed, a reordered copy in the same order, a partial copy sharing nothing, a rename that skips a name, a not
+checked pair counted as found) each failed tests.
+
+## FR-G-02, FR-G-04 (part): the check job's payload and the fixed-helpers step (design 5.3, 9.2.2 step 5)
+
+Tests in `modules/grading/tests/test_check_job.py`, `test_sandbox_fixed_helpers.py` and
+`test_check_job_postgres.py` (skipped without `TEST_DATABASE_URL`). **Not wired:** nothing queues a `check` job
+yet, because three things are open: the repository link is not in `SubmissionPlan`, no loader reads
+`GRADING_CHECKS_DIR`, and no rule says which of the `http_check` and `check` jobs queues the draft. No
+Docker call, image or worker exists, and no learner code was run.
+
+| Requirement | Tests |
+|---|---|
+| The payload has the check list with resolved commands, image, limits, starter hashes, the word count and the repository link; the key is `check:<version>:<check_run>`; the sandbox role claims exactly that payload | `test_the_payload_carries_everything_the_sandbox_host_needs`, `test_the_job_request_has_the_designs_key_and_the_version`, `test_the_sandbox_role_claims_the_payload_the_planner_made` |
+| A check that cannot run is stored as `fail` or `error`, never a pass: no link, two links, a link that is not plain https (credentials, spaces, a port that is not a number, over 2,048 characters), no course config, a command the config does not name | `test_no_usable_repository_link_stores_the_results_now_like_a_missing_demo`, `test_a_link_that_is_not_a_plain_https_link_is_not_cloned`, `test_a_course_without_a_check_config_runs_nothing_and_says_why`, `test_a_check_that_the_config_does_not_know_is_not_run_and_never_a_pass`, `test_unrun_checks_are_stored_in_the_table_the_draft_reads` |
+| What the fixed step returns is accepted by `sandbox_submit` and stored (results, README, fingerprint); a failure and a `not_checked` fingerprint are stored as they are; a `command` key left without a result is refused | `test_what_the_fixed_step_returns_is_what_submit_accepts`, `test_failures_and_not_checked_are_stored_as_they_are`, `test_a_command_check_needs_a_result_so_the_fixed_step_alone_is_refused` |
+| Damaged, oversized, timed-out or hostile helper output is never a pass and never "no similarity"; evidence is fixed wording | `test_damaged_file_check_output_makes_every_fixed_check_an_error`, `test_damaged_fingerprint_output_is_not_checked_never_an_empty_ok`, `test_a_helper_that_failed_or_timed_out_is_an_error_and_not_checked`, `test_learner_text_in_the_output_is_never_in_the_evidence` |
+| The README is scrubbed and cut again by the worker; the fingerprint is checked against the method version and the 262,144-byte limit | `test_the_scrub_and_the_cap_are_applied_by_the_worker_to_what_the_helper_sent`, `test_a_fingerprint_with_another_method_version_is_not_used`, `test_a_value_that_is_not_a_fingerprint_is_not_used_and_one_over_the_limit_is_not_used` |
+
+**Verified on a laptop, 28 Dec 2026:** 31 + 46 + 6 new tests passed with PostgreSQL 16 (116 with the related
+suites); planted breaks in `fixed_helpers.py` (22) and `check_job.py` (19) each failed a test, apart from one
+equivalent change (selecting "every name but http_ok" gives the same list, since the table has no other name).
+
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
@@ -4126,8 +4260,8 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 
 | Requirement | Tests in `modules/grading/tests/test_sandbox_check_image.py` |
 |---|---|
-| Base pinned by the listed digest; only the file-check helper, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_file_check_helper_is_copied_in`, `test_nothing_is_installed` |
-| Helper cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+| Base pinned by the listed digest; only the two helpers and what they import, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_two_helpers_and_what_they_import_are_copied_in`, `test_every_helper_the_worker_runs_is_in_the_image`, `test_nothing_is_installed` |
+| Helpers cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
 
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
@@ -4138,6 +4272,75 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 | Only a hash of the token and no name or email are stored; a database failure allows nothing and shows no address | B3 §6, §10.1, SEC-01 | `test_what_is_stored_has_no_token_name_or_email`, `test_a_database_failure_is_a_503_that_shows_no_address` |
 | A session survives a new store object, ends when idle over two hours and when ended | B3 §6, ADR 0001 OI-06 | `test_on_postgresql_a_session_survives_a_restart_and_ends` |
 
+## Grading: FR-G-01 on the Moodle 5.3 lab, full fetch, 28 December 2026 (Release 4)
+
+By hand on the tools VM, test data only (course DEMO-GRADING, the Week 3 task), through the queued fetch worker and the review pages.
+No code changed; this records a lab result. It closes the lab gap named under "Not covered" for the fetch command and in the B4 note
+above (the full grading fetch workflow, including the persisted worker path).
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-01, B1.3, EXT-09: the marking table is read from the assignment description | Week 3 task: 5 criteria, 100 points; Weeks 1 and 2: 2 criteria, 100 points | `test_fetch.py`, `test_fetch_cli.py` | Apply |
+| FR-G-01, design §4.1: assignments that cannot be graded are skipped with the reason | a team submission, a marking workflow that is off, and a description with no marking table were each listed with why | `test_fetch.py` | Apply |
+| FR-G-01, B4 R3: work already ready for release in Moodle is listed and not graded | two Week 1 learners listed "already ready for release (not written)" | `test_fetch_cli.py` | Apply |
+| FR-G-01, B1.5 rule 7: a submission whose text has no labels is fetched, and the three parts are reported `field_missing` | two Week 3 learners: fetched, each part `field_missing` | `test_submission_content.py` | Apply |
+| FR-G-01, design §5.4: the mentor confirms an assignment by slug before its submissions are stored | `week-3-task` confirmed on the Assignments page; the fetch then stored both Week 3 submissions | `test_fetch_job_postgres.py` | Apply |
+| FR-G-01, design §5.2: a real fetch queues the fetch worker, which stores | fetch jobs Done on attempt 1 of 5; the Submissions page lists the rows as "Fetched" | `test_fetch_job_postgres.py` | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, read from the dry-run output and the Assignments, Submissions and Status pages
+(screenshots kept by the owner; no addresses or credentials in this file).
+
+**Seen the same day, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
+`not_checked`). The drafts, the review and the write-back are in the next section.
+
+**NOT VERIFIED (FR-G-01):** repository and demo parts found on Week 3 data (the Week 3 task has no check that reads them, so the texts
+carried only a `Report:` section; the parts were found on Week 1 and Week 2 submissions in the dry run).
+
+## Grading: Week 3 drafts, review and write-back on the Moodle 5.3 lab, 28 December 2026 (FR-G-03, FR-G-05, FR-G-06, Release 4)
+
+By hand on the tools VM and in the review pages, test data only, the free Gemini key (`gemini-3.5-flash-lite`), no billing set up on that
+key's project. No code changed in this entry. The Week 3 submissions were resubmitted with a `Report:` line, fetched again, and drafted.
+
+| Requirement | Lab result | Test(s) | Bloom level |
+|---|---|---|---|
+| FR-G-03, design §4.3d: the draft worker makes one hosted model call per version, through the spending guard and the call log | three Week 3 versions drafted (Moodle users 14, 15, 16), each "4 flagged, 1 unavailable"; `shared.model_calls` has an `ok` row with token counts for each | `test_draft_job_postgres.py` | Apply |
+| FR-G-03, design §4.3d: a criterion whose check has no result is left out of the call and stored `unavailable` (`checks_not_run`), never guessed | Reflection (its `word_count` check has no result in this build): "No draft: decide yourself, its checks have not run" | `test_draft_job_postgres.py` | Apply |
+| FR-G-05, PRD A7 rule 5: every draft shows quoted evidence from the learner's own text and is flagged for the mentor | evidence lines quoted exactly from the submission; judgement-only criteria show "Needs attention" | `test_web_review_route_postgres.py` | Apply |
+| FR-G-05, FR-G-06: nothing is written until the mentor approves; the page shows exactly what would be written | "What would be written to Moodle": total 100/100 and the feedback per criterion, the mentor's own mark and text for Reflection | `test_web_review_route_postgres.py`, `test_web_write_route_postgres.py` | Apply |
+| FR-G-06, PRD A7 rule 1: an approved grade is written as a draft, ready for release, never released | Moodle grading table, Learner A: grade 100/100, marking workflow state "Ready for release", final grade empty | `test_write_job_postgres.py` | Apply |
+| FR-G-06: the mentor undoes the write in Moodle | grade, feedback and workflow state cleared; "Not marked"; the learner's online text unchanged | (manual) | Apply |
+
+**Verified on the lab, 28 Dec 2026:** the rows above, from the review pages, the Status page, `shared.model_calls` and the Moodle grading table
+(screenshots kept by the owner; no addresses, keys or credentials in this file).
+
+**Seen on the way (not requirement results):**
+
+- **Provider capacity.** Gemini answered some requests with HTTP 503 "high demand" (one of six direct calls with the same input). A failed hosted
+  call has no recorded cost, so `shared.hosted_unreconciled_attempts()` became 1 and the guard refused every later hosted call
+  (`UnreconciledSpend`, shown as `model_log_unavailable`) until the owner of the shared schema recorded a reconciliation
+  (`shared.hosted_reconciliation`) after checking that the key's project has no billing. This happened three times that day. This is the
+  documented strict rule (model interface README); a 503 is known not to be billed, so a question for the guide is whether such a status
+  may be left out of the rule.
+- **A failed draft job cannot be retried from the pages** (no Retry for a failed draft job; redraft needs a drafted version). The three
+  jobs were put back in the queue by hand with the owner's account, which is not a documented operation.
+- **Compose.** The draft worker did not receive the hosted settings until #634, and the lab's own `compose.tools.yaml` (not in the
+  repository) needs an entry for `grading-worker-draft` to put it on the database network, as for the other Grading services.
+- **Resubmission.** A Week 3 text that has no `Report:` line has no excerpt, so every judgement-only criterion is `no_evidence`
+  ("Nothing to judge it on") and the model is not called; the first drafts on 28 Dec were exactly that.
+
+**NOT VERIFIED:** a write for Moodle users 15 and 16; an undo by LearnOps itself (none exists); a hosted run on a billed key; a result for the
+`word_count` check, so Reflection stays "decide yourself" for every learner until a worker runs it.
+
+## SEC-04: sandbox test repositories (design 9.2; T43 to T55)
+
+The repositories are inputs for the security tests. **None of those tests has been run.**
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_repos.py`) |
+|---|---|
+| Every sample is written with stable commit ids; `--check`, `--dry-run` and no overwrite | `test_every_sample_is_written_and_passes_check`, `test_check_notices_a_missing_or_different_repository`, `test_dry_run_writes_nothing_and_an_existing_folder_is_not_overwritten` |
+| `--check` reads every object; a payload counts only the refusal or cap it tests | `test_check_reads_the_objects_and_not_only_the_head`, `test_the_disk_payload_counts_only_a_full_capped_volume`, `test_the_process_payload_counts_only_the_process_limit`, `test_the_inode_payload_counts_only_a_full_capped_volume`, `test_the_privilege_payload_counts_only_a_refusal` |
+| Symlinks and the submodule entry are kept; payloads refuse to run outside `/work` | `test_links_and_the_submodule_keep_their_git_kinds`, `test_a_payload_refuses_to_run_outside_the_sandbox` |
+
 ## LTI gateway container (`libs/lti/Dockerfile`, `compose.gateway.yaml`), Release 1
 
 | Behaviour | Requirement | Tests (`libs/lti/tests/test_gateway_container.py`) |
@@ -4146,3 +4349,18 @@ Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated
 | No raw access log, not root | OPS-04 (access log), SEC-01 | `test_no_raw_access_log_and_not_root` |
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
+
+## `libs/h5p` question-set writer (FR-V-14, part), Release 5
+
+Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
+not met. Demo step: upload a written file to an H5P activity on the lab Moodle 5.3 and answer it.
+Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The file holds `h5p.json` and `content/content.json` and no library folder | B7, decision 0008 | `test_the_file_holds_only_the_two_documents_and_no_library_folder` |
+| The question set version matches the B7 pin; `H5P.MultiChoice` 1.16 as checked in the lab | B7 | `test_versions_match_the_b7_pin_and_the_lab_check` |
+| Order is kept and each question has exactly one correct answer | B7, FR-S-12 | `test_each_question_keeps_its_order_and_has_one_correct_answer`, `test_a_question_without_exactly_one_clear_answer_is_refused`, `test_a_set_needs_a_title_and_a_question` |
+| Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
+| The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
+| Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |

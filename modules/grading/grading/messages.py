@@ -845,3 +845,52 @@ TIMING_IDLE: Final = (
 TIMING_MACHINE: Final = "Machine time (reported separately, not counted): median {minutes} min over {count} assisted submissions."
 TIMING_LEFT_OUT: Final = "Left out or ignored:"
 TIMING_PROVISIONAL: Final = "Definitions are provisional until the design is approved (Q46). This report holds numbers and ids only."
+
+# The similarity calibration, `python -m grading.similarity.calibrate` (design §3.1; testdata/b8-7-code-similarity).
+CALIBRATE_NO_INDEX: Final = "The folder {path} has no readable index.json. Make the pairs first with testdata/b8-7-code-similarity/make_pairs.py."
+CALIBRATE_BAD_INDEX: Final = "The index.json in {path} is not what make_pairs.py writes ({why}). Make the pairs again."
+CALIBRATE_MISSING_FOLDER: Final = (
+    "The pair folder {folder} named in index.json is missing. Make the pairs again."
+)
+CALIBRATE_BAD_K: Final = (
+    "--k must be a list of whole numbers from 3 to 50, such as 5,7,9."
+)
+CALIBRATE_TEST_NEEDS_THRESHOLD: Final = "The test split is used once, with thresholds already frozen. Give --threshold-code (the value to test) and run again."
+CALIBRATE_TEST_USED: Final = "The test split was already used (see {marker}). It is used once; the guide decides whether to run it again."
+CALIBRATE_DEV_REFUSES_THRESHOLD: Final = "--threshold-code is for the test split. The development split finds the threshold itself."
+CALIBRATE_TEST_ONE_METHOD: Final = (
+    "The test split uses one method: give one --k value, not a list."
+)
+
+# The evidence of a sandbox check result (design §9.2.2 step 5): fixed wording, with only the check's own
+# argument from the marking table. Never text from the repository or from a helper's answer.
+CHECK_FILE_FOUND: Final = "The file {path} is in the repository."
+CHECK_FILE_MISSING: Final = "The file {path} is not in the repository."
+CHECK_SECTIONS_FOUND: Final = "Every listed section is in the README."
+CHECK_SECTIONS_MISSING: Final = "The README lacks the section(s): {missing}."
+CHECK_PATH_NOT_ALLOWED: Final = (
+    "The path {path} leaves the repository or is not allowed, so it was not read."
+)
+CHECK_README_UNREADABLE: Final = "The README could not be read (it is not UTF-8 text, is too large, or links outside the repository)."
+CHECK_WORDS_ENOUGH: Final = "The report has at least {minimum} words."
+CHECK_WORDS_FEW: Final = "The report has fewer than {minimum} words."
+CHECK_REPORT_UNAVAILABLE: Final = (
+    "The report could not be read, so its words were not counted."
+)
+CHECK_BAD_ARGUMENT: Final = (
+    "The check's argument is not a whole number of 1 or more, so it was not run."
+)
+CHECK_HELPER_FAILED: Final = (
+    "The check could not run: the fixed helper did not answer in the expected form."
+)
+CHECK_UNKNOWN: Final = "The check {name} is not one this step knows, so it was not run."
+
+# Checks that are stored without being run (the `check` job's plan; design §4.3(c), §5.3).
+CHECK_NO_REPO_EVIDENCE: Final = "No usable repository link was found in the submission ({reason}), so this check was not run."
+CHECK_URL_NOT_ALLOWED: Final = "The repository link is not a plain https link, so it was not cloned and this check was not run."
+CHECK_COURSE_CHECKS_MISSING: Final = (
+    "This course has no check configuration, so this check was not run."
+)
+CHECK_COMMAND_NOT_CONFIGURED: Final = (
+    "The command {name} is not in this course's check configuration, so it was not run."
+)

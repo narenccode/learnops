@@ -754,6 +754,15 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   changed: `flag_not_found` (404; not a flag of this course) and `flag_already_acknowledged` (409).
   **Undo** (an administrator, with the database owner's account; the application role cannot clear it):
   `UPDATE grading.similarity_flag SET acknowledged_by = NULL, acknowledged_at = NULL WHERE id = '<flag>';`.
+- **`GET /api/courses/{course}/flags/{flag}/matches`** (FR-G-04; design §3.1, §6.1; `web/matches_route.py`):
+  for one similarity flag, the files and line ranges of each submission whose stored hashes the other one
+  shares: paths and numbers only, never source text or hashes. The mentor asks for it with "Show where" on the
+  flag; it is a separate route because a fingerprint can be 262,144 bytes and one version can have many flags.
+  It reads only (a read-only connection) and changes nothing, so there is nothing to undo. Cut at 20 files a
+  side, 20 ranges a file and 200 characters of a path, with `truncated: true`. If a fingerprint of the pair is
+  gone or damaged, the answer is `available: false`: "could not look", never "no match". Refused:
+  `flag_not_found` (404; not a flag of this course). A report flag's file is the report, and its lines are lines
+  of the report text.
 - The pages are in section "Review pages" and are built into the image (section "Docker"). The Compose service is `grading-web`. Settings: the queue's
   `GRADING_JOB_LEASE_S` and `GRADING_JOB_MAX_ATTEMPTS` are read at start; a bad one stops the service with
   its name.
@@ -1083,10 +1092,10 @@ It changes nothing, so there is nothing to undo. There is no image or worker yet
 ### The course check image
 
 `sandbox-images/check-python312.Dockerfile` is the image for the execution container: Python's standard
-library and this helper, with no pip, apt, dpkg, setuid or setgid file, user 10001. A `command:` check
+library, the file-check and fingerprint helpers, with no pip, apt, dpkg, setuid or setgid file, user 10001. A `command:` check
 that needs another package does not work in it; add the package, pinned, in a new image (design 9.2.12).
-The helper is installed as a library, so it is run with `python -I -m grading.sandbox.file_check_helper`
-and a folder named `grading` in a learner's repository cannot replace it. Build it from the repository
+The helpers are installed as a library, so they are run with `python -I -m grading.sandbox.<helper>`
+and a folder named `grading` in a learner's repository cannot replace them. Build it from the repository
 root, **not on the sandbox VM**:
 
 ```bash
@@ -1096,6 +1105,71 @@ docker image rm learnops-check-python312   # undo
 
 It must not be loaded on the sandbox VM until the independent review allows it. Its own digest is added
 to `sandbox-images/digests.txt`, with the guide's approval, before any container test.
+
+## Sandbox code fingerprint helper (FR-G-04 in part; design 3.1, 9.2.2)
+
+`grading/sandbox/fingerprint_helper.py` reads a cloned repository and runs nothing from it. It
+fingerprints the source and text files (comments dropped; identifiers, strings and numbers
+replaced by placeholders; keywords and operators kept) and prints one JSON document whose
+`fingerprint` object is what the sandbox submit function takes (`method_version`, `status`
+`ok` or `not_checked`, `value`). Only hashes, relative paths and line numbers are printed, never text.
+
+```
+python -m grading.sandbox.fingerprint_helper <cloned folder> [--k 7] [--window 4] [--starter-hash <sha256>]... [--dry-run | --check] [--config <file>]
+```
+
+The defaults are the similarity settings (7 and 4); the worker passes its own values, because the
+helper reads no environment variable. `--starter-hash` is the SHA-256 (64 lower-case hex digits) of
+the raw bytes of a starter file, and a file with that hash is left out. The config file is YAML with
+the option names as keys (`k` and `window`, in quotes; `starter-hash`, one comma-separated list;
+`dry-run`; `check`). The command line wins (decision 0020).
+
+`--dry-run` says what would run and reads no file. `--check` only sees that the folder can be read.
+
+A repository that cannot be fingerprinted is `not_checked` with a `reason`, never an empty
+fingerprint: `no_files`, `too_many_files`, `repository_too_large`, or `fingerprint_too_large`
+(the value would be over 262,144 bytes of jsonb text, which the submit function refuses; the helper
+does not cut it, because that would change its matches). The exit status is 0 when fingerprinted, 1
+when not (the JSON says why), and 2 for a wrong command or config file. It writes nothing, so there
+is nothing to undo. There is no image or worker yet, so nothing calls it, and it has not been run on
+a real repository.
+
+## Sandbox test repositories (SEC-04; design 9.2, T43 to T55)
+
+`tests/sandbox_repos.py` writes fictional malicious repositories, to be pushed to the lab Git server for the
+sandbox security tests. It runs nothing from them, and each payload refuses to run outside `/work`.
+
+```bash
+python modules/grading/tests/sandbox_repos.py <folder> --dry-run   # list them
+python modules/grading/tests/sandbox_repos.py <folder>             # write them
+python modules/grading/tests/sandbox_repos.py <folder> --check     # compare with what is expected
+rm -rf <folder>                                                    # undo
+```
+
+**Do not clone and run them on a laptop or a shared machine.** Not covered by a repository: non-HTTPS URLs
+and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
+## Check job payload and the fixed-helpers step (FR-G-02, FR-G-04 in part; design 5.3, 9.2.2)
+
+Two pieces of the sandbox check job that need no Docker. Nothing calls them yet: there is no worker, no
+image, and `fetch_job` does not queue a `check` job.
+
+- `grading/jobs/check_job.py` plans the job. `sandbox_checks(table)` lists the checks the sandbox answers
+  (`repo_file`, `readme_sections`, `word_count`, `command`, keyed `<criterion>.<check>` like `http_ok`).
+  `plan_checks(...)` takes them, the parsed check config, the repository link and the report's word count,
+  and returns the payload (`check_run`, `repo_url`, `image`, `checks` with resolved `argv`, `timeout_s` and
+  `requires` for each `command`, `limits`, `starter_hashes`, `word_count`) and the checks that cannot run.
+  Those are stored at once by `store_not_run` as `fail` (no link, or two) or `error` (an unreadable link,
+  a link that is not plain `https`, no check config for the course, a command the config does not name),
+  never as a pass. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
+- `grading/sandbox/fixed_helpers.py` runs on the sandbox worker. `run_fixed_helpers(run, ...)` asks the
+  file-check helper and the fingerprint helper (through the worker's `docker exec`, passed in as `run`) and
+  returns what `grading.sandbox_submit` takes: the result of each fixed check, the README excerpt (scrubbed
+  and cut again) and the fingerprint. An answer that is not exactly the expected shape is never repaired:
+  the fixed checks become `error` / `helper_failed` and the fingerprint `not_checked`. The evidence is fixed
+  wording with the check's own argument, never text from a helper. `command` keys come back as `pending`:
+  the submit function needs a result for every listed key in one call, so the worker adds them.
+
+The worker must send an absent README as SQL `NULL`; a JSON `null` is refused (`bad_readme`).
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

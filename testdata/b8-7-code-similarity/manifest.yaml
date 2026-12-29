@@ -1,0 +1,11 @@
+# The code-similarity calibration set (PRD B8.7; design 3.1, Q68). Made by make_pairs.py; nothing else is stored.
+name: b8-7-code-similarity
+seed: 4401
+pairs_per_class: 25
+development_per_class: 15
+test_per_class: 10
+classes: [unrelated, boilerplate, renamed, reordered, partial]
+# SHA-256 over every generated file's relative path and bytes (make_pairs.py --check prints it).
+digest: ffda577b5ea9651367617b117ed07eccd315c3fa48dd3036131a0a429258b230
+source: fictional programs written for LearnOps in references.py; no learner code, no real course content
+licence: Apache-2.0 (the repository's own)
