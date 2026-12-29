@@ -98,7 +98,7 @@ class FakeBackend:
             ExecResult(1, "1 error"),
         ]
         self.cloned = ExecResult(0, '{"ok": true}')
-        self.removed = self.alone = self.no_network = True
+        self.removed = self.alone = self.no_network = self.destroyed = True
         self.wait = 0.0
         self.__dict__.update(changes)
 
@@ -137,7 +137,7 @@ class FakeBackend:
 
     def destroy(self, job_id: str) -> bool:
         self.calls.append("destroy")
-        return True
+        return self.destroyed
 
 
 def _run(
@@ -290,6 +290,13 @@ def test_a_runtime_failure_submits_nothing_and_cleans_up() -> None:
     database, backend = FakeDatabase(), FakeBackend(commands=[])  # run() raises
     with pytest.raises(IndexError):
         run_once(database, backend, SETTINGS)  # type: ignore[arg-type]
+    assert database.submitted is None and backend.calls[-1] == "destroy"
+
+
+def test_an_unconfirmed_cleanup_submits_nothing() -> None:
+    """The job stays claimed until its lease runs out, then it is tried again."""
+    database, backend = FakeDatabase(), FakeBackend(destroyed=False)
+    assert run_once(database, backend, SETTINGS) == "cleanup_failed"  # type: ignore[arg-type]
     assert database.submitted is None and backend.calls[-1] == "destroy"
 
 

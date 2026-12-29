@@ -254,18 +254,23 @@ def run_once(
     clock: Callable[[], float] = time.monotonic,
 ) -> str | None:
     """Take one job and finish it. None when nothing is due, else the submit function's answer,
-    or `lease_lost`. A runtime failure raises: nothing is submitted and the lease runs out, so the
-    job is tried again."""
+    `lease_lost`, or `cleanup_failed` when the containers and volume are not confirmed removed.
+    In the last case, as when the runtime fails (which raises), nothing is submitted and the lease
+    runs out, so the job is tried again."""
     claim = database.claim()
     if claim is None:
         return None
     with _Lease(database, claim) as lease:
         job = _Job(backend, settings, claim, clock)
+        removed = False
         try:
             job.execute(lease.lost)
         finally:
-            if not backend.destroy(claim.job_id):
+            removed = backend.destroy(claim.job_id)
+            if not removed:
                 LOG.error("container_orphaned job=%s", claim.job_id)
+        if not removed:
+            return "cleanup_failed"
         if lease.lost.is_set():
             return "lease_lost"
         rows = [job.results[c["key"]] for c in job.checks]

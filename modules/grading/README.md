@@ -1178,6 +1178,9 @@ container, execution container, isolation check, the fixed helpers (`fixed_helpe
 checks, and cleanup on every path. It reaches containers only through `sandbox/backend.py` and the database only through the three
 functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command.
 
+If removal of the containers and volume is not confirmed, nothing is submitted and the job is tried
+again when its lease runs out.
+
 Not built here: the setup and cleanup time budgets (the runner applies them), a course's CPU and memory
 limits, `dependency_missing`, cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
 
