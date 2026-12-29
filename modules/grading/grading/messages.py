@@ -845,3 +845,19 @@ TIMING_IDLE: Final = (
 TIMING_MACHINE: Final = "Machine time (reported separately, not counted): median {minutes} min over {count} assisted submissions."
 TIMING_LEFT_OUT: Final = "Left out or ignored:"
 TIMING_PROVISIONAL: Final = "Definitions are provisional until the design is approved (Q46). This report holds numbers and ids only."
+
+# The similarity calibration, `python -m grading.similarity.calibrate` (design §3.1; testdata/b8-7-code-similarity).
+CALIBRATE_NO_INDEX: Final = "The folder {path} has no readable index.json. Make the pairs first with testdata/b8-7-code-similarity/make_pairs.py."
+CALIBRATE_BAD_INDEX: Final = "The index.json in {path} is not what make_pairs.py writes ({why}). Make the pairs again."
+CALIBRATE_MISSING_FOLDER: Final = (
+    "The pair folder {folder} named in index.json is missing. Make the pairs again."
+)
+CALIBRATE_BAD_K: Final = (
+    "--k must be a list of whole numbers from 3 to 50, such as 5,7,9."
+)
+CALIBRATE_TEST_NEEDS_THRESHOLD: Final = "The test split is used once, with thresholds already frozen. Give --threshold-code (the value to test) and run again."
+CALIBRATE_TEST_USED: Final = "The test split was already used (see {marker}). It is used once; the guide decides whether to run it again."
+CALIBRATE_DEV_REFUSES_THRESHOLD: Final = "--threshold-code is for the test split. The development split finds the threshold itself."
+CALIBRATE_TEST_ONE_METHOD: Final = (
+    "The test split uses one method: give one --k value, not a list."
+)

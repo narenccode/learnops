@@ -4066,6 +4066,31 @@ migration), a decision for the guide.
 a compact size measure, starter hashes dropped, dry-run reading files, the config file beating the flag,
 `not_checked` saying `ok`, a wrong default `k`) each failed tests.
 
+## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
+
+Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
+**Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
+125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
+thresholds (0.5 code, 0.4 report) and k=7, window=4 stay provisional until the guide decides. **The test split has
+not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+
+| Requirement | Tests |
+|---|---|
+| At least 10 pairs per class (25 here: 15 development, 10 test) in the five classes of design 3.1; the split is fixed by the seed | `test_each_class_has_25_pairs_15_development_and_10_test`, `test_the_split_follows_the_seed_only` |
+| The set is reproducible: the same seed gives the digest in `manifest.yaml`, another seed does not | `test_the_set_is_the_one_in_the_manifest_digest`, `test_the_same_seed_gives_the_same_files_and_another_seed_does_not` |
+| Each class is what it says: unrelated share nothing; boilerplate share only the starter file; partial share one file; renamed keep no original identifier; reordered keep every block in another order | `test_the_classes_are_built_as_they_are_defined`, `test_a_renamed_copy_keeps_none_of_the_original_identifiers`, `test_a_reordered_copy_has_the_same_blocks_in_another_order`, `test_every_reference_is_valid_and_lists_only_identifiers_it_uses` |
+| A starter file that is not listed scores as a copy (so starter hashes must be configured) | `test_a_starter_file_that_is_not_listed_scores_as_a_copy` |
+| Thresholds are found on the development pairs only: the lowest value at which no unrelated and no boilerplate pair is flagged, with the share of copies found | `test_the_development_report_flags_no_negative_pair_at_its_threshold`, `test_the_lowest_clean_threshold_is_one_step_above_the_highest_negative`, `test_the_development_default_reports_three_values_of_k` |
+| The test split is used once: it needs the frozen threshold and one k, writes a marker, and a second run is refused | `test_the_test_split_needs_a_threshold_and_one_k_and_writes_a_marker_once`, `test_the_development_split_refuses_a_threshold` |
+| A pair that cannot be fingerprinted is "not checked" and never counts as found | `test_a_pair_that_could_not_be_fingerprinted_is_not_checked_and_never_counts_as_found` |
+| CLAUDE.md 2.9: `--dry-run` and `--check` score and write nothing; the script writes only the marker; `--config` (decision 0020); a wrong index or k is a usage error | `test_dry_run_and_check_write_and_score_nothing`, `test_the_script_only_reads_and_writes_the_marker`, `test_the_config_file_supplies_the_options_and_the_command_line_wins`, `test_a_wrong_index_is_a_usage_error_not_a_traceback`, `test_check_sees_a_missing_pair_folder`, `test_a_pair_folder_outside_the_folder_is_refused`, `test_a_bad_k_is_a_usage_error` |
+
+**Verified on a laptop, 28 Dec 2026:** 37 tests passed; twelve planted breaks (marker not written, a second test
+run allowed, a float rounding error in the threshold, boilerplate left out of the negatives, the starter list
+ignored, the test split reading development pairs, the folder-escape check removed, a split that ignores the
+seed, a reordered copy in the same order, a partial copy sharing nothing, a rename that skips a name, a not
+checked pair counted as found) each failed tests.
+
 ## FR-G-02 (part): sandbox file-check helper (design 9.2.2 step 5, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_file_check_helper.py`. **FR-G-02 is not complete:** no
