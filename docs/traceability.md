@@ -4036,6 +4036,7 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 | PRD OPS-05: `--config <file>`; the command line wins; a wrong file exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_an_error` |
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
+| The clone works where the user has no name, as in the helper's container | `test_clones_where_the_user_has_no_name` |
 
 ## FR-G-04 (part): sandbox code fingerprint helper (design 3.1, 9.2.2)
 
