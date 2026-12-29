@@ -20,6 +20,7 @@ import os
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
@@ -39,6 +40,7 @@ from . import messages
 from .config import ConfigValue, load_config
 from .errors import UsageError
 from .jobs.draft_job import DRAFT_MAX_RUN_S, draft_handler
+from .check_jobs import load_wait_s, queue_waiting_drafts
 from .jobs.fetch_job import FETCH_MAX_RUN_S, fetch_handler
 from .jobs.http_check_job import HTTP_CHECK_MAX_RUN_S, http_check_handler
 from .jobs.similarity_job import SIMILARITY_MAX_RUN_S, similarity_handler
@@ -140,6 +142,7 @@ def main(
         queue_settings = load_queue_settings(env)
         # A wrong value stops the worker at the start, not per job.
         load_excerpt_settings(env)
+        sandbox_wait_s = load_wait_s(env)
         similarity = load_similarity_settings(env)
     except (UsageError, SettingsError) as error:
         print(error, file=stderr)
@@ -159,6 +162,7 @@ def main(
     if stop is None:
         stop = threading.Event()
         stop_on_signals(stop)
+    before_claim = None
     if kind == "http_check":
         handlers: Any = {
             "http_check": http_check_handler(
@@ -183,6 +187,11 @@ def main(
         handlers = {"write": write_handler(lambda: connect(url), transport, env)}
         limit = WRITE_MAX_RUN_S
     elif kind == "draft":
+        # The sandbox host cannot queue a draft, so this worker does once a run's checks are in. Also
+        # with the flag off: jobs queued while it was on must not leave their drafts waiting.
+        before_claim = partial(
+            queue_waiting_drafts, settings=queue_settings, wait_s=sandbox_wait_s
+        )
         # Every model call is logged to shared.model_calls on a connection of its own (PRD B5.3).
         # The hosted spend cap reads the recorded spend on another connection of its own (design §4.2).
         try:
@@ -209,6 +218,7 @@ def main(
         queue_settings,
         stop=stop,
         max_run_s=limit,
+        before_claim=before_claim,
     ).run()
     return EXIT_OK
 

@@ -228,20 +228,8 @@ limits:                          # optional; can only lower the platform limits
   newline or other control character in it is shown as `?` and a name over 64 characters is cut. At most 10
   problems are shown. With a bad file the `command:` checks of the course
   cannot run and need grading by hand; other checks still run.
-- **The loader** (`grading.check_config_loader.load_course_check_config(directory, site_id, shortname)`) finds the
-  file `<directory>/<site>/<shortname>.yaml` and hands its text to the parser. No file gives `None` (the plan then
-  says `course_checks_missing`); a broken file raises the same `CheckConfigError`. It refuses, before the format is
-  looked at: a site or shortname that is not a plain file name (letters, digits, `.`, `_`, `-`; it starts with a
-  letter or digit, has no `..` and is at most 100 characters; a course whose shortname does not fit needs its
-  shortname changed in Moodle); a link or a folder in place of the file (`lstat`, and the file is opened without
-  following a link where the system allows it); and a file over 64 KiB. Nothing reads a learner's repository. Nothing
-  calls the loader yet, and `GRADING_CHECKS_DIR` is not a setting yet: it is added with the code that queues a
-  `check` job.
-- **The repository link** the check job will clone is kept on the fetch plan: `SubmissionPlan.repo_url` (the
-  learner's link when found, otherwise `None`, with the reason in `parts["repository"]`). Like `demo_url` it is
-  never printed, stored in a table or logged.
-- **Not done:** the image list, the `requires` pre-check, `command_not_configured` for a name missing from the file
-  (the planner does that), `GRADING_CHECKS_DIR` as a setting, and queueing the job. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
+- **Not done:** the loader (reading the file, the image list, the `requires` pre-check, `command_not_configured`),
+  `GRADING_CHECKS_DIR` and the sandbox. No lab was used. Settled with Student 3 on 17 December: the `requires` pre-check
   tests both `bin:` and `python:` entries (another kind only if B8.4 needs one), and `starter_hashes` hash raw bytes.
   There is nothing to undo: the module only reads text.
 
@@ -1205,13 +1193,30 @@ the independent review allows it.
 - Stopping processes kills the execution container and starts it again, then repeats the isolation and
   settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
 - **It must not be enabled without the size-capped work volume** (Q59). `sandbox/volumes.py` supplies it
-  (see "The work volume helper" below); nothing starts the worker yet.
+  (see "The work volume helper" below); `--run` refuses to start without it.
 - The process and memory limits are read from the host's cgroup counters, before any restart. Where they
   cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
   is for a development machine without them). A program that ignores the file-size signal (Python does)
   ends with a normal failure, not `disk_limit`.
 - A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
   or fingerprint is dropped.
+
+### Running jobs
+
+```bash
+python -m grading.sandbox --run --dry-run   # the settings only; claims nothing
+python -m grading.sandbox --run --check     # the database, the images and the network probes
+python -m grading.sandbox --run --once      # at most one job
+python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the current job finishes
+```
+
+`--dry-run` and `--check` work with jobs off. It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
+review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
+check image, fixed git host addresses and a database address with certificate checking. One process runs
+one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.
+
+Not built: a private CA for the clone step (a git server with one cannot be cloned yet), the worker
+heartbeat, and the service file that starts it on the sandbox host.
 
 ### The work volume helper
 
@@ -1230,6 +1235,44 @@ sudo learnops-workvolume --check
 sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can still be using
 sudo learnops-workvolume delete <job-id>                    # undo of create
 ```
+
+### The reaper and `--check`
+
+Run on the sandbox host, with the settings in `.env.example`:
+
+```bash
+python -m grading.sandbox --dry-run   # list what would be removed
+python -m grading.sandbox             # remove expired sandbox containers and volumes, once
+python -m grading.sandbox --check     # image digests and network probes; runs no learner code
+```
+
+With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the helper, so its capped
+folder goes too, and the helper's `prune` then removes old folders Docker no longer knows (a failed
+delete, or a crash). Without the helper setting the reaper still removes containers and volumes, then
+says the work folders were not checked and exits 1. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
+check job runs again when its lease ends. Nothing runs the reaper periodically yet. `--check` cannot see
+the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists. It also does not compare the approved git host addresses with the firewall's
+allowed destinations (design 9.2.4 asks for this; not built).
+
+### Check jobs (tools host)
+
+With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for
+`repo_clone`, `repo_file`, `readme_sections`, `command:` and `word_count`, with the commands read from
+`GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
+run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
+at once, and only `word_count` can pass. To undo, set it back to `false`.
+
+The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
+review sign-offs and the guide's final gate decision** (design 5.3).
+
+An unavailable sandbox never blocks a draft. A check job that has waited `GRADING_SANDBOX_WAIT_S`
+(default one hour) while no sandbox worker held or ended any check job is ended with
+`sandbox_unavailable`: its checks are stored as `error`, never a pass, and the draft is queued. A busy
+sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
+again does not rerun the checks of a version already stored.
+
+Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
+variables to the workers yet.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

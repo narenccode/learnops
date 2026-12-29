@@ -440,18 +440,6 @@ CHECK_CONFIG_FILE: Final = "file"
 CHECK_CONFIG_FILE_TOO_LARGE: Final = (
     "it is larger than {limit} KiB; keep only the commands the course needs"
 )
-CHECK_CONFIG_SITE: Final = "site"
-CHECK_CONFIG_SHORTNAME: Final = "course shortname"
-CHECK_CONFIG_NAME_NOT_ALLOWED: Final = (
-    "it cannot be used in a file name; use letters, digits, '.', '_' and '-', start with a letter or digit, "
-    "and keep it to {limit} characters or fewer (for a course shortname, change it in Moodle)"
-)
-CHECK_CONFIG_NOT_A_FILE: Final = (
-    "it is not a plain file (a link or a folder is not read); put the file itself there"
-)
-CHECK_CONFIG_UNREADABLE: Final = (
-    "it cannot be read; check that the user running Grading may read it"
-)
 CHECK_CONFIG_NOT_UTF8: Final = "it contains a character that cannot be written as UTF-8; read the file as UTF-8 and try again"
 CHECK_CONFIG_NOT_YAML: Final = "it is not valid YAML (line {line})"
 CHECK_CONFIG_NOT_YAML_NO_LINE: Final = "it is not valid YAML"
@@ -905,4 +893,38 @@ CHECK_COURSE_CHECKS_MISSING: Final = (
 )
 CHECK_COMMAND_NOT_CONFIGURED: Final = (
     "The command {name} is not in this course's check configuration, so it was not run."
+)
+
+# -- python -m grading.sandbox --
+
+SANDBOX_HELP = (
+    "Remove what finished or dead sandbox jobs left behind, or check the sandbox host."
+)
+SANDBOX_BOTH_MODES = "Use --dry-run or --check, not both."
+SANDBOX_BAD_SETTING = (
+    "{name} is missing or wrong. Set it as in .env.example and run again."
+)
+SANDBOX_NO_DOCKER = (
+    "Docker cannot be reached. Start it, or run this on the sandbox host."
+)
+SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
+SANDBOX_REMOVED = "removed {kind} {name}"
+SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
+SANDBOX_WOULD_RUN = (
+    "would take check jobs and run them with check images [{images}] and {hosts} clone host(s). "
+    "Nothing is claimed in a dry run."
+)
+SANDBOX_NOTHING = "Nothing to remove."
+SANDBOX_FOLDERS_NOT_CHECKED = (
+    "work folders not checked: set GRADING_SANDBOX_VOLUME_HELPER and run again"
+)
+SANDBOX_PRUNE_FAILED = (
+    "could not remove every old work folder: run again, or check the volume helper"
+)
+SANDBOX_PASS = "pass  {what}"
+SANDBOX_FAIL = "FAIL  {what}"
+SANDBOX_NOT_CHECKED = (
+    "not checked: DNS queries dropped on the host, firewall rules, that the approved "
+    "addresses match them, outbound DNS rules and whether the reaper is running. "
+    "Check these on the sandbox host."
 )

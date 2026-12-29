@@ -95,9 +95,7 @@ class SubmissionPlan:
     # The report text when found: learner-originated, held in memory only. The fetch job stores a
     # scrubbed, capped excerpt of it (grading/excerpts.py); never printed or put in a snapshot.
     report_text: str | None = field(default=None, repr=False)
-    # The repository link when found: learner-originated, like the demo link: never printed or stored
-    # in a table. The sandbox `check` job carries it in its payload and nowhere else (design §5.3).
-    # When it is not found, `parts["repository"]` says why.
+    # The repository link when found: learner-originated, only ever put in the check job's payload.
     repo_url: str | None = field(default=None, repr=False)
 
 
@@ -251,7 +249,8 @@ def submission_status(submission: Submission) -> SubmissionStatus:
 def _parts(
     submission: Submission, read_file: ReadFile | None
 ) -> tuple[dict[str, str], str | None, str | None, str | None]:
-    """Each part's "found" or reason code, and the demo link, report text and repository link when found."""
+    """Each part's "found" or reason code, and the demo link, report text and repository link when
+    found."""
     text = ""
     kind: Literal["html", "plain"] = "plain"
     if submission.online_text is not None:
