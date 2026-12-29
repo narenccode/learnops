@@ -1283,8 +1283,8 @@ An unavailable sandbox never blocks a draft. A check job that has waited `GRADIN
 sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
 again does not rerun the checks of a version already stored.
 
-Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
-variables to the workers yet.
+Not read yet: a check config's `requires` and `limits`. With Compose, set the flag and `GRADING_SANDBOX_WAIT_S` in `.env`; for `command:` checks also set
+`GRADING_CHECKS_HOST_DIR` and add `-f modules/grading/compose.checks.yaml`.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

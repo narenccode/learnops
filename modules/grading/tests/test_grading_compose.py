@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from grading import excerpts
+from grading import check_jobs, excerpts
 from grading.excerpts import load_excerpt_settings
 from grading.jobs import queue
 from grading.jobs.queue import load_queue_settings
@@ -28,7 +28,12 @@ WORKERS = {
 # A number setting refuses an empty value (test_job_queue_settings.py), so Compose passes the code's default.
 NUMBER_DEFAULTS = {
     name: default
-    for table in (queue._SETTINGS, excerpts._SETTINGS, similarity._WHOLE)
+    for table in (
+        queue._SETTINGS,
+        excerpts._SETTINGS,
+        similarity._WHOLE,
+        check_jobs._SETTINGS,
+    )
     for name, (default, _low, _high) in table.items()
 } | dict(similarity._THRESHOLDS)
 
@@ -193,3 +198,18 @@ def test_the_web_service_gets_the_public_prefix_and_no_worker_does() -> None:
     assert env(WEB)["GRADING_PUBLIC_PREFIX"] == "${GRADING_PUBLIC_PREFIX:-}"
     for name in WORKERS.values():
         assert "GRADING_PUBLIC_PREFIX" not in env(name), name
+
+
+def test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default() -> None:
+    fetch = env("grading-worker-fetch")
+    assert (
+        fetch["GRADING_SANDBOX_CHECKS_ENABLED"] == "${GRADING_SANDBOX_CHECKS_ENABLED:-}"
+    )
+    wait = env("grading-worker-draft")["GRADING_SANDBOX_WAIT_S"]
+    assert wait == "${GRADING_SANDBOX_WAIT_S:-3600}"
+
+
+def test_the_check_configs_are_mounted_read_only() -> None:
+    fetch = services("modules/grading/compose.checks.yaml")["grading-worker-fetch"]
+    assert fetch["environment"] == {"GRADING_CHECKS_DIR": "/checks"}
+    assert fetch["volumes"][0].endswith(":/checks:ro")

@@ -4640,3 +4640,9 @@ Bloom level: Apply.
 | The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
+## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
+
+| Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
+|---|---|
+| Check jobs are off unless set; the check configs are mounted read-only by an add-on file | `test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default`, `test_the_check_configs_are_mounted_read_only` |
