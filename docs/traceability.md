@@ -4095,13 +4095,14 @@ each failed tests. **Not covered here:** the matched files and line ranges
 in the review view (merged later, in #653), and the threshold values. Those were calibrated in the next steps:
 the **code threshold is frozen at 0.30**, chosen on the development pairs only (#660); the **report threshold
 (0.4) is not calibrated**, because the calibration set has no report pairs; and the held-out code test pairs
-are evaluated once, after #660 merges.
+were evaluated once on 29 December 2026, after #660 merged (see the next section).
 ## FR-G-04 (part): the code threshold is frozen at 0.30 (design 3.1, Q68; guide, #112 8169335074)
 
 `GRADING_SIMILARITY_THRESHOLD_CODE` goes from 0.5 to 0.30 (k=7 and window=4 unchanged; the report threshold 0.4 is unchanged and not
 calibrated). Chosen on the development pairs only: lowest clean threshold 0.24 plus a 0.06 margin; no unrelated or listed-starter pair is
-flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs are not used yet**; they are used once
-after this is merged. Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
+flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs were used once, on 29 December 2026, after this merged:** at 0.30 no unrelated or listed-starter pair was flagged (highest
+0.190), 10 of 10 renamed and 10 of 10 reordered pairs were found, and **9 of 10 partial** copies (one scored 0.276). Nothing was changed in response.
+Reported on [#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8181639187). Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
 
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
@@ -4109,8 +4110,8 @@ Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `tes
 **Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
 125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
 thresholds and k=7, window=4 as they were (then 0.5 code, 0.4 report, provisional; the guide's decision of 29 December 2026
-and the frozen code value of 0.30 are in the section above, #660). **The test split has
-not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+and the frozen code value of 0.30 are in the section above, #660). **The test split was used once, on 29 December 2026 (see the
+frozen-threshold section above).** Only the generator, the programs and a digest are stored; the pairs are made on demand.
 
 | Requirement | Tests |
 |---|---|
@@ -4361,16 +4362,6 @@ The repositories are inputs for the security tests. **None of those tests has be
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
 
-## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
-
-Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
-
-| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
-|---|---|
-| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
-| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
-| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
-| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
 ## `libs/h5p` question-set writer (FR-V-14, part), Release 5
 
 Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
@@ -4385,3 +4376,14 @@ Bloom level: Create.
 | Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
+
+## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
+
+Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
+|---|---|
+| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
+| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
+| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
+| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |

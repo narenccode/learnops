@@ -39,15 +39,17 @@ class SandboxDatabase:
         results: list[dict[str, Any]],
         clone_outcome: str,
         readme: dict[str, Any] | None,
+        fingerprint: dict[str, Any] | None,
     ) -> str:
         row = self._connection.execute(
-            "SELECT grading.sandbox_submit(%s, %s, %s::jsonb, %s, %s::jsonb)",
+            "SELECT grading.sandbox_submit(%s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb)",
             [
                 claim.job_id,
                 claim.token,
                 json.dumps(results),
                 clone_outcome,
                 None if readme is None else json.dumps(readme),
+                None if fingerprint is None else json.dumps(fingerprint),
             ],
         ).fetchone()
         return str(row[0])

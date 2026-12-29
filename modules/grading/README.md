@@ -1174,13 +1174,12 @@ The worker must send an absent README as SQL `NULL`; a JSON `null` is refused (`
 ## Sandbox worker core (FR-G-02 in part; design 9.2.2)
 
 `grading/sandbox/runner.py` takes one `check` job from claim to submit: clone, removal of the preparation
-container, execution container, isolation check, file checks, then command checks, and cleanup on every
-path. It reaches containers only through `sandbox/backend.py` and the database only through the three
-functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command and nothing creates
-`check` jobs.
+container, execution container, isolation check, the fixed helpers (`fixed_helpers.py`), then command
+checks, and cleanup on every path. It reaches containers only through `sandbox/backend.py` and the database only through the three
+functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command.
 
-Not built here: the setup and cleanup time budgets (the runner applies them), similarity fingerprints,
-cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
+Not built here: the setup and cleanup time budgets (the runner applies them), a course's CPU and memory
+limits, `dependency_missing`, cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

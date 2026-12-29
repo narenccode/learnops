@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from collections.abc import Sequence
 from typing import Any
 
 import pytest
 
+from grading.check_config import parse_check_config
+from grading.jobs.check_job import plan_checks
 from grading.sandbox.backend import ExecResult
 from grading.sandbox.database import Claim
-from grading.sandbox import runner
 from grading.sandbox.runner import Settings, run_once
 
 CHECKS = [
@@ -22,19 +24,29 @@ CHECKS = [
     {"key": "1.2", "name": "repo_file", "arg": "a.py"},
     {"key": "1.3", "name": "readme_sections", "arg": "Setup, Use"},
     {"key": "1.4", "name": "word_count", "arg": "200"},
-    {"key": "1.5", "name": "command", "arg": "tests"},
-    {"key": "1.6", "name": "command", "arg": "lint"},
+    {
+        "key": "1.5",
+        "name": "command",
+        "arg": "tests",
+        "argv": ["python", "-m", "pytest"],
+        "timeout_s": 60,
+    },
+    {
+        "key": "1.6",
+        "name": "command",
+        "arg": "lint",
+        "argv": ["python", "lint.py"],
+        "timeout_s": 60,
+    },
 ]
 PAYLOAD = {
     "check_run": "r",
     "repo_url": "https://git.example.test/a/b",
     "checks": CHECKS,
     "image": "python312",
-    "commands": {
-        "tests": {"argv": ["python", "-m", "pytest"], "timeout_s": 60},
-        "lint": {"argv": ["python", "lint.py"], "timeout_s": 60},
-    },
-    "report_words": 250,
+    "limits": {},
+    "starter_hashes": [],
+    "word_count": 250,
 }
 HELPER_OUTPUT = json.dumps(
     {
@@ -62,7 +74,7 @@ class FakeDatabase:
         self.claimed = (
             None if payload is None else Claim("job", "token", payload, lease_s)
         )
-        self.submitted: tuple[list[dict[str, Any]], str, Any] | None = None
+        self.submitted: tuple[list[dict[str, Any]], str, Any, Any] | None = None
         self.extends = True
 
     def claim(self) -> Claim | None:
@@ -71,8 +83,10 @@ class FakeDatabase:
     def extend(self, claim: Claim) -> bool:
         return self.extends
 
-    def submit(self, claim: Claim, results: Any, outcome: str, readme: Any) -> str:
-        self.submitted = results, outcome, readme
+    def submit(
+        self, claim: Claim, results: Any, outcome: str, readme: Any, prints: Any
+    ) -> str:
+        self.submitted = results, outcome, readme, prints
         return "ok"
 
 
@@ -111,6 +125,9 @@ class FakeBackend:
         if "grading.sandbox.file_check_helper" in argv:
             self.calls.append("helper")
             return ExecResult(1, HELPER_OUTPUT)
+        if "grading.sandbox.fingerprint_helper" in argv:
+            self.calls.append("fingerprint")
+            return ExecResult(1, "not json")
         self.calls.append("command")
         return self.commands.pop(0)
 
@@ -153,6 +170,7 @@ def test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass() -> None:
         "execution",
         "isolated",
         "helper",
+        "fingerprint",
         "command",
         "kill",
         "command",
@@ -162,6 +180,7 @@ def test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass() -> None:
     assert database.submitted
     readme = database.submitted[2]
     assert "learner@example.test" not in readme["text"]
+    assert database.submitted[3]["status"] == "not_checked"
 
 
 def test_nothing_due_touches_nothing() -> None:
@@ -215,12 +234,10 @@ def test_a_process_that_survives_stops_the_later_commands() -> None:
     )
 
 
-def test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass() -> None:
+def test_an_unknown_image_or_check_is_an_error_not_a_pass() -> None:
     checks = [*CHECKS, {"key": "1.7", "name": "http_ok", "arg": "demo_url"}]
-    payload = {**PAYLOAD, "checks": checks, "commands": {}}
-    results = _run(FakeBackend(), FakeDatabase(payload))
-    assert results["1.5"] == ("error", "command_not_configured")
-    assert results["1.7"] == ("error", "unsupported_check")
+    results = _run(FakeBackend(), FakeDatabase({**PAYLOAD, "checks": checks}))
+    assert results["1.7"] == ("error", "unknown_check")
 
     backend = FakeBackend()
     results = _run(backend, FakeDatabase({**PAYLOAD, "image": "other"}))
@@ -228,6 +245,37 @@ def test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass() -> None:
         results["1.2"] == ("error", "image_not_allowed")
         and "execution" not in backend.calls
     )
+
+
+def test_the_payload_the_tools_host_builds_is_the_one_the_worker_reads() -> None:
+    config = parse_check_config(
+        "schema: learnops.checks/v1\nimage: python312\n"
+        "commands:\n  tests:\n    argv: [python, -m, pytest]\n    timeout_s: 60\n"
+        "limits:\n  total_timeout_s: 500\n"
+    )
+    plan = plan_checks(
+        [("1.1", "word_count", "200"), ("1.2", "command", "tests")],
+        config,
+        check_run=uuid.uuid4(),
+        repo_url="https://git.example.test/a/b",
+        repo_reason=None,
+        word_count=250,
+    )
+    assert plan and plan.payload
+
+    results = _run(FakeBackend(), FakeDatabase(json.loads(json.dumps(plan.payload))))
+
+    assert results == {"1.1": ("pass", None), "1.2": ("pass", None)}
+
+
+def test_a_course_limit_shortens_the_total_time() -> None:
+    ticks = iter([0.0, 1, 2, 3, 40])
+    database = FakeDatabase({**PAYLOAD, "limits": {"total_timeout_s": 30}})
+    assert (
+        run_once(database, FakeBackend(), SETTINGS, lambda: next(ticks, 50.0)) == "ok"
+    )  # type: ignore[arg-type]
+    assert database.submitted
+    assert database.submitted[0][-1]["reason_code"] == "sandbox_timeout"
 
 
 def test_the_total_time_stops_the_remaining_commands() -> None:
@@ -252,5 +300,17 @@ def test_a_lost_lease_submits_nothing() -> None:
     assert database.submitted is None and "command" not in backend.calls
 
 
-def test_the_file_check_helper_runs_in_isolated_mode() -> None:
-    assert runner.HELPER[:3] == ("python", "-I", "-m")
+def test_the_fixed_helpers_run_in_isolated_mode() -> None:
+    """`-I`, so a `grading/` folder in the learner's repository cannot replace a helper."""
+    seen: list[list[str]] = []
+
+    class Recording(FakeBackend):
+        def run(
+            self, job_id: str, argv: Sequence[str], *, timeout_s: float
+        ) -> ExecResult:
+            seen.append(list(argv))
+            return super().run(job_id, argv, timeout_s=timeout_s)
+
+    _run(Recording())
+    helpers = [a for a in seen if any(w.startswith("grading.sandbox.") for w in a)]
+    assert len(helpers) == 2 and all(a[:3] == ["python", "-I", "-m"] for a in helpers)

@@ -1,7 +1,7 @@
 """One check job from claim to submit (FR-G-02; design 9.2.2, 9.2.5).
 
-The payload is private to Grading. Beyond what the submit function reads (`check_run`, `repo_url`,
-`checks`), the worker reads `image` (a key), `commands` ({name: {argv, timeout_s}}) and `report_words`
+The payload is the one `jobs/check_job.py` builds: `check_run`, `repo_url`, `image` (a key), `checks`
+(a `command` check carries its own `argv` and `timeout_s`), `limits`, `starter_hashes` and `word_count`
 (counted on the tools host, so no report text comes here).
 
 Results never count as a pass unless the check ran and passed. Learner-controlled text is scrubbed and
@@ -14,21 +14,19 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from grading.excerpts import scrub
+from grading.sandbox import fixed_helpers
 from grading.sandbox.backend import Backend, ExecResult
 from grading.sandbox.database import Claim, SandboxDatabase
 
 LOG = logging.getLogger(__name__)
 REPOSITORY = "/work/repo"
 # -I: the current folder is not imported, so a learner's grading/ folder cannot replace the helper.
-HELPER = ("python", "-I", "-m", "grading.sandbox.file_check_helper", REPOSITORY)
-FILE_CHECKS = {"repo_file": "--repo-file", "readme_sections": "--readme-sections"}
 EVIDENCE_CHARS = 500  # the submit function refuses more
-README_CHARS = 4000  # the database's default readme_max_chars
 
 
 @dataclass(frozen=True)
@@ -40,6 +38,9 @@ class Settings:
     clone_timeout_s: float = 120
     exec_timeout_s: float = 300
     check_timeout_s: float = 120
+    readme_chars: int = 4000  # the database's default readme_max_chars
+    similarity_k: int = 7
+    similarity_window: int = 4
 
 
 def _result(
@@ -111,11 +112,16 @@ class _Job:
             claim,
             clock,
         )
-        self.deadline = clock() + settings.total_timeout_s
+        total = settings.total_timeout_s
+        course = claim.payload.get("limits", {}).get("total_timeout_s")
+        if course is not None:  # a course may only shorten the platform's limit
+            total = min(total, course)
+        self.deadline = clock() + total
         self.checks: list[dict[str, Any]] = claim.payload["checks"]
         self.results: dict[str, dict[str, Any]] = {}
         self.clone_outcome = "not_run"
         self.readme: dict[str, Any] | None = None
+        self.fingerprint: dict[str, Any] | None = None
 
     def stop(self, reason: str) -> None:
         """Every check without a result becomes an error with this reason."""
@@ -152,74 +158,39 @@ class _Job:
                 )
         return ok
 
-    def word_count(self) -> None:
-        words = self.claim.payload.get("report_words")
-        for check in self.checks:
-            if check["name"] != "word_count":
-                continue
-            wanted = str(check.get("arg"))
-            if not isinstance(words, int) or not wanted.isdecimal():
-                self.results[check["key"]] = _result(
-                    check, "error", "report_unreadable"
-                )
-            else:
-                self.results[check["key"]] = _result(
-                    check,
-                    "pass" if words >= int(wanted) else "fail",
-                    "too_few_words",
-                    f"{words} words",
-                )
-
-    def file_checks(self) -> None:
+    def fixed_checks(self) -> None:
         """Before any command, so learner code cannot change what these see."""
-        wanted = [c for c in self.checks if c["name"] in FILE_CHECKS]
-        argv = list(HELPER)
-        for check in wanted:
-            argv.append(f"{FILE_CHECKS[check['name']]}={check.get('arg')}")
-        limit = min(self.settings.check_timeout_s, self.deadline - self.clock())
-        done = self.backend.run(self.claim.job_id, argv, timeout_s=limit)
-        answer = _json(done.output)
-        found = {
-            c.get("check"): c for c in answer.get("checks", []) if isinstance(c, dict)
-        }
-        for check in wanted:
-            one = found.get(f"{check['name']}:{check.get('arg')}")
-            if (
-                done.timed_out
-                or one is None
-                or one.get("result") not in ("pass", "fail", "error")
-            ):
-                reason = "check_timeout" if done.timed_out else "helper_failed"
-                self.results[check["key"]] = _result(check, "error", reason)
-                continue
-            missing = ", ".join(str(m) for m in one.get("missing") or [])
-            default = "sections_missing" if missing else "file_missing"
-            self.results[check["key"]] = _result(
-                check,
-                one["result"],
-                one.get("reason") or default,
-                f"missing: {missing}" if missing else "",
+
+        def run(argv: Sequence[str], timeout_s: float) -> fixed_helpers.ExecResult:
+            limit = min(timeout_s, self.deadline - self.clock())
+            done = self.backend.run(self.claim.job_id, argv, timeout_s=limit)
+            return fixed_helpers.ExecResult(
+                done.exit_code, done.output.encode(), done.timed_out
             )
-        excerpt = answer.get("readme_excerpt")
-        if isinstance(excerpt, dict) and isinstance(excerpt.get("text"), str):
-            text = scrub(excerpt["text"].replace("\x00", ""))
-            self.readme = {
-                "text": text[:README_CHARS],
-                "truncated": bool(excerpt.get("truncated")) or len(text) > README_CHARS,
-            }
+
+        outcome = fixed_helpers.run_fixed_helpers(
+            run,
+            [c for c in self.checks if c["name"] != "repo_clone"],
+            word_count=self.claim.payload.get("word_count"),
+            settings=fixed_helpers.FixedSettings(
+                folder=REPOSITORY,
+                k=self.settings.similarity_k,
+                window=self.settings.similarity_window,
+                excerpt_chars=self.settings.readme_chars,
+                timeout_s=self.settings.check_timeout_s,
+            ),
+            starter_hashes=self.claim.payload.get("starter_hashes", []),
+            clock=self.clock,
+        )
+        self.results.update({row["key"]: row for row in outcome.results})
+        self.readme, self.fingerprint = outcome.readme, outcome.fingerprint
 
     def commands(self, lost: threading.Event) -> None:
         spent = 0.0
         for check in (c for c in self.checks if c["name"] == "command"):
             if lost.is_set():
                 return
-            command = self.claim.payload.get("commands", {}).get(check.get("arg"))
-            if command is None:
-                self.results[check["key"]] = _result(
-                    check, "error", "command_not_configured"
-                )
-                continue
-            own = min(command["timeout_s"], self.settings.check_timeout_s)
+            own = min(check["timeout_s"], self.settings.check_timeout_s)
             shared = min(
                 self.settings.exec_timeout_s - spent, self.deadline - self.clock()
             )
@@ -228,7 +199,7 @@ class _Job:
                 continue
             started = self.clock()
             done = self.backend.run(
-                self.claim.job_id, command["argv"], timeout_s=min(own, shared)
+                self.claim.job_id, check["argv"], timeout_s=min(own, shared)
             )
             took = self.clock() - started
             spent += took
@@ -267,15 +238,13 @@ class _Job:
         # The network must be gone before anything else touches the work volume.
         if not self.backend.remove_preparation(job):
             return self.stop("preparation_not_removed")
-        self.word_count()
         if image is None:
             return self.stop("image_not_allowed")
         self.backend.create_execution(job, image)
         if not self.backend.isolated(job):
             return self.stop("sandbox_isolation_failed")
-        self.file_checks()
+        self.fixed_checks()
         self.commands(lost)
-        self.stop("unsupported_check")
 
 
 def run_once(
@@ -300,7 +269,9 @@ def run_once(
         if lease.lost.is_set():
             return "lease_lost"
         rows = [job.results[c["key"]] for c in job.checks]
-        answer = database.submit(claim, rows, job.clone_outcome, job.readme)
+        answer = database.submit(
+            claim, rows, job.clone_outcome, job.readme, job.fingerprint
+        )
     LOG.info(
         "sandbox_job job=%s clone=%s submit=%s", claim.job_id, job.clone_outcome, answer
     )
