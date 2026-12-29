@@ -354,7 +354,8 @@ Not measured: real recordings.
 `video/checkpoints/step.py` drafts the questions of one chapter with the model task
 `video_checkpoints` (design 15.3). It is not yet wired to a command, a job or a page, and it stores
 nothing. Every answer is a draft for a mentor (C-09). Questions with repeated answers or a link are
-left out.
+left out. A link is a web address, a name ending `.com`, `.org`, `.net` or `.edu`, or a Markdown
+link; other bare names are not detected. HTML or code from the lecture is kept as plain text.
 
 | Variable | Used for | Default |
 |---|---|---|

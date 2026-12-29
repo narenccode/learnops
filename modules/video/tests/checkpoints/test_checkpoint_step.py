@@ -137,3 +137,37 @@ def test_the_input_budget_setting_has_its_own_name_and_default() -> None:
     assert step.input_budget({"VIDEO_CHECKPOINT_INPUT_BUDGET": "900"}) == 900
     with pytest.raises(step.StepError, match="VIDEO_CHECKPOINT_INPUT_BUDGET"):
         step.input_budget({"VIDEO_CHECKPOINT_INPUT_BUDGET": "lots"})
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "See example.com",
+        "See docs.python.org/3 first",
+        "Visit Example.NET.",
+        "Read [reference](example.com)",
+        "Read [the notes](notes.html)",
+        "See www.example.in",
+        "See https://example.org",
+    ],
+)
+def test_every_form_of_link_is_left_out(link: str) -> None:
+    data = inputs()
+    answer(data, {"questions": [item(explanation=link), item(question="Good one?")]})
+    assert [q.text for q in step.draft_questions(data)] == ["Good one?"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "What does System.out.println do?",
+        "What is in main.py and index.html?",
+        "What does console.log print?",
+        "What is items[0](x) in this code?",
+        "What does <a href> do?",
+    ],
+)
+def test_code_a_lecture_teaches_is_not_taken_for_a_link(code: str) -> None:
+    data = inputs()
+    answer(data, {"questions": [item(question=code)]})
+    assert step.draft_questions(data)[0].text == code

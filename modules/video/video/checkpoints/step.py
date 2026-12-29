@@ -24,9 +24,14 @@ DEFAULT_COUNT: Final = 3  # provisional until the G-9 lab run (design A5)
 MAX_COUNT: Final = 10
 INPUT_TOKENS_VARIABLE: Final = "VIDEO_CHECKPOINT_INPUT_BUDGET"
 DEFAULT_INPUT_TOKENS: Final = 4000  # as for chapters
-# Links are never wanted. Tags are not refused: a lecture may teach HTML or SQL, and every place
-# that shows this text escapes it.
-LINK: Final = re.compile(r"://|\bwww\.", re.IGNORECASE)
+# Links are never wanted: web addresses, bare names ending .com, .org, .net or .edu, and Markdown
+# links. Other endings are not matched, as they would catch code such as main.py, and a "[" right
+# after a word is indexing, not a link. Tags are not refused: a lecture may teach HTML or SQL, and
+# every place that shows this text escapes it.
+LINK: Final = re.compile(
+    r"://|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|edu)\b|(?<!\w)\[[^\]]+\]\([^)]+\)",
+    re.IGNORECASE,
+)
 
 
 def _text(longest: int) -> dict[str, Any]:
