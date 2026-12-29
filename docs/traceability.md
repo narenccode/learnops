@@ -3416,8 +3416,8 @@ Demo step: record-restore the lab report of a downloaded build and show the buil
 
 | Requirement | Test | Notes | Level |
 |---|---|---|---|
-| FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; code fingerprints and the calibration set (T34) follow | Apply |
-| FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Provisional defaults 7, 4, 0.5, 0.4 | Apply |
+| FR-G-04 (groundwork), design §3.1: report fingerprints by winnowing; case, spacing and punctuation do not count; the pair score is the larger containment ratio; hashes, paths and lines only, never text | `test_similarity_fingerprint.py` (`test_the_same_report_is_fully_contained_and_spacing_case_and_punctuation_do_not_count`, `test_a_shared_run_of_k_plus_window_minus_one_tokens_always_shares_a_mark`, `test_containment_is_the_larger_ratio_and_zero_for_an_empty_side`, `test_the_stored_form_round_trips_and_holds_no_text`) | Not called by a worker yet; the code-fingerprint library, the helper, the path to a flag and the calibration set (T34) have since merged | Apply |
+| FR-G-04 (groundwork), design §3.1, §6.3: `GRADING_SIMILARITY_K`, `_WINDOW`, `_THRESHOLD_CODE`, `_THRESHOLD_REPORT` | `test_similarity_settings.py` | Defaults 7, 4, 0.30, 0.4: the code threshold is frozen at 0.30 (#660); the report threshold is not calibrated | Apply |
 | FR-G-04, design §3.1: code fingerprints of a repository folder. Comments dropped; identifiers, strings and numbers become placeholders; keywords and operators kept; Python, JavaScript and TypeScript, HTML (with its script and style blocks), CSS and a plain-text fallback. Left out: `.git` and vendored or generated folders, lock files, binary and non-UTF-8 files, files over the size cap, links, and starter files by the SHA-256 of their bytes. A repository that cannot be fingerprinted is refused with a reason (shown as "not checked", never "no similarity"). Reads text only: nothing from the folder is run, imported or followed | `test_similarity_code_fingerprint.py` (`test_renamed_names_give_the_same_tokens`, `test_comments_and_blank_lines_do_not_count`, `test_strings_and_numbers_are_placeholders`, `test_a_copy_with_renamed_names_and_new_comments_matches`, `test_unrelated_programs_do_not_match_at_the_default_settings`, `test_reordered_functions_still_match_in_part`, `test_git_vendored_generated_and_lock_files_are_skipped`, `test_a_starter_file_is_left_out_by_the_hash_of_its_bytes`, `test_a_link_is_never_followed`, `test_no_usable_file_is_refused_not_an_empty_fingerprint`, `test_too_many_files_or_too_many_bytes_is_refused`, `test_marks_hold_hashes_relative_paths_and_lines_never_text`, `test_the_module_imports_only_the_standard_library_and_the_fingerprint_file`) | **Not run on any real repository.** Synthetic text only. The sandbox is not built, so nothing calls this on a submission yet; the helper program, the path to the database and the calibration set are later steps. The size caps (256 KiB a file, 2,000 files, 8 MiB in all) are proposed and untuned. `method_version` for code is `winnow1-k<k>-w<window>-code1`. Verified on a laptop, 28 Dec 2026: 47 tests passed; seven planted breaks (identifiers kept, comments kept, links followed, starter hash ignored, numbers kept, size cap ignored, absolute paths) each failed tests | Unit |
 
 ## Course Studio: importing a backup over the web (FR-S-08)
@@ -3598,7 +3598,7 @@ Tests in `modules/grading/tests/test_similarity_job_postgres.py`, `test_similari
 | Q68: only each learner's current version of the same site, course and assignment is compared | `test_only_each_learners_current_version_of_this_assignment_is_compared` | — | Apply |
 | Design §3.1 ("not checked", never "no similarity"): a `not_checked` fingerprint, or one of another method, is left out | `test_a_not_checked_or_other_method_fingerprint_is_left_out` | — | Apply |
 | Design §3.1: a later run keeps a flag and the mentor's acknowledgement | `test_a_second_run_keeps_the_flag_and_the_mentors_acknowledgement` | — | Apply |
-| Q49: a cohort above `GRADING_SIMILARITY_MAX_COHORT` is refused (`cohort_too_large`); the limit is read and checked | `test_a_cohort_above_the_limit_is_refused_and_nothing_is_stored`, `test_the_provisional_defaults`, `test_each_setting_is_read`, `test_a_bad_whole_number_is_refused_with_its_name`, `test_a_bad_cohort_limit_stops_the_worker_at_the_start` | — | Apply |
+| Q49: a cohort above `GRADING_SIMILARITY_MAX_COHORT` is refused (`cohort_too_large`); the limit is read and checked | `test_a_cohort_above_the_limit_is_refused_and_nothing_is_stored`, `test_the_defaults`, `test_each_setting_is_read`, `test_a_bad_whole_number_is_refused_with_its_name`, `test_a_bad_cohort_limit_stops_the_worker_at_the_start` | — | Apply |
 | Design §5.3: a job that lost its lease stores nothing | `test_a_job_that_lost_its_lease_stores_nothing`, `test_the_handler_of_a_job_without_its_lease_stores_nothing` | — | Apply |
 | Design §5.3 key: one job per assignment, method and run; the fetch worker queues it for a new version and not for a refetch | `test_one_job_is_queued_per_assignment_method_and_run`, `test_a_new_version_queues_its_cohorts_similarity_once_and_a_refetch_none` | — | Apply |
 | OPS-10, CLI rule: the worker runs from the queue on its own connection; `--check` and `--dry-run` | `test_the_handler_compares_on_its_own_connection_and_closes_it`, `test_the_handler_fails_a_bad_payload_before_connecting`, `test_check_reports_the_method_and_the_limit_and_reaches_no_moodle`, `test_dry_run_counts_the_similarity_jobs_and_claims_none` | — | Apply |
@@ -4036,6 +4036,7 @@ and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
 | PRD OPS-05: `--config <file>`; the command line wins; a wrong file exits 2 | `test_the_config_file_supplies_the_options`, `test_the_command_line_wins_over_the_config_file`, `test_a_wrong_config_file_is_an_error` |
 | Decision 0020: a mode on the command line replaces the file's; `--no-dry-run`, `--no-check` | `test_the_command_line_decides_the_mode_over_the_config_file` |
 | Command output (one JSON result, exit code) | `test_the_command_prints_one_json_result`, `test_the_command_exits_1_on_a_refused_url` |
+| The clone works where the user has no name, as in the helper's container | `test_clones_where_the_user_has_no_name` |
 
 ## FR-G-04 (part): sandbox code fingerprint helper (design 3.1, 9.2.2)
 
@@ -4090,16 +4091,27 @@ each kind under its own method version (`kind_method`). The flag's `method_versi
 **Verified on a laptop, 28 Dec 2026, PostgreSQL 16 in a throwaway container:** 9 new tests and the three
 neighbouring files (similarity job 19, sandbox submit 26, fetch job 29) passed; four planted breaks in the job
 (code read under the report version, flag stored under it, one version for all kinds, the code version for report)
-each failed tests. **Not covered:** the review page showing matched files and line ranges (the review route returns
-the score and the other submission only; `matched_lines` is not used by it yet), and the threshold values, which
-are not calibrated (step 4).
+each failed tests. **Not covered here:** the matched files and line ranges
+in the review view (merged later, in #653), and the threshold values. Those were calibrated in the next steps:
+the **code threshold is frozen at 0.30**, chosen on the development pairs only (#660); the **report threshold
+(0.4) is not calibrated**, because the calibration set has no report pairs; and the held-out code test pairs
+were evaluated once on 29 December 2026, after #660 merged (see the next section).
+## FR-G-04 (part): the code threshold is frozen at 0.30 (design 3.1, Q68; guide, #112 8169335074)
+
+`GRADING_SIMILARITY_THRESHOLD_CODE` goes from 0.5 to 0.30 (k=7 and window=4 unchanged; the report threshold 0.4 is unchanged and not
+calibrated). Chosen on the development pairs only: lowest clean threshold 0.24 plus a 0.06 margin; no unrelated or listed-starter pair is
+flagged, every renamed, reordered and partial pair is found (made-up pairs, easier than real work). **The test pairs were used once, on 29 December 2026, after this merged:** at 0.30 no unrelated or listed-starter pair was flagged (highest
+0.190), 10 of 10 renamed and 10 of 10 reordered pairs were found, and **9 of 10 partial** copies (one scored 0.276). Nothing was changed in response.
+Reported on [#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8181639187). Tests: `test_similarity_settings.py` (`test_the_defaults`, which now expects 0.3), `test_code_similarity_postgres.py` (flags at the new default). Record: `testdata/b8-7-code-similarity/README.md`.
+
 ## FR-G-04 (part): the code-similarity calibration set and script (design 3.1, Q68; PRD B8.7)
 
 Tests in `modules/grading/tests/test_similarity_calibration.py`; the set is `testdata/b8-7-code-similarity/`.
 **Synthetic and small:** twelve invented programs (eight Python, two JavaScript, two CSS) and one starter file,
 125 pairs made by rule, so copies are easier to find than real ones. It **does not change any default**: the
-thresholds (0.5 code, 0.4 report) and k=7, window=4 stay provisional until the guide decides. **The test split has
-not been used.** Only the generator, the programs and a digest are stored; the pairs are made on demand.
+thresholds and k=7, window=4 as they were (then 0.5 code, 0.4 report, provisional; the guide's decision of 29 December 2026
+and the frozen code value of 0.30 are in the section above, #660). **The test split was used once, on 29 December 2026 (see the
+frozen-threshold section above).** Only the generator, the programs and a digest are stored; the pairs are made on demand.
 
 | Requirement | Tests |
 |---|---|
@@ -4254,6 +4266,15 @@ Static checks only. **T45 is not run**: it needs a built image and is gated by t
 | Base pinned by the listed digest; only the clone helper and its two pinned packages | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_clone_helper_is_copied_in`, `test_the_packages_come_from_the_pinned_requirements` |
 | No package manager or setuid file; non-root user | `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
 
+## Grading: course check image (FR-G-02 in part, SEC-04; design 9.2.3, 9.2.12)
+
+Static checks only. **T45 is not run**: it is run on the sandbox VM and is gated by the sandbox review.
+
+| Requirement | Tests in `modules/grading/tests/test_sandbox_check_image.py` |
+|---|---|
+| Base pinned by the listed digest; only the two helpers and what they import, nothing installed | `test_the_base_is_pinned_by_the_listed_digest`, `test_only_the_two_helpers_and_what_they_import_are_copied_in`, `test_every_helper_the_worker_runs_is_in_the_image`, `test_nothing_is_installed` |
+| Helpers cannot be replaced by a learner's files; no package manager or setuid file; non-root user | `test_the_helper_is_installed_where_isolated_mode_finds_it`, `test_no_package_manager_or_setuid_file_stays_and_the_user_is_not_root` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4355,6 +4376,18 @@ Bloom level: Create.
 | Model text is written as text, never HTML | FR-V-14 design 15.7 | `test_model_text_is_written_as_text_never_html` |
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
+
+## FR-G-02 (part): sandbox worker core (design 9.2.2, 9.2.5)
+
+Tested with a fake container runtime; **no container was run** and T27 to T57 are not run.
+
+| Behaviour | Tests (`modules/grading/tests/test_sandbox_runner.py`) |
+|---|---|
+| Step order, results per check, README scrubbed | `test_a_job_runs_in_order_and_only_what_passed_counts_as_a_pass` |
+| A failed step runs no learner code and still cleans up; runtime failure and lost lease submit nothing | `test_a_failed_step_runs_no_learner_code_and_still_cleans_up`, `test_a_runtime_failure_submits_nothing_and_cleans_up`, `test_a_lost_lease_submits_nothing` |
+| An unconfirmed cleanup submits nothing | `test_an_unconfirmed_cleanup_submits_nothing` |
+| Limits, surviving processes, unknown image, command or check are never a pass | `test_a_limit_beats_exit_code_zero`, `test_a_process_that_survives_stops_the_later_commands`, `test_an_unknown_image_or_command_or_check_is_an_error_not_a_pass`, `test_the_total_time_stops_the_remaining_commands` |
+| Against the real database functions as the sandbox role | `test_a_queued_job_ends_done_with_one_row_per_check` (`test_sandbox_runner_postgres.py`) |
 
 ## FR-V-14 checkpoint question drafting (part), Release 5
 

@@ -107,6 +107,9 @@ def _remove(target: Path) -> None:
 
 
 def _clone_child(url: str, target: str, ca_file: str | None, pipe: Connection) -> None:
+    # Dulwich writes a log entry signed with the current user, and fails where the user has no name,
+    # as in the container. This is the child's own environment.
+    os.environ.setdefault("USER", "sandbox")
     try:
         pool = _pool(ca_file)
         transport: dict[str, Any] = {

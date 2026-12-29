@@ -271,9 +271,9 @@ PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings
   are never compared.
 - **Score:** the larger of the two containment ratios. A flag is an indicator for the mentor to look, never proof.
 
-Settings (not secrets; provisional until the calibration set fixes them; a wrong value stops at start and names
+Settings (not secrets; the code threshold is frozen at 0.30 from the development pairs, see `testdata/b8-7-code-similarity/README.md`, the other values are provisional; a wrong value stops at start and names
 the setting): `GRADING_SIMILARITY_K` (default 7, 3 to 50), `GRADING_SIMILARITY_WINDOW` (4, 1 to 100),
-`GRADING_SIMILARITY_THRESHOLD_CODE` (0.5) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
+`GRADING_SIMILARITY_THRESHOLD_CODE` (0.3, frozen) and `GRADING_SIMILARITY_THRESHOLD_REPORT` (0.4), each above 0 and at
 most 1. **Undo:** nothing is stored by this code; remove the settings to go back to the defaults.
 
 ## Database (design §5)
@@ -1089,6 +1089,23 @@ The exit status is 0 when every check passes, 1 when any check fails or errors (
 and 2 for a wrong command or config file.
 It changes nothing, so there is nothing to undo. There is no image or worker yet, so nothing calls it.
 
+### The course check image
+
+`sandbox-images/check-python312.Dockerfile` is the image for the execution container: Python's standard
+library, the file-check and fingerprint helpers, with no pip, apt, dpkg, setuid or setgid file, user 10001. A `command:` check
+that needs another package does not work in it; add the package, pinned, in a new image (design 9.2.12).
+The helpers are installed as a library, so they are run with `python -I -m grading.sandbox.<helper>`
+and a folder named `grading` in a learner's repository cannot replace them. Build it from the repository
+root, **not on the sandbox VM**:
+
+```bash
+docker build -f modules/grading/sandbox-images/check-python312.Dockerfile -t learnops-check-python312 .
+docker image rm learnops-check-python312   # undo
+```
+
+It must not be loaded on the sandbox VM until the independent review allows it. Its own digest is added
+to `sandbox-images/digests.txt`, with the guide's approval, before any container test.
+
 ## Sandbox code fingerprint helper (FR-G-04 in part; design 3.1, 9.2.2)
 
 `grading/sandbox/fingerprint_helper.py` reads a cloned repository and runs nothing from it. It
@@ -1153,6 +1170,19 @@ image, and `fetch_job` does not queue a `check` job.
   the submit function needs a result for every listed key in one call, so the worker adds them.
 
 The worker must send an absent README as SQL `NULL`; a JSON `null` is refused (`bad_readme`).
+
+## Sandbox worker core (FR-G-02 in part; design 9.2.2)
+
+`grading/sandbox/runner.py` takes one `check` job from claim to submit: clone, removal of the preparation
+container, execution container, isolation check, the fixed helpers (`fixed_helpers.py`), then command
+checks, and cleanup on every path. It reaches containers only through `sandbox/backend.py` and the database only through the three
+functions. **It cannot run yet:** there is no Docker runner, no `grading sandbox` command.
+
+If removal of the containers and volume is not confirmed, nothing is submitted and the job is tried
+again when its lease runs out.
+
+Not built here: the setup and cleanup time budgets (the runner applies them), a course's CPU and memory
+limits, `dependency_missing`, cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
