@@ -1192,15 +1192,32 @@ the independent review allows it.
 
 - Stopping processes kills the execution container and starts it again, then repeats the isolation and
   settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
-- **It is not complete and must not be enabled without the size-capped work volume** (Q59). The backend
-  takes a `Volumes` implementation and ships none. The volume helper is a separate pull request, which
-  must merge before the `grading sandbox` command that would start the worker.
+- **It must not be enabled without the size-capped work volume** (Q59). `sandbox/volumes.py` supplies it
+  (see "The work volume helper" below); nothing starts the worker yet.
 - The process and memory limits are read from the host's cgroup counters, before any restart. Where they
   cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
   is for a development machine without them). A program that ignores the file-size signal (Python does)
   ends with a normal failure, not `disk_limit`.
 - A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
   or fingerprint is dropped.
+
+### The work volume helper
+
+`sandbox-host/workvolume.py` is the one part of the sandbox that runs as root. It makes one ext4 image
+per job (fixed size, capped file count, `nosuid,nodev`, owner-only) and takes nothing but a job id and a
+size. `sandbox/volumes.py` gives that folder to Docker as a volume. `delete` and `prune` keep a volume that
+is still mounted anywhere else, as it is while a container uses it.
+
+**Not installed on any host.** Installing it needs the lab administrator, after the independent review:
+copy it to `/usr/local/sbin/learnops-workvolume` (root-owned, mode 755), let the worker's account run
+exactly that file with `sudo -n`, and with user-namespace remapping write `owner=<host uid of 10001>` to
+`/etc/learnops-sandbox/workvolume.conf`. To undo, delete those three.
+
+```bash
+sudo learnops-workvolume --check
+sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can still be using
+sudo learnops-workvolume delete <job-id>                    # undo of create
+```
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
