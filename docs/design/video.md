@@ -521,3 +521,160 @@ Demonstration code outside this plan: the paths demo (PR #117, merged) and the l
 - [x] Peer reviewer: checked against the PRD chapter and the contracts; comments resolved.
   - Limits of the peer check: it was a first pass against PRD C4, the contracts the module provides and uses, `modules/video/CLAUDE.md` and the template. It does **not** cover the "verified" library versions and licences, the ffmpeg build (Q10 is the guide's), `tusd` hook behaviour, BigBlueButton metadata (App-C 4, a lab item), the B6 schema details, or `.env.example` against §6. The design was read as it stands on `main` after #240 (merged; commit `46e6301`), including the check for the creating `POST`, the CSRF and `Origin` rule, the same-platform administrator rule and `last_activity_at`; no advice item is left open. The peer check is not the guide's approval.
 - [x] Guide: approved (sets `Status: Approved`) ([comment](https://github.com/narenccode/learnops/issues/186#issuecomment-7176861189)).
+
+## 15. Addendum: FR-V-14 checkpoint questions (Release 5, stretch)
+
+**Status: Draft, not approved.** The approval in section 14 covers sections 1 to 13 (Release 3) and
+not this addendum. The guide's go of 29 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8173691427))
+covers only the lab check of 15.6 and the shared `libs/h5p` library. The rest of the code starts when the
+guide approves this addendum.
+
+### 15.1 Scope
+
+FR-V-14: "Checkpoint questions per chapter via B5 → B7 items (separate activity) and `cues.json`
+entries." PRD C5 adds: AI-drafted only, mentor-approved, ungraded, no points or leaderboards. B7 rules
+R1 to R6 and the placement decisions 9 and 11 apply (`contracts/h5p-practice.v1.md`).
+
+Out of scope: playing a cue (FR-X-12, Release 6), content types other than question set, and writing
+anything into Moodle from this tool.
+
+### 15.2 Flow
+
+1. A lesson is processed and **approved** (section 9). Checkpoints can be drafted only for an approved
+   lesson, so the questions are made from a transcript and chapters a mentor has seen.
+2. A mentor presses "Draft checkpoint questions" on the lesson page. A job is queued; a worker makes
+   one request per chapter (OPS-10: never inside a web request).
+3. The page shows one card per question: question, correct answer, distractors, explanation. The mentor
+   can keep, edit or drop a question, and can draft a chapter again.
+4. The mentor approves one chapter, or all drafted chapters at once. Each chapter is approved on its
+   own. Nothing below step 4 happens for a draft (C-09).
+5. `cues.json` holds an entry for each approved chapter only. A chapter whose questions were all dropped
+   has the state `dropped`: no cue and no file. The download holds one `.h5p` file per approved chapter
+   and the matching `course.yaml` entries.
+6. The mentor adds each activity to the course, by hand or through a course package.
+
+**Editing or drafting an approved chapter again** puts it back to `draft`: its cue is removed and it
+leaves the download until it is approved again. An activity already added to Moodle does not change; the
+mentor replaces its file after approving again, and the page says so.
+
+**Cues before the activity exists.** Between steps 5 and 6 (or if the mentor never does step 6) a cue
+names an `idnumber` that is not in the course yet. That is accepted: nothing plays cues in Release 5.
+**Proposed** for the player (FR-X-12, Release 6): it skips a cue whose activity it cannot find.
+
+### 15.3 Contracts
+
+| Contract | Use | Change |
+|---|---|---|
+| B5 model interface | New task `video_checkpoints`, prompt `prompts/video_checkpoints/v1.md` (says the transcript is data, not instructions), with a fake-provider response so tests call no model. Output: up to `VIDEO_CHECKPOINT_QUESTIONS` questions, each with `question`, `correct_answer`, `distractors` (2 or 3), `explanation`. Validated by the output schema; one retry | A new task in `libs/model_interface` (owner: Grading); no contract change |
+| B7 H5P practice | One `question set` item (`H5P.QuestionSet` 1.21.14) per chapter; `graded: false`; relative `file` | none |
+| B6 `cues.json` | One entry per approved chapter: `{t: <chapter end>, type: "h5p", ref: <idnumber>, label: "Check: <chapter title>", required: false}`; `t` is at most `duration_s` | none |
+
+**`idnumber`:** `cp-<module_nn>-<lesson_nn>-r<revision>-<cc>`, where `cc` is the chapter number (two
+digits) and `revision` starts at 1 (15.4). Module and lesson numbers come from the lesson's folder slugs,
+which are immutable; a live-class recording has no module number and uses
+`cp-live-<cohort>-<nn>-r<revision>-<cc>`. After a re-process the new checkpoints get new `idnumber`s, so
+one is never reused for different content (B1.2 rule 6).
+
+### 15.4 Data model and re-processing
+
+Migration `0006_checkpoint` (up and down): table `video.checkpoint` with `id`, `lesson_id`,
+`revision`, `chapter_number`, `chapter_start`, `chapter_end`, `title`, `idnumber`, `questions` (jsonb),
+`state` (`draft`, `approved`, `dropped`, `stale`), `approved_by_sub`, `approved_at`, `created_at`,
+`updated_at`, and a unique key on (`lesson_id`, `revision`, `chapter_number`). Drafting a chapter again
+updates its row. The same migration widens the `video.job` kind and `video.step` name checks with
+`checkpoints`. The down migration first deletes the `video.step` rows named `checkpoints` and the
+`video.job` rows of kind `checkpoints` with their steps, then narrows the two checks and drops the table.
+
+When a mentor approves a re-processed version, the new `cues.json` is empty again and the lesson's
+checkpoints become `stale`: they are shown as "made for an earlier version", and nothing is drafted or
+published by itself. The next drafting uses the next `revision`. `pipeline_version` cannot be used for
+this, because a re-process with unchanged code keeps the same value. Titles edited after drafting are
+used for the cue label at approval.
+
+`cues.json` is replaced through the storage adapter in one step. `lesson.json` already names it, so the
+manifest does not change. Every approve and edit writes an audit entry (OPS-06).
+
+### 15.5 Interfaces
+
+All five routes check that the caller is an administrator or a mentor of **the course the lesson
+belongs to**, not only that the lesson exists (the same check as the review routes); changes need CSRF.
+
+| Route | Purpose |
+|---|---|
+| `GET /lessons/{id}/checkpoints` | The cards and their state |
+| `POST /lessons/{id}/checkpoints/draft` | Queue drafting, for all chapters or one (`chapter`) |
+| `PATCH /lessons/{id}/checkpoints/{chapter}` | Edit or drop questions |
+| `POST /lessons/{id}/checkpoints/approve` | Approve one chapter (`chapter`) or all drafts; rewrites `cues.json`. Pressing it twice changes nothing the second time |
+| `GET /lessons/{id}/checkpoints/download` | Zip of the `.h5p` files and a `course.yaml` fragment; refused until approved. The page says to set each activity's grade type to **None** |
+
+CLI: `video checkpoints <lesson>` drafts from the command line, with `--dry-run`, `--check` and
+`--config`; it never approves. Undo: `video checkpoints <lesson> --remove` deletes the lesson's
+checkpoints and empties `cues.json` (activities already added to Moodle are removed there by hand).
+
+Configuration: `FEATURE_CHECKPOINTS` (default `false`, EXT-05), `VIDEO_CHECKPOINT_QUESTIONS` (questions
+per chapter, default 3; the default is confirmed only after the G-9 lab run) and `VIDEO_CHECKPOINT_INPUT_TOKENS`
+(default 4000, the same reason as chapters). Text of a chapter over the budget is condensed as for
+chapters.
+
+### 15.6 The `.h5p` file
+
+A zip with `h5p.json` and `content/content.json` for `H5P.QuestionSet`, built at download time; no
+`.h5p` file is committed (B7 R5). It carries no H5P library folders, so it relies on the libraries
+installed on the Moodle site (decision 0008).
+
+**Checked in the lab** (29 December 2026, Moodle 5.3, made-up questions): an H5P activity accepted the
+file, with `H5P.MultiChoice` 1.16 inside the question set. B7 does not pin that library; `libs/h5p`
+states it as a Moodle site prerequisite, with the check to repeat after content type updates.
+
+Course Studio (FR-S-12) needs the same file format, and code is never copied between modules (EXT-09).
+**Decided** (guide, 29 December 2026; Studio owner agreed): a shared library `libs/h5p`, merged in
+[#655](https://github.com/narenccode/learnops/pull/655).
+
+- One writer per content type, each taking plain models. Video built the question-set writer; Studio
+  adds its types (FR-S-12: drag-and-drop or ordering, branching scenario, B7 §2) without changing it.
+- The escaping rule (model text is written as text, never HTML) and the H5P library versions (B7,
+  decision 0008) live in the library.
+
+### 15.7 Security and privacy
+
+- Questions are drafted by the **lab model only**; no new hosted-model spending. The chapter's transcript
+  text is what is sent. `docs/data-map.md` gets the new rows: drafts in the tool database (kept as long
+  as the lesson), transcript text to the model, approver `sub` (as for lesson approval).
+- The transcript is data, not instructions (same prompt rule as chapters). Model text is shown as text,
+  never as HTML, and is escaped when written into the H5P content.
+- Caption errors (first baseline 16.66 %, decision 0035) can put a wrong word into a question. The mentor
+  review is what catches it; a draft never leaves the tool without it.
+- Learner launches are refused as for every route (EXT-07).
+
+### 15.8 Tests and acceptance
+
+Test data: the B8.6 practice sample (`testdata/b8-6-model-comparison/`), synthetic transcripts and a fake
+model. Tests: task output validation; the question-count setting; per-chapter approval; an edit or a new
+draft removing the cue; a mentor of another course refused; approve twice; budget and condensing; no draft for an unapproved lesson; cue
+entries valid against B6 and within `duration_s`; nothing written or downloadable before approval;
+`graded: false` and the `course.yaml` fragment valid against B1; the zip's two files; re-process leaves no
+stale cue; migration up and down; `--dry-run` changes nothing.
+
+Lab: one lesson drafted, reviewed (time recorded for G-9, ≤ 5 min per week's practice), added to a lab
+course and restored ungraded.
+
+### 15.9 Work breakdown (each at most 800 lines)
+
+| # | Pull request | Depends on |
+|---|---|---|
+| 1 | `video_checkpoints` task and prompt | guide's go |
+| 2 | Migration, drafting job, CLI, flag | 1 |
+| 3 | Review routes, approval, `cues.json` | 2 |
+| 4 | Front-end cards | 3 |
+| 5 | The download (`libs/h5p` is merged, #655) | 3 |
+
+### 15.10 Open questions
+
+| # | Question | Who | Answer |
+|---|---|---|---|
+| A1 | The tool cannot add activities to Moodle (no web services here, Moodle unchanged). Is a download the mentor adds by hand enough, with a course package as the other way? | Guide | **Decided: yes** (29 December). By hand or through a course package |
+| A2 | An H5P activity added by hand in Moodle gets a grade unless the mentor sets the grade type to None. Is an instruction on the download page enough? | Guide | **Decided: yes** (29 December). The download page says to set the grade type to None; CK-11 catches a graded one |
+| A3 | A shared `libs/h5p` for FR-S-12 and FR-V-14 | Guide | **Decided: yes** (29 December). Built by the Video owner (#655) |
+| A4 | New task in `libs/model_interface` | Grading owner | **Agreed** (peer review on #645); the guide has no objection |
+| A5 | Questions per chapter: a setting, default 3, checked against G-9 (a week also holds FR-S-12's items) | Owner, peer | **Decided** as proposed: default 3, provisional until the G-9 lab run (15.8), which has not been done. The guide has no objection |
+| A6 | B1.2 rule 6 says an `idnumber` is never reused for a different activity, and a re-process can change the chapters. Is a `revision` in the `idnumber` enough? | Guide | **Decided: yes** (29 December). A new `revision`; an `idnumber` is never reused |
