@@ -437,6 +437,10 @@ must be answered to go on, and seeking past it stops at it; going back is allowe
 button to try again. Cues at the same moment open one
 after the other. What has been done is remembered only until the page is left.
 
+A required cue for another Moodle activity only asks the viewer to see the link: **Continue** is enabled once the link
+is shown, whether or not it was opened. The player cannot tell whether the activity was completed in Moodle, so
+`required` does not mean completion there. A required checkpoint quiz is different: every question must be answered.
+
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
 With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
