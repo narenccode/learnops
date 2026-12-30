@@ -151,10 +151,14 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   };
   const tick = (seconds: number) => {
     setNow(seconds);
-    if (playing && cue.reached(seconds)) {
+    const at = playing ? cue.reached(seconds) : null;
+    if (at !== null) {
       hold(false);
       pauseAll();
       setPlaying(false);
+      // A late update is already past the cue: go back, so nothing of the lesson is skipped.
+      videos().forEach((v) => (v.currentTime = at));
+      setNow(at);
     }
   };
   const goPast = () => {

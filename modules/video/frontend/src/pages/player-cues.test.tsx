@@ -175,11 +175,17 @@ test("a cue at zero opens at the start, also when the first update is late", asy
   expect(region("Before you begin")).toBeTruthy();
 });
 
-test("a late time update does not lose a cue", async () => {
-  cues = [h5p(20, "Later one")];
+test("a late time update does not lose a cue, and goes back to its moment", async () => {
+  cues = [h5p(20, "Later one"), h5p(30, "After that")];
   await playing();
   at(45);
   expect(region("Later one")).toBeTruthy();
+  // Nothing of the lesson is skipped: playback goes on from the cue.
+  expect(video().currentTime).toBe(20);
+  skip();
+  at(30.2);
+  expect(region("After that")).toBeTruthy();
+  expect(video().currentTime).toBe(30);
 });
 
 test("seeking cannot get past a required cue, until it is done", async () => {

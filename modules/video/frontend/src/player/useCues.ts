@@ -1,5 +1,5 @@
 // Stopping at the moments of cues.json (FR-X-12). The player's own seeking goes through `seek`, so a
-// time update that moved far on is playback that arrived late, and nothing it passed is lost.
+// time update that moved far on is playback that arrived late: it goes back to the first cue it passed.
 import { useRef, useState } from "react";
 
 import type { PlayerCue } from "../types";
@@ -42,14 +42,15 @@ export function useCues(all: PlayerCue[]) {
       setQueue(stop ? where((c, i) => c.t === at && !done.current.has(i)) : []);
       return { at, stopped: stop !== undefined };
     },
-    /** Whether playback has just reached a cue; if so, it is now open. */
-    reached: (now: number): boolean => {
+    /** The moment of the first cue playback has just reached, now open; null when there is none.
+     * Cues after it are reached again as playback goes on from there. */
+    reached: (now: number): number | null => {
       const from = last.current;
-      last.current = now;
-      const found = where((c) => c.t > from && c.t <= now);
-      if (found.length === 0) return false;
-      setQueue(found);
-      return true;
+      const first = cues.find((c) => c.t > from && c.t <= now);
+      last.current = first ? first.t : now;
+      if (!first) return null;
+      setQueue(where((c) => c.t === first.t));
+      return first.t;
     },
   };
 }
