@@ -396,6 +396,8 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   browser. With one track the `main` video plays alone. Sound comes from the screen track.
 - One play button and one position bar drive both videos. **The two are not yet kept in step** (FR-X-04), and
   there is no speed control, captions, chapters or thumbnails yet.
+- Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
+  position bar.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
