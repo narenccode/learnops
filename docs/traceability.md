@@ -4418,6 +4418,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
 
+## The lecture player page (FR-X-02 and FR-X-03, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player.test.tsx`, against made-up answers of the player route. Not run in
+a real browser or on the lab, so FR-X-02 and FR-X-03 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Two tracks offer six layouts and only the screen has sound; one track plays `main` alone | FR-X-02, FR-X-03 | `two tracks offer six layouts, start in dual, and only the screen has sound`, `one track plays main alone with no layout buttons` |
+| The layout is remembered per course | FR-X-03 | `the chosen layout is kept for this course only` |
+| Play, pause and seek reach both videos; a failed track leaves the other playing | FR-X-02, C6.8 | `play, pause and seek reach both videos`, `a failed camera leaves the slides playing and says so`, `a failed screen track falls back to the main video` |
+| A draft is labelled, errors are shown, and the link appears only when the route answers | C-09, UI-05 | `an unapproved lesson is labelled a draft`, `the server's message is shown when the lesson cannot be played`, `the lesson page links to the player only when the route answers` |
+
 ## `libs/h5p` question-set writer (FR-V-14, part), Release 5
 
 Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is

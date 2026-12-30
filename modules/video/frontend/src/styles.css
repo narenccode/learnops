@@ -195,3 +195,68 @@ p.summary {
   white-space: pre-wrap;
   max-width: 70ch;
 }
+
+/* The lecture player (FR-X-03). Both videos stay in the page; the layout only places or hides them. */
+.player-modes,
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.player-modes button[aria-pressed="true"] {
+  font-weight: 700;
+  border: 3px solid #14213d;
+}
+
+.player-controls input {
+  flex: 1 1 10rem;
+}
+
+.player-draft {
+  font-weight: 600;
+}
+
+.player-stage {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.player-stage video {
+  width: 100%;
+  min-width: 0;
+  background: #000000;
+}
+
+.player-stage[data-mode="dual"] {
+  grid-template-columns: 3fr 1fr;
+}
+
+.player-stage[data-mode="side"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+.player-stage[data-mode="pip"] video[data-role="camera"],
+.player-stage[data-mode="pipSwapped"] video[data-role="screen"] {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: 28%;
+  z-index: 1;
+}
+
+.player-stage[data-mode="camera"] video[data-role="screen"],
+.player-stage[data-mode="slides"] video[data-role="camera"] {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .player-stage[data-mode="dual"],
+  .player-stage[data-mode="side"] {
+    grid-template-columns: 1fr;
+  }
+}
