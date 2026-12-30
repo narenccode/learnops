@@ -651,8 +651,12 @@ def _record_restore(arguments: argparse.Namespace) -> int:
     return 0
 
 
-def _write_folder(folder: Path, files: dict[str, str]) -> None:
-    """Write the package into a folder this call makes; a half-written one is removed."""
+def _write_folder(
+    folder: Path, files: dict[str, str], binaries: dict[str, bytes] | None = None
+) -> None:
+    """Write the package into a folder this call makes; a half-written one is removed.
+
+    `binaries` are the files that are not text (an `.h5p`), written as the bytes they are."""
     shown = safe_text(str(folder))
     try:
         folder.mkdir()
@@ -665,6 +669,10 @@ def _write_folder(folder: Path, files: dict[str, str]) -> None:
             target = folder / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8", newline="")
+        for name, data in (binaries or {}).items():
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
     except OSError as error:
         shutil.rmtree(folder, ignore_errors=True)
         raise _Refused(
@@ -730,10 +738,10 @@ def _import(arguments: argparse.Namespace) -> int:
     if arguments.dry_run:
         lines.extend(
             messages.CLI_IMPORT_FILE.format(path=safe_text(name))
-            for name in result.files
+            for name in (*result.files, *result.binary_files)
         )
     if not reading_only and output is not None:
-        _write_folder(output, result.files)
+        _write_folder(output, result.files, result.binary_files)
         lines.append(messages.CLI_IMPORT_WRITTEN.format(path=safe_text(str(output))))
     lines.append(
         messages.CLI_IMPORT_CLEAN if result.ok else messages.CLI_IMPORT_PROBLEMS

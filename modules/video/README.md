@@ -428,6 +428,22 @@ to `GET /media-auth` with the browser's path and query in `X-Original-URI`, as i
 403 refuses. That proxy change has not been made or tried on the lab, and it needs the guide's agreement: the Moodle
 snippets use plain addresses, so the check must not cover the paths they read.
 
+## Watch progress (FR-X-13, part; Release 6)
+
+With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
+signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
+Migration `0008` adds the tables.
+
+Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
+
+```
+python -m video.progress remove --lesson courses/<course>/<module>/<lesson> --dry-run
+python -m video.progress remove --sub <LTI sub> --iss <platform issuer>
+```
+
+**A deletion cannot be undone except from a database backup.** A removed lesson's rows are deleted when it is purged,
+30 days after removal.
+
 ## Activities during the lecture (FR-X-12, part; Release 6)
 
 The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player

@@ -602,6 +602,12 @@ REVERSE_TOO_LARGE = (
     "{name} unpacks to more than {limit} MB, so it was stopped and nothing was read. Back up the "
     "course without files, or ask the LearnOps administrator for a larger size limit."
 )
+REVERSE_PRACTICE_TOO_LARGE = (
+    "{name} holds practice items whose files would take {total} MB in the package, more than the "
+    "{limit} MB limit, because every item gets its own copy of its file. Nothing was written. Remove "
+    "some practice items in Moodle and back up again, or ask the LearnOps administrator for a larger "
+    "size limit."
+)
 REVERSE_XML_TOO_LARGE = (
     "{entry} inside {name} is larger than {limit} MB for an .xml file, so nothing was read. Back up "
     "the course again in Moodle; if it happens again, tell the LearnOps administrator."
@@ -670,6 +676,26 @@ REPORT_HIDDEN = (
 REPORT_MEDIA = (
     "Its text refers to files kept in Moodle (pictures or downloads). The files were not imported, "
     "so those links are broken in the package. Add the files to the package and fix the links."
+)
+REPORT_H5P_NO_FILE = (
+    "The H5P activity `{idnumber}` was left out: the backup does not name its .h5p file. Add the "
+    "practice item again in Studio, or add the H5P activity in Moodle after the package is restored."
+)
+REPORT_H5P_MISSING = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file is listed in the backup but is not "
+    "in it (or is larger than {limit}). Make the backup again, with the file, and import again."
+)
+REPORT_H5P_TOO_BIG = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file is larger than {limit}, which is "
+    "more than a practice item needs. Use a smaller file."
+)
+REPORT_H5P_HASH = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file does not match the size or the hash "
+    "the backup lists for it, so it may have changed after the backup was made. Make the backup again."
+)
+REPORT_H5P_NOT_PACKAGE = (
+    "The H5P activity `{idnumber}` was left out: its file is not an H5P package (a zip that holds "
+    "h5p.json). Replace it with a file made for this activity."
 )
 REPORT_REMOVED = (
     "When the course is built, the cleaning takes out: {removed}. Remove them from the text if they "
@@ -754,6 +780,23 @@ CLI_RESTORE_WOULD = (
 CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
 
 PRACTICE_UNKNOWN_KIND = "'{kind}' is not a kind of practice item. Use one of: {kinds}."
+PRACTICE_NOT_VALID = "The model's answer does not fit the {kind} format, so this draft was not kept. Generate it again."
+PRACTICE_NO_ITEM = (
+    "There is no item {item} in this draft. Choose one of the items on the card."
+)
+PRACTICE_BAD_ITEM_STATE = (
+    "'{state}' is not a state an item can have. Use one of: {states}."
+)
+PRACTICE_NO_DRAFT = "There is no such draft. Open the list of drafts and choose one."
+PRACTICE_DRAFT_STATE = (
+    "This draft is {state}, so it cannot be changed this way. It must be {needed}."
+)
+PRACTICE_BAD_ITEM_COUNT = "Ask for {low} to {high} items, not {value}."
+PRACTICE_BAD_SOURCE = (
+    "The {field} of the model call is empty, so the draft was not saved. Say which prompt, provider "
+    "and model made it."
+)
+PRACTICE_BAD_DAYS = "Keep drafts for 1 to 365 days, not {value}."
 PRACTICE_TOO_MANY = (
     "The model gave {count} {things}, but at most {limit} were asked for, so this draft was not "
     "kept. Generate it again."

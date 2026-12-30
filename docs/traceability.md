@@ -4819,6 +4819,17 @@ step: none yet. Bloom level: Apply.
 | Only approved questions of this course; other activities link to Moodle | FR-X-12, C-09, SEC-02 | `modules/video/tests/player/test_activities.py` |
 | Only listed https hosts are framed, in the response and in the pages' policy | FR-X-12, SEC-05 | same file |
 
+## Player watch progress (FR-X-13, part), Release 6
+
+Routes, tables and the removal command. The player page does not save progress yet, completion is not reported
+(gate 2) so FR-X-13 is not met. Retention: as long as the lesson exists (issue #112). A save with more
+than 2000 separate ranges is refused whole, and a person is removed by issuer and `sub` together. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each person saves and reads only their own ranges, from this course, from our own page; bad bodies are refused | FR-X-13, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`; the queries in `tests/status/test_status_postgres.py` |
+| Removal of one lesson or person counts first, asks for yes and deletes | C-05 | `test_progress_cli.py`; the same database test |
+
 ## Player low-data mode (FR-X-09, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not
@@ -4846,7 +4857,7 @@ Demo step: none yet. Bloom level: Apply.
 
 Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an
 `h5p` entry when `STUDIO_PRACTICE_ENABLED` is on. FR-S-12 itself is not met. **NOT VERIFIED:** a Moodle 5.3 restore of the file
-(lab step, design 15.6); reverse import is slice 6b. Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
+(lab step, design 15.6); reverse import is slice 6b (next section). Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|
@@ -4857,3 +4868,38 @@ Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 1
 | The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
 | A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
 | The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable`; `test_studio_compose.py`: `test_the_practice_switch_reaches_both_services_and_is_off_unless_set` |
+
+## FR-S-12 practice drafts (part): the table and the store, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 3 of design 15.9: the table `studio.practice_draft`, the review card and the
+store. Nothing calls them yet, so FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply.
+The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| `down` drops only the practice table and `up` brings it back; the list of Studio migrations has the sixth | OPS-07 | `test_practice_draft_sql.py`: `test_down_removes_only_the_practice_table_and_up_brings_it_back`; `test_studio_migration.py`: `test_the_runner_finds_the_studio_migration_after_the_shared_ones` and the three rollback tests |
+| The table refuses a wrong state, kind, slug, count, empty requester, a card that is not a list, a version of another package, a drafted set with no card or source, and a half-named review; a package with drafts cannot be deleted | design 15.4, EXT-06 | `test_a_draft_with_a_wrong_value_is_refused`, `test_the_version_must_belong_to_the_package`, `test_a_package_that_has_drafts_cannot_be_deleted`, `test_a_drafted_set_needs_its_card_and_where_it_came_from`, `test_the_table_refuses_an_empty_or_blank_prompt_provider_or_model`, `test_a_review_names_the_reviewer_and_the_time_together_or_not_at_all`, `test_a_scenario_of_three_scenes_is_accepted` |
+| A model answer becomes a card of pending items, one per question or exercise and one for a scenario; an answer that does not fit, is too long or repeats an answer is refused without its text | B5, design 15.4 | `test_practice_card.py`: `test_a_question_set_gives_one_pending_item_per_question`, `test_drag_and_drop_gives_one_item_per_exercise`, `test_a_scenario_is_one_item_because_it_is_kept_or_dropped_whole`, `test_the_card_is_a_copy_so_a_later_change_to_the_answer_does_not_reach_it`, `test_an_answer_that_does_not_fit_the_schema_is_refused_without_its_text`, `test_an_answer_with_more_items_than_asked_for_is_refused`, `test_an_answer_with_a_repeated_answer_is_refused_by_number`, `test_an_unknown_kind_is_refused` |
+| A mentor keeps, drops or changes their mind on one item; the set is kept when one item is kept and dropped when all are; the kept items are the ones a build would pack | G-9, design 15.4 | `test_marking_an_item_changes_only_that_item_and_leaves_the_old_card_alone`, `test_a_mentor_may_change_their_mind`, `test_an_item_that_is_not_in_the_card_is_refused`, `test_a_state_that_an_item_cannot_have_is_refused`, `test_a_set_is_kept_when_one_item_is_kept_and_dropped_only_when_all_are`, `test_the_kept_items_are_the_ones_a_build_would_pack` |
+| A draft goes queued, drafting, ready with its card and where it came from; each step works only from the state before it; an unknown draft is reported; the request is checked before anything is written | design 15.4 | `test_a_draft_goes_from_queued_to_ready_with_its_card_and_metadata`, `test_an_answer_that_does_not_fit_is_refused_and_the_draft_stays_as_it_was`, `test_each_step_works_only_from_the_state_before_it`, `test_saving_an_answer_with_an_empty_source_is_refused_and_changes_nothing`, `test_a_draft_that_cannot_be_made_is_marked_failed`, `test_an_unknown_draft_is_reported_not_guessed`, `test_the_request_is_checked_before_anything_is_written` |
+| A review records who and when; two choices in a row both stay; a draft that is approved cannot be reviewed; a scenario is kept whole | SEC-02, design 15.4 | `test_keeping_an_item_marks_the_set_kept_and_names_the_reviewer`, `test_two_choices_in_a_row_both_stay`, `test_dropping_every_item_drops_the_set_and_a_change_of_mind_brings_it_back`, `test_a_choice_on_an_item_that_is_not_there_changes_nothing`, `test_an_approved_or_failed_draft_cannot_be_reviewed`, `test_a_scenario_is_kept_whole` |
+| Drafts are listed oldest first and only for their package; only old dropped and failed drafts are deleted, counted from the review when there is one; the number of days is 1 to 365 | design 15.4 | `test_the_drafts_of_a_package_come_oldest_first_and_only_that_package`, `test_only_old_dropped_and_failed_drafts_are_deleted`, `test_a_dropped_draft_counts_from_the_day_it_was_reviewed`, `test_the_number_of_days_must_be_from_1_to_365` |
+
+## FR-S-12 practice items in reverse import (part): an `h5pactivity` comes back as an `h5p` entry, Release 5
+
+Tests in `modules/studio/tests/test_reverse_h5pactivity.py`. Slice 6b of design 15.9: the library `import_mbz` reads the activity
+the build writes (slice 6a) back as an `h5p` entry with its file, whatever `STUDIO_PRACTICE_ENABLED` says. FR-S-12 itself is not
+met. **NOT VERIFIED:** that a real Moodle 5.3 export of an H5P activity reads the same way (the layout is that of a test-data
+backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 6a). Demo step: a later slice. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The activity comes back as `type: h5p`, `graded: false`, with its file at `practice/<idnumber>.h5p`, byte for byte, and `files` stays text only; a backup with no practice item has no binary files | B1, B7, FR-S-08, FR-S-12 | `test_an_h5pactivity_comes_back_as_an_h5p_entry_that_is_never_graded`, `test_its_file_comes_back_byte_for_byte_and_is_not_text`, `test_a_backup_with_no_practice_item_has_no_binary_files` |
+| Two activities that share one stored copy both come back; the imported package builds again with the same `.h5p` bytes and reads back the same (module rule 8, in the library) | module rule 8, FR-S-08 | `test_two_activities_that_share_one_stored_copy_both_come_back`, `test_the_imported_package_builds_again_with_the_same_h5p_bytes` |
+| An activity with no idnumber is left out and its file is not kept; a protected idnumber is left out and named | B1.4, FR-S-08 | `test_an_activity_without_an_idnumber_is_not_imported_and_its_file_is_not_kept`, `test_a_protected_h5p_activity_is_left_out_and_named` |
+| A file missing from the archive, not matching its hash, not a zip, a zip without `h5p.json`, over 20 MB, with no entry in the listing or no listing at all: the activity is left out and named in the report, and nothing wrong is kept | SEC-05, FR-S-08 | `test_a_file_that_is_not_in_the_archive_is_reported_by_item`, `test_a_stored_file_that_does_not_match_its_hash_is_not_kept`, `test_a_file_that_is_not_an_h5p_package_is_not_kept`, `test_a_zip_without_h5p_json_is_not_kept`, `test_a_file_over_the_limit_is_refused_by_the_size_the_listing_gives`, `test_an_activity_with_no_file_in_the_listing_is_not_imported`, `test_a_backup_with_no_files_xml_leaves_the_activity_out` |
+| The zip is only listed, never unpacked | SEC-05 | `test_nothing_from_the_zip_is_ever_unpacked` |
+| The second archive pass reads only the files asked for, keeps the first pass's limits and unsafe-entry refusals, leaves out a member over the size of an `.h5p`, and runs only when the backup has a practice item | SEC-05, FR-S-08 | `test_only_the_wanted_stored_files_are_read`, `test_the_stored_file_pass_keeps_the_limits_of_the_first_pass`, `test_a_member_over_the_limit_is_left_out_not_read`, `test_the_stored_file_pass_runs_only_when_there_is_an_h5p_activity` |
+| The practice files of the whole package are added up and the backup is refused when they are more than a backup may unpack to, so one stored file named by many activities cannot be written out many times; the limit is on the total, the refusal names the backup, the size and the limit and holds no item's name, and the command line and the queue write nothing | SEC-05, OPS-10, FR-S-08 | `test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit`, `test_the_limit_is_on_the_total_not_on_one_file`, `test_the_refusal_says_the_size_the_limit_and_what_to_do`, `test_the_command_line_refuses_it_and_writes_no_folder`, `test_studio_import_queue_sql.py::test_activities_sharing_one_h5p_cannot_fill_the_package_folder` |
+| A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
+| `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |

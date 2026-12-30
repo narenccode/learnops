@@ -14,6 +14,7 @@ without gaps, the first creates the `video` schema, and each touches only that s
 | `0005_step` | `video.step` |
 | `0006_checkpoint` | `video.checkpoint` (FR-V-14, Release 5: drafted checkpoint questions); widens the `video.job` kind and `video.step` name checks with `checkpoints` |
 | `0007_placement` | `video.placement` (FR-X-01, Release 6: the lesson a Moodle placement opens) |
+| `0008_progress` | `video.watch`, `video.cue_response` (FR-X-13, Release 6: watch progress and cue answers, personal data) |
 
 ## Run, check and undo
 

@@ -15,9 +15,12 @@ the HTML table becomes the Markdown table of B1.3, read back to be sure it says 
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
-from dataclasses import dataclass
+import zipfile
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -39,13 +42,23 @@ from contracts.schema import identifier_pattern
 
 from .. import messages
 from ..page_html import render_page
-from .archive import Limits, ReverseRefused, read_backup
+from . import archive
+from .archive import Limits, ReverseRefused, read_backup, read_stored_files
 from .reader import BackupActivity, BackupCourse, BackupSection, parse_backup
 
 # The idnumbers of the items the course template owns (PRD B1.4). The schema holds the same two;
 # a test keeps this copy from drifting.
 DEFAULT_PROTECTED = ("final-project", "course-feedback")
-_TYPES = {"page": "page", "assign": "assignment", "label": "label"}
+_TYPES = {
+    "page": "page",
+    "assign": "assignment",
+    "label": "label",
+    "h5pactivity": "h5p",
+}
+H5P_FOLDER = (
+    "practice"  # where an imported .h5p goes in the package, named by its idnumber
+)
+_SHA1 = re.compile(r"[0-9a-f]{40}")
 _SPAN = re.compile(re.escape(START_MARKER) + r".*?" + re.escape(END_MARKER), re.DOTALL)
 _TABLE = re.compile(
     r"<table\b[^>]*\bdata-marking-table\s*=\s*[\"']v1[\"'][^>]*>.*?</table>",
@@ -81,6 +94,9 @@ class ImportResult:
 
     files: dict[str, str]
     report: ImportReport
+    # The package's files that are not text (an `.h5p` of a practice item), by path in the package.
+    # Empty for a backup with none; a caller that writes only `files` loses them, so write both.
+    binary_files: dict[str, bytes] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -102,6 +118,7 @@ class _Staged:
     title: str
     entries: list[dict[str, Any]]
     bodies: dict[str, str]
+    binaries: dict[str, bytes]
 
 
 def import_mbz(
@@ -119,7 +136,53 @@ def import_mbz(
     name = Path(path).name
     files = read_backup(Path(path), limits or Limits())
     course = parse_backup(files, name)
-    return _convert(course, zone, config or ValidationConfig(), name)
+    limits = limits or Limits()
+    stored = _stored_packages(Path(path), course, limits)
+    return _convert(course, zone, config or ValidationConfig(), name, stored, limits)
+
+
+def _stored_packages(
+    path: Path, course: BackupCourse, limits: Limits
+) -> dict[str, bytes]:
+    """The `.h5p` files of the practice items, read in a second pass, or nothing when there are none.
+
+    Only a file the backup lists with a size an `.h5p` may have is asked for."""
+    wanted = {
+        _stored_name(activity.h5p_file.content_hash)
+        for activity in course.activities.values()
+        if activity.h5p_file is not None
+        and activity.h5p_file.size <= archive.MAX_H5P_BYTES
+        and _SHA1.fullmatch(activity.h5p_file.content_hash)
+    }
+    return read_stored_files(path, limits, wanted) if wanted else {}
+
+
+def _check_package_size(
+    binary_files: dict[str, bytes], limits: Limits, name: str
+) -> None:
+    """Refuse a package whose practice files together are larger than a backup may unpack to.
+
+    One stored file can be named by many activities and each gets its own path in the package, so a
+    small backup could otherwise be written out many times over (review of #726). The count is made
+    here, before the result exists, so neither the command line nor the queue writes anything."""
+    total = sum(len(data) for data in binary_files.values())
+    if total > limits.max_unpacked_bytes:
+        raise ReverseRefused(
+            messages.REVERSE_PRACTICE_TOO_LARGE.format(
+                name=name,
+                total=_megabytes(total),
+                limit=_megabytes(limits.max_unpacked_bytes),
+            )
+        )
+
+
+def _megabytes(size: int) -> str:
+    """`size` in megabytes with up to two decimals and no trailing zeros: 200, 1.53, 0.95."""
+    return f"{size / (1024 * 1024):.2f}".rstrip("0").rstrip(".")
+
+
+def _stored_name(content_hash: str) -> str:
+    return f"files/{content_hash[:2]}/{content_hash}"
 
 
 def _zone(name: str) -> ZoneInfo:
@@ -132,7 +195,12 @@ def _zone(name: str) -> ZoneInfo:
 
 
 def _convert(
-    course: BackupCourse, zone: ZoneInfo, config: ValidationConfig, name: str
+    course: BackupCourse,
+    zone: ZoneInfo,
+    config: ValidationConfig,
+    name: str,
+    stored: dict[str, bytes],
+    limits: Limits,
 ) -> ImportResult:
     notes = _Notes()
     protected = set(DEFAULT_PROTECTED) | set(config.protected_idnumbers)
@@ -155,6 +223,7 @@ def _convert(
         title = section.title
         entries: list[dict[str, Any]] = []
         bodies: dict[str, str] = {}
+        binaries: dict[str, bytes] = {}
         for cmid in section.sequence:
             activity = course.activities.get(cmid)
             if activity is None:
@@ -166,12 +235,16 @@ def _convert(
                 taken,
                 notes,
                 f"{place}, {_label(activity)}",
+                stored,
             )
             if made is None:
                 continue
-            entry, body = made
+            entry, body, binary = made
             entries.append(entry)
-            bodies[entry["body"]] = body
+            if body is not None:
+                bodies[entry["body"]] = body
+            if binary is not None:
+                binaries[binary[0]] = binary[1]
             kept[cmid] = entry["idnumber"]
             taken.add(entry["idnumber"])
         if not entries:
@@ -191,13 +264,14 @@ def _convert(
             )
         if not section.visible:
             notes.add("warning", place, messages.REPORT_HIDDEN)
-        staged.append(_Staged(section, title, entries, bodies))
+        staged.append(_Staged(section, title, entries, bodies, binaries))
 
     if not staged:
         raise ReverseRefused(messages.REVERSE_NOTHING.format(name=name))
 
     sections: list[dict[str, Any]] = []
     files: dict[str, str] = {}
+    binary_files: dict[str, bytes] = {}
     for item in staged:
         unlock = _unlock(
             item.section, kept, zone, f"section {item.section.number}", notes
@@ -211,6 +285,9 @@ def _convert(
             }
         )
         files.update(item.bodies)
+        binary_files.update(item.binaries)
+
+    _check_package_size(binary_files, limits, name)
 
     slug = re.sub(r"[^a-z0-9]+", "-", course.shortname.lower()).strip("-") or "course"
     notes.add("warning", "course", messages.REPORT_SLUG.format(slug=slug))
@@ -238,7 +315,7 @@ def _convert(
     }
     text = yaml.safe_dump(document, allow_unicode=True, sort_keys=False, width=1000)
     package = {"course.yaml": text, **files}
-    _validate(document, package, config, notes)
+    _validate(document, package, binary_files, config, notes)
     return ImportResult(
         package,
         ImportReport(
@@ -246,6 +323,7 @@ def _convert(
             sections=len(sections),
             activities=sum(len(item.entries) for item in staged),
         ),
+        binary_files,
     )
 
 
@@ -280,7 +358,8 @@ def _activity(
     taken: set[str],
     notes: _Notes,
     place: str,
-) -> tuple[dict[str, Any], str] | None:
+    stored: dict[str, bytes],
+) -> tuple[dict[str, Any], str | None, tuple[str, bytes] | None] | None:
     idnumber = activity.idnumber
     if idnumber in protected:
         notes.add(
@@ -314,6 +393,8 @@ def _activity(
             ),
         )
 
+    if activity.kind == "h5pactivity":
+        return _h5p_activity(activity, stored, notes, place)
     html = activity.html or ""
     if "@@PLUGINFILE@@" in html:
         notes.add("warning", place, messages.REPORT_MEDIA)
@@ -347,7 +428,80 @@ def _activity(
     _check_reading(
         body, activity.html or "", points if table_ok else None, place, notes
     )
-    return entry, body
+    return entry, body, None
+
+
+def _h5p_activity(
+    activity: BackupActivity,
+    stored: dict[str, bytes],
+    notes: _Notes,
+    place: str,
+) -> tuple[dict[str, Any], str | None, tuple[str, bytes] | None] | None:
+    """A practice item: an `h5p` entry that is never graded, and its file kept exactly as it is.
+
+    The file is kept only when the backup names it, its size is one an `.h5p` may have, the bytes
+    match the hash the backup lists, and it is a zip that holds `h5p.json`. The zip is only listed,
+    never unpacked, and nothing in it is read. The path in the package is made from the idnumber
+    (already checked against the B1 pattern), never from a name the backup holds."""
+    idnumber = str(activity.idnumber)
+    limit = f"{archive.MAX_H5P_BYTES / 2**20:g} MB"
+    listed = activity.h5p_file
+    if listed is None:
+        notes.add(
+            "not_imported", place, messages.REPORT_H5P_NO_FILE.format(idnumber=idnumber)
+        )
+        return None
+    if listed.size > archive.MAX_H5P_BYTES:
+        notes.add(
+            "not_imported",
+            place,
+            messages.REPORT_H5P_TOO_BIG.format(idnumber=idnumber, limit=limit),
+        )
+        return None
+    data = (
+        stored.get(_stored_name(listed.content_hash))
+        if _SHA1.fullmatch(listed.content_hash)
+        else None
+    )
+    if data is None:
+        notes.add(
+            "not_imported",
+            place,
+            messages.REPORT_H5P_MISSING.format(idnumber=idnumber, limit=limit),
+        )
+        return None
+    if (
+        len(data) != listed.size
+        or hashlib.sha1(data).hexdigest() != listed.content_hash
+    ):
+        notes.add(
+            "not_imported", place, messages.REPORT_H5P_HASH.format(idnumber=idnumber)
+        )
+        return None
+    if not _is_h5p_package(data):
+        notes.add(
+            "not_imported",
+            place,
+            messages.REPORT_H5P_NOT_PACKAGE.format(idnumber=idnumber),
+        )
+        return None
+    path = f"{H5P_FOLDER}/{idnumber}.h5p"
+    entry = {
+        "type": "h5p",
+        "idnumber": idnumber,
+        "title": activity.title or idnumber,
+        "graded": False,
+        "file": path,
+    }
+    return entry, None, (path, data)
+
+
+def _is_h5p_package(data: bytes) -> bool:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            return "h5p.json" in package.namelist()
+    except zipfile.BadZipFile:
+        return False
 
 
 def _check_reading(
@@ -550,11 +704,16 @@ def _place_of(
 class _Memory:
     """A package held in memory, for the shared validator (`PackageSource`)."""
 
-    def __init__(self, files: dict[str, str]) -> None:
+    def __init__(self, files: dict[str, str], binaries: dict[str, bytes]) -> None:
         self._files = files
+        self._binaries = binaries
 
     def file_state(self, rel: str) -> FileState:
-        return FileState.OK if rel in self._files else FileState.MISSING
+        return (
+            FileState.OK
+            if rel in self._files or rel in self._binaries
+            else FileState.MISSING
+        )
 
     def read_text(self, rel: str) -> str:
         if rel not in self._files:
@@ -565,10 +724,11 @@ class _Memory:
 def _validate(
     document: dict[str, Any],
     package: dict[str, str],
+    binaries: dict[str, bytes],
     config: ValidationConfig,
     notes: _Notes,
 ) -> None:
-    report = validate_package(_Memory(package), config=config)
+    report = validate_package(_Memory(package, binaries), config=config)
     issues = [*report.errors, *check_points_total(document)]
     for issue in issues:
         place = _place_of(document, issue.idnumber, tuple(issue.location or ()))

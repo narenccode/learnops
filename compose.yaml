@@ -86,6 +86,7 @@ services:
       # The lecture player (FR-X-02): its route exists only when this is true. Its media addresses come from
       # MEDIA_BASE_URL through the signer MEDIA_SIGNING names (only none is built).
       FEATURE_PLAYER: ${FEATURE_PLAYER:-false}
+      FEATURE_PLAYER_PROGRESS: ${FEATURE_PLAYER_PROGRESS:-false}
       PLAYER_ACTIVITY_HOSTS: ${PLAYER_ACTIVITY_HOSTS:-}
       MEDIA_SIGNING: ${MEDIA_SIGNING:-none}
       # hmac only: the key and query names of the player's expiring addresses, and how long they last.

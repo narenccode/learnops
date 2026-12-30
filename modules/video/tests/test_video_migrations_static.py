@@ -107,6 +107,9 @@ COLUMNS: dict[str, set[str]] = {
         "set_by_sub",
         "set_at",
     },
+    # Release 6, FR-X-13: docs/design/player.md section 5.
+    "watch": {"lesson", "iss", "sub", "segments", "position_s", "mode", "updated_at"},
+    "cue_response": {"lesson", "iss", "sub", "cue_ref", "result", "answered_at"},
 }
 
 # Design section 5: every state list, as (table, column) -> values.
@@ -272,8 +275,11 @@ def test_every_column_of_the_design_is_present_and_no_other(table: str) -> None:
     assert set(_column_types(_table_bodies()[table])) == COLUMNS[table]
 
 
-# The placement is keyed by the Moodle placement itself (player design section 5).
-@pytest.mark.parametrize("table", sorted(set(COLUMNS) - {"placement"}))
+# The progress tables are keyed by lesson and person, the placement by the Moodle placement itself
+# (player design section 5).
+@pytest.mark.parametrize(
+    "table", sorted(set(COLUMNS) - {"watch", "cue_response", "placement"})
+)
 def test_primary_key_is_a_generated_uuid(table: str) -> None:
     id_type = _column_types(_table_bodies()[table])["id"]
     assert (
