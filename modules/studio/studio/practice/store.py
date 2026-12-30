@@ -184,7 +184,17 @@ def save_answer(
     """Turn the model's answer into the card and mark the draft ready for review.
 
     The answer is checked against the draft's own kind and `max_items`; one that does not fit is refused
-    and the draft stays `drafting`. Returns the card."""
+    and the draft stays `drafting`. Returns the card.
+
+    The prompt, provider and model are the record of where the set came from, so one that says nothing is
+    refused here, in words, before the table's own check."""
+    for field, value in (
+        ("prompt_version", prompt_version),
+        ("provider", provider),
+        ("model", model),
+    ):
+        if not value.strip():
+            raise PracticeError(messages.PRACTICE_BAD_SOURCE.format(field=field))
     with connection.transaction():
         row = connection.execute(
             "SELECT kind, max_items, state FROM studio.practice_draft WHERE id = %s FOR UPDATE",

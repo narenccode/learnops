@@ -928,7 +928,8 @@ PYTHONPATH=libs python -m db_migrate up --check
 ```
 
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
-otherwise, and CI has no database yet.
+otherwise. CI's `database` job runs them against PostgreSQL 16 and fails if one is skipped, so a change to a
+migration is proved there; run them yourself against a throwaway database before you push.
 
 **Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0006_practice_draft`: it drops the
 table of practice drafts and nothing else (the drafts in it are lost; the `.h5p` files of approved items live in the package

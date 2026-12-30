@@ -197,6 +197,42 @@ def test_a_drafted_set_needs_its_card_and_where_it_came_from(
     raw_insert(world, state=state, card='[{"id": "i1"}]', **META)
 
 
+SOURCE_FIELDS = ["prompt_version", "provider", "model"]
+EMPTY_VALUES = ["", " ", "\t\n"]
+
+
+@pytest.mark.parametrize("field", SOURCE_FIELDS)
+@pytest.mark.parametrize("value", EMPTY_VALUES, ids=["empty", "space", "tab-newline"])
+def test_the_table_refuses_an_empty_or_blank_prompt_provider_or_model(
+    world: World, field: str, value: str
+) -> None:
+    """Review of #725: these three say which prompt, provider and model made a set, so a value that says
+    nothing is refused, drafted or not."""
+    with refused():
+        raw_insert(
+            world, state="ready", card='[{"id": "i1"}]', **{**META, field: value}
+        )
+    with refused():
+        raw_insert(
+            world, **{field: value}
+        )  # not drafted yet, but a value that is set must say something
+
+
+@pytest.mark.parametrize("field", SOURCE_FIELDS)
+@pytest.mark.parametrize("value", EMPTY_VALUES, ids=["empty", "space", "tab-newline"])
+def test_saving_an_answer_with_an_empty_source_is_refused_and_changes_nothing(
+    world: World, field: str, value: str
+) -> None:
+    draft_id = world.draft()
+    store.begin_drafting(world.db, draft_id)
+    with pytest.raises(tasks.PracticeError, match=field):
+        store.save_answer(world.db, draft_id, ANSWER, **{**META, field: value})
+    assert world.state(draft_id) == "drafting"
+    found = store.get_draft(world.db, draft_id)
+    assert found is not None and found.card == []
+    assert (found.prompt_version, found.provider, found.model) == (None, None, None)
+
+
 def test_a_review_names_the_reviewer_and_the_time_together_or_not_at_all(
     world: World,
 ) -> None:

@@ -766,6 +766,10 @@ PRACTICE_DRAFT_STATE = (
     "This draft is {state}, so it cannot be changed this way. It must be {needed}."
 )
 PRACTICE_BAD_ITEM_COUNT = "Ask for {low} to {high} items, not {value}."
+PRACTICE_BAD_SOURCE = (
+    "The {field} of the model call is empty, so the draft was not saved. Say which prompt, provider "
+    "and model made it."
+)
 PRACTICE_BAD_DAYS = "Keep drafts for 1 to 365 days, not {value}."
 PRACTICE_TOO_MANY = (
     "The model gave {count} {things}, but at most {limit} were asked for, so this draft was not "

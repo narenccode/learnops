@@ -19,10 +19,11 @@ CREATE TABLE studio.practice_draft (
     card               jsonb       NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(card) = 'array'),
     state              text        NOT NULL DEFAULT 'queued'
                                    CHECK (state IN ('queued', 'drafting', 'ready', 'kept', 'dropped', 'approved', 'failed')),
-    -- From the model call (B5), for the comparison with B8.6.
-    prompt_version     text,
-    provider           text,
-    model              text,
+    -- From the model call (B5), for the comparison with B8.6. They say which prompt, provider and model
+    -- made a set, so a value that is set must hold something other than white space.
+    prompt_version     text        CHECK (prompt_version ~ '\S'),
+    provider           text        CHECK (provider ~ '\S'),
+    model              text        CHECK (model ~ '\S'),
     -- The requester and the reviewer as LTI knows them: a `sub` means nothing without its issuer.
     -- No name, no email.
     requested_by_iss   text        NOT NULL CHECK (requested_by_iss <> ''),
