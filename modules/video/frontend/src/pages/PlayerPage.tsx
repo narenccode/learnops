@@ -62,7 +62,8 @@ export function PlayerPage({ id }: { id: string }) {
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
  * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
 function Player({ id, data: first, course }: { id: string; data: PlayerData; course: string }) {
-  const { data, next, ready, take, drop } = useRenewal(id, first);
+  const renewal = useRenewal(id, first);
+  const { data, next, ready, take, drop } = renewal;
   // Where playback was when new addresses were taken, to carry on from there.
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -175,6 +176,8 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
   const lost = (role: string) => {
+    // An expired address fails to load. Keep the video and its place; the page says what to do.
+    if (renewal.isExpired()) return;
     // Losing the sound track changes the source, so everything stops and is started again.
     if (role !== "camera") {
       hold(false);
@@ -193,6 +196,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     <>
       <h2 id="player-title">{data.title}</h2>
       {!data.approved && <p className="player-draft">{strings.playerDraft}</p>}
+      {renewal.lost && <p role="alert">{strings.playerExpired}</p>}
       {failed.includes("camera") && <p role="alert">{strings.playerNoCamera}</p>}
       {failed.includes("screen") && <p role="alert">{strings.playerNoSlides}</p>}
       {shown.length === 0 && <p role="alert">{strings.playerNoVideo}</p>}

@@ -14,6 +14,17 @@ export function useRenewal(id: string, first: PlayerData) {
   const [next, setNext] = useState<PlayerData | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ready = useRef(new Set<string>());
+  // Whether new addresses were asked for, and the addresses whose time has run out.
+  const [asked, setAsked] = useState(false);
+  const [expired, setExpired] = useState<string | null>(null);
+  const until = data.urls_expire_at;
+  const isExpired = () => !!until && Date.now() >= Date.parse(until);
+
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setExpired(until), Date.parse(until) - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [until]);
 
   useEffect(() => {
     if (!data.urls_expire_at || next !== null) return;
@@ -21,6 +32,7 @@ export function useRenewal(id: string, first: PlayerData) {
     const left = Date.parse(data.urls_expire_at) - Date.now() - EARLY_MS;
     const delay = attempt > 0 ? RETRY_MS : Math.max(left, SOONEST_MS);
     const timer = window.setTimeout(() => {
+      setAsked(true);
       getJson<PlayerData>(`lessons/${id}/player`)
         .then((found) => {
           if (!live) return;
@@ -39,12 +51,16 @@ export function useRenewal(id: string, first: PlayerData) {
     data,
     next,
     ready,
+    /** The addresses have run out and no new ones have arrived; it keeps asking. */
+    lost: asked && !!until && expired === until,
+    isExpired,
     /** The new addresses are loaded: use them. */
     take: () => {
       if (next === null) return;
       setData(next);
       setNext(null);
       setAttempt(0);
+      setAsked(false);
     },
     /** A new address did not load: keep the old ones and ask again. */
     drop: () => {

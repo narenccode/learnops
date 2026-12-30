@@ -4797,3 +4797,4 @@ Demo step: none yet. Bloom level: Apply.
 | The proxy's check accepts a signed address and refuses others; the route is absent unless `hmac` is on | FR-X-11, B6.4 | `modules/video/tests/player/test_media_auth.py` |
 | The player route says when addresses expire; the lifetime is a setting | FR-X-11 | same file |
 | New addresses are loaded aside and swapped in at the same time; a failed one changes nothing | FR-X-11 | `modules/video/frontend/src/pages/player-renew.test.tsx` |
+| Renewal failing past expiry shows what to do, keeps the place and recovers (design 10) | FR-X-11, UI-05 | same file |
