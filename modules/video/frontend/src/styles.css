@@ -261,6 +261,31 @@ p.summary {
   }
 }
 
+/* The thumbnail strip scrolls sideways, so a phone never scrolls the whole page (FR-X-06). */
+.player-slides {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.player-slides img {
+  display: block;
+  width: 8rem;
+}
+
+.player-slides button[aria-current="true"],
+.player-chapters button[aria-current="true"] {
+  border: 3px solid #14213d;
+  font-weight: 700;
+}
+
+.player-chapters {
+  list-style: none;
+  padding: 0;
+}
+
 /* The transcript scrolls inside its own box, so the video stays in view (FR-X-15). */
 .player-transcript ol {
   position: relative;

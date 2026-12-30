@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
 import { languageName, needsCors, showCaptions } from "../player/captions";
+import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
+import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { Transcript } from "../player/Transcript";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
@@ -57,13 +59,17 @@ export function PlayerPage({ id }: { id: string }) {
 }
 
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
- * the master: it has the sound and gives the time. Drift correction and speed come next (FR-X-04, 05). */
+ * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
 function Player({ id, data, course }: { id: string; data: PlayerData; course: string }) {
   const stage = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Mode | null>(null);
   const [failed, setFailed] = useState<readonly string[]>([]);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  // True while both are paused because one is waiting for data; `playing` stays the viewer's wish.
+  const holding = useRef(false);
+  const [buffering, setBuffering] = useState(false);
   const [captions, setCaptions] = useState(""); // the language shown; "" is off
   const tracks = data.captions ?? [];
 
@@ -84,6 +90,24 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
       ? (picked ?? rememberedMode(course))
       : "slides";
 
+  useEffect(() => {
+    if (!dual || !playing) return;
+    const align = () => {
+      const [master, follower] = stage.current?.querySelectorAll("video") ?? [];
+      if (!master || !follower || holding.current || follower.seeking || follower.ended) return;
+      const { rate, time } = correction(master.currentTime, follower.currentTime, speed);
+      follower.playbackRate = rate;
+      if (time !== undefined) follower.currentTime = time;
+    };
+    const timer = window.setInterval(align, CHECK_MS);
+    // A hidden tab may run timers slowly, so the two are aligned again when it is shown.
+    document.addEventListener("visibilitychange", align);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", align);
+    };
+  }, [dual, playing, speed]);
+
   const videos = () => [...(stage.current?.querySelectorAll("video") ?? [])];
   const pauseAll = () => videos().forEach((v) => v.pause());
   const playAll = () =>
@@ -91,6 +115,25 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
       // A refused start (the browser's autoplay rules) leaves the button on "Play" to press again.
       void v.play().catch(() => setPlaying(false));
     });
+  const hold = (waiting: boolean) => {
+    holding.current = waiting;
+    setBuffering(waiting);
+  };
+  const waitForData = () => {
+    if (!dual || !playing || holding.current) return;
+    hold(true);
+    pauseAll();
+  };
+  const goOn = () => {
+    // 3 is HAVE_FUTURE_DATA: enough to play on.
+    if (!holding.current || !videos().every((v) => v.readyState >= 3)) return;
+    hold(false);
+    playAll();
+  };
+  const changeSpeed = (next: number) => {
+    setSpeed(next);
+    videos().forEach((v) => (v.playbackRate = next));
+  };
   const seek = (seconds: number) => {
     videos().forEach((v) => (v.currentTime = seconds));
     setNow(seconds);
@@ -102,8 +145,14 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
   const lost = (role: string) => {
     // Losing the sound track changes the source, so everything stops and is started again.
     if (role !== "camera") {
+      hold(false);
       pauseAll();
       setPlaying(false);
+    } else if (holding.current) {
+      // The wait was for the camera: the slides go on without it.
+      hold(false);
+      const master = videos()[0];
+      void master?.play().catch(() => setPlaying(false));
     }
     setFailed((roles) => [...roles, role]);
   };
@@ -141,9 +190,12 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
             onLoadedMetadata={(e) => {
               e.currentTarget.currentTime = now;
               showCaptions(e.currentTarget, i === 0 ? captions : "");
+              e.currentTarget.playbackRate = speed;
             }}
+            onWaiting={waitForData}
+            onCanPlay={goOn}
             onPlay={i === 0 ? () => setPlaying(true) : undefined}
-            onPause={i === 0 ? () => setPlaying(false) : undefined}
+            onPause={i === 0 ? () => !holding.current && setPlaying(false) : undefined}
             onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
             onEnded={i === 0 ? pauseAll : undefined}
           >
@@ -160,11 +212,13 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
           </video>
         ))}
       </div>
+      {buffering && <p role="status">{strings.playerBuffering}</p>}
       {shown.length > 0 && (
         <div className="player-controls">
           <button
             type="button"
             onClick={() => {
+              hold(false);
               if (playing) pauseAll();
               else playAll();
               setPlaying(!playing);
@@ -174,6 +228,7 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
           </button>
           <input
             type="range"
+            list="player-chapter-marks"
             aria-label={strings.playerSeek}
             aria-valuetext={clock(now)}
             min={0}
@@ -183,6 +238,21 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
             onChange={(e) => seek(Number(e.target.value))}
           />
           <span>{fill(strings.playerTime, { now: clock(now), all: clock(data.duration_s) })}</span>
+          <datalist id="player-chapter-marks">
+            {(data.chapters ?? []).map((c) => (
+              <option key={c.start} value={c.start} />
+            ))}
+          </datalist>
+          <label>
+            {strings.playerSpeed}{" "}
+            <select value={speed} onChange={(e) => changeSpeed(Number(e.target.value))}>
+              {SPEEDS.map((s) => (
+                <option key={s} value={s}>
+                  {fill(strings.playerRate, { speed: String(s) })}
+                </option>
+              ))}
+            </select>
+          </label>
           {tracks.length > 0 && (
             <label>
               {strings.playerCaptions}{" "}
@@ -203,6 +273,12 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
             </label>
           )}
         </div>
+      )}
+      {shown.length > 0 && (
+        <>
+          <SlideStrip slides={data.slides ?? []} now={now} seek={seek} />
+          <ChapterList chapters={data.chapters ?? []} now={now} seek={seek} />
+        </>
       )}
       {shown.length > 0 && <Transcript id={id} now={now} seek={seek} />}
     </>
