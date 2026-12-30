@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
+    from video.player.progress import ProgressParts
     from video.player.routes import PlayerParts
     from video.review.routes import Review
     from video.status.repository import Lessons
@@ -138,6 +139,23 @@ def _player_on(env: Mapping[str, str]) -> bool:
     return env.get("FEATURE_PLAYER", "").strip().lower() == "true"
 
 
+def _progress_on(env: Mapping[str, str]) -> bool:
+    return _player_on(env) and env.get("FEATURE_PLAYER_PROGRESS", "") == "true"
+
+
+def _progress_parts(env: Mapping[str, str]) -> "ProgressParts":
+    import psycopg
+
+    from video.player.progress import PostgresProgress, ProgressParts
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return ProgressParts(
+        PostgresProgress(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        )
+    )
+
+
 def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
     import psycopg
 
@@ -176,6 +194,7 @@ def create_app(
     review: "Review | None" = None,
     checkpoints: "Checkpoints | None" = None,
     player: "PlayerParts | None" = None,
+    progress: "ProgressParts | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
     """`status`, `uploads`, `form`, `review`, `checkpoints`, `player` and `upload_limits` are for tests; the service builds them from the environment."""
@@ -267,6 +286,13 @@ def create_app(
             from video.player.routes import add_player_routes
 
             add_player_routes(app, parts[0], player)
+        # Watch progress is personal data: its own switch, on top of the player's (FR-X-13).
+        if progress is None and _progress_on(os.environ):
+            progress = _progress_parts(os.environ)
+        if progress is not None:
+            from video.player.progress import add_progress_routes
+
+            add_progress_routes(app, parts[0], progress, base_url=parts[2])
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

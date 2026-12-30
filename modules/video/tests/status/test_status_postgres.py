@@ -8,7 +8,9 @@ from typing import Any
 import pytest
 
 from gateway_session import Principal
+from video.player.progress import PostgresProgress, Progress
 from video.player.repository import PostgresPlayer
+from video.progress.cli import PostgresRepository as ProgressRows
 from video.status.repository import PostgresLessons
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -263,3 +265,23 @@ def test_the_player_reads_only_the_sessions_course_and_no_removed_lesson(
     assert player.find(OTHER, lesson) is None
     db.execute("UPDATE video.lesson SET removed_at = now()")
     assert player.find(MENTOR, lesson) is None
+
+
+def test_progress_is_each_persons_own_and_can_be_removed(db: Any) -> None:
+    """FR-X-13, SEC-02."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    assert store.read(OTHER, lesson) is None
+    assert store.save(OTHER, lesson, Progress()) is None
+    assert store.read(MENTOR, lesson) == Progress()
+    store.save(MENTOR, lesson, Progress(segments=[(0, 10)], mode="pip"))
+    saved = store.save(MENTOR, lesson, Progress(segments=[(5, 20)], position_s=20))
+    assert saved == Progress(segments=[(0, 20)], position_s=20, mode="pip")
+    assert store.read(MENTOR, lesson) == saved
+    rows = ProgressRows(db)
+    assert rows.find(None, "nobody").watched == 0
+    assert rows.find("courses/intro/01-basics/01-welcome", None).watched == 1
+    assert rows.remove(None, MENTOR.sub).watched == 1
+    assert store.read(MENTOR, lesson) == Progress()

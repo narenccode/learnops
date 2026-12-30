@@ -72,3 +72,4 @@ The guide answered these on 2026-11-19 and confirmed them, with two amendments, 
    removes the speaker from the current tree, is recorded, and Git history is not rewritten.
 4. **Processing services:** only the lab endpoint inside the lab; no hosted service; what it keeps is
    recorded (not yet) and deleted after the run.
+| Video pipeline (M4), watch progress and cue answers (FR-X-13, off unless `FEATURE_PLAYER_PROGRESS=true`) | Per person and lesson: watched time ranges, last position, layout and cue answers, keyed by LTI `sub` and issuer | Tool database, `video.watch` and `video.cue_response` | No third party | **Not yet chosen**: the owner and peer choose it and post it on issue #112 before this is turned on. Today: until `python -m video.progress remove`, or the lesson is purged | Resume where one stopped; completion later (FR-X-13) |

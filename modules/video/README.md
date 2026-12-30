@@ -398,6 +398,22 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   there is no speed control, captions, chapters or thumbnails yet.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
+## Watch progress (FR-X-13, part; Release 6)
+
+With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
+signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
+Migration `0007` adds the tables.
+
+Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
+
+```
+python -m video.progress remove --lesson courses/<course>/<module>/<lesson> --dry-run
+python -m video.progress remove --sub <LTI sub>
+```
+
+**A deletion cannot be undone except from a database backup.** A removed lesson's rows are deleted when it is purged,
+30 days after removal.
+
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
 With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):

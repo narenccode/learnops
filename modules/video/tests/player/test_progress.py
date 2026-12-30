@@ -1,0 +1,107 @@
+"""FR-X-13 (part): watched time ranges, its routes and the removal command. Made-up ids only."""
+
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gateway_session import SESSION_COOKIE, Principal
+from lti.gateway.csrf import CSRF_HEADER, csrf_token
+from video.config import Settings
+from video.player.progress import Progress, ProgressParts, merge
+from video.web import create_app
+
+BASE = "https://gateway.invalid"
+LESSON = "11111111-1111-1111-1111-111111111111"
+COOKIE = "made-up-cookie"
+
+
+def test_ranges_are_joined_and_put_in_order() -> None:
+    assert merge([(10, 20), (0, 5)], [(5, 8), (18, 30), (40, 40)]) == [
+        (0, 8),
+        (10, 30),
+    ]
+
+
+class Sessions:
+    def __init__(self, role: str) -> None:
+        self.who = Principal("https://moodle.invalid", "7", role, "42", None)
+
+    def session(self, cookie: str) -> Principal:
+        return self.who
+
+
+class Store:
+    def __init__(self) -> None:
+        self.saved: list[tuple[str, Progress]] = []
+
+    def read(self, who: Principal, lesson_id: str) -> Progress | None:
+        if lesson_id != LESSON:
+            return None
+        return self.saved[-1][1] if self.saved else Progress()
+
+    def save(self, who: Principal, lesson_id: str, sent: Progress) -> Progress | None:
+        if lesson_id != LESSON:
+            return None
+        self.saved.append((who.sub, sent))
+        return sent
+
+
+def client(store: Store, role: str = "mentor") -> TestClient:
+    app = create_app(
+        Settings.from_env({}),
+        status=(Sessions(role), object(), BASE),  # type: ignore[arg-type]
+        progress=ProgressParts(store),
+    )
+    made = TestClient(app, base_url="https://testserver")
+    made.cookies.set(SESSION_COOKIE, COOKIE)
+    return made
+
+
+def put(api: TestClient, body: Any, lesson: str = LESSON, csrf: bool = True) -> Any:
+    headers = {"Origin": BASE, CSRF_HEADER: csrf_token(COOKIE)} if csrf else {}
+    return api.put(f"/lessons/{lesson}/progress", json=body, headers=headers)
+
+
+BODY = {"segments": [[0, 15.5]], "position_s": 15.5, "mode": "pip"}
+
+
+def test_a_person_saves_and_reads_their_own_progress() -> None:
+    store = Store()
+    api = client(store)
+    assert put(api, BODY).status_code == 200
+    answer = api.get(f"/lessons/{LESSON}/progress")
+    assert answer.json() == BODY and answer.headers["cache-control"] == "no-store"
+    assert [sub for sub, _ in store.saved] == ["7"]
+
+
+def test_a_learner_and_a_foreign_page_are_refused() -> None:
+    store = Store()
+    assert put(client(store, "learner"), BODY).status_code == 403
+    assert put(client(store), BODY, csrf=False).status_code == 403
+    assert store.saved == []
+
+
+@pytest.mark.parametrize("lesson", ["nope", "22222222-2222-2222-2222-222222222222"])
+def test_an_unknown_lesson_is_not_found(lesson: str) -> None:
+    assert put(client(Store()), BODY, lesson).status_code == 404
+    assert client(Store()).get(f"/lessons/{lesson}/progress").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"segments": [[5, 1]]},
+        {"segments": [[-1, 1]]},
+        {"segments": [[0, 1e9]]},
+        {"segments": [[0]]},
+        {"segments": [[0, 1]] * 2001},
+        {"position_s": -1},
+        {"mode": "sideways"},
+        {"extra": 1},
+    ],
+)
+def test_a_bad_body_is_refused(changes: dict[str, Any]) -> None:
+    store = Store()
+    assert put(client(store), {**BODY, **changes}).status_code == 422
+    assert store.saved == []
