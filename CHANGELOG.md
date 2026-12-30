@@ -54,6 +54,9 @@ First release of this module: apply the migrations in `modules/video/migrations`
 - Import of a Moodle backup runs in the worker through a queue, with `POST /api/imports` answering 202 and a page that polls.
 - Studio runs on the lab tools server behind the gateway. `/app` without the slash redirects to a relative `app/`, so a
   path prefix and https are kept (#590: deployed on the lab on 28 December; the temporary nginx line was removed).
+- The harness's restore result for the deployed build was recorded with `studio record-restore` in the deployed database
+  (29 December). The adoption test of `r2-rc1` passed for every step that was run; the parts that were not run are listed
+  in `docs/releases/r2.md`.
 
 ### Known limitations
 
