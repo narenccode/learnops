@@ -382,7 +382,7 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 
 | Variable | Used for | Default |
 |---|---|---|
-| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run: 4 min 55 s for Video's part; `docs/releases/r5.md`) |
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run, Video's part alone: 4 min 55 s, a partial result; `docs/releases/r5.md`) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
 Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
