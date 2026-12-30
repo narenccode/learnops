@@ -4702,3 +4702,12 @@ step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored un
 | A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
 | Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
 | Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
