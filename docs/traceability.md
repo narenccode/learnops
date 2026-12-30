@@ -4607,3 +4607,12 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | The zip holds only approved chapters and the fragment; an edited, dropped or stale chapter leaves it; the same chapters give the same bytes; titles are the ones now in `chapters.json` | design 15.5, C-09, B7 | the download tests in `test_checkpoint_service_postgres.py` (live) |
 | Nothing approved is refused in words (409); another course's mentor gets not found | UI-05, EXT-07 | the same file |
 | The route is a read (no CSRF header), sent as a `no-store` attachment; a learner, no session and a bad lesson id are refused before the service; a refusal keeps its status and message | SEC-09, EXT-07 | the download tests in `test_checkpoint_routes.py` |
+
+## FR-V-14 checkpoint draft route (part), Release 5
+
+`POST /lessons/{id}/checkpoints/draft` in `modules/video/video/checkpoints/routes.py` and `PostgresCheckpoints.draft` in `service.py`: queues the drafting job with `queue_drafting`; no model call in the request (design 15.2, 15.5).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The route passes the chapter or none, needs the CSRF header, refuses a learner and a bad body (422), keeps a refusal's status and words, and is not cached | SEC-09, EXT-07, UI-05 | `test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached`, `test_a_bad_draft_body_is_422_and_nothing_runs`, `test_a_refused_draft_keeps_its_status_and_words` |
+| Pressing twice gives one job; one chapter is its own job; a lesson not approved queues nothing; another course's lesson is not found | OPS-10, C-09 | `test_draft_queues_one_job_and_pressing_twice_returns_the_same`, `test_draft_of_one_chapter_is_its_own_job`, `test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing`, `test_draft_for_a_lesson_of_another_course_is_not_found` |
