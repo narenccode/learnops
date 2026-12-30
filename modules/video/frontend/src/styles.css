@@ -304,3 +304,34 @@ p.summary {
   border: 3px solid #14213d;
   font-weight: 700;
 }
+
+/* A cue covers the teaching pane until it is done (FR-X-12). */
+.player-screen {
+  position: relative;
+}
+
+.player-screen[data-cue="open"] {
+  min-height: 20rem;
+}
+
+.player-cue {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: auto;
+  padding: 1rem;
+  background: #ffffff;
+}
+
+.player-cue label {
+  display: block;
+}
+
+.player-cue img {
+  max-width: 100%;
+}
+
+.player-cue iframe {
+  width: 100%;
+  min-height: 14rem;
+}

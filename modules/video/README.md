@@ -405,6 +405,13 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   searched. It is not shown when the lesson has no usable transcript.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
+## Activities during the lecture (FR-X-12, part; Release 6)
+
+The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player
+(`GET /lessons/{id}/activities/{ref}`); nothing is graded or stored. A picture is shown; a `url` cue is framed only
+from a host listed in `PLAYER_ACTIVITY_HOSTS`; any other activity links to the course in Moodle. A required quiz
+must be answered to go on, though seeking past it is possible.
+
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
 With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):

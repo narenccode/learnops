@@ -81,6 +81,7 @@ export interface PlayerData {
   approved: boolean;
   poster: string | null;
   tracks: PlayerTrack[];
+  cues?: PlayerCue[];
   chapters?: PlayerChapter[];
   slides?: PlayerSlide[];
   captions?: PlayerCaption[];
@@ -108,3 +109,22 @@ export interface TranscriptSegment {
   end: number;
   text: string;
 }
+
+export interface PlayerCue {
+  t: number;
+  type: string;
+  ref: string;
+  label: string;
+  required: boolean;
+  url?: string | null;
+}
+
+export interface QuizQuestion {
+  question: string;
+  correct_answer: string;
+  distractors: string[];
+  explanation: string;
+}
+
+export type CueActivity =
+  { kind: "quiz"; questions: QuizQuestion[] } | { kind: "moodle"; url: string };

@@ -143,6 +143,7 @@ def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
 
     from media_paths.signing import create_media_signer
     from media_storage.config import StorageSettings, create_store
+    from video.player.core import activity_hosts
     from video.player.repository import PostgresPlayer
     from video.player.routes import PlayerParts
 
@@ -153,6 +154,7 @@ def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
         ),
         lambda: create_store(StorageSettings.from_env(env)),
         lambda: create_media_signer(env),
+        activity_hosts(env),
     )
 
 
