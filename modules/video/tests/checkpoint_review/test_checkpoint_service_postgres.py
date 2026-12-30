@@ -455,3 +455,78 @@ def test_an_edit_that_drops_a_draft_row_also_reconciles_the_file(
     service(db, store).edit(MENTOR, lesson, 1, [])
     assert states(db)[1] == "dropped"
     assert store.read_bytes(f"{FOLDER}/cues.json") == b"[]"
+
+
+def _zip_names(data: bytes) -> list[str]:
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return sorted(archive.namelist())
+
+
+def test_the_download_holds_only_approved_chapters_and_the_fragment(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    names = _zip_names(service(db, store).download(MENTOR, lesson))
+    assert len([n for n in names if n.endswith(".h5p")]) == 1
+    assert any(n.endswith(".yaml") for n in names)
+    # The files are named by the activity's idnumber, which ends in the chapter number.
+    assert [n for n in names if n.endswith(".h5p")][0].endswith("-01.h5p")
+
+
+def test_the_download_uses_the_chapter_title_as_it_is_now(
+    db: Any, store: LocalStore
+) -> None:
+    import io
+    import zipfile
+
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    data = service(db, store).download(MENTOR, lesson)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        fragment = next(n for n in archive.namelist() if n.endswith(".yaml"))
+        text = archive.read(fragment).decode("utf-8")
+    assert "Check: Setup" in text and "Old title" not in text
+
+
+def test_the_same_approved_chapters_give_the_same_zip(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    first = service(db, store).download(MENTOR, lesson)
+    assert service(db, store).download(MENTOR, lesson) == first
+
+
+def test_the_download_is_refused_when_nothing_is_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(MENTOR, lesson)
+    assert refused.value.status == 409 and refused.value.code == "nothing_approved"
+    assert WORDS not in str(refused.value)
+
+
+def test_a_stale_or_edited_chapter_leaves_the_download(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    service(db, store).edit(MENTOR, lesson, 1, [{**QUESTION, "question": "New?"}])
+    names = _zip_names(service(db, store).download(MENTOR, lesson))
+    assert len([n for n in names if n.endswith(".h5p")]) == 1  # chapter 2 only
+    service(db, store).edit(MENTOR, lesson, 2, [])
+    with pytest.raises(Refusal):
+        service(db, store).download(MENTOR, lesson)
+
+
+def test_another_courses_mentor_cannot_download(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(OTHER_COURSE, lesson)
+    assert refused.value.status == 404

@@ -19,7 +19,8 @@ from audit_log import AuditEntry, record
 from gateway_session import Principal
 from media_storage.base import MediaStore, NotFoundError, StorageError
 
-from video.checkpoints import cues, questions
+import h5p
+from video.checkpoints import cues, download, questions
 from video.checkpoints import review_messages as messages
 from video.review.routes import Refusal
 
@@ -75,6 +76,16 @@ def _card(row: _Row) -> dict[str, Any]:
         "state": row.state,
         "questions": row.questions,
     }
+
+
+def _question(stored: dict[str, Any]) -> h5p.Question:
+    """A saved question (the model's form) as the H5P writer takes it."""
+    return h5p.Question(
+        text=stored["question"],
+        correct=stored["correct_answer"],
+        distractors=tuple(stored["distractors"]),
+        explanation=stored.get("explanation", ""),
+    )
 
 
 @dataclass(frozen=True)
@@ -223,6 +234,38 @@ class PostgresCheckpoints:
                 except Exception:  # noqa: BLE001 - the original error is the one to report
                     pass
             raise
+
+    def download(self, who: Principal, lesson_id: str) -> bytes:
+        """The zip of the `.h5p` files and the `course.yaml` fragment of the approved chapters. Built
+        now, never kept (B7 rule R5), so a draft, a dropped or a stale chapter is never in it. The
+        titles are the ones in `chapters.json` now, as for the cues."""
+        with self._connect() as db:
+            lesson = self._lesson(db, who, lesson_id)
+            approved = [
+                r for r in _current(self._rows(db, lesson)) if r.state == "approved"
+            ]
+        if not approved:
+            raise Refusal(409, "nothing_approved", messages.NOTHING_APPROVED)
+        try:
+            titles = self._titles(lesson)
+            return download.build_download(
+                [
+                    download.ApprovedQuestions(
+                        number=r.chapter,
+                        title=titles.get(r.chapter, r.title),
+                        idnumber=r.idnumber,
+                        questions=tuple(_question(q) for q in r.questions),
+                    )
+                    for r in approved
+                ]
+            )
+        except download.DownloadError as error:
+            raise Refusal(
+                409, "download", messages.DOWNLOAD_FAILED.format(detail=error)
+            ) from None
+        except (StorageError, ValueError, KeyError, TypeError):
+            # A file that cannot be read or is not in the expected form: its text is not shown.
+            raise Refusal(500, "storage", messages.STORAGE) from None
 
     def _lock(self, db: Any, lesson: _Lesson) -> None:
         """Serialise approvals and edits of one lesson, and check it is still approved."""
