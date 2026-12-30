@@ -59,8 +59,8 @@ def _clone_chain(rules: Sequence[list[str]]) -> tuple[list[list[str]], bool]:
     """
     permits: list[list[str]] = []
     dropped_sources: set[str | None] = set()
-    for words in (w for w in rules if w[1] == CHAIN and "-j" in w):
-        target = words.index("-j")
+    for words in (w for w in rules if w[1] == CHAIN and ("-j" in w or "-g" in w)):
+        target = words.index("-j" if "-j" in words else "-g")
         if _is_drop(words):
             matches = words[2:target]
             if not matches:
@@ -83,8 +83,19 @@ def _is_https_to_one_address(words: Sequence[str]) -> bool:
     )
 
 
-def check_rules(text: str, addresses: Sequence[str]) -> Iterator[tuple[str, bool]]:
-    """`text` is `iptables -S`; `addresses` are the approved git hosts' configured addresses."""
+def _network(text: str | None) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+    try:
+        return ipaddress.ip_network(text) if text else None
+    except ValueError:
+        return None
+
+
+def check_rules(
+    text: str, addresses: Sequence[str], subnets: Sequence[str]
+) -> Iterator[tuple[str, bool]]:
+    """`text` is `iptables -S`; `addresses` are the approved git hosts' configured addresses and
+    `subnets` the clone network's own ranges, as Docker reports them.
+    """
     rules = [line.split() for line in text.splitlines() if line.startswith("-A ")]
     permits, drops_the_rest = _clone_chain(rules)
     accepted = [w for w in rules if _value(w, "-j") == "ACCEPT"] + [
@@ -97,14 +108,24 @@ def check_rules(text: str, addresses: Sequence[str]) -> Iterator[tuple[str, bool
     )
     wanted = {ipaddress.ip_network(a) for a in addresses}
     only_https = all(_is_https_to_one_address(w) for w in permits)
-    try:
-        allowed = {
-            ipaddress.ip_network(_value(w, "-d") or "0.0.0.0/0") for w in permits
-        }
-    except ValueError:
-        allowed = set()
+    allowed = {_network(_value(w, "-d")) for w in permits}
     yield (
         "the firewall allows TCP port 443 to the approved addresses and nothing else",
         bool(wanted) and only_https and allowed == wanted,
     )
-    yield (f"{CHAIN} drops what it does not allow", drops_the_rest)
+    sources = {_network(s) for s in subnets} - {None}
+    yield (
+        "every allow rule takes traffic from the clone network's own range only",
+        bool(sources)
+        and bool(permits)
+        and all(
+            "!" not in w and _network(_value(w, "-s", "--source")) in sources
+            for w in permits
+        ),
+    )
+    # Forwarded traffic must meet this chain before any other rule can accept it.
+    forwarded = [w for w in rules if w[1] == "FORWARD"]
+    yield (
+        f"forwarded traffic goes to {CHAIN} first, which drops what it does not allow",
+        drops_the_rest and bool(forwarded) and forwarded[0][2:] == ["-j", CHAIN],
+    )

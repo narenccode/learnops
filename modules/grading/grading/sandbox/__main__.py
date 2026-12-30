@@ -116,7 +116,8 @@ def _checks(
     images = check.listed_images(Path(env["GRADING_SANDBOX_IMAGE_DIGESTS"].strip()))
     network = env.get("GRADING_SANDBOX_CLONE_NETWORK", "").strip()
     passed = True
-    for what, ok in check.run_checks(client, images, network or "grading-clone"):
+    network = network or "grading-clone"
+    for what, ok in check.run_checks(client, images, network):
         line = messages.SANDBOX_PASS if ok else messages.SANDBOX_FAIL
         say(line.format(what=what))
         passed = passed and ok
@@ -136,7 +137,8 @@ def _checks(
     except (OSError, ValueError):
         say(messages.SANDBOX_NO_RULES)
         return 2
-    for what, ok in firewall.check_rules(text, addresses):
+    subnets = check.clone_subnets(client, network)
+    for what, ok in firewall.check_rules(text, addresses, subnets):
         line = messages.SANDBOX_PASS if ok else messages.SANDBOX_FAIL
         say(line.format(what=what))
         passed = passed and ok

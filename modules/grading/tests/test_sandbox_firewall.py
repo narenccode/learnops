@@ -6,13 +6,23 @@ import pytest
 
 from grading.sandbox.firewall import check_rules
 
-ALLOW = "-A DOCKER-USER -d 192.0.2.7/32 -p tcp -m tcp --dport 443 -j ACCEPT\n"
+CLONE = "198.51.100.0/24"  # the clone network's range
+JUMP = "-A FORWARD -j DOCKER-USER\n"
+ALLOW = (
+    f"-A DOCKER-USER -s {CLONE} -d 192.0.2.7/32 -p tcp -m tcp --dport 443 -j ACCEPT\n"
+)
 DROP = "-A DOCKER-USER -j DROP\n"
 GOOD = "-P FORWARD DROP\n" + ALLOW + DROP
 
 
-def _failed(text: str, addresses: tuple[str, ...] = ("192.0.2.7",)) -> list[int]:
-    return [i for i, (_, ok) in enumerate(check_rules(text, addresses)) if not ok]
+def _failed(
+    text: str,
+    addresses: tuple[str, ...] = ("192.0.2.7",),
+    jump: str = JUMP,
+    subnets: tuple[str, ...] = (CLONE,),
+) -> list[int]:
+    found = check_rules(jump + text, addresses, subnets)
+    return [i for i, (_, ok) in enumerate(found) if not ok]
 
 
 def test_the_expected_rules_pass() -> None:
@@ -43,15 +53,15 @@ def test_an_outbound_dns_rule_fails(rule: str) -> None:
     ],
 )
 def test_allowed_addresses_must_be_the_configured_ones(rules: str) -> None:
-    assert _failed(rules) == [1]
+    assert 1 in _failed(rules)
 
 
 def test_a_missing_final_drop_and_empty_input_fail() -> None:
-    assert _failed(ALLOW) == [2]
-    assert _failed("") == [0, 1, 2]
+    assert _failed(ALLOW) == [3]
+    assert _failed("", jump="") == [0, 1, 2, 3]
 
 
-SOURCE = "-s 198.51.100.0/24"
+SOURCE = f"-s {CLONE}"
 REPLIES = "-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN\n"
 ALLOW_RETURN = (
     f"-A DOCKER-USER {SOURCE} -d 192.0.2.7/32 -p tcp -m tcp --dport 443 -j RETURN\n"
@@ -77,4 +87,36 @@ def test_the_shape_used_on_the_sandbox_host_passes() -> None:
     ],
 )
 def test_rules_that_do_not_enforce_the_allow_list_fail(rules: str) -> None:
-    assert _failed(rules) == [1]
+    assert 1 in _failed(rules)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "-s 203.0.113.0/24 ",
+        "-s 0.0.0.0/0 ",
+        "-s 198.51.0.0/16 ",
+        "! -s 198.51.100.0/24 ",
+    ],
+    ids=["missing", "another network", "any", "too broad", "negated"],
+)
+def test_the_allow_rule_must_come_from_the_clone_network(source: str) -> None:
+    rule = ALLOW.replace(f"-s {CLONE} ", source)
+    assert 2 in _failed(rule + DROP)
+
+
+def test_an_unknown_clone_range_fails() -> None:
+    assert _failed(ALLOW + DROP, subnets=()) == [2]
+
+
+@pytest.mark.parametrize(
+    "jump",
+    [
+        "",  # forwarded traffic never reaches the chain
+        "-A FORWARD -j ACCEPT\n" + JUMP,  # accepted before it gets there
+        "-A FORWARD -s 203.0.113.0/24 -j DOCKER-USER\n",  # only some traffic is sent there
+    ],
+)
+def test_forwarded_traffic_must_reach_the_chain_first(jump: str) -> None:
+    assert _failed(ALLOW + DROP, jump=jump) == [3]
