@@ -108,7 +108,11 @@ def test_a_poll_with_the_flag_on_recovers_stale_checkpoint_jobs_and_runs_due_one
     monkeypatch.setattr(
         jobs, "run_one", lambda *a, **k: seen.append(("run", 0)) or False
     )
-    env = {**URL, "FEATURE_CHECKPOINTS": "true"}
+    env = {
+        **URL,
+        "FEATURE_CHECKPOINTS": "true",
+        "MEDIA_ROOT": str(tmp_path / "media"),
+    }
     poll = make_poll(
         env, SETTINGS, threading.Event(), connect=lambda url: nullcontext(object())
     )
