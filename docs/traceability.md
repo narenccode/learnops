@@ -4649,6 +4649,11 @@ Faked runtime and fictional rules; not run on the sandbox host.
 |---|---|
 | Starting the worker removes what is left; no job is taken beside another worker or over leftovers | `modules/grading/tests/test_sandbox_service.py`: `test_the_start_removes_what_is_left_whatever_its_age`, `test_no_job_is_taken_beside_another_worker_or_over_leftovers`, `test_only_one_worker_can_hold_the_host_lock` |
 | `--check` finds an outbound DNS rule, an allowed address that is not the configured one, and a missing drop | `modules/grading/tests/test_sandbox_firewall.py` |
+## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
+
+| Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
+|---|---|
+| Check jobs are off unless set; the check configs are mounted read-only by an add-on file | `test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default`, `test_the_check_configs_are_mounted_read_only` |
 
 ## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
 
