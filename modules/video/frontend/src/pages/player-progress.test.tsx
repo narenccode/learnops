@@ -9,6 +9,7 @@ const ID = "0b9f6f0e-3b0a-4c1e-9d7e-2f4b6a1c8d55";
 let stored: { status: number; position_s: number };
 let sent: { segments: number[][]; position_s: number; mode: string | null }[];
 let refuse: boolean;
+let ended: boolean;
 
 beforeEach(() => {
   forgetToken();
@@ -16,6 +17,7 @@ beforeEach(() => {
   stored = { status: 200, position_s: 0 };
   sent = [];
   refuse = false;
+  ended = false;
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -31,6 +33,7 @@ beforeEach(() => {
         if (init?.method !== "PUT")
           return reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
         if (refuse) return reply({}, 503);
+        if (ended) return reply({ error: "session_ended", message: "Session ended." }, 401);
         sent.push(JSON.parse(String(init.body)) as (typeof sent)[number]);
         return reply({});
       }
@@ -139,4 +142,32 @@ test("when progress is switched off, nothing is sent", async () => {
   pause();
   await wait(0);
   expect(sent).toEqual([]);
+});
+
+test("leaving the tab saves what is not yet saved, in a request that outlives the page", async () => {
+  await open();
+  play();
+  at(1);
+  at(2);
+  fireEvent(window, new Event("pagehide"));
+  await wait(0);
+  expect(sent).toEqual([{ segments: [[1, 2]], position_s: 2, mode: null }]);
+  const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(put?.[1]?.keepalive).toBe(true);
+});
+
+test("when the session ends the page says what to do and keeps the place", async () => {
+  await open();
+  play();
+  at(41);
+  at(42);
+  ended = true;
+  await wait(15_000);
+  expect(screen.getByRole("alert").textContent).toBe(strings.playerExpired);
+  cleanup();
+  ended = false;
+  stored.status = 404; // the place is kept in the browser, with or without stored progress
+  await open();
+  await wait(10);
+  expect(video().currentTime).toBe(42);
 });

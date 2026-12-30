@@ -4915,3 +4915,5 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 | What was jumped over is not counted | FR-X-13 | `what was jumped over is not counted as watched` |
 | The lecture starts where this person stopped | FR-X-13 | `the lecture starts where this person stopped` |
 | Nothing is sent when progress is switched off | FR-X-13, C-09 | `when progress is switched off, nothing is sent` |
+| What is not yet saved is sent as the tab is left | FR-X-13 | `leaving the tab saves what is not yet saved, in a request that outlives the page` |
+| An ended session shows what to do and keeps the place in the browser (design 10) | FR-X-13, UI-05 | `when the session ends the page says what to do and keeps the place` |

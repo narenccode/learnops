@@ -6,6 +6,7 @@ import { CuePane } from "../player/CuePane";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
+import { forgetPlace, keepPlace, keptPlace } from "../player/place";
 import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { Transcript } from "../player/Transcript";
@@ -204,6 +205,20 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
       if (!playing && now === 0) seek(at);
     };
   });
+  const ended = renewal.ended || progress.ended;
+  useEffect(() => {
+    if (ended) keepPlace(id, now);
+  }, [ended, id, now]);
+  // Back to the place kept when an earlier session ended, through `seek` like any other move.
+  useEffect(() => {
+    const kept = keptPlace(id);
+    if (kept === null) return;
+    const timer = window.setTimeout(() => {
+      forgetPlace(id);
+      goBack.current(kept);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [id]);
   const choose = (next: Mode) => {
     setPicked(next);
     rememberMode(course, next);
@@ -266,7 +281,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     <>
       <h2 id="player-title">{data.title}</h2>
       {!data.approved && <p className="player-draft">{strings.playerDraft}</p>}
-      {renewal.lost && <p role="alert">{strings.playerExpired}</p>}
+      {(renewal.lost || ended) && <p role="alert">{strings.playerExpired}</p>}
       {failed.includes("camera") && <p role="alert">{strings.playerNoCamera}</p>}
       {failed.includes("screen") && <p role="alert">{strings.playerNoSlides}</p>}
       {shown.length === 0 && <p role="alert">{strings.playerNoVideo}</p>}

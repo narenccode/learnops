@@ -1,8 +1,8 @@
 // What this person has watched (FR-X-13): the ranges are saved every 15 seconds and on pause, and the
 // lecture starts where they stopped. With progress switched off the route answers 404 and nothing is kept.
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getJson, putJson } from "../api";
+import { ApiError, getJson, putJson } from "../api";
 
 const EVERY_MS = 15_000;
 // Time updates come several times a second; a longer step was a jump, not watching.
@@ -31,6 +31,7 @@ export function useProgress(
     goTo.current = resume;
   });
   const on = useRef(false);
+  const [ended, setEnded] = useState(false);
   const unsent = useRef<Range[]>([]);
   const position = useRef(0);
   const previous = useRef<number | null>(null);
@@ -54,32 +55,38 @@ export function useProgress(
     };
   }, [id, duration]);
 
-  const save = useCallback(() => {
-    if (!on.current || unsent.current.length === 0) return;
-    const segments = unsent.current;
-    unsent.current = [];
-    putJson(`lessons/${id}/progress`, {
-      segments,
-      position_s: position.current,
-      mode: layout.current,
-    }).catch(() => {
-      // Kept for the next save; the server joins overlapping ranges.
-      const later = unsent.current;
-      unsent.current = segments;
-      later.forEach((range) => add(unsent.current, range));
-    });
-  }, [id]);
+  const save = useCallback(
+    (leaving = false) => {
+      if (!on.current || unsent.current.length === 0) return;
+      const segments = unsent.current;
+      unsent.current = [];
+      const body = { segments, position_s: position.current, mode: layout.current };
+      putJson(`lessons/${id}/progress`, body, leaving).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) setEnded(true);
+        // Kept for the next save; the server joins overlapping ranges.
+        const later = unsent.current;
+        unsent.current = segments;
+        later.forEach((range) => add(unsent.current, range));
+      });
+    },
+    [id],
+  );
 
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(save, EVERY_MS);
+    const timer = window.setInterval(() => save(), EVERY_MS);
+    const leave = () => save(true); // the tab is being closed or left
+    window.addEventListener("pagehide", leave);
     return () => {
       window.clearInterval(timer);
-      save(); // paused, or the page is being left
+      window.removeEventListener("pagehide", leave);
+      save(); // paused, or the player is being closed
     };
   }, [playing, save]);
 
   return {
+    /** A save was refused because the session is over. */
+    ended,
     /** Playback has moved to `now`. */
     watched: (now: number) => {
       const from = previous.current;

@@ -83,15 +83,21 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   return send<T>("POST", path, body);
 }
 
-export async function putJson<T>(path: string, body: unknown): Promise<T> {
-  return send<T>("PUT", path, body);
+/** `keepalive` lets a save started as the page is left still arrive. */
+export async function putJson<T>(path: string, body: unknown, keepalive = false): Promise<T> {
+  return send<T>("PUT", path, body, keepalive);
 }
 
 export async function patchJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>("PATCH", path, body);
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  keepalive = false,
+): Promise<T> {
   const answer = await fetch(API + path, {
     method,
     credentials: "same-origin",
@@ -100,6 +106,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(keepalive ? { keepalive } : {}),
   });
   if (!answer.ok) throw await refusal(answer);
   return (await answer.json()) as T;
