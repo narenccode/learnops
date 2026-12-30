@@ -4774,3 +4774,19 @@ Bloom level: Apply.
 | An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
+
+## FR-S-12 practice items in the build (part): `h5pactivity` in the `.mbz`, Release 5
+
+Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an
+`h5p` entry when `STUDIO_PRACTICE_ENABLED` is on. FR-S-12 itself is not met. **NOT VERIFIED:** a Moodle 5.3 restore of the file
+(lab step, design 15.6); reverse import is slice 6b. Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| While the switch is off an `h5p` entry is refused by name and the message names the variable; a package without `h5p` builds the same either way | B1, B7, FR-S-12 | `test_without_the_switch_an_h5p_entry_is_still_refused_by_name`, `test_with_the_switch_the_same_package_builds`, `test_a_package_without_h5p_builds_the_same_with_or_without_the_switch` |
+| The activity holds its six files and no grading file; `module.xml` keeps Moodle's order, names `h5pactivity`, the idnumber and completion 0 | C1.5, decision 0028 | `test_the_activity_holds_its_six_files_and_no_grading_file`, `test_module_xml_names_the_module_and_keeps_the_order_moodle_reads` |
+| `h5pactivity.xml` has grade 0 and attempts tracked; no grade item anywhere | B7 (never graded) | `test_h5pactivity_xml_has_no_grade_and_tracks_attempts`, `test_the_activity_has_no_grade_item_anywhere` |
+| The file is stored under its sha1 and is the same bytes; `files.xml` describes it and the folder entry; `inforef.xml` lists both; ids are unique and two equal files share one stored copy | C1.5 | `test_the_h5p_file_is_stored_under_its_hash_and_is_the_same_bytes`, `test_files_xml_describes_the_package_the_way_moodle_does`, `test_files_xml_also_holds_the_folder_entry_a_real_backup_has`, `test_inforef_lists_exactly_the_two_files_of_the_activity`, `test_file_ids_are_unique_and_the_two_activities_share_one_stored_copy` |
+| The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
+| A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
+| The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable` |

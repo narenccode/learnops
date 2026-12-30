@@ -33,6 +33,10 @@ CONFIG_BAD_TIMEZONE = (
     "{name} is '{value}', which is not a time zone name. "
     "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
 )
+CONFIG_BAD_FLAG = (
+    "{name} is '{value}', which is not true or false. Write true to switch it on or false "
+    "to switch it off, then start the service again."
+)
 CONFIG_BAD_PROTECTED = (
     "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
     "final-project,course-feedback, or remove it."
@@ -472,8 +476,16 @@ BUILD_FOUND_BADGE = (
     "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
-    "h5p activity `{idnumber}` is not supported until Release 5. "
-    "Remove it from the package to build the rest."
+    "h5p activity `{idnumber}` is not built while practice is switched off. Set "
+    "STUDIO_PRACTICE_ENABLED=true to build it, or remove it from the package to build the rest."
+)
+BUILD_H5P_NOT_A_PACKAGE = (
+    "h5p activity `{idnumber}`: the file `{file}` is not an H5P package (a zip that holds "
+    "h5p.json). Replace it with a file made for this activity."
+)
+BUILD_H5P_TOO_BIG = (
+    "h5p activity `{idnumber}`: the file `{file}` is larger than {limit}, so it was not added. "
+    "Use a smaller file."
 )
 BUILD_URL = (
     "URL activity `{idnumber}` cannot be built yet, because the course package format does not "

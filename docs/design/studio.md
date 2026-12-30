@@ -722,8 +722,10 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
   content types need; each writer gets the same lab check before it is used.
 - **The `.mbz`.** The build writes an `h5pactivity` with no grade item and the right completion setting; reverse
   import reads it back instead of listing it as skipped. A package with an `h5p` entry stops failing the build with
-  "not supported until Release 5" (§12 item 28). **Not verified:** the exact backup structure Moodle 5.3 expects for
-  `h5pactivity`; a lab restore of a hand-made sample comes first, as for the first `.mbz` writer (decision 0017).
+  "not supported until Release 5" (§12 item 28) when `STUDIO_PRACTICE_ENABLED` is on. **Built in slice 6a (the writer,
+  following a test-data backup of an H5P activity from the lab); reverse import is slice 6b.** **Not verified:** that
+  Moodle 5.3 restores a file written this way (in particular the empty folder entry, and `userid` and `author` left
+  empty); a lab restore of a built `.mbz` comes first, as for the first `.mbz` writer (decision 0017).
 - **The preview.** PRD FR-S-12 asks for an open-source H5P player. A player needs the content-type libraries, which
   the `.h5p` file does not carry, so Studio would have to ship its own copy of them. **Not verified:** the licence of
   each (C-11 forbids GPL and AGPL; some H5P parts have used GPL). **Proposal:** the first slice previews the review

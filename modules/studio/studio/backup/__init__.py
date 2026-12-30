@@ -30,6 +30,7 @@ def build_mbz(
     config: ValidationConfig | None = None,
     mode: str | None = None,
     protected_section: int | None = None,
+    practice_enabled: bool = False,
 ) -> bytes:
     """The `.mbz` for the package folder `root`, in the mode its course.yaml names.
 
@@ -38,7 +39,8 @@ def build_mbz(
     midnight; it is `UTC` unless the caller says otherwise. `mode`, when given, is the mode the
     build was asked for and must match course.yaml. `protected_section` is the number of the
     section the template keeps for its protected items; a `sections-only` build needs it and
-    refuses a package that uses that number. Raises `BuildRefused`, naming every problem, when
+    refuses a package that uses that number. `practice_enabled` (STUDIO_PRACTICE_ENABLED) says whether
+    an `h5p` entry is built; while it is false such an entry is refused by name. Raises `BuildRefused`, naming every problem, when
     the package cannot be built; nothing is written then.
     """
     course = read_course(
@@ -47,6 +49,7 @@ def build_mbz(
         config=config,
         mode=mode,
         protected_section=protected_section,
+        practice_enabled=practice_enabled,
     )
     files = course_files(course, now)
     if course.protected_section is not None:  # only a sections-only course has one
