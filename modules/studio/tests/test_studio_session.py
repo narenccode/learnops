@@ -129,6 +129,7 @@ def test_a_valid_session_gives_the_principal(gateway: tuple[FakeGateway, str]) -
         role="mentor",
         context_id="42",
         context_title="Demo course",
+        resource_link_id="rl-1",
     )
     assert fake.requests == [
         ("/lti/session?tool=studio", f"{SESSION_COOKIE}={COOKIE_VALUE}")

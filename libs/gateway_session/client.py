@@ -68,6 +68,9 @@ class Principal:
     # lets a request through. A SECRET for as long as the session lives: never log it. It is left
     # out of `repr`, so printing the principal does not print it.
     csrf_token: str | None = field(default=None, repr=False)
+    # The placement the launch came from (B3 `resource_link.id`), for a tool that keeps a choice per
+    # placement. None when the answer carries none; a tool that needs it says so itself.
+    resource_link_id: str | None = None
 
 
 class SessionSource(Protocol):
@@ -172,13 +175,17 @@ class GatewaySessions:
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             # RecursionError: JSON nested thousands deep, which fits in the size limit.
             raise self._refused(503, "gateway_bad_answer") from None
+        link = launch.get("resource_link")
+        link_id = link.get("id") if isinstance(link, dict) else None
+        if not isinstance(link_id, str) or not link_id:
+            link_id = None
         if role not in ROLES:
             if (
                 role == "learner"
             ):  # the gateway refuses it first; this is the second check (EXT-07)
                 raise self._refused(403, "not_allowed")
             raise self._refused(503, "gateway_bad_answer")
-        return Principal(iss, sub, role, context_id, title, csrf)
+        return Principal(iss, sub, role, context_id, title, csrf, link_id)
 
 
 def _error_code(error: urllib.error.HTTPError) -> str | None:

@@ -83,6 +83,10 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   return send<T>("POST", path, body);
 }
 
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  return send<T>("PUT", path, body);
+}
+
 export async function patchJson<T>(path: string, body: unknown): Promise<T> {
   return send<T>("PATCH", path, body);
 }

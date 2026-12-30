@@ -13,6 +13,7 @@ without gaps, the first creates the `video` schema, and each touches only that s
 | `0004_job` | `video.job` (the job queue); indexes for claiming a job and by lesson |
 | `0005_step` | `video.step` |
 | `0006_checkpoint` | `video.checkpoint` (FR-V-14, Release 5: drafted checkpoint questions); widens the `video.job` kind and `video.step` name checks with `checkpoints` |
+| `0007_placement` | `video.placement` (FR-X-01, Release 6: the lesson a Moodle placement opens) |
 
 ## Run, check and undo
 
