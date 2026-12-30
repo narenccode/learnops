@@ -37,8 +37,16 @@ class Backend(Protocol):
         """True only when the container is confirmed gone."""
         ...
 
-    def create_execution(self, job_id: str, image: str) -> None:
-        """A container with no network, from `image`, with the same work volume."""
+    def create_execution(
+        self,
+        job_id: str,
+        image: str,
+        *,
+        memory_mb: int | None = None,
+        cpus: int | None = None,
+    ) -> None:
+        """A container with no network, from `image`, with the same work volume. `memory_mb` and
+        `cpus` are a course's limits: they can only lower the platform's."""
         ...
 
     def isolated(self, job_id: str) -> bool:
