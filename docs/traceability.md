@@ -4640,3 +4640,11 @@ Bloom level: Apply.
 | The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
+## FR-G-02 (part): the sandbox worker's service file (design 6.4, 9.2.1)
+
+A systemd unit for the sandbox host. Not installed or run there.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The unit runs `--run` as its own user, waits for a running job on stop, and sets no option that would hide the volume helper's mounts or block `sudo` | FR-G-02, SEC-04 | `modules/grading/tests/test_sandbox_unit_file.py` |
