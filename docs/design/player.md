@@ -424,5 +424,5 @@ adds for a mentor and gives the simplest set-up first.
 ## 14. Review and approval
 
 - [ ] Owner: I understand and can explain every section.
-- [x] Peer reviewer: checked against the PRD chapter and the contracts; comments resolved.
+- [x] Peer reviewer: the **design** was checked against the PRD chapter and the contracts in [#705](https://github.com/narenccode/learnops/pull/705), comments resolved and approved by @Harshithamanjunatha (30 December 2026). Each code pull request is reviewed separately; this box does not cover them.
 - [x] Guide: approved (30 December 2026).
