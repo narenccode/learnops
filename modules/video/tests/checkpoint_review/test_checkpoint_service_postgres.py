@@ -530,3 +530,58 @@ def test_another_courses_mentor_cannot_download(db: Any, store: LocalStore) -> N
     with pytest.raises(Refusal) as refused:
         service(db, store).download(OTHER_COURSE, lesson)
     assert refused.value.status == 404
+
+
+def test_the_download_is_refused_for_a_lesson_that_is_no_longer_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'draft' WHERE id = %s", (lesson,)
+    )
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(MENTOR, lesson)
+    assert refused.value.status == 409 and refused.value.code == "not_approved"
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'approved', removed_at = now() WHERE id = %s",
+        (lesson,),
+    )
+    with pytest.raises(Refusal) as removed:
+        service(db, store).download(MENTOR, lesson)
+    assert removed.value.status in (404, 409)
+
+
+def test_a_download_waits_for_a_change_in_progress_and_then_sees_it(
+    db: Any, store: LocalStore
+) -> None:
+    """The approval is taken back in an open transaction: the download must wait for it and then refuse,
+    not read the old rows (the boundary of a concurrent state change)."""
+    import threading
+    import time
+
+    import psycopg
+
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    result: dict[str, Any] = {}
+
+    def download() -> None:
+        reader = PostgresCheckpoints(lambda: psycopg.connect(URL), store)
+        try:
+            result["data"] = reader.download(MENTOR, lesson)
+        except Refusal as refusal:
+            result["refused"] = refusal
+
+    with psycopg.connect(URL) as other:
+        other.execute(
+            "UPDATE video.lesson SET review_state = 'draft' WHERE id = %s", (lesson,)
+        )
+        worker = threading.Thread(target=download)
+        worker.start()
+        time.sleep(1.0)
+        assert worker.is_alive() and result == {}  # waiting on the lesson's lock
+        other.commit()
+    worker.join(timeout=10)
+    assert "data" not in result
+    assert result["refused"].status == 409 and result["refused"].code == "not_approved"

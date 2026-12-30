@@ -239,8 +239,11 @@ class PostgresCheckpoints:
         """The zip of the `.h5p` files and the `course.yaml` fragment of the approved chapters. Built
         now, never kept (B7 rule R5), so a draft, a dropped or a stale chapter is never in it. The
         titles are the ones in `chapters.json` now, as for the cues."""
-        with self._connect() as db:
+        with self._connect() as db, db.transaction():
             lesson = self._lesson(db, who, lesson_id)
+            # The same check as an edit or an approve: a lesson whose approval is being taken back (or
+            # that was removed) gives nothing, and a change in progress is waited for, not raced.
+            self._lock(db, lesson)
             approved = [
                 r for r in _current(self._rows(db, lesson)) if r.state == "approved"
             ]
