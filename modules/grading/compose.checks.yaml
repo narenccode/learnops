@@ -1,0 +1,11 @@
+# Optional add-on for `command:` checks: it gives the fetch worker the folder of check configs.
+#   docker compose -f compose.yaml -f modules/grading/compose.checks.yaml up -d grading-worker-fetch
+# Set GRADING_CHECKS_HOST_DIR in `.env` (placeholder in `.env.example`): a folder holding
+# `<site>/<course shortname>.yaml`, readable by the container. It is mounted read-only.
+# Undo: start the worker without `-f` this file.
+services:
+  grading-worker-fetch:
+    environment:
+      GRADING_CHECKS_DIR: /checks
+    volumes:
+      - "${GRADING_CHECKS_HOST_DIR:?set GRADING_CHECKS_HOST_DIR in .env to the folder of check configs}:/checks:ro"

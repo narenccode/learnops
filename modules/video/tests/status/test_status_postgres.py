@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from gateway_session import Principal
+from video.player.repository import PostgresPlayer
 from video.status.repository import PostgresLessons
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -242,3 +243,23 @@ def test_the_last_bbb_poll_is_the_one_row_the_poller_keeps(db: Any) -> None:
         "VALUES ('bbb_poll', 'failed', 1, '2026-12-20T00:00:00+00:00')"
     )
     assert lessons().bbb_last_poll() == polled
+
+
+def test_the_player_reads_only_the_sessions_course_and_no_removed_lesson(
+    db: Any,
+) -> None:
+    """FR-X-02, SEC-02."""
+    import psycopg
+
+    player = PostgresPlayer(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    row = player.find(MENTOR, lesson)
+    assert row is not None
+    assert (row.folder, row.state, row.review_state) == (
+        "courses/intro/01-basics/01-welcome",
+        "failed",
+        "draft",
+    )
+    assert player.find(OTHER, lesson) is None
+    db.execute("UPDATE video.lesson SET removed_at = now()")
+    assert player.find(MENTOR, lesson) is None

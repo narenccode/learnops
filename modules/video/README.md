@@ -73,6 +73,8 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 \password video
 ```
 
+`ON ALL TABLES` covers only the tables that exist when it runs. After a migration that adds a Video table, give the account the same rights on it, for example `GRANT SELECT, INSERT, UPDATE, DELETE ON video.checkpoint TO video;` (migration `0006`); without it the service fails on that table with a permission error. Found on the lab on 30 December 2026.
+
 ### 4. Settings
 
 `cp .env.example .env`, then set at least these (never commit `.env`):
@@ -380,10 +382,21 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 
 | Variable | Used for | Default |
 |---|---|---|
-| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run, Video's part alone: 4 min 55 s, a partial result; `docs/releases/r5.md`) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
 Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
+
+## Lecture player page (FR-X-02 and FR-X-03, part; Release 6)
+
+The page `#/play/{id}` plays a ready lesson from `GET /lessons/{id}/player`; the lesson page links to it only when
+that route answers (it exists only with `FEATURE_PLAYER=true`).
+
+- With a `camera` and a `screen` track there are six layouts; the last one chosen is remembered per course in the
+  browser. With one track the `main` video plays alone. Sound comes from the screen track.
+- One play button and one position bar drive both videos. **The two are not yet kept in step** (FR-X-04), and
+  there is no speed control, captions, chapters or thumbnails yet.
+- If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
@@ -1080,3 +1093,17 @@ One JSON object per line on stdout: time, level, event, request id, action, stat
 `user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.
+
+## Lecture player (FR-X-02, part; Release 6)
+
+With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exist) `video-web` has one route,
+`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. The page that uses it is described under "Lecture player page".
+
+- It reads the lesson's served folder (never `.pending/`) and answers with the title, duration, mode, tracks,
+  captions, chapters, slides and cues. The mode is `dual` when the lesson has both a `camera` and a `screen`
+  file, otherwise `single`. `approved` is `false` for a draft.
+- Media addresses are `MEDIA_BASE_URL` plus the relative path (`MEDIA_SIGNING=none`). They do not expire;
+  time-limited addresses (FR-X-11) are not built.
+- A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
+  invalid optional file is left out.
+- **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.
