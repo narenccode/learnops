@@ -511,7 +511,9 @@ def test_an_h5p_activity_is_refused_by_name(tmp_path: Path) -> None:
     with pytest.raises(BuildRefused) as caught:
         build_mbz(root, now=NOW)
     assert "wk-01-practice" in str(caught.value)
-    assert "Release 5" in str(caught.value)
+    assert "STUDIO_PRACTICE_ENABLED" in str(
+        caught.value
+    )  # off by default; see test_backup_h5pactivity
 
 
 def test_a_url_activity_is_refused_until_b1_says_where_its_address_comes_from(

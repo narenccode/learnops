@@ -364,7 +364,12 @@ def _not_built(lines: list[str], count: int) -> int:
 def _plan_lines(
     folder: Path, settings: Settings, config: ValidationConfig
 ) -> list[str]:
-    course = read_course(folder, timezone=settings.build_timezone, config=config)
+    course = read_course(
+        folder,
+        timezone=settings.build_timezone,
+        config=config,
+        practice_enabled=settings.practice_enabled,
+    )
     lines: list[str] = []
     for section in course.sections:
         lines.append(
@@ -420,6 +425,7 @@ def _build(arguments: argparse.Namespace) -> int:
                 now=_now(),
                 timezone=settings.build_timezone,
                 config=config,
+                practice_enabled=settings.practice_enabled,
             )
             digest = content_hash_of(folder, settings.limits())
             plan = _plan_lines(folder, settings, config) if arguments.dry_run else []

@@ -129,3 +129,11 @@ def test_dockerignore_keeps_host_node_modules_and_builds_out_of_the_image_contex
     }
     assert "**/node_modules" in lines
     assert "**/dist" in lines
+
+
+def test_the_image_copies_the_model_interface_and_its_prompts() -> None:
+    """The practice tasks (FR-S-12) load their prompts from the library's own folder, so one COPY carries both."""
+    assert "COPY libs/model_interface ./model_interface" in DOCKERFILE
+    assert (
+        REPO / "libs/model_interface/prompts/studio_practice_branching/v1.md"
+    ).is_file()
