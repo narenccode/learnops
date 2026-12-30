@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -147,29 +148,21 @@ def transcript(api: TestClient, lesson_id: str = LESSON_ID) -> Any:
     return api.get(f"/lessons/{lesson_id}/player/transcript")
 
 
-SEGMENTS = {
-    "segments": [
-        {
-            "start": 0,
-            "end": 4,
-            "text": "Hello",
-            "words": [{"start": 0, "end": 4, "word": "Hello"}],
-        }
-    ],
-    "meta": {
-        "provider": "stub",
-        "model": "made-up",
-        "latency_ms": 1,
-        "seconds": 4,
-    },
-}
+# The contract's own example, so that the test follows B5.4.
+EXAMPLE = Path(__file__).resolve().parents[4] / "contracts/examples"
+SEGMENTS = json.loads(
+    (EXAMPLE / "model-interface.v1.transcript.json").read_text(encoding="utf-8")
+)
 
 
 def test_the_transcript_is_served_without_word_times(make_lesson: Make) -> None:
     store = make_lesson(files={"transcript.en.json": json.dumps(SEGMENTS)})
     answer = transcript(client(store))
     assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
-    assert answer.json() == {"segments": [{"start": 0, "end": 4, "text": "Hello"}]}
+    wanted = [
+        {key: s[key] for key in ("start", "end", "text")} for s in SEGMENTS["segments"]
+    ]
+    assert wanted and answer.json() == {"segments": wanted}
 
 
 @pytest.mark.parametrize("content", [None, "not json", '{"segments": "no"}'])
