@@ -25,6 +25,7 @@ LOG = logging.getLogger(__name__)
 IDLE = ["sleep", "infinity"]
 LABEL = "learnops.sandbox"  # on everything a job creates
 USER = "10001:10001"
+CA_IN_CONTAINER = "/etc/learnops/git-ca.crt"
 ENV = {"HOME": "/work/home", "LANG": "C.UTF-8"}
 FILE_SIZE_SIGNAL = 128 + 25  # SIGXFSZ: a file passed the size limit
 KILLED = 128 + 9
@@ -56,7 +57,9 @@ class DockerSettings:
     clone_network: str = "grading-clone"
     # Approved git host -> its address: there is no DNS on the clone network (design 9.2.4).
     hosts: Mapping[str, str] = field(default_factory=dict)
-    ca_file: str | None = None  # a path inside the clone image
+    # A certificate authority on the sandbox host for the git server, mounted read-only. It replaces
+    # the public ones for the clone, and only the preparation container gets it.
+    ca_file: str | None = None
     clone_max_mb: int = 200
     cpus: float = 2
     memory: str = "2g"
@@ -111,7 +114,14 @@ class DockerBackend:
             LOG.warning("sandbox_remove_failed container=%s", name)
             return False
 
-    def _start(self, name: str, job_id: str, image: str, **options: Any) -> None:
+    def _start(
+        self,
+        name: str,
+        job_id: str,
+        image: str,
+        read_only_files: Mapping[str, str] | None = None,  # host path -> path inside
+        **options: Any,
+    ) -> None:
         s = self.settings
         container = self.client.containers.create(
             _pinned(image),
@@ -121,7 +131,10 @@ class DockerBackend:
             user=USER,
             environment=ENV,
             labels={LABEL: "1", f"{LABEL}.job": job_id},
-            volumes={self._names[job_id]: {"bind": "/work", "mode": "rw"}},
+            volumes={self._names[job_id]: {"bind": "/work", "mode": "rw"}}
+            | {
+                h: {"bind": c, "mode": "ro"} for h, c in (read_only_files or {}).items()
+            },
             read_only=True,
             tmpfs={"/tmp": f"rw,nosuid,nodev,noexec,size={s.tmpfs_mb}m"},
             cap_drop=["ALL"],
@@ -161,15 +174,17 @@ class DockerBackend:
             name,
             job_id,
             s.clone_image,
+            read_only_files={s.ca_file: CA_IN_CONTAINER} if s.ca_file else None,
             network=s.clone_network,
-            extra_hosts=dict(s.hosts),
+            # A server cloned by its address needs no name entry (design 9.2.4: no `--add-host`).
+            extra_hosts={h: a for h, a in s.hosts.items() if h != a},
         )
         argv = ["python", "-m", "grading.sandbox.clone_helper", url, "/work/repo"]
         argv += ["--timeout-s", str(timeout_s), "--max-mb", str(s.clone_max_mb)]
         for host in sorted(s.hosts):
             argv += ["--allow-host", host]
         if s.ca_file:
-            argv += ["--ca-file", s.ca_file]
+            argv += ["--ca-file", CA_IN_CONTAINER]
         return self._exec(name, argv, timeout_s, data=True)
 
     def remove_preparation(self, job_id: str) -> bool:
