@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
+import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { fill, strings } from "../strings";
@@ -209,6 +210,7 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
           </button>
           <input
             type="range"
+            list="player-chapter-marks"
             aria-label={strings.playerSeek}
             aria-valuetext={clock(now)}
             min={0}
@@ -218,6 +220,11 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
             onChange={(e) => seek(Number(e.target.value))}
           />
           <span>{fill(strings.playerTime, { now: clock(now), all: clock(data.duration_s) })}</span>
+          <datalist id="player-chapter-marks">
+            {(data.chapters ?? []).map((c) => (
+              <option key={c.start} value={c.start} />
+            ))}
+          </datalist>
           <label>
             {strings.playerSpeed}{" "}
             <select value={speed} onChange={(e) => changeSpeed(Number(e.target.value))}>
@@ -229,6 +236,12 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
             </select>
           </label>
         </div>
+      )}
+      {shown.length > 0 && (
+        <>
+          <SlideStrip slides={data.slides ?? []} now={now} seek={seek} />
+          <ChapterList chapters={data.chapters ?? []} now={now} seek={seek} />
+        </>
       )}
     </>
   );

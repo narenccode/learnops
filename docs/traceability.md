@@ -4736,6 +4736,16 @@ met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 | The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
 | `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
 
+## Player slide strip and chapters (FR-X-06 and FR-X-07, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-navigation.test.tsx`, with a made-up lesson. Not seen in a real
+browser, so FR-X-06 and FR-X-07 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A thumbnail per slide; choosing one moves both videos; the present one is marked; arrow keys move between them | FR-X-06 | `each slide has a thumbnail, and choosing one moves both videos`, `the slide and chapter at the present time are marked`, `arrow keys move between slides` |
+| Chapters are listed as plain text, seek when chosen and are marked on the position bar; nothing is shown without them | FR-X-07 | `choosing a chapter seeks, and titles stay plain text`, `the seek bar has a mark at each chapter start`, `a lesson without slides or chapters shows neither list` |
+
 ## Player sync and speed (FR-X-04 and FR-X-05, part), Release 6
 
 Tests in `modules/video/frontend/src/player/sync.test.ts` and `src/pages/player-sync.test.tsx`, with made-up videos.
