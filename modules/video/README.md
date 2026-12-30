@@ -398,6 +398,13 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   there is no speed control, captions, chapters or thumbnails yet.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
+## Lesson of a Moodle activity (FR-X-01, part; Release 6)
+
+With `FEATURE_PLAYER=true`, a mentor who opens the tool from a Moodle activity chooses which lesson that activity
+opens; later launches from it go straight to the player. `GET` and `PUT /placement`; the choice is kept in
+`video.placement` (migration `0007`; undo: `db_migrate down video`, which deletes the choices). Learners cannot use
+it yet.
+
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
 With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):

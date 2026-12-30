@@ -72,3 +72,4 @@ The guide answered these on 2026-11-19 and confirmed them, with two amendments, 
    removes the speaker from the current tree, is recorded, and Git history is not rewritten.
 4. **Processing services:** only the lab endpoint inside the lab; no hosted service; what it keeps is
    recorded (not yet) and deleted after the run.
+| Video pipeline (M4), player placement (FR-X-01, off unless `FEATURE_PLAYER=true`) | The LTI `sub` of the mentor who chose an activity's lesson, with the issuer, course and resource link ids and the time | Tool database, `video.placement` | No third party | Until the choice is changed, or migration `0007` is undone; no other deletion is built | To open the right lesson, and to know who chose it |

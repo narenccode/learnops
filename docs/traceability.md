@@ -4735,3 +4735,14 @@ met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 | A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
 | The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
 | `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
+
+## Player placement choice (FR-X-01, part), Release 6
+
+Fake gateway and made-up lessons; the table and its queries need a database and are tested in CI. Learner launch waits
+for gate 1, and nothing was launched from a real Moodle, so FR-X-01 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only a mentor chooses, only from the course of the launch, only from our own page | FR-X-01, SEC-02, SEC-09 | `modules/video/tests/player/test_placement_routes.py` |
+| The resource link id is passed on, and its absence changes nothing for other tools | design 3.7 | `libs/gateway_session/tests/test_resource_link.py` |
+| The mentor chooses a ready lesson; a launch opens it | FR-X-01 | `modules/video/frontend/src/pages/placement.test.tsx` |

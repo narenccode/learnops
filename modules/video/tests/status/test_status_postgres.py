@@ -2,12 +2,14 @@
 
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from gateway_session import Principal
+from video.player.placement import PostgresPlacements
 from video.player.repository import PostgresPlayer
 from video.status.repository import PostgresLessons
 
@@ -263,3 +265,20 @@ def test_the_player_reads_only_the_sessions_course_and_no_removed_lesson(
     assert player.find(OTHER, lesson) is None
     db.execute("UPDATE video.lesson SET removed_at = now()")
     assert player.find(MENTOR, lesson) is None
+
+
+def test_a_placement_keeps_one_lesson_of_its_own_course(db: Any) -> None:
+    """FR-X-01, SEC-02."""
+    import psycopg
+
+    placements = PostgresPlacements(lambda: psycopg.connect(URL, autocommit=True))
+    mentor = replace(MENTOR, resource_link_id="link-1")
+    lesson = failed_lesson(db)
+    assert placements.get(mentor) is None
+    assert not placements.set(replace(OTHER, resource_link_id="link-1"), lesson)
+    assert placements.set(mentor, lesson) and placements.set(mentor, lesson)
+    assert placements.get(mentor) == lesson
+    assert placements.get(replace(mentor, resource_link_id="link-2")) is None
+    db.execute("UPDATE video.lesson SET removed_at = now()")
+    assert placements.get(mentor) is None
+    assert not placements.set(mentor, lesson)

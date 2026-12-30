@@ -99,6 +99,7 @@ def test_a_real_session_answer_becomes_the_principal(gateway: Running) -> None:
         csrf_token=csrf_token(
             cookie
         ),  # the gateway derives it from the cookie (SEC-09)
+        resource_link_id=launch.resource_link.id,
     )
 
 
