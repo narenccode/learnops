@@ -4641,6 +4641,12 @@ Bloom level: Apply.
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
 
+## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
+
+| Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
+|---|---|
+| Check jobs are off unless set; the check configs are mounted read-only by an add-on file | `test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default`, `test_the_check_configs_are_mounted_read_only` |
+
 ## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
 
 Test only; no code changed. `modules/grading/tests/test_sandbox_worker_to_flag_postgres.py` joins two tests that each stopped
