@@ -396,6 +396,10 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   browser. With one track the `main` video plays alone. Sound comes from the screen track.
 - One play button and one position bar drive both videos. **The two are not yet kept in step** (FR-X-04), and
   there is no speed control, captions, chapters or thumbnails yet.
+- Captions are off until a language is chosen. When caption files come from another address than the page, the
+  media server must allow that address (CORS), or the video does not load.
+- A transcript panel (`GET /lessons/{id}/player/transcript`) follows the lecture, seeks on a click and can be
+  searched. It is not shown when the lesson has no usable transcript.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)

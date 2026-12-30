@@ -24,9 +24,13 @@ from contracts.lesson_files import (
     validate_slides,
 )
 from contracts.report import ValidationReport
+from model_interface.transcript import time_errors
+from model_interface.validation import b5_validator, first_problem
 from media_storage.base import MediaStore, StorageError
 
 MAX_BYTES: Final = 2_000_000
+# Word times make a long lecture's transcript much larger than the other files.
+MAX_TRANSCRIPT_BYTES: Final = 20_000_000
 # The roles the player plays; a reader ignores the others (B6.3).
 ROLES: Final = ("main", "main-low", "camera", "screen")
 
@@ -93,12 +97,12 @@ def _manifest_validator() -> Draft202012Validator:
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
 
-def _json(store: MediaStore, key: str) -> Any:
+def _json(store: MediaStore, key: str, max_bytes: int = MAX_BYTES) -> Any:
     """The file's JSON, or None when it is missing, too large or not JSON."""
     try:
         if not store.exists(key):
             return None
-        return json.loads(store.read_bytes(key, max_bytes=MAX_BYTES))
+        return json.loads(store.read_bytes(key, max_bytes=max_bytes))
     except (StorageError, ValueError, RecursionError):
         return None
 
@@ -124,6 +128,28 @@ def _listed(
     if not check_within_duration(duration_s, **{kind: document}).ok:
         return []
     return list(document)
+
+
+class Segment(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+def read_transcript(store: MediaStore, folder: str) -> list[Segment]:
+    """The lesson's segments without their word times; [] when there is no usable transcript (B5.4)."""
+    manifest = _json(store, f"{folder}/lesson.json")
+    if manifest is None or not _manifest_validator().is_valid(manifest):
+        return []
+    name = manifest.get("transcript")
+    if name is None:
+        return []
+    document = _json(store, f"{folder}/{name}", MAX_TRANSCRIPT_BYTES)
+    if document is None or first_problem(b5_validator(), document):
+        return []
+    if "segments" not in document or time_errors(document):
+        return []
+    return [Segment.model_validate(s) for s in document["segments"]]
 
 
 def build_player(

@@ -81,4 +81,16 @@ export interface PlayerData {
   approved: boolean;
   poster: string | null;
   tracks: PlayerTrack[];
+  captions?: PlayerCaption[];
+}
+
+export interface PlayerCaption {
+  lang: string;
+  url: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
 }

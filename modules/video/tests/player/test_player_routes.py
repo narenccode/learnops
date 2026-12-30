@@ -1,5 +1,6 @@
 """FR-X-02: who may read a lesson for the player, and when. Fake gateway and repository."""
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -140,3 +141,49 @@ def test_with_the_feature_off_the_route_does_not_exist(
     assert "/lessons/{lesson_id}/player" not in [
         getattr(route, "path", "") for route in app.routes
     ]
+
+
+def transcript(api: TestClient, lesson_id: str = LESSON_ID) -> Any:
+    return api.get(f"/lessons/{lesson_id}/player/transcript")
+
+
+SEGMENTS = {
+    "segments": [
+        {
+            "start": 0,
+            "end": 4,
+            "text": "Hello",
+            "words": [{"start": 0, "end": 4, "word": "Hello"}],
+        }
+    ],
+    "meta": {
+        "provider": "stub",
+        "model": "made-up",
+        "latency_ms": 1,
+        "seconds": 4,
+    },
+}
+
+
+def test_the_transcript_is_served_without_word_times(make_lesson: Make) -> None:
+    store = make_lesson(files={"transcript.en.json": json.dumps(SEGMENTS)})
+    answer = transcript(client(store))
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+    assert answer.json() == {"segments": [{"start": 0, "end": 4, "text": "Hello"}]}
+
+
+@pytest.mark.parametrize("content", [None, "not json", '{"segments": "no"}'])
+def test_a_missing_or_bad_transcript_is_not_found(
+    make_lesson: Make, content: str | None
+) -> None:
+    store = make_lesson(files={"transcript.en.json": content})
+    answer = transcript(client(store))
+    assert (answer.status_code, answer.json()["error"]) == (404, "no_transcript")
+
+
+def test_the_transcript_is_refused_like_the_lesson(make_lesson: Make) -> None:
+    store = make_lesson(files={"transcript.en.json": json.dumps(SEGMENTS)})
+    assert transcript(client(store, cookie=False)).status_code == 401
+    learner = client(store, sessions=Sessions("learner"))
+    assert transcript(learner).status_code == 403
+    assert transcript(client(store), "nope").status_code == 404
