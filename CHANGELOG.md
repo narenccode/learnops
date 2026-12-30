@@ -22,7 +22,7 @@ guide freezes and tags (PRD D2). The Studio part (FR-S-12) is in the Studio owne
 See `docs/releases/r5.md`. The main ones: the 5-minute review target (G-9) was met for Video alone (4 min 55 s for 25 chapters,
 made-up short chapters, the developer as reviewer), not for the combined week with Studio's items, and with a second reviewer;
 the lesson page has no "Edit again" for an approved chapter (the service has it); a lecture-length real chapter and the step
-"re-process, then approve" were not run on the lab; the harness extension for Release 5 is not confirmed.
+"re-process, then approve" were not run on the lab; the harness is not extended for Release 5 yet (the Checker lead will do it after the r3-rc1 adoption test), and no check yet compares a cue ref with an activity idnumber.
 
 ### Upgrade steps
 
