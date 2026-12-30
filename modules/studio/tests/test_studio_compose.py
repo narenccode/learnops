@@ -38,6 +38,19 @@ def test_web_and_worker_share_the_database_the_storage_folder_and_the_settings()
     assert "studio-packages" in COMPOSE["volumes"]
 
 
+def test_the_practice_switch_reaches_both_services_and_is_off_unless_set() -> None:
+    """FR-S-12: the worker builds the `.mbz`, so a switch set in `.env` must reach it (PR 724 review)."""
+    web, worker = (
+        service("studio-web")["environment"],
+        service("studio-worker")["environment"],
+    )
+    for environment in (web, worker):
+        assert (
+            environment["STUDIO_PRACTICE_ENABLED"]
+            == "${STUDIO_PRACTICE_ENABLED:-false}"
+        )
+
+
 def test_each_service_gets_its_own_settings() -> None:
     web, worker = (
         service("studio-web")["environment"],

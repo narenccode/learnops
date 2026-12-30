@@ -457,6 +457,20 @@ course made from the template. The file holds only the sections the package list
   a small follow-up, after the harness has shown that a file of this mode merges into the B8.1 template with its protected
   items, badge and completion criteria unchanged (design test row 500). Until then this mode is **built, not proved**.
 
+### Practice items in a build (`h5p` entries, FR-S-12, slice 6a, Release 5 stretch)
+
+- **Switch.** `STUDIO_PRACTICE_ENABLED` (default `false`; `compose.yaml` passes it to both Studio services, so a value in `.env` reaches the worker that builds). While it is off, a package with an `h5p` entry is refused by name,
+  as in Release 2. While it is on, `build_mbz(..., practice_enabled=True)` writes an `h5pactivity` for the entry.
+- **What is written.** The activity's own files (`module.xml`, `h5pactivity.xml`, `roles.xml`, `grades.xml`,
+  `grade_history.xml`, `inforef.xml`), the `.h5p` file under `files/<first two characters of its sha1>/<sha1>`, its entry (and the
+  folder entry that holds it) in `files.xml`, and the activity in `moodle_backup.xml` and the section's sequence. The activity
+  has no grade item, no completion rule, and no user is named in `files.xml` (B7: practice is never graded).
+- **What is refused.** A file that is not a zip holding `h5p.json`, and a file over 20 MB, each by activity and file name. The
+  zip is listed, never unpacked. The file is copied as it is: Studio does not read or change what is inside it.
+- **Not verified.** That Moodle 5.3 restores such a file. The writer follows a test-data backup of an H5P activity from the
+  lab; a lab restore of a built `.mbz` comes first and is recorded in design 15.6. Reverse import of an `h5pactivity` is slice
+  6b; until then a backup that holds one is still listed as skipped.
+
 ## Reading a `.mbz` back into a package (FR-S-08, library only)
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
@@ -706,6 +720,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
+| `STUDIO_PRACTICE_ENABLED` | `true` or `false`. FR-S-12 (Release 5, design 15.5). While `false`, a build refuses a package that has an `h5p` entry, naming it. While `true`, the build writes an `h5pactivity` for it. Any other value stops the service with a message naming the variable | `false` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |

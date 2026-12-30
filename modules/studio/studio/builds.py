@@ -234,6 +234,7 @@ def run_job(
                 now=now(),
                 timezone=settings.build_timezone,
                 config=settings.validation_config(),
+                practice_enabled=settings.practice_enabled,
             )
         except PackageStoreError as error:
             reason = (
