@@ -1082,3 +1082,17 @@ One JSON object per line on stdout: time, level, event, request id, action, stat
 `user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.
+
+## Lecture player (FR-X-02, part; Release 6)
+
+With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exist) `video-web` has one route,
+`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. **There is no player page yet.**
+
+- It reads the lesson's served folder (never `.pending/`) and answers with the title, duration, mode, tracks,
+  captions, chapters, slides and cues. The mode is `dual` when the lesson has both a `camera` and a `screen`
+  file, otherwise `single`. `approved` is `false` for a draft.
+- Media addresses are `MEDIA_BASE_URL` plus the relative path (`MEDIA_SIGNING=none`). They do not expire;
+  time-limited addresses (FR-X-11) are not built.
+- A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
+  invalid optional file is left out.
+- **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.
