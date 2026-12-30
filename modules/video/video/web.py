@@ -113,6 +113,25 @@ def _postgres_review(env: Mapping[str, str]) -> "Review":
     )
 
 
+def _checkpoints_on(env: Mapping[str, str]) -> bool:
+    """FEATURE_CHECKPOINTS (EXT-05): only "true" turns it on. Kept equal to `drafting.enabled`, which a
+    test checks; it is repeated here so that the web service need not import the model interface."""
+    return env.get("FEATURE_CHECKPOINTS", "").strip().lower() == "true"
+
+
+def _postgres_checkpoints(env: Mapping[str, str]) -> "Checkpoints":
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+    from video.checkpoints.service import PostgresCheckpoints
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresCheckpoints(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
+        lambda: create_store(StorageSettings.from_env(env)),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -208,9 +227,11 @@ def create_app(
         add_review_routes(
             app, parts[0], review or _postgres_review(os.environ), parts[2]
         )
-        if (
-            checkpoints is not None
-        ):  # the service that builds it comes with the next pull request
+        # Checkpoint questions (FR-V-14): the routes exist only when a service is given (tests) or
+        # FEATURE_CHECKPOINTS=true; the service is built from the environment then.
+        if checkpoints is None and _checkpoints_on(os.environ):
+            checkpoints = _postgres_checkpoints(os.environ)
+        if checkpoints is not None:
             from video.checkpoints.routes import add_checkpoint_routes
 
             add_checkpoint_routes(app, parts[0], checkpoints, parts[2])

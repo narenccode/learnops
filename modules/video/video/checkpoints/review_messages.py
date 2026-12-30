@@ -21,6 +21,8 @@ CHAPTER_STALE = (
     "approved. Draft its questions again."
 )
 CHAPTER_DROPPED = "Chapter {number} has no questions, so there is nothing to approve. Draft its questions again."
+NOTHING_APPROVED = "No chapter is approved yet, so there is nothing to download. Approve a chapter first."
+DOWNLOAD_FAILED = "The download could not be made. {detail}"
 NOTHING_TO_APPROVE = (
     "No chapter has drafted questions to approve. Draft the questions first."
 )
@@ -37,3 +39,5 @@ TOO_LONG = "has a {field} longer than {most} characters."
 WRONG_COUNT = "needs 2 or 3 wrong answers."
 LINK = "has a web address or link, which is not allowed in a question."
 SAME_ANSWERS = "has answers that repeat, so no answer can be marked correct."
+NOT_READY_TO_DRAFT = "The lesson is not ready and approved, so its questions cannot be drafted. Approve the lesson first, then draft again."
+QUEUE_FAILED = "The drafting could not be queued. Try again, and tell an administrator if it keeps failing."

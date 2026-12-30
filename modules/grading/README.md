@@ -258,6 +258,9 @@ PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings
   written with the lease checked. A pair already flagged keeps its row and the mentor's acknowledgement. A
   version with no usable fingerprint is left out and shows "not checked", never "no similarity".
 - **Wording:** a flag is "similar to", an indicator for the mentor; never a finding (PRD §C3.11).
+- **What a mentor can rely on** (guide, #112 8184273991): a flag is a hint, and a missing flag is not proof. A copy of
+  only part of a repository can score under the code threshold (0.30) and not be flagged; on the one-time test pairs
+  one of ten partial copies scored 0.276. "Not checked" is also never "no similarity".
 - **Never:** reaches Moodle, a model or a sandbox; reads learner text (only hashes); logs anything but counts.
 - **Undo** (a test or lab database only): flags are only shown to mentors, so stopping the worker is enough; to
   remove one course's flags, `DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM
@@ -1212,11 +1215,14 @@ python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the curre
 
 `--dry-run` and `--check` work with jobs off. It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
 review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
-check image, fixed git host addresses and a database address with certificate checking. One process runs
+check image, fixed git host addresses and a database address with `sslmode=verify-full`. A git server
+cloned by its address is listed as the address alone, and then no `--add-host` is used. One process runs
 one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.
 
-Not built: a private CA for the clone step (a git server with one cannot be cloned yet), the worker
-heartbeat, and the service file that starts it on the sandbox host.
+For a git server with its own certificate authority, set `GRADING_SANDBOX_CLONE_CA_FILE` to its
+certificate (file mode 644): only the preparation container gets it, read-only.
+
+Not built: the worker heartbeat and the service file that starts it on the sandbox host.
 
 ### The work volume helper
 
@@ -1261,6 +1267,12 @@ With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's chec
 `GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
 run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
 at once, and only `word_count` can pass. To undo, set it back to `false`.
+
+The file is read as a plain file only: a link or a folder in its place is refused, a file over 64 KiB is refused
+without being opened, and text that is not UTF-8 is refused. No file is normal (a course need not have one); any other
+refusal, and a file the parser rejects, is logged as `check_config_unusable` with what to fix (the field and what is
+allowed, never a value from the file). In every case the course's `command:` checks are stored as not run, and the
+mentor is told the course has no *usable* check configuration and to ask the operator to add or fix the file.
 
 The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
 review sign-offs and the guide's final gate decision** (design 5.3).
