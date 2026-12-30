@@ -14,18 +14,20 @@ from studio.practice import checks, tasks
 
 from test_practice_tasks import matching, node, ordering, question, scenario
 
+ASKED = 10  # the most items a request can ask for; these tests are about other problems
+
 
 def refuses(kind: str, output: dict[str, Any], *words: str) -> None:
     with pytest.raises(tasks.PracticeError) as refused:
-        checks.check(kind, output)
+        checks.check(kind, output, ASKED)
     for word in words:
         assert word in str(refused.value)
 
 
 def test_good_output_of_every_kind_passes() -> None:
-    checks.check("question_set", {"questions": [question()]})
-    checks.check("drag_and_drop", {"exercises": [matching(), ordering()]})
-    checks.check("branching", scenario())
+    checks.check("question_set", {"questions": [question()]}, ASKED)
+    checks.check("drag_and_drop", {"exercises": [matching(), ordering()]}, ASKED)
+    checks.check("branching", scenario(), ASKED)
 
 
 def test_every_task_has_a_check_and_the_other_way_round() -> None:
@@ -34,7 +36,7 @@ def test_every_task_has_a_check_and_the_other_way_round() -> None:
 
 def test_an_unknown_kind_is_refused() -> None:
     with pytest.raises(tasks.PracticeError, match="question_set"):
-        checks.check("poster", {})
+        checks.check("poster", {}, ASKED)
 
 
 @pytest.mark.parametrize(
@@ -55,7 +57,7 @@ def test_a_message_never_quotes_the_models_text() -> None:
     odd_words = "PRIVATE-WEEK-WORDS"
     bad = question(correct_answer=odd_words, distractors=[odd_words, "other"])
     with pytest.raises(tasks.PracticeError) as refused:
-        checks.check("question_set", {"questions": [bad]})
+        checks.check("question_set", {"questions": [bad]}, ASKED)
     assert odd_words not in str(refused.value)
 
 
@@ -148,4 +150,79 @@ def test_a_loop_back_is_allowed_while_an_ending_can_still_be_reached() -> None:
             node("end", ending=True),
         ]
     )
-    checks.check("branching", ok)
+    checks.check("branching", ok, ASKED)
+
+
+# --- the number of items asked for (the review of #723) -----------------------------------------
+
+
+def four_questions() -> dict[str, Any]:
+    return {"questions": [question() for _ in range(4)]}
+
+
+def three_exercises() -> dict[str, Any]:
+    return {"exercises": [matching(), ordering(), matching()]}
+
+
+def five_scenes() -> dict[str, Any]:
+    """Five scenes that can all be reached, so only their number is wrong."""
+    nodes = [
+        node(
+            "start",
+            choices=[
+                {"label": "Left", "goes_to": "a"},
+                {"label": "Right", "goes_to": "b"},
+            ],
+        ),
+        node(
+            "a",
+            choices=[
+                {"label": "On", "goes_to": "c"},
+                {"label": "Stop", "goes_to": "b"},
+            ],
+        ),
+        node("b", ending=True),
+        node("c", ending=True),
+        node("d", ending=True),
+    ]
+    nodes[1]["choices"][1]["goes_to"] = "d"
+    return scenario(nodes=nodes)
+
+
+@pytest.mark.parametrize(
+    ("kind", "output", "asked", "words"),
+    [
+        ("question_set", four_questions(), 3, ("4 questions", "3")),
+        ("drag_and_drop", three_exercises(), 2, ("3 exercises", "2")),
+        ("branching", five_scenes(), 4, ("5 scenes", "4")),
+    ],
+)
+def test_more_items_than_were_asked_for_are_refused_with_both_numbers(
+    kind: str, output: dict[str, Any], asked: int, words: tuple[str, ...]
+) -> None:
+    with pytest.raises(tasks.PracticeError) as refused:
+        checks.check(kind, output, asked)
+    for word in words:
+        assert word in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("kind", "output", "asked"),
+    [
+        ("question_set", four_questions(), 4),
+        ("drag_and_drop", three_exercises(), 3),
+        ("branching", five_scenes(), 5),
+        ("question_set", four_questions(), 10),
+    ],
+)
+def test_as_many_items_as_were_asked_for_or_fewer_are_accepted(
+    kind: str, output: dict[str, Any], asked: int
+) -> None:
+    checks.check(kind, output, asked)
+
+
+def test_the_count_is_checked_before_the_items_are_read() -> None:
+    """A draft that is too long and also has a repeated answer says how long it is first."""
+    bad = {"questions": [question(distractors=["A snapshot", "A remote"])] * 4}
+    with pytest.raises(tasks.PracticeError, match="4 questions"):
+        checks.check("question_set", bad, 3)

@@ -91,6 +91,13 @@ def _branching(output: dict[str, Any]) -> None:
             )
 
 
+# What `max_items` counts for each kind: the questions, the exercises, the scenes (nodes).
+_COUNTED = {
+    "question_set": "questions",
+    "drag_and_drop": "exercises",
+    "branching": "nodes",
+}
+
 _CHECKS: dict[str, Callable[[dict[str, Any]], None]] = {
     "question_set": _question_set,
     "drag_and_drop": _drag_and_drop,
@@ -98,10 +105,21 @@ _CHECKS: dict[str, Callable[[dict[str, Any]], None]] = {
 }
 
 
-def check(kind: str, output: dict[str, Any]) -> None:
-    """Raise PracticeError when the answer of this kind cannot be shown to a mentor as it is."""
+def check(kind: str, output: dict[str, Any], max_items: int) -> None:
+    """Raise PracticeError when the answer of this kind cannot be shown to a mentor as it is.
+
+    `max_items` is the number the request asked for at most. The output schema can only hold the
+    largest number any request may ask for, so a longer answer than this one is refused here, first,
+    before its items are read."""
     if kind not in _CHECKS:
         raise PracticeError(
             messages.PRACTICE_UNKNOWN_KIND.format(kind=kind, kinds=", ".join(TASKS))
+        )
+    count = len(output[_COUNTED[kind]])
+    if count > max_items:
+        raise PracticeError(
+            messages.PRACTICE_TOO_MANY.format(
+                count=count, things=messages.PRACTICE_THINGS[kind], limit=max_items
+            )
         )
     _CHECKS[kind](output)

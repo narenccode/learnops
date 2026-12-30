@@ -162,6 +162,31 @@ def test_the_item_count_must_be_a_whole_number_from_1_to_10(bad: Any) -> None:
         draft("question_set", {**WEEK, "max_items": bad})
 
 
+@pytest.mark.parametrize("bad", [1, 2])
+def test_a_scenario_needs_three_scenes_so_a_request_for_fewer_is_refused_before_the_model(
+    bad: int,
+) -> None:
+    """The output must hold three scenes at least, so a request for one or two could not be met."""
+    fake = answer("branching", WEEK, GOOD["branching"])
+    with pytest.raises(model.ModelError):
+        draft("branching", {**WEEK, "max_items": bad})
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("kind", ["question_set", "drag_and_drop"])
+@pytest.mark.parametrize("good", [1, 2])
+def test_one_or_two_items_can_still_be_asked_of_the_other_kinds(
+    kind: str, good: int
+) -> None:
+    answer(kind, {**WEEK, "max_items": good}, GOOD[kind])
+    assert draft(kind, {**WEEK, "max_items": good}) == GOOD[kind]
+
+
+def test_a_scenario_of_three_scenes_can_be_asked_for() -> None:
+    answer("branching", {**WEEK, "max_items": 3}, GOOD["branching"])
+    assert draft("branching", {**WEEK, "max_items": 3}) == GOOD["branching"]
+
+
 @pytest.mark.parametrize(
     ("kind", "bad"),
     [

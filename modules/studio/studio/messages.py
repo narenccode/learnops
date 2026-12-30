@@ -742,6 +742,15 @@ CLI_RESTORE_WOULD = (
 CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
 
 PRACTICE_UNKNOWN_KIND = "'{kind}' is not a kind of practice item. Use one of: {kinds}."
+PRACTICE_TOO_MANY = (
+    "The model gave {count} {things}, but at most {limit} were asked for, so this draft was not "
+    "kept. Generate it again."
+)
+PRACTICE_THINGS = {
+    "question_set": "questions",
+    "drag_and_drop": "exercises",
+    "branching": "scenes",
+}
 PRACTICE_QUESTION_REPEATS = (
     "The right answer and the wrong answers of question {number} are not all different. "
     "Edit the question so every answer differs, or drop it."

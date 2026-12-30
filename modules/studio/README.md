@@ -816,6 +816,11 @@ a schema cannot catch: repeated answers, items, targets or steps, and a branchin
 played (a missing start or target, an ending with choices, a node nobody can reach, no reachable ending).
 A refusal names the item by its number and never repeats the model's text.
 
+`max_items` is the most questions, exercises or scenes (nodes) a draft may hold. A schema cannot know the
+request, so `checks.check(kind, output, max_items)` refuses a longer answer first, saying how many came
+back and how many were asked for. A scenario needs three scenes at least, so a request for one or two
+is refused before the model is called; the other kinds accept 1 to 10.
+
 **What is not built yet:** nothing calls these tasks, nothing is stored, and there is no route, page or
 setting. So there is nothing to switch on: `STUDIO_PRACTICE_ENABLED` and the other variables of design
 15.7 arrive with the slice that first needs them (3b). AI output is a draft: a mentor approves each

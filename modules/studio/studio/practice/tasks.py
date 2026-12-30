@@ -20,6 +20,9 @@ TASKS: Final = {
     "branching": "studio_practice_branching",
 }
 MAX_ITEMS: Final = 10
+MIN_NODES: Final = (
+    3  # a scenario needs a start and two ways on, so fewer cannot be asked for
+)
 MAX_NODES: Final = 12
 # Links are never wanted in a draft, and a schema cannot count on the writer to leave them out, so the
 # text fields refuse "://" and "www." and must hold a visible character. Markup is not refused: a week
@@ -53,14 +56,24 @@ def _object(required: list[str], properties: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-INPUT_SCHEMA: Final = _object(
-    ["week_title", "week_text", "max_items"],
-    {
-        "week_title": {"type": "string", "minLength": 1, "maxLength": 200},
-        "week_text": {"type": "string", "minLength": 1, "maxLength": 30000},
-        "max_items": {"type": "integer", "minimum": 1, "maximum": MAX_ITEMS},
-    },
-)
+def _input_schema(fewest: int) -> dict[str, Any]:
+    """The request. `max_items` is the most questions, exercises or scenes the draft may hold; the
+    caller refuses a longer answer (`checks.check`), because a schema cannot know the request."""
+    return _object(
+        ["week_title", "week_text", "max_items"],
+        {
+            "week_title": {"type": "string", "minLength": 1, "maxLength": 200},
+            "week_text": {"type": "string", "minLength": 1, "maxLength": 30000},
+            "max_items": {"type": "integer", "minimum": fewest, "maximum": MAX_ITEMS},
+        },
+    )
+
+
+INPUT_SCHEMAS: Final = {
+    "question_set": _input_schema(1),
+    "drag_and_drop": _input_schema(1),
+    "branching": _input_schema(MIN_NODES),
+}
 
 _QUESTION: Final = _object(
     ["question", "correct_answer", "distractors", "explanation"],
@@ -119,7 +132,7 @@ OUTPUT_SCHEMAS: Final = {
         {
             "title": _text(120),
             "start": _id(),
-            "nodes": _list(_NODE, 3, MAX_NODES),
+            "nodes": _list(_NODE, MIN_NODES, MAX_NODES),
         },
     ),
 }
@@ -135,4 +148,4 @@ def task_spec(kind: str) -> model.TaskSpec:
     try:
         return model.get_task(name)
     except model.UnregisteredTask:
-        return model.register_task(name, INPUT_SCHEMA, OUTPUT_SCHEMAS[kind])
+        return model.register_task(name, INPUT_SCHEMAS[kind], OUTPUT_SCHEMAS[kind])
