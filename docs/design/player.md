@@ -377,7 +377,9 @@ progress (FR-X-13).
 | 11 | May Learners see slides and transcript of a lesson whose AI drafts are approved? Assumed yes | No | Guide |
 | 12 | §C6.5 says the launch issues a short-lived player session. This design reuses the gateway session (2 h idle) | No | Guide |
 
-No PRD Appendix C item has been identified as specific to the player; to be checked in review.
+**PRD Appendix C** (the "to verify" list, App-C) is not the same as §C6, the Part C chapter that
+specifies this player. No App-C item was written for the player. Item 5 (H5P content-type versions on
+Moodle 5.3) concerns the `.h5p` files of FR-V-14, not the player, which runs no H5P code (3.6).
 
 ## 13. Work breakdown
 
