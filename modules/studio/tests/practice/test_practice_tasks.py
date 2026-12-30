@@ -141,6 +141,12 @@ def test_the_prompt_says_the_week_text_is_data_and_asks_for_plain_text(
     assert "a mentor reviews" in text
 
 
+def test_the_branching_prompt_says_every_node_id_must_differ() -> None:
+    """`checks.py` refuses a repeated id, so the model is told before it writes one (review of #723)."""
+    text = " ".join(tasks.task_spec("branching").prompt.text.lower().split())
+    assert "different from the id of every other node" in text
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_good_output_is_accepted(kind: str) -> None:
     answer(kind, WEEK, GOOD[kind])
