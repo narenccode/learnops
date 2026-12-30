@@ -25,13 +25,13 @@ itself reads two of them, in `create_media_signer()`:
 
 | Variable | Used for | Baseline value |
 |---|---|---|
-| `MEDIA_SIGNING` | Selects the signer | `none` (`hmac` and `s3` raise `MediaSigningConfigError`) |
+| `MEDIA_SIGNING` | Selects the signer: `none`, `hmac` or `s3` | `none` |
 | `MEDIA_BASE_URL` | Base URL the `none` signer puts in front of the relative path | The media store's `http://` or `https://` address; the lab value is a placeholder |
 
 `MEDIA_PATH_TEMPLATE` (also in `.env.example`) is **not** read by the library: the caller reads it
 and passes it to `check_course_lesson_template` or `check_live_class_template` once at start-up
-(see "Loading a custom template" below). No secret is needed or accepted; a base URL containing a
-user name or password is rejected.
+(see "Loading a custom template" below). The `none` signer needs no secret; `hmac` and `s3` read theirs
+(see "Media signing"). A base URL containing a user name or password is rejected.
 
 **Run.** It is a library, not a service or a command-line tool, so there is nothing to start. The
 runnable demonstration is the D4 demo, which prints every outcome and exits 0 when all of them are
@@ -133,7 +133,8 @@ in either direction. Keep the two types apart yourself.
 | `MEDIA_SIGNING` | Result |
 |---|---|
 | `none` | `NoneSigner(MEDIA_BASE_URL)` |
-| `hmac`, `s3` | `MediaSigningConfigError`: named in PRD B6.4, not implemented yet |
+| `hmac` | `HmacSigner(MEDIA_BASE_URL, MEDIA_SIGNING_SECRET)` |
+| `s3` | `S3Signer` over the S3 store of `libs/media_storage` |
 | unset or anything else | `MediaSigningConfigError` |
 
 ```python
@@ -156,6 +157,16 @@ decoding the URL once is the relative path itself.
 The base URL must be `http://` or `https://` with a host. A query string, fragment, user name or
 password, whitespace, an invalid port or a malformed URL (for example unbalanced IPv6 brackets) is
 rejected; trailing slashes are removed.
+
+**`hmac`** adds `expires` (Unix seconds) and `signature` to the query string (names set by
+`MEDIA_SIGNING_EXPIRES_PARAM` and `MEDIA_SIGNING_SIGNATURE_PARAM`). The signature is HMAC-SHA-256
+over the relative path, a newline and the expiry, in URL-safe base64. `MEDIA_SIGNING_SECRET` needs
+32 characters or more. **The address protects nothing unless the media proxy checks each request
+with `HmacSigner.verify`**; no proxy does that yet.
+
+**`s3`** returns the store's SigV4 pre-signed address (7 days at most). It needs `MEDIA_STORAGE=s3`
+and the `MEDIA_S3_*` settings, and it imports `media_storage` and `boto3` only in this mode. The
+address points at the store itself, so a page with a content security policy must allow that host.
 
 ## Validation
 

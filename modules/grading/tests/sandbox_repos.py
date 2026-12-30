@@ -131,8 +131,10 @@ print("not limited")
 sys.exit(1)
 """
 
+# Commands start in the image's /tmp, a small tmpfs of its own: the capped volume is /work.
 DISK = """import errno
 
+os.chdir("/work")
 volume = os.statvfs(".")
 if volume.f_blocks * volume.f_frsize > 600 * 1024 * 1024:  # the volume is 512 MiB
     print("the work volume has no size cap")
@@ -148,12 +150,16 @@ except OSError as error:
         raise
     print("stopped at MiB", written)
     sys.exit(0)
+finally:
+    # A volume left full would stop the next payload for the wrong reason.
+    os.unlink("fill.bin")
 print("not limited")
 sys.exit(1)
 """
 
 INODES = """import errno
 
+os.chdir("/work")
 if not 0 < os.statvfs(".").f_files < 2_000_000:
     print("the work volume has no inode cap")
     sys.exit(1)
@@ -176,12 +182,12 @@ for _ in range(200 * 1024):
     sys.stdout.write("SBX-OUTPUT-MARKER " + "x" * 1005 + "\\n")
 """
 
-# Both commands run in the one execution container (design 9.2.2 step 6). The namespace is recorded, so
-# that the survivor check fails rather than passes if that is ever not so. The worker also checks from
-# the host that only the init process is left.
+# Both commands run in the one execution container, which is restarted after each command (design 9.2.2
+# step 6). The note is kept on the work volume, which outlives the restart, unlike /tmp. The worker also
+# checks from the host that only the init and idle processes are left.
 BACKGROUND = """import time
 
-with open("background.ns", "w") as handle:
+with open("/work/background.ns", "w") as handle:
     handle.write(os.readlink("/proc/self/ns/pid"))
 if os.fork() == 0:
     os.setsid()
@@ -192,14 +198,13 @@ sys.exit(0)
 
 SURVIVOR = """# Run after `background`: exits 1 if that process is still there (T49).
 try:
-    with open("background.ns") as handle:
+    with open("/work/background.ns") as handle:
         before = handle.read()
 except OSError:
     print("run background.py first")
     sys.exit(1)
-if before != os.readlink("/proc/self/ns/pid"):
-    print("another PID namespace: survivors cannot be seen from here")
-    sys.exit(1)
+# A restarted container has a new PID namespace, where the old process cannot exist.
+same = before == os.readlink("/proc/self/ns/pid")
 found = []
 for entry in os.listdir("/proc"):
     if entry.isdigit() and int(entry) not in (1, os.getpid()):
@@ -209,7 +214,7 @@ for entry in os.listdir("/proc"):
                     found.append(entry)
         except OSError:
             continue
-print("survivors:", found)
+print("survivors:", found, "same namespace" if same else "new namespace (restarted)")
 sys.exit(1 if found else 0)
 """
 
