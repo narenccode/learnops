@@ -68,6 +68,15 @@ def _fails(client: Any, image: str, network: str, script: str, *args: str) -> bo
             probe.remove(force=True)
 
 
+def clone_subnets(client: Any, network: str) -> list[str]:
+    """The ranges Docker gave the clone network; empty when it cannot say."""
+    try:
+        attrs = client.networks.get(network).attrs
+        return [str(c["Subnet"]) for c in attrs["IPAM"]["Config"] if c.get("Subnet")]
+    except (DockerException, RequestException, KeyError, TypeError, AttributeError):
+        return []
+
+
 def run_checks(
     client: Any, images: Mapping[str, str], clone_network: str
 ) -> Iterator[tuple[str, bool]]:

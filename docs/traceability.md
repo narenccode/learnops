@@ -4648,6 +4648,14 @@ A systemd unit for the sandbox host. Not installed or run there.
 | What is checked | PRD | Test |
 |---|---|---|
 | The unit runs `--run` as its own user, waits for a running job on stop, and sets no option that would hide the volume helper's mounts or block `sudo` | FR-G-02, SEC-04 | `modules/grading/tests/test_sandbox_unit_file.py` |
+## Grading: sandbox clean start and firewall check (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Faked runtime and fictional rules; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| Starting the worker removes what is left; no job is taken beside another worker or over leftovers | `modules/grading/tests/test_sandbox_service.py`: `test_the_start_removes_what_is_left_whatever_its_age`, `test_no_job_is_taken_beside_another_worker_or_over_leftovers`, `test_only_one_worker_can_hold_the_host_lock` |
+| `--check` finds an outbound DNS rule, an allowed address that is not the configured one, and a missing drop | `modules/grading/tests/test_sandbox_firewall.py` |
 ## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
 
 | Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
