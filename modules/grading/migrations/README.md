@@ -18,6 +18,7 @@ says: numbered from `0001` without gaps, the first creates the `grading` schema,
 | `0011_course_assignment` | `grading.course_assignment`: the course's Moodle assignments as the last fetch saw them (name, the fetch's status, maximum grade, number of criteria), one row per `cmid` of a course; the confirmation page reads it (design §4.1, Q71). Course structure only |
 | `0012_sandbox_claim` | `grading.sandbox_limit` (one row: the sandbox claim cap and lease length, changed only by the database owner) and the functions `grading.sandbox_claim()` and `grading.sandbox_extend()` (design §9.2.6); their roles are in `db/grading_sandbox_role.sql` |
 | `0013_sandbox_submit` | `grading.sandbox_submit()` (design §9.2.6): stores a claimed check job's results, README excerpt and code fingerprint, or refuses the whole call; adds `readme_max_chars` and `retention_days` to `grading.sandbox_limit` |
+| `0014_sandbox_search_path` | the three sandbox functions search the temporary schema last. Run it as a role that may alter them (their owner is `grading_sandbox_fn`, so a superuser) |
 
 `grading.job` enforces the rules of design §5.3 in the database: the six job types and five statuses; one job per
 idempotency key, and the key starts with its type (`fetch:…`); a `write` job has `max_attempts` 1 **and** at most
