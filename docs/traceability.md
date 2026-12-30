@@ -4808,6 +4808,17 @@ Bloom level: Apply.
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
 
+## Player watch progress (FR-X-13, part), Release 6
+
+Routes, tables and the removal command. The player page does not save progress yet, completion is not reported
+(gate 2) so FR-X-13 is not met. Retention: as long as the lesson exists (issue #112). A save with more
+than 2000 separate ranges is refused whole, and a person is removed by issuer and `sub` together. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each person saves and reads only their own ranges, from this course, from our own page; bad bodies are refused | FR-X-13, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`; the queries in `tests/status/test_status_postgres.py` |
+| Removal of one lesson or person counts first, asks for yes and deletes | C-05 | `test_progress_cli.py`; the same database test |
+
 ## Player low-data mode (FR-X-09, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not

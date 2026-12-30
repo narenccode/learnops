@@ -175,11 +175,17 @@ class PostgresRepository:
 
     def claim_expired(self, lesson: str) -> bool:
         """Lock the row so it cannot be restored while its files are deleted."""
-        return self._changed(
+        claimed = self._changed(
             "SELECT id FROM video.lesson WHERE id = %s "
             "AND removed_at < now() - make_interval(days => %s) FOR UPDATE",
             (lesson, TRASH_DAYS),
         )
+        if claimed:  # watch progress and cue answers go when the lesson goes for good
+            self._db.execute("DELETE FROM video.watch WHERE lesson = %s", (lesson,))
+            self._db.execute(
+                "DELETE FROM video.cue_response WHERE lesson = %s", (lesson,)
+            )
+        return claimed
 
     def mark_raw_deleted(self, lesson: str) -> bool:
         self._lock(lesson)

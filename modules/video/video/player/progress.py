@@ -1,0 +1,193 @@
+"""Watched time ranges of one person (FR-X-13, part; design 3.6 and 5). Each person reads and writes
+only their own. Added only when FEATURE_PLAYER and FEATURE_PLAYER_PROGRESS are on."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
+from video import messages
+from video.player import messages as player_messages
+
+NO_STORE = {"Cache-Control": "no-store"}
+# Learner access waits for gate 1 (design 3.7).
+ROLES = frozenset({"mentor", "administrator"})
+MAX_SECONDS = 24 * 3600
+MAX_RANGES = 2000
+
+Range = tuple[float, float]
+
+
+def merge(*lists: Iterable[Range]) -> list[Range]:
+    """The union of the ranges, in order; empty ranges are dropped."""
+    joined: list[Range] = []
+    for start, end in sorted(r for ranges in lists for r in ranges):
+        if end <= start:
+            continue
+        if joined and start <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(joined[-1][1], end))
+        else:
+            joined.append((start, end))
+    return joined
+
+
+class TooManyRanges(Exception):
+    """More separate ranges than are stored: refused, so no watched history is dropped."""
+
+
+class Progress(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    segments: list[Range] = Field(default_factory=list, max_length=MAX_RANGES)
+    position_s: float = Field(default=0, ge=0, le=MAX_SECONDS)
+    mode: Literal["dual", "side", "pip", "pipSwapped", "camera", "slides"] | None = None
+
+    @model_validator(mode="after")
+    def _ranges_make_sense(self) -> Progress:
+        if not all(0 <= start <= end <= MAX_SECONDS for start, end in self.segments):
+            raise ValueError("a range is out of bounds")
+        return self
+
+
+class ProgressStore(Protocol):
+    def read(self, who: Principal, lesson_id: str) -> Progress | None:
+        """This person's progress (empty when none); None when the lesson is not this course's."""
+
+    def save(self, who: Principal, lesson_id: str, sent: Progress) -> Progress | None:
+        """Add the ranges to the stored ones; None when the lesson is not this course's. Raises
+        `TooManyRanges`, storing nothing, when the union would not fit."""
+
+
+class PostgresProgress:
+    """`connect` opens an autocommit connection; one is used per call."""
+
+    def __init__(self, connect: Callable[[], AbstractContextManager[Any]]) -> None:
+        self._connect = connect
+
+    def _known(self, db: Any, who: Principal, lesson_id: str) -> bool:
+        row = db.execute(
+            "SELECT 1 FROM video.lesson WHERE iss = %s AND lti_context_id = %s AND id = %s "
+            "AND removed_at IS NULL",
+            (who.iss, who.context_id, lesson_id),
+        ).fetchone()
+        return row is not None
+
+    def _row(self, db: Any, who: Principal, lesson_id: str, lock: str = "") -> Progress:
+        row = db.execute(
+            "SELECT segments, position_s, mode FROM video.watch "  # noqa: S608
+            f"WHERE lesson = %s AND iss = %s AND sub = %s {lock}",
+            (lesson_id, who.iss, who.sub),
+        ).fetchone()
+        if row is None:
+            return Progress()
+        return Progress(segments=row[0], position_s=row[1], mode=row[2])
+
+    def read(self, who: Principal, lesson_id: str) -> Progress | None:
+        with self._connect() as db:
+            if not self._known(db, who, lesson_id):
+                return None
+            return self._row(db, who, lesson_id)
+
+    def save(self, who: Principal, lesson_id: str, sent: Progress) -> Progress | None:
+        key = (lesson_id, who.iss, who.sub)
+        with self._connect() as db, db.transaction():
+            if not self._known(db, who, lesson_id):
+                return None
+            db.execute(
+                "INSERT INTO video.watch (lesson, iss, sub) VALUES (%s, %s, %s) "
+                "ON CONFLICT DO NOTHING",
+                key,
+            )
+            # Locked, so that two tabs saving at once do not lose each other's ranges.
+            stored = self._row(db, who, lesson_id, "FOR UPDATE")
+            union = merge(stored.segments, sent.segments)
+            if len(union) > MAX_RANGES:
+                raise TooManyRanges  # leaves the transaction, so nothing changes
+            saved = Progress(
+                segments=union,
+                position_s=sent.position_s,
+                mode=sent.mode or stored.mode,
+            )
+            db.execute(
+                "UPDATE video.watch SET segments = %s::jsonb, position_s = %s, mode = %s, "
+                "updated_at = now() WHERE lesson = %s AND iss = %s AND sub = %s",
+                (json.dumps(saved.segments), saved.position_s, saved.mode, *key),
+            )
+            return saved
+
+
+@dataclass(frozen=True)
+class ProgressParts:
+    store: ProgressStore
+
+
+def _answer(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": code, "message": message}, status, headers=NO_STORE)
+
+
+def add_progress_routes(
+    app: FastAPI, sessions: SessionSource, parts: ProgressParts, *, base_url: str
+) -> None:
+    """`AccessRefused` is answered by the handler `add_status_routes` registers."""
+
+    def principal(request: Request) -> Principal:
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if not cookie:
+            raise AccessRefused(401, "session_ended", messages.SESSION_ENDED)
+        who = sessions.session(cookie)
+        request.state.principal = who
+        return who
+
+    def known(lesson_id: str) -> bool:
+        try:
+            return str(uuid.UUID(lesson_id)) == lesson_id
+        except ValueError:
+            return False
+
+    def answer(found: Progress | None) -> JSONResponse:
+        if found is None:
+            return _answer(404, "lesson_not_found", messages.LESSON_NOT_FOUND)
+        return JSONResponse(found.model_dump(mode="json"), headers=NO_STORE)
+
+    router = APIRouter()
+
+    @router.get("/lessons/{lesson_id}/progress")
+    def read(lesson_id: str, who: Principal = Depends(principal)) -> Any:
+        if who.role not in ROLES:
+            return _answer(403, "not_allowed", messages.NOT_ALLOWED)
+        return answer(parts.store.read(who, lesson_id) if known(lesson_id) else None)
+
+    @router.put("/lessons/{lesson_id}/progress")
+    async def save(
+        lesson_id: str, request: Request, who: Principal = Depends(principal)
+    ) -> Any:
+        if who.role not in ROLES:
+            return _answer(403, "not_allowed", messages.NOT_ALLOWED)
+        if not csrf_ok(
+            expected=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
+            header=request.headers.get(CSRF_HEADER),
+            origin=request.headers.get("Origin"),
+            base_url=base_url,
+        ):
+            return _answer(403, "not_from_the_page", messages.NOT_FROM_THE_PAGE)
+        try:
+            sent = Progress.model_validate(await request.json())
+        except (ValidationError, ValueError, RecursionError):
+            return _answer(422, "form", player_messages.BAD_PROGRESS)
+        try:
+            found = parts.store.save(who, lesson_id, sent) if known(lesson_id) else None
+        except TooManyRanges:
+            return _answer(409, "too_many_ranges", player_messages.TOO_MANY_RANGES)
+        return answer(found)
+
+    app.include_router(router)
