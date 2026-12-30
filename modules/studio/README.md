@@ -661,7 +661,7 @@ and 36: validation is queued, not run in the request).
   the new `UPDATE` grant listed above.
 - **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0005_import_queue` first (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
+**Undo.** `down studio` undoes `0006_practice_draft` first (nothing else refers to it), then `0005_import_queue` (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
 their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
@@ -850,6 +850,30 @@ pytest modules/studio/tests/practice
 The Studio image now copies `libs/model_interface` (which holds the prompts). That is the only change
 to the image. Undo: revert the pull request; no data, table or setting was added.
 
+## The practice drafts (FR-S-12, slice 3, Release 5 stretch)
+
+Part of FR-S-12, not all of it. Migration `0006_practice_draft` adds the table `studio.practice_draft` (design 15.4):
+one row is one set of practice items of one kind (`question_set`, `drag_and_drop` or `branching`) for one week of a
+package. `studio/practice/card.py` turns a model answer into the review card, a list of items a mentor keeps or drops
+(a branching scenario is one item, kept or dropped whole). `studio/practice/store.py` creates a draft, moves it from
+`queued` to `drafting` to `ready` (or `failed`), records a mentor's choice on one item, and deletes dropped and failed
+drafts after a number of days. A step works only from the state before it, and the answer is checked against the draft's
+own kind and `max_items` before it is saved.
+
+**What is not built yet:** nothing calls the store. There is no queue step, route or page, no model call, and no setting
+(`STUDIO_PRACTICE_RETENTION_DAYS`, `STUDIO_PRACTICE_QUESTIONS` and the audit entries of OPS-06 arrive with slice 3b). The
+web and worker accounts have no rights on the table yet; the slice that first uses it grants what it needs. The table is
+empty on every site, and the migration changes nothing that exists.
+
+**Try it** (the card tests need no database; the SQL tests need an empty PostgreSQL 16 database):
+
+```
+pytest modules/studio/tests/practice/test_practice_card.py
+TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_draft_sql.py
+```
+
+**Undo.** `down studio` drops the table and nothing else (see Database below). Revert the pull request for the code.
+
 ## Run
 
 ```bash
@@ -893,8 +917,8 @@ exception text are never logged.
 
 ## Database
 
-Studio's tables are `studio.package`, `studio.package_version` and `studio.build`
-(`modules/studio/migrations/`). The shared runner applies them, after the shared tables, with the account in
+Studio's tables are `studio.package`, `studio.package_version`, `studio.build`, `studio.import_job` and
+`studio.practice_draft` (`modules/studio/migrations/`). The shared runner applies them, after the shared tables, with the account in
 `DATABASE_URL` ([libs/db_migrate](../../libs/db_migrate/README.md)):
 
 ```bash
@@ -906,7 +930,9 @@ PYTHONPATH=libs python -m db_migrate up --check
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
 otherwise, and CI has no database yet.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0005_import_queue`: it drops the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0006_practice_draft`: it drops the
+table of practice drafts and nothing else (the drafts in it are lost; the `.h5p` files of approved items live in the package
+versions' storage and stay). The next one undoes `0005_import_queue`: it drops the
 import jobs and `studio.complete_import`; packages that imports made stay, and a waiting upload stays under `imports/` in
 the storage folder. The next one undoes `0004_cli_build_access`: it removes the
 view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the
