@@ -399,6 +399,8 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   measured in a browser.** There are no captions yet.
 - Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
   position bar.
+- Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off. The page offers it
+  after two stalls within a minute. How much data it saves has not been measured.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)

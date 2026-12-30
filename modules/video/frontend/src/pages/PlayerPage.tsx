@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
+import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { fill, strings } from "../strings";
@@ -68,12 +69,15 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
   // True while both are paused because one is waiting for data; `playing` stays the viewer's wish.
   const holding = useRef(false);
   const [buffering, setBuffering] = useState(false);
+  const { low, offer, choose: setLowData, stalled } = useLowData();
 
   const track = (role: string): PlayerTrack | undefined =>
     failed.includes(role) ? undefined : data.tracks.find((t) => t.role === role);
-  const screenTrack = data.mode === "dual" ? track("screen") : undefined;
-  const cameraTrack = screenTrack ? track("camera") : undefined;
-  const main = track("main");
+  // In low-data mode the 360p copy (made from the screen, with its sound) plays alone.
+  const small = low ? track("main-low") : undefined;
+  const screenTrack = data.mode === "dual" && !small ? track("screen") : undefined;
+  const cameraTrack = screenTrack && !low ? track("camera") : undefined;
+  const main = small ?? track("main");
   const shown = screenTrack
     ? [screenTrack, ...(cameraTrack ? [cameraTrack] : [])]
     : main
@@ -115,7 +119,9 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     holding.current = waiting;
     setBuffering(waiting);
   };
-  const waitForData = () => {
+  const waitForData = (video: HTMLVideoElement) => {
+    // A wait that playback did not cause (starting, seeking) is not a stall.
+    if (playing && !holding.current && !video.seeking && now > 0) stalled();
     if (!dual || !playing || holding.current) return;
     hold(true);
     pauseAll();
@@ -138,6 +144,22 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     setPicked(next);
     rememberMode(course, next);
   };
+  // Changing the quality replaces videos: stop, then carry on once the new ones are in the page.
+  const resume = useRef(false);
+  const changeData = (on: boolean) => {
+    resume.current = playing;
+    hold(false);
+    pauseAll();
+    setLowData(on);
+  };
+  useLayoutEffect(() => {
+    if (!resume.current) return;
+    resume.current = false;
+    videos().forEach((v) => (v.playbackRate = speed));
+    playAll();
+    // Only when the mode changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [low]);
   const lost = (role: string) => {
     // Losing the sound track changes the source, so everything stops and is started again.
     if (role !== "camera") {
@@ -160,6 +182,15 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
       {failed.includes("camera") && <p role="alert">{strings.playerNoCamera}</p>}
       {failed.includes("screen") && <p role="alert">{strings.playerNoSlides}</p>}
       {shown.length === 0 && <p role="alert">{strings.playerNoVideo}</p>}
+      {offer && (
+        <p role="status">
+          {strings.playerLowOffer}{" "}
+          <button type="button" onClick={() => changeData(true)}>
+            {strings.playerLowSwitch}
+          </button>
+        </p>
+      )}
+      {low && !small && <p role="status">{strings.playerNoLowCopy}</p>}
       {dual && (
         <div role="group" aria-label={strings.playerLayout} className="player-modes">
           {MODES.map((m) => (
@@ -185,10 +216,19 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
               e.currentTarget.currentTime = now;
               e.currentTarget.playbackRate = speed;
             }}
-            onWaiting={waitForData}
+            onWaiting={(e) => waitForData(e.currentTarget)}
             onCanPlay={goOn}
             onPlay={i === 0 ? () => setPlaying(true) : undefined}
-            onPause={i === 0 ? () => !holding.current && setPlaying(false) : undefined}
+            onPause={
+              i === 0
+                ? // Not the viewer: a video being replaced, or one paused while the mode changes.
+                  (e) =>
+                    e.currentTarget.isConnected &&
+                    !holding.current &&
+                    !resume.current &&
+                    setPlaying(false)
+                : undefined
+            }
             onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
             onEnded={i === 0 ? pauseAll : undefined}
           />
@@ -225,6 +265,9 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
               <option key={c.start} value={c.start} />
             ))}
           </datalist>
+          <button type="button" aria-pressed={low} onClick={() => changeData(!low)}>
+            {strings.playerLowData}
+          </button>
           <label>
             {strings.playerSpeed}{" "}
             <select value={speed} onChange={(e) => changeSpeed(Number(e.target.value))}>
