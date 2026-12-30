@@ -1225,7 +1225,10 @@ one job at a time. A job that is interrupted runs again when its lease ends; the
 For a git server with its own certificate authority, set `GRADING_SANDBOX_CLONE_CA_FILE` to its
 certificate (file mode 644): only the preparation container gets it, read-only.
 
-Not built: the worker heartbeat and the service file that starts it on the sandbox host.
+On the sandbox host, `sandbox-host/learnops-sandbox-worker.service` (systemd) runs it; the file's comments give
+install and undo. It is not installed until both review sign-offs and the guide's gate.
+
+Not built: the worker heartbeat.
 
 ### The work volume helper
 

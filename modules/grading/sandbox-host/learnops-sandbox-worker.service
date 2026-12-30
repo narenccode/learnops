@@ -1,0 +1,33 @@
+# The sandbox worker on the sandbox VM (FR-G-02; design 9.2.1). Not installed anywhere yet: install it
+# only after both independent review sign-offs and the guide's final gate decision.
+#
+# Install: create the user `learnops-sandbox`; put the code in /opt/learnops-worker/app (with its
+# `libs` folder) and Python 3.12 with the pinned packages in /opt/learnops-worker/python; put the
+# settings of .env.example in /etc/learnops-sandbox/worker.env (root-owned, mode 600); copy this file
+# to /etc/systemd/system/ and run `systemctl enable --now learnops-sandbox-worker`.
+# Undo: `systemctl disable --now learnops-sandbox-worker` and delete this file.
+[Unit]
+Description=LearnOps sandbox worker (check jobs)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=learnops-sandbox
+# The Docker socket. This is root-equivalent on this VM, which is why the VM runs nothing else.
+SupplementaryGroups=docker
+EnvironmentFile=/etc/learnops-sandbox/worker.env
+Environment=PYTHONPATH=/opt/learnops-worker/app/modules/grading:/opt/learnops-worker/app/libs
+WorkingDirectory=/opt/learnops-worker/app
+ExecStart=/opt/learnops-worker/python/bin/python3 -m grading.sandbox --run
+# SIGTERM lets the current job finish; a job may take GRADING_SANDBOX_TIMEOUT_S (600) seconds.
+KillSignal=SIGTERM
+TimeoutStopSec=660
+Restart=on-failure
+RestartSec=10
+# Exit 2 is a missing or wrong setting: restarting would not mend it.
+RestartPreventExitStatus=2
+UMask=0077
+# Do not add PrivateTmp, ProtectSystem, ProtectHome or any other option that gives the service its own
+# mount namespace: the volume helper's mounts would not reach Docker. Do not add NoNewPrivileges or
+# the options that imply it: the helper is started with `sudo -n`.

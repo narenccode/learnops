@@ -5,6 +5,7 @@ import { strings } from "../strings";
 import type { LessonDetail } from "../types";
 import { Chapters } from "./Chapters";
 import { CheckpointsSection } from "./CheckpointsSection";
+import { PlayerLink } from "./PlayerPage";
 import { Review } from "./Review";
 import { Slides } from "./Slides";
 import { Snippet } from "./Snippet";
@@ -47,6 +48,7 @@ export function LessonDetailPage({ id }: { id: string }) {
           <p>
             <StateLabel lesson={state.data} />
           </p>
+          {state.data.state === "ready" && <PlayerLink id={id} />}
           {state.data.state === "failed" && (
             <div role="alert" className="failure">
               <p>{strings.failedExplain}</p>

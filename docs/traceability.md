@@ -4419,6 +4419,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
 
+## The lecture player page (FR-X-02 and FR-X-03, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player.test.tsx`, against made-up answers of the player route. Not run in
+a real browser or on the lab, so FR-X-02 and FR-X-03 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Two tracks offer six layouts and only the screen has sound; one track plays `main` alone | FR-X-02, FR-X-03 | `two tracks offer six layouts, start in dual, and only the screen has sound`, `one track plays main alone with no layout buttons` |
+| The layout is remembered per course | FR-X-03 | `the chosen layout is kept for this course only` |
+| Play, pause and seek reach both videos; a failed track leaves the other playing | FR-X-02, C6.8 | `play, pause and seek reach both videos`, `a failed camera leaves the slides playing and says so`, `a failed screen track falls back to the main video` |
+| A draft is labelled, errors are shown, and the link appears only when the route answers | C-09, UI-05 | `an unapproved lesson is labelled a draft`, `the server's message is shown when the lesson cannot be played`, `the lesson page links to the player only when the route answers` |
+
 ## `libs/h5p` question-set writer (FR-V-14, part), Release 5
 
 Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
@@ -4642,6 +4654,13 @@ Bloom level: Apply.
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
 
+## FR-G-02 (part): the sandbox worker's service file (design 6.4, 9.2.1)
+
+A systemd unit for the sandbox host. Not installed or run there.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The unit runs `--run` as its own user, waits for a running job on stop, and sets no option that would hide the volume helper's mounts or block `sudo` | FR-G-02, SEC-04 | `modules/grading/tests/test_sandbox_unit_file.py` |
 ## Grading: sandbox clean start and firewall check (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
 
 Faked runtime and fictional rules; not run on the sandbox host.
@@ -4679,3 +4698,41 @@ Faked runtime; not run on the sandbox host.
 | The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
+
+## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
+
+This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
+30 December 2026 used them together (details in `docs/releases/r5.md`). Off unless `FEATURE_CHECKPOINTS=true`. Demo step: E5
+step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored ungraded). Bloom level: Create.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| Questions are drafted per chapter from the transcript text, through the model interface, one chapter's failure leaves the others | FR-V-14, A7 rules 5 and 6 | `modules/video/tests/checkpoints/test_checkpoint_drafting.py`, `test_checkpoint_step.py`; lab: 25 chapters, 3 questions each |
+| The mentor edits, drops and approves; nothing is approved with unsaved edits; approve is idempotent | FR-V-14, A7 rule 5 | `modules/video/tests/checkpoint_review/`, `modules/video/frontend/src/pages/checkpointsSection.test.tsx`; lab: approving twice left `cues.json` unchanged |
+| `cues.json` holds one `h5p` cue per approved chapter, never required, and no cue for a draft | B6.2, FR-V-14 | `modules/video/tests/checkpoint_cues/`; lab: 5 cues, 4 after one chapter returned to draft |
+| The zip holds approved chapters only, with relative paths and no URL; it plays in Moodle and adds no grade item | B7, C-08, FR-V-14 | `modules/video/tests/checkpoint_download/`; lab: one `.h5p` played as teacher and learner, no gradebook item with grade type None |
+| Another course's lesson is "not found"; a learner is refused; the routes are absent when the feature is off | EXT-07, SEC-02 | `test_checkpoint_routes.py`, `test_checkpoint_service_postgres.py`; lab: a mentor of another course got 404 |
+| A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
+| Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
+| Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+
+## The lecture player's lesson route (FR-X-02, part), Release 6
+
+`GET /lessons/{id}/player` (design `docs/design/player.md`, 3.1). The page is in the next section; until it is checked in a browser, FR-X-02 is not
+met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| `camera` with `screen` gives `dual`; anything less gives `single`; a track without its file is left out | FR-X-02 | `modules/video/tests/player/test_player_core.py` |
+| Unknown roles, fields and cue types are ignored; an invalid optional file is left out; no usable manifest or main video is refused | B6.2, B6.3, FR-X-02 | `test_player_core.py` |
+| Addresses are made from relative paths | C-08 | `test_player_core.py` |
+| Only a mentor or administrator of the lesson's course; a learner is refused; the route is absent when the feature is off | SEC-02, EXT-05, EXT-07 | `test_player_routes.py`; the SQL in `tests/status/test_status_postgres.py` |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
