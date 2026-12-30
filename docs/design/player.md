@@ -24,9 +24,9 @@ G-12 (low-data mode transfers at least 60 % less than dual mode).
 
 **In scope:** FR-X-01 to FR-X-16, and player tests added to the harness (PRD §D1).
 
-**Who can use it:** mentors and administrators first. Learner access (FR-X-01) is conditional: the
-current B3 launch contract has no Learner role (ADR 0001, OI-25). Until the guide decides it,
-Learner launches stay refused (EXT-07).
+**Who can use it:** mentors and administrators. **Learner access is out of scope** until the guide
+records the Learner role and contract decision (ADR 0001, OI-25; gate 1 in §13). The current B3
+launch contract has no Learner role, so Learner launches stay refused (EXT-07).
 
 **Out of scope:**
 
@@ -55,8 +55,8 @@ All are Release 6. None is deferred; FR-X-01 is conditional. The rows are in bui
 | FR-X-14 | Every control a labelled native control; transcript; reduced motion honoured | All components |
 | FR-X-16 | A written recording setup; the worker transcodes both files and takes poster and slides from `screen` | Guide, worker |
 | FR-X-12 | Pause at each cue; show the activity in the teaching pane | Cue pane |
-| FR-X-13 | Save watched segments; optional completion report behind a flag | Progress route, tables |
-| FR-X-01 | Lesson chosen by the Moodle placement; Learner role after OI-25 | Gateway, player |
+| FR-X-13 | Save watched segments; completion report only after gate 2 | Progress route, tables |
+| FR-X-01 | Lesson chosen by the Moodle placement (mentors); Learner launch only after gate 1 | Gateway, player |
 
 ## 3. Architecture
 
@@ -107,9 +107,9 @@ window, so it behaves the same on every browser and can be swapped.
 
 - The **master** is the track that carries sound (`screen`, see 3.5). The other video is muted.
 - Play, pause, seek and speed are applied to the master and copied to the follower.
-- About four times a second the page compares the two times. Above 100 ms it changes the follower's
-  speed by a few per cent; above 150 ms it seeks the follower. Correcting from 100 ms keeps the
-  drift inside the 150 ms limit.
+- About four times a second the page compares the two times. Above 60 ms it changes the follower's
+  speed by a few per cent; above 100 ms it seeks the follower. This is stricter than FR-X-04 asks, to
+  leave room for the alignment error in the files (3.5).
 - If either track is waiting for data, both pause until both can play.
 - If one track fails, the other keeps playing with "camera unavailable" or "slides unavailable"
   (§C6.8). If the failed one was the master, the page plays `main` in single mode, because it has
@@ -137,13 +137,23 @@ is no `360p` file, the page says so and only turns the camera off. At phone widt
 Today the upload form already takes `camera` and `screen` MP4 files; they are checked and listed,
 not converted. In Release 6:
 
-- A written setup for free recording software produces two files that start at the same moment, with
-  the sound in the screen file.
+- A written setup for free recording software produces two files, **both carrying the same microphone
+  sound**. They need not start at exactly the same moment.
 - The worker transcodes both to H.264/AAC 720p.
 - `720p.mp4` (the required `main` track) and `360p.mp4` are made from the screen file, so older
   pages and snippets keep working, and captions and chapters come from the same sound.
 - Poster and slide index come from the screen track.
 - A lesson with a single video is processed exactly as today.
+
+**Alignment.** B6.3 has no start-offset field, so the offset is removed during processing: the worker
+matches the sound of the two files and trims the start of the earlier one. It measures the offset near
+the start and again near the end. Processing stops with a message, and publishes nothing, if a file has
+no sound, no clear match is found, or more than 40 ms of offset would remain at either point (two
+recorders whose clocks run at different speeds cannot be fixed by trimming). Whether the recording
+software can meet this is gate 3. If it cannot, an offset needs a contract change.
+
+**Drift budget for the 150 ms limit:** at most 40 ms left in the files, plus at most 100 ms between the
+two players.
 
 ### 3.6 Activities and progress
 
@@ -157,11 +167,26 @@ be skipped. A cue of unknown type is ignored (B6.2).
 | `image` | The picture from the lesson folder |
 | `url` | A sandboxed frame, only for hosts in the allow-list |
 
-The player draws the questions itself because, as far as we know, H5P's core player code is GPL,
-which C-11 forbids. This must be checked and accepted by the guide (§12).
+The player draws the questions itself because H5P cannot be bundled. Licences checked on 30 December
+2026 in the public repositories:
+
+| Component | Licence | Consequence |
+|---|---|---|
+| H5P core (`h5p/h5p-php-library`, `LICENSE.txt`) | GPL-3.0 | C-11 forbids shipping it with the player |
+| `tunapanda/h5p-standalone` | Labelled MIT, but its `vendor/h5p` folder holds core scripts and styles | Would ship the GPL core, so not used |
+| `Lumieducation/H5P-Nodejs-library` | GPL-3.0 | Not used (also a different stack) |
+| Content types `h5p-question-set`, `h5p-multi-choice`, `h5p-question` (`library.json`) | MIT | Permissive, but they need the core to run |
+
+So the player ships no H5P code. Its quiz component shows Video's own approved questions. The `.h5p`
+files made for Moodle (FR-V-14) are unchanged and Moodle runs them with its own H5P.
 
 Progress is the list of watched time ranges and the last position, saved every 15 seconds and on
 pause. Completion is watched ranges divided by duration.
+
+**Reporting completion to Moodle is not built until gate 2 is passed.** B3 has no agreed grade-service
+claim, and the report may create a gradebook item. Gate 2 needs the guide's contract decision, the
+contract change in its own pull request, and a lab check on Moodle 5.3 showing what appears in the
+gradebook and that protected completion criteria are unchanged. Saving progress does not depend on it.
 
 ### 3.7 Launch and Learner access
 
@@ -170,10 +195,19 @@ placement they choose a lesson of that course; the choice is stored and later la
 placement open it. This needs no new launch field, but the session object Video gets from
 `libs/gateway_session` does not carry `resource_link.id` today, so that library must pass it on.
 
-Learner access needs the OI-25 decision. When it is added: learners see only **approved** lessons of
-the course they launched from (C-09). Today `libs/gateway_session` refuses any role other than
-mentor or administrator, which protects every Video route. Once it admits learners, **each existing
-route must refuse them itself**, with a test per route.
+Learner access waits for gate 1. The order is then:
+
+1. The guide records the decision: how Learner appears in the launch result.
+2. The contract change (B3 schema, examples, PRD text, tests) is made in **its own pull request**
+   through `/contract-change`.
+3. Only then is Learner access built.
+
+Existing Video routes stay protected **by default**. `libs/gateway_session` keeps accepting only
+mentor and administrator unless a caller asks for more, and only the player's learner routes use a
+second session checker that asks. Upload, list, review, retry, checkpoint and settings routes keep
+the default one and are not changed. A test walks every route of the app with a Learner session and
+requires a refusal for each route that is not on a written allow-list, so a route added later is
+covered too. Learners see only **approved** lessons of the course they launched from (C-09).
 
 ## 4. Contracts
 
@@ -266,9 +300,11 @@ A decision record is written for signing and for activity display before that co
 
 ## 8. Libraries and licences
 
-No new library. React (MIT, already pinned) and the browser's video, `<track>` and fullscreen
+No H5P library is used (licences in 3.6). No new JavaScript library. React (MIT, already pinned) and the browser's video, `<track>` and fullscreen
 features; `hmac` and `hashlib` from the Python standard library. S3 signing uses the storage
 adapter's `boto3` client (Apache-2.0, already pinned; the adapter needs a new pre-signing method).
+Matching the sound of two recordings may need `numpy` (BSD-3-Clause); it would be pinned in the pull
+request that adds it, and only if plain Python is too slow.
 Browser tests use Playwright (Apache-2.0, already pinned in `requirements.txt`).
 
 ## 9. Security and privacy
@@ -312,7 +348,7 @@ Browser tests use Playwright (Apache-2.0, already pinned in `requirements.txt`).
 
 | Acceptance (§C6.7) | How it is shown |
 |---|---|
-| Six modes; drift at most 150 ms over 60 min | A 60-minute generated lecture with a visible frame clock; the page records the drift; phone and laptop |
+| Six modes; drift at most 150 ms over 60 min | A 60-minute generated two-track lecture with a flash and beep near the start and the end. Two measures: offset left in the processed files (at most 40 ms) and difference between the players (at most 100 ms); phone and laptop |
 | `main`-only lesson plays with chapters, captions, thumbnails | A Release 3 lesson |
 | Thumbnail or chapter seeks both tracks | Browser test |
 | Low-data mode transfers at least 60 % less over 10 min | Bytes counted in the browser, dual against low-data |
@@ -329,10 +365,10 @@ progress (FR-X-13).
 | # | Risk or question | Needs the lab? | Plan or owner |
 |---|---|---|---|
 | 1 | OI-25: how is Learner represented, and when? | No | Guide |
-| 2 | Is it acceptable that the player draws checkpoint questions itself and links out for other `h5p` items? Confirm H5P's licence | No | Owner checks the licence; guide decides |
+| 2 | Is it acceptable that the player draws checkpoint questions itself and links out for other `h5p` items? (Licences: 3.6) | No | Guide, gate 4 |
 | 3 | Completion through LTI grade services: B3 carries no grade-service claim, and it may create a gradebook item that must not touch protected completion criteria | Yes | Guide; lab check before completion is built |
 | 4 | `hmac` needs a proxy change on the lab | Yes | Guide |
-| 5 | Do the two recordings start together closely enough? A start offset has no manifest field | Yes | Test the recording setup; an offset field would be a contract change |
+| 5 | Can the recording setup be aligned to 40 ms from its sound, over 60 minutes? | Yes | Gate 3; otherwise an offset field, which is a contract change |
 | 6 | Is `360p` screen plus sound at least 60 % smaller than dual? An audio-only file would add to B6.2 | No | Measure early in the low-data work |
 | 7 | Re-transcoding two tracks adds processing time and storage | Yes | Time it on the lab |
 | 8 | Test browsers without H.264 support cannot play the videos | No | Check which browser the harness uses |
@@ -347,6 +383,16 @@ No PRD Appendix C item has been identified as specific to the player; to be chec
 
 Each pull request is at most 800 lines and starts only when this design is approved.
 
+A pull request that depends on a gate **does not start** until the gate's result is recorded on issue
+#112 (and, where a document changes, in `docs/decisions/`). Approving this design does not pass a gate.
+
+| Gate | What is needed | Who | Blocks |
+|---|---|---|---|
+| 1 Learner access | OI-25 decision, then the B3 contract change in its own pull request | Guide; owner | 16 |
+| 2 Completion | Contract decision and its pull request; lab check of the gradebook | Guide; owner | 14 |
+| 3 Alignment | Lab recording of 60 minutes aligned to 40 ms at start and end | Owner | 10, 11 |
+| 4 Activities | The guide accepts the display choice in 3.6 | Guide | 12 |
+
 | Order | Pull request | Requirements | Depends on |
 |---|---|---|---|
 | 1 | Player route and response model | FR-X-02 | Design approved |
@@ -358,13 +404,13 @@ Each pull request is at most 800 lines and starts only when this design is appro
 | 7 | `/media-auth`, renewal, README | FR-X-11 | 6, 3 |
 | 8 | Low-data mode | FR-X-09 | 3 |
 | 9 | Phone layout and accessibility pass | FR-X-10, 14 | 5 |
-| 10 | Worker processing of two tracks | FR-X-16 | Design approved |
+| 10 | Worker processing of two tracks | FR-X-16 | Gate 3 |
 | 11 | Recording setup guide and lab run | FR-X-16 | 10 |
-| 12 | Cue pane and checkpoint quiz | FR-X-12 | 3 |
+| 12 | Cue pane and checkpoint quiz | FR-X-12 | 3, gate 4 |
 | 13 | Progress tables, routes, removal command | FR-X-13 | Design approved |
-| 14 | Completion report behind its flag | FR-X-13 | §12 item 3 decided |
+| 14 | Completion report behind its flag | FR-X-13 | 13, gate 2 |
 | 15 | Placement choice | FR-X-01 | Design approved |
-| 16 | Learner access | FR-X-01 | OI-25 and its contract pull request |
+| 16 | Learner access | FR-X-01 | 15, gate 1 |
 | 17 | Harness player tests (owner of the harness to be agreed) | §D1 | 1 to 14 |
 
 ## 14. Review and approval
