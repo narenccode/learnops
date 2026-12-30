@@ -457,6 +457,20 @@ course made from the template. The file holds only the sections the package list
   a small follow-up, after the harness has shown that a file of this mode merges into the B8.1 template with its protected
   items, badge and completion criteria unchanged (design test row 500). Until then this mode is **built, not proved**.
 
+### Practice items in a build (`h5p` entries, FR-S-12, slice 6a, Release 5 stretch)
+
+- **Switch.** `STUDIO_PRACTICE_ENABLED` (default `false`; `compose.yaml` passes it to both Studio services, so a value in `.env` reaches the worker that builds). While it is off, a package with an `h5p` entry is refused by name,
+  as in Release 2. While it is on, `build_mbz(..., practice_enabled=True)` writes an `h5pactivity` for the entry.
+- **What is written.** The activity's own files (`module.xml`, `h5pactivity.xml`, `roles.xml`, `grades.xml`,
+  `grade_history.xml`, `inforef.xml`), the `.h5p` file under `files/<first two characters of its sha1>/<sha1>`, its entry (and the
+  folder entry that holds it) in `files.xml`, and the activity in `moodle_backup.xml` and the section's sequence. The activity
+  has no grade item, no completion rule, and no user is named in `files.xml` (B7: practice is never graded).
+- **What is refused.** A file that is not a zip holding `h5p.json`, and a file over 20 MB, each by activity and file name. The
+  zip is listed, never unpacked. The file is copied as it is: Studio does not read or change what is inside it.
+- **Not verified.** That Moodle 5.3 restores such a file. The writer follows a test-data backup of an H5P activity from the
+  lab; a lab restore of a built `.mbz` comes first and is recorded in design 15.6. Reverse import of an `h5pactivity` is slice
+  6b; until then a backup that holds one is still listed as skipped.
+
 ## Reading a `.mbz` back into a package (FR-S-08, library only)
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
@@ -706,6 +720,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
+| `STUDIO_PRACTICE_ENABLED` | `true` or `false`. FR-S-12 (Release 5, design 15.5). While `false`, a build refuses a package that has an `h5p` entry, naming it. While `true`, the build writes an `h5pactivity` for it. Any other value stops the service with a message naming the variable | `false` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -805,6 +820,35 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
   and a real launch from Moodle. The package list loaded in 244 and 264 ms (UI-06).
 - **NOT VERIFIED:** a browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
   reader (UI-03), and the load time of the pages other than the package list.
+
+## The practice tasks (FR-S-12, slice 2, Release 5 stretch)
+
+Part of FR-S-12, not all of it. `studio/practice/tasks.py` registers three model tasks through the
+model interface, one per kind of practice item: `studio_practice_question_set`,
+`studio_practice_drag_and_drop` and `studio_practice_branching`. Their prompts are
+`libs/model_interface/prompts/studio_practice_<kind>/v1.md`. `studio/practice/checks.py` refuses an answer
+a schema cannot catch: repeated answers, items, targets or steps, and a branching scenario that cannot be
+played (a missing start or target, an ending with choices, a node nobody can reach, no reachable ending).
+A refusal names the item by its number and never repeats the model's text.
+
+`max_items` is the most questions, exercises or scenes (nodes) a draft may hold. A schema cannot know the
+request, so `checks.check(kind, output, max_items)` refuses a longer answer first, saying how many came
+back and how many were asked for. A scenario needs three scenes at least, so a request for one or two
+is refused before the model is called; the other kinds accept 1 to 10.
+
+**What is not built yet:** nothing calls these tasks, nothing is stored, and there is no route, page or
+setting. So there is nothing to switch on: `STUDIO_PRACTICE_ENABLED` and the other variables of design
+15.7 arrive with the slice that first needs them (3b). AI output is a draft: a mentor approves each
+item before anything reaches learners (C-09). No `.h5p` file is written here (slice 5).
+
+**Try it** (no model is called; the fake provider answers):
+
+```
+pytest modules/studio/tests/practice
+```
+
+The Studio image now copies `libs/model_interface` (which holds the prompts). That is the only change
+to the image. Undo: revert the pull request; no data, table or setting was added.
 
 ## Run
 

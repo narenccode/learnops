@@ -4698,6 +4698,27 @@ Faked runtime; not run on the sandbox host.
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
 
+## FR-S-12 practice tasks (part): the three model tasks, their prompts and the checks on their answers, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 2 of design 15.9: no model is called, nothing is stored
+and there is no route, so FR-S-12 itself is not met. Demo step: a later slice (the review page); here the
+fake model answers and the tests read the result. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The three task names are the ones the design names and cannot clash with `video_*` | B5, FR-S-12 | `test_practice_tasks.py`: `test_the_task_names_are_the_three_the_design_names`, `test_no_task_name_can_clash_with_the_video_tasks` |
+| A task is registered once however often it is asked for; an unknown kind is refused with the kinds that exist | B5.1 | `test_a_task_is_registered_once_however_often_it_is_asked_for`, `test_an_unknown_kind_is_refused_with_the_kinds_that_exist` |
+| Each prompt is version 1 of its own task, says the week text is data, asks for plain text and tells the model a mentor reviews it | B5.3, C-09, root rule 5 | `test_the_prompt_is_version_one_of_its_own_task`, `test_the_prompt_says_the_week_text_is_data_and_asks_for_plain_text`, `test_the_branching_prompt_says_every_node_id_must_differ` |
+| Good output of each kind is accepted; input with an extra field or a bad item count is refused before the model | B5.1 | `test_good_output_is_accepted`, `test_input_with_an_extra_field_is_refused_before_the_model`, `test_the_item_count_must_be_a_whole_number_from_1_to_10` |
+| Output that breaks the schema is retried once, then fails; links, blank text, one distractor, extra fields, too few pairs or steps and a bad kind are refused | B5.2, design 15.3 | `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_after_the_one_retry_fails` |
+| HTML and code in a question stay as text; a node id is lower case words joined by hyphens | design 15.7 | `test_html_and_code_in_a_question_stay_as_text`, `test_a_node_id_is_lower_case_words_joined_by_hyphens` |
+| Importing the tasks loads no provider SDK | root rule 6 | `test_importing_the_practice_tasks_loads_no_provider_sdk` |
+| Repeated answers, items, targets and steps are refused by item number, without quoting the model's text | design 15.7 | `test_practice_checks.py`: `test_a_question_whose_answers_repeat_is_refused_by_number`, `test_matching_with_a_repeated_item_or_target_is_refused`, `test_ordering_with_a_repeated_step_is_refused`, `test_a_message_never_quotes_the_models_text` |
+| A branching scenario must be playable: a start, no missing or repeated ids, endings without choices, two or more choices elsewhere, every node reachable, an ending reachable (loops are allowed) | design 15.3 | `test_a_choice_to_a_node_that_does_not_exist_is_refused`, `test_a_start_that_is_not_a_node_is_refused`, `test_two_nodes_with_the_same_id_are_refused`, `test_an_ending_with_choices_is_refused`, `test_a_node_that_is_not_an_ending_needs_two_or_more_choices`, `test_a_scenario_with_no_reachable_ending_is_refused`, `test_a_node_nobody_can_reach_is_refused_by_number`, `test_a_loop_back_is_allowed_while_an_ending_can_still_be_reached` |
+| More questions, exercises or scenes than the request asked for are refused with both numbers, and the count is checked before the items are read; as many as asked, or fewer, are accepted | B5, FR-S-12, design 15.3 | `test_practice_checks.py`: `test_more_items_than_were_asked_for_are_refused_with_both_numbers`, `test_as_many_items_as_were_asked_for_or_fewer_are_accepted`, `test_the_count_is_checked_before_the_items_are_read` |
+| A scenario needs three scenes, so a request for one or two is refused before the model is called; the other kinds still accept 1 or 2 | B5.1 | `test_practice_tasks.py`: `test_a_scenario_needs_three_scenes_so_a_request_for_fewer_is_refused_before_the_model`, `test_one_or_two_items_can_still_be_asked_of_the_other_kinds`, `test_a_scenario_of_three_scenes_can_be_asked_for` |
+| The Studio image holds the model interface and its prompts | OPS-01 | `test_studio_dockerfile.py`: `test_the_image_copies_the_model_interface_and_its_prompts` |
+
 ## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
 
 This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
@@ -4736,6 +4757,37 @@ met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 | The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
 | `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
 
+## Player placement choice (FR-X-01, part), Release 6
+
+Fake gateway and made-up lessons; the table and its queries need a database and are tested in CI. Learner launch waits
+for gate 1, and nothing was launched from a real Moodle, so FR-X-01 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only a ready lesson can be saved, also when the API is called directly | FR-X-01 | `test_a_placement_keeps_one_lesson_of_its_own_course` (needs a database) |
+| Only a mentor chooses, only from the course of the launch, only from our own page | FR-X-01, SEC-02, SEC-09 | `modules/video/tests/player/test_placement_routes.py` |
+| The resource link id is passed on, and its absence changes nothing for other tools | design 3.7 | `libs/gateway_session/tests/test_resource_link.py` |
+| The mentor chooses a ready lesson; a launch opens it | FR-X-01 | `modules/video/frontend/src/pages/placement.test.tsx` |
+
+## Player captions and transcript (FR-X-08 and FR-X-15, part), Release 6
+
+Tests with made-up lessons. Not seen in a real browser, so FR-X-08 and FR-X-15 are not met. Demo step: none yet.
+
+## Player slide strip and chapters (FR-X-06 and FR-X-07, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-navigation.test.tsx`, with a made-up lesson. Not seen in a real
+browser, so FR-X-06 and FR-X-07 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A thumbnail per slide; choosing one moves both videos; the present one is marked; arrow keys move between them | FR-X-06 | `each slide has a thumbnail, and choosing one moves both videos`, `the slide and chapter at the present time are marked`, `arrow keys move between slides` |
+| Chapters are listed as plain text, seek when chosen and are marked on the position bar; nothing is shown without them | FR-X-07 | `choosing a chapter seeks, and titles stay plain text`, `the seek bar has a mark at each chapter start`, `a lesson without slides or chapters shows neither list` |
+
+## Player sync and speed (FR-X-04 and FR-X-05, part), Release 6
+
+Tests in `modules/video/frontend/src/player/sync.test.ts` and `src/pages/player-sync.test.tsx`, with made-up videos.
+The drift over a 60-minute lecture has not been measured, so FR-X-04 and FR-X-05 are not met. Demo step: none yet.
+
 ## `libs/media_paths` expiring signers (FR-X-11, part), Release 6
 
 The `hmac` and `s3` signers of PRD B6.4. No proxy checks an `hmac` address yet, the page does not renew
@@ -4744,6 +4796,14 @@ Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|
+| Captions are off until a language is chosen; CORS is asked only for captions from another address | FR-X-08 | `modules/video/frontend/src/pages/player-captions.test.tsx` |
+| The transcript marks the present line, seeks, searches, shows plain text and is absent without a file | FR-X-15 | same file |
+| The route serves segments without word times, refuses as the player route does, and answers 404 for a missing or invalid file | FR-X-15, B5.4, SEC-02 | `modules/video/tests/player/test_player_routes.py` |
+
+| The second video is nudged above 60 ms and moved above 100 ms, only while playing, and again when the tab is shown | FR-X-04 | `sync.test.ts`; `while playing, a drifting camera is nudged, then moved`, `nothing is corrected while paused`, `a tab shown again is re-aligned at once` |
+| Both pause while either loads and go on together; Pause or a failed camera ends the wait | FR-X-04, C6.8 | `when one video waits for data both pause, and both go on together`, `Pause during a wait stays paused`, `a camera that fails during a wait lets the slides go on` |
+| Speeds 0.5 to 2 in steps of 0.25, on both videos and on one loaded later | FR-X-05 | `the speeds are 0.5 to 2 in steps of 0.25`, `a chosen speed is set on both videos and on one loaded later` |
+
 | An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
@@ -4757,3 +4817,31 @@ Routes, tables and the removal command. The player page does not save progress y
 |---|---|---|
 | Each person saves and reads only their own ranges, from this course, from our own page; bad bodies are refused | FR-X-13, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`; the queries in `tests/status/test_status_postgres.py` |
 | Removal of one lesson or person counts first, asks for yes and deletes | C-05 | `test_progress_cli.py`; the same database test |
+
+## Player expiring addresses (FR-X-11, part), Release 6
+
+No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.
+Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The proxy's check accepts a signed address and refuses others; the route is absent unless `hmac` is on | FR-X-11, B6.4 | `modules/video/tests/player/test_media_auth.py` |
+| The player route says when addresses expire; the lifetime is a setting | FR-X-11 | same file |
+| New addresses are loaded aside and swapped in at the same time; a failed one changes nothing | FR-X-11 | `modules/video/frontend/src/pages/player-renew.test.tsx` |
+| Renewal failing past expiry shows what to do, keeps the place and recovers (design 10) | FR-X-11, UI-05 | same file |
+
+## FR-S-12 practice items in the build (part): `h5pactivity` in the `.mbz`, Release 5
+
+Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an
+`h5p` entry when `STUDIO_PRACTICE_ENABLED` is on. FR-S-12 itself is not met. **NOT VERIFIED:** a Moodle 5.3 restore of the file
+(lab step, design 15.6); reverse import is slice 6b. Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| While the switch is off an `h5p` entry is refused by name and the message names the variable; a package without `h5p` builds the same either way | B1, B7, FR-S-12 | `test_without_the_switch_an_h5p_entry_is_still_refused_by_name`, `test_with_the_switch_the_same_package_builds`, `test_a_package_without_h5p_builds_the_same_with_or_without_the_switch` |
+| The activity holds its six files and no grading file; `module.xml` keeps Moodle's order, names `h5pactivity`, the idnumber and completion 0 | C1.5, decision 0028 | `test_the_activity_holds_its_six_files_and_no_grading_file`, `test_module_xml_names_the_module_and_keeps_the_order_moodle_reads` |
+| `h5pactivity.xml` has grade 0 and attempts tracked; no grade item anywhere | B7 (never graded) | `test_h5pactivity_xml_has_no_grade_and_tracks_attempts`, `test_the_activity_has_no_grade_item_anywhere` |
+| The file is stored under its sha1 and is the same bytes; `files.xml` describes it and the folder entry; `inforef.xml` lists both; ids are unique and two equal files share one stored copy | C1.5 | `test_the_h5p_file_is_stored_under_its_hash_and_is_the_same_bytes`, `test_files_xml_describes_the_package_the_way_moodle_does`, `test_files_xml_also_holds_the_folder_entry_a_real_backup_has`, `test_inforef_lists_exactly_the_two_files_of_the_activity`, `test_file_ids_are_unique_and_the_two_activities_share_one_stored_copy` |
+| The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
+| A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
+| The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable`; `test_studio_compose.py`: `test_the_practice_switch_reaches_both_services_and_is_off_unless_set` |

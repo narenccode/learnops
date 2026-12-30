@@ -260,3 +260,52 @@ p.summary {
     grid-template-columns: 1fr;
   }
 }
+
+/* The thumbnail strip scrolls sideways, so a phone never scrolls the whole page (FR-X-06). */
+.player-slides {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.player-slides img {
+  display: block;
+  width: 8rem;
+}
+
+.player-slides button[aria-current="true"],
+.player-chapters button[aria-current="true"] {
+  border: 3px solid #14213d;
+  font-weight: 700;
+}
+
+.player-chapters {
+  list-style: none;
+  padding: 0;
+}
+
+/* Videos loading new addresses are never seen (FR-X-11). */
+.player-stage video[data-next] {
+  display: none;
+}
+
+/* The transcript scrolls inside its own box, so the video stays in view (FR-X-15). */
+.player-transcript ol {
+  position: relative;
+  max-height: 16rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+}
+
+.player-transcript li button {
+  width: 100%;
+  text-align: left;
+}
+
+.player-transcript button[aria-current="true"] {
+  border: 3px solid #14213d;
+  font-weight: 700;
+}

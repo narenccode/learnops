@@ -13,6 +13,7 @@ x-studio-environment: &studio-environment
   STUDIO_PROTECTED_SECTION: ${STUDIO_PROTECTED_SECTION:-}
   STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
   STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
+  STUDIO_PRACTICE_ENABLED: ${STUDIO_PRACTICE_ENABLED:-false}
 
 services:
   studio-web:
@@ -87,6 +88,11 @@ services:
       FEATURE_PLAYER: ${FEATURE_PLAYER:-false}
       FEATURE_PLAYER_PROGRESS: ${FEATURE_PLAYER_PROGRESS:-false}
       MEDIA_SIGNING: ${MEDIA_SIGNING:-none}
+      # hmac only: the key and query names of the player's expiring addresses, and how long they last.
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-}
+      MEDIA_SIGNING_EXPIRES_PARAM: ${MEDIA_SIGNING_EXPIRES_PARAM:-expires}
+      MEDIA_SIGNING_SIGNATURE_PARAM: ${MEDIA_SIGNING_SIGNATURE_PARAM:-signature}
+      MEDIA_URL_TTL_S: ${MEDIA_URL_TTL_S:-3600}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
