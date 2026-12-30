@@ -4324,6 +4324,13 @@ Unit tests with a faked Engine. **T31 is not run.**
 | Off unless enabled; unsafe or missing settings stop the start; a dry run connects to nothing | `test_good_settings_load`, `test_a_missing_or_unsafe_setting_stops_the_start`, `test_a_dry_run_connects_to_nothing` |
 | A failed job does not stop the loop or submit anything | `test_a_failed_job_drops_the_connection_and_the_loop_goes_on`, `test_once_says_whether_the_job_failed` |
 
+## Grading: sandbox clone with a private CA (FR-G-02 in part, SEC-04; design 9.2.4)
+
+| Requirement | Tests |
+|---|---|
+| Only the preparation container gets the CA, read-only; a file with anything but certificates is refused | `test_sandbox_docker_backend.py`: `test_only_the_preparation_container_gets_the_git_ca_read_only`; `test_sandbox_service.py`: `test_the_git_ca_file_holds_certificates_only`, `test_a_private_key_in_the_git_ca_file_is_refused` |
+| The clone works where the container's user has no name | `test_sandbox_clone_helper.py`: `test_clones_where_the_user_has_no_name` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4590,6 +4597,16 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
 | The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
 | Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
+
+## FR-V-14 checkpoint download route (part), Release 5
+
+`GET /lessons/{id}/checkpoints/download` and `PostgresCheckpoints.download` (design 15.5 and 15.6), using the zip builder `download.py` (#669). The page does not call it yet and the draft route is another pull request, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds only approved chapters and the fragment; an edited, dropped or stale chapter leaves it; the same chapters give the same bytes; titles are the ones now in `chapters.json` | design 15.5, C-09, B7 | the download tests in `test_checkpoint_service_postgres.py` (live) |
+| Nothing approved is refused in words (409); another course's mentor gets not found | UI-05, EXT-07 | the same file |
+| The route is a read (no CSRF header), sent as a `no-store` attachment; a learner, no session and a bad lesson id are refused before the service; a refusal keeps its status and message | SEC-09, EXT-07 | the download tests in `test_checkpoint_routes.py` |
 
 ## FR-V-14 checkpoint draft route (part), Release 5
 

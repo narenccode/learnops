@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 pytest.importorskip("docker")
 
@@ -27,7 +29,7 @@ def env(tmp_path: Path) -> dict[str, str]:
     )
     return {
         "GRADING_SANDBOX_ENABLED": "true",
-        "GRADING_SANDBOX_DATABASE_URL": "postgresql://u@db.example.test/d?sslmode=verify-ca",
+        "GRADING_SANDBOX_DATABASE_URL": "postgresql://u@db.example.test/d?sslmode=verify-full",
         "GRADING_SANDBOX_IMAGE_DIGESTS": str(listed),
         "GRADING_SANDBOX_CLONE_HOSTS": "git.example.test=192.0.2.7",
         "GRADING_SANDBOX_VOLUME_HELPER": "sudo -n /usr/local/sbin/learnops-workvolume",
@@ -47,6 +49,7 @@ def test_good_settings_load(env: dict[str, str]) -> None:
         ("GRADING_SANDBOX_ENABLED", ""),
         ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db.example.test/d"),
         ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db/d?sslmode=require"),
+        ("GRADING_SANDBOX_DATABASE_URL", "postgresql://u@db/d?sslmode=verify-ca"),
         ("GRADING_SANDBOX_IMAGE_DIGESTS", "no-such-file"),
         ("GRADING_SANDBOX_CLONE_HOSTS", "git.example.test=not-an-address"),
         ("GRADING_SANDBOX_CLONE_HOSTS", ""),
@@ -80,6 +83,76 @@ def test_a_dry_run_connects_to_nothing(env: dict[str, str]) -> None:
     )
     assert code == 0 and "python312" in out.getvalue()
     assert "example.test" not in out.getvalue()
+
+
+# A throwaway self-signed certificate for `example.test`, made for this test; its key was not kept.
+CERTIFICATE = """-----BEGIN CERTIFICATE-----
+MIIDDzCCAfegAwIBAgIUO3gSNOxAHq7SCLck5KGZrTJocPUwDQYJKoZIhvcNAQEL
+BQAwFzEVMBMGA1UEAwwMZXhhbXBsZS50ZXN0MB4XDTI2MTIyOTE4MzE0MFoXDTM2
+MTIyNjE4MzE0MFowFzEVMBMGA1UEAwwMZXhhbXBsZS50ZXN0MIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2U0I8Qk3euX3fW5njQgYRm41WcswSj+VSCBx
+H0l2iqUYXjuqShjqdtV1FHKP4EebmlrVRPi1exw1AhyXazJOc7r2M+UFNfo9kwuV
+0D8TdwWyjQ4ALTjZPBqo+m67Qm0qPeeAEJ9fUThzAXoRjvybepAXUC192jolZWa6
+KHdLlfrOkBZxcTV41XqsvcoPA7jb9e3B5JWalygTqlerrxci3z4jlB2xpJwd2iye
+bDcZ19EW9urOWARAu7sWJsxUf9DSJbGV251x6IzrB8T0yVT+CrP3cUbFPuUjFE8W
+2p8BCfjVPgSPKlZnsgleSxgsOUqTTfxGvkN2uV5XwqcCeboMZQIDAQABo1MwUTAd
+BgNVHQ4EFgQUFKHtujHPJ+UetD26pkxBmON3Z7kwHwYDVR0jBBgwFoAUFKHtujHP
+J+UetD26pkxBmON3Z7kwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+AQEA0EJsBDRDb5VLFdkF15bjBZxj8wvl20HKh+yN4v4YZZNujU7zebV7C3j7aCE1
+3pP1iH2ESiAJr6arWlJKaN1trdTBhVoyiA6qIpWFfHqynfRm6VGDYJhzeHkcyThh
+I5Owt6s7ibiQtLk2hLYzmSHWoxPI2WjaiaIyATcbn/AWl2oxPJtEtP1tLkx8dwuS
+i/kw0LEk7hUwJjpm6OcWsYOJ1ipxDlDrOBNwFs7XPhuLOde9i27oeJUOYpfEhuno
+k4+3jLrBQcBbHX5rQpxuQIQ4ZMkKnPaJLbX1IhiUU1Qwgdu3m1L1KYG1rFPYZldF
+6naiIT5HM4vFi6Nk8qoFhkm2rQ==
+-----END CERTIFICATE-----
+"""
+BROKEN = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+OTHER_BLOCK = "-----BEGIN ANYTHING ELSE-----\nAAAA\n-----END ANYTHING ELSE-----\n"
+
+
+@pytest.mark.parametrize(
+    ("content", "accepted"),
+    [
+        (CERTIFICATE, True),
+        ("\n" + CERTIFICATE + "\n" + CERTIFICATE, True),
+        ("not a certificate", False),
+        (CERTIFICATE + "some other text\n", False),
+        (CERTIFICATE + "some other text\n" + CERTIFICATE, False),
+        ("some other text\n" + CERTIFICATE, False),
+        (BROKEN, False),
+        (CERTIFICATE + BROKEN, False),
+        (CERTIFICATE + OTHER_BLOCK, False),
+        (None, False),  # no such file
+    ],
+)
+def test_the_git_ca_file_holds_certificates_only(
+    env: dict[str, str], tmp_path: Path, content: str | None, accepted: bool
+) -> None:
+    file = tmp_path / "git-ca.crt"
+    if content is not None:
+        file.write_text(content, encoding="ascii")
+    settings = {**env, "GRADING_SANDBOX_CLONE_CA_FILE": str(file)}
+    if accepted:
+        assert service.load(settings).docker.ca_file == str(file)
+    else:
+        with pytest.raises(service.SettingError, match="CLONE_CA_FILE"):
+            service.load(settings)
+
+
+def test_a_private_key_in_the_git_ca_file_is_refused(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """A real key, made here and thrown away, so no key text is in the repository."""
+    key = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    file = tmp_path / "git-ca.crt"
+    for content in (CERTIFICATE + key.decode("ascii"), key.decode("ascii")):
+        file.write_text(content, encoding="ascii")
+        with pytest.raises(service.SettingError, match="CLONE_CA_FILE"):
+            service.load({**env, "GRADING_SANDBOX_CLONE_CA_FILE": str(file)})
 
 
 class Connection:
@@ -147,6 +220,17 @@ def test_the_reaper_before_a_job_also_prunes_old_folders() -> None:
     client = SimpleNamespace(containers=empty, volumes=empty)
     service.reap_with(client, 720, volumes, 2e9)  # type: ignore[arg-type]
     assert pruned == [(720, False)]
+
+
+def test_a_server_cloned_by_address_needs_no_name(env: dict[str, str]) -> None:
+    settings = {
+        **env,
+        "GRADING_SANDBOX_CLONE_HOSTS": "192.0.2.7,git.example.test=192.0.2.8",
+    }
+    assert service.load(settings).docker.hosts == {
+        "192.0.2.7": "192.0.2.7",
+        "git.example.test": "192.0.2.8",
+    }
 
 
 def test_the_repository_image_list_loads(env: dict[str, str]) -> None:

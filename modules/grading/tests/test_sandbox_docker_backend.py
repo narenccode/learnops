@@ -362,3 +362,23 @@ def test_limit_evidence_is_read_before_a_timeout_restarts_the_container(
     engine.exec_start = stuck  # type: ignore[method-assign]
     done = runner.run("j", ["x"], timeout_s=0.2)
     assert done.timed_out and done.pids_limit and done.out_of_memory
+
+
+def test_only_the_preparation_container_gets_the_git_ca_read_only() -> None:
+    runner, engine, _ = _runner(ca_file="/etc/learnops-sandbox/git-ca.crt")
+    runner.clone("j", "https://git.example.test/a/b", timeout_s=30)
+    runner.create_execution("j", IMAGE)
+    mounted = engine.live["sbx-prep-j"].options["volumes"]
+    ca = mounted["/etc/learnops-sandbox/git-ca.crt"]
+    assert ca == {"bind": "/etc/learnops/git-ca.crt", "mode": "ro"}
+    assert engine.argv[0][-2:] == ["--ca-file", ca["bind"]]
+    assert list(engine.live["sbx-exec-j"].options["volumes"]) == ["vol-j"]
+
+
+def test_a_server_cloned_by_address_gets_no_name_entry() -> None:
+    hosts = {"192.0.2.7": "192.0.2.7", "git.example.test": "192.0.2.8"}
+    runner, engine, _ = _runner(hosts=hosts)
+    runner.clone("j", "https://192.0.2.7/a/b", timeout_s=30)
+    options = engine.live["sbx-prep-j"].options
+    assert options["extra_hosts"] == {"git.example.test": "192.0.2.8"}
+    assert "192.0.2.7" in engine.argv[0]

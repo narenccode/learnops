@@ -21,6 +21,8 @@ CHAPTER_STALE = (
     "approved. Draft its questions again."
 )
 CHAPTER_DROPPED = "Chapter {number} has no questions, so there is nothing to approve. Draft its questions again."
+NOTHING_APPROVED = "No chapter is approved yet, so there is nothing to download. Approve a chapter first."
+DOWNLOAD_FAILED = "The download could not be made. {detail}"
 NOTHING_TO_APPROVE = (
     "No chapter has drafted questions to approve. Draft the questions first."
 )
