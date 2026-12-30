@@ -8,7 +8,7 @@ its cue, comes with the approval routes and is refused here.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
@@ -160,9 +160,11 @@ def draft_lesson(
     chapters: list[Chapter],
     only: int | None,
     env: Mapping[str, str],
+    before_chapter: Callable[[], None] | None = None,
 ) -> Outcome:
     """One model request per chapter. Each draft is saved on its own, so a stop part-way keeps the
-    chapters already done."""
+    chapters already done. `before_chapter` runs before each model request: the worker renews its
+    lease there, and it can stop the run by raising."""
     count, budget = step.question_count(env), step.input_budget(env)
     transcript = chapters_step.read_transcript(store, folder)
     rows = repo.rows_of(record)
@@ -178,6 +180,8 @@ def draft_lesson(
         if chapter.number in approved:
             kept.append(chapter.number)
             continue
+        if before_chapter is not None:
+            before_chapter()
         try:
             inputs = step.model_inputs(
                 transcript.segments,
