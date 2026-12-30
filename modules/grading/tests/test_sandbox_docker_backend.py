@@ -17,6 +17,10 @@ from grading.sandbox.docker_backend import DockerBackend, DockerSettings  # noqa
 IMAGE = "sha256:" + "a" * 64
 
 
+def _bytes(value: object) -> object:
+    return 2 << 30 if value == "2g" else value
+
+
 class Container:
     def __init__(self, engine: Engine, name: str, options: dict[str, Any]) -> None:
         self.engine, self.name, self.id, self.options = engine, name, name, options
@@ -37,8 +41,8 @@ class Container:
                 "SecurityOpt": options.get("security_opt"),
                 "PidsLimit": options.get("pids_limit"),
                 "NanoCpus": options.get("nano_cpus"),
-                "Memory": 2 << 30,
-                "MemorySwap": 2 << 30,
+                "Memory": _bytes(options.get("mem_limit")),
+                "MemorySwap": _bytes(options.get("memswap_limit")),
                 "RestartPolicy": options.get("restart_policy"),
             },
             "NetworkSettings": {"Networks": {mode: {}}},
@@ -382,3 +386,26 @@ def test_a_server_cloned_by_address_gets_no_name_entry() -> None:
     options = engine.live["sbx-prep-j"].options
     assert options["extra_hosts"] == {"git.example.test": "192.0.2.8"}
     assert "192.0.2.7" in engine.argv[0]
+
+
+def test_a_course_can_only_lower_memory_and_cpus() -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE, memory_mb=1024, cpus=1)
+    options = engine.live["sbx-exec-j"].options
+    assert options["mem_limit"] == options["memswap_limit"] == 1 << 30
+    assert options["nano_cpus"] == 1_000_000_000
+
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE, memory_mb=4096, cpus=8)
+    options = engine.live["sbx-exec-j"].options
+    assert options["mem_limit"] == 2 << 30 and options["nano_cpus"] == 2_000_000_000
+
+
+def test_the_lowered_limits_are_what_isolation_expects() -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE, memory_mb=1024)
+    engine.exit_code = 0
+    host = engine.live["sbx-exec-j"].attrs["HostConfig"]
+    assert host["Memory"] == 1 << 30 and runner.isolated("j")
+    host["Memory"] = 2 << 30
+    assert not runner.isolated("j")

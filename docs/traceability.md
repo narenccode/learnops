@@ -4640,3 +4640,27 @@ Bloom level: Apply.
 | The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
+## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
+
+Test only; no code changed. `modules/grading/tests/test_sandbox_worker_to_flag_postgres.py` joins two tests that each stopped
+short: the worker's PostgreSQL test ended at "one row per check" with a fingerprint helper that printed nothing usable, and the
+similarity PostgreSQL test started from a fingerprint it submitted itself. Here the real fingerprint helper's document goes through
+`run_once` (claim, fixed helpers, submit) into `grading.similarity_fingerprint`, and the cohort comparison flags a renamed copy.
+The containers are a fake backend and the repositories are made-up text: nothing is cloned or run. A real repository has still not
+been fingerprinted. Needs `TEST_DATABASE_URL` (skipped otherwise). Demo step: none. Bloom level: Analyze.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The worker's submit stores one code fingerprint under the code method version, and the job ends `done` | FR-G-04, FR-G-02 | `test_the_workers_result_stores_a_code_fingerprint_under_the_code_method` |
+| Two jobs for a renamed copy give a flag; an unrelated repository gives none | FR-G-04 | `test_a_renamed_copy_is_flagged_after_two_jobs_and_an_unrelated_repository_is_not` |
+| A job whose helper gave no usable fingerprint is stored `not_checked`, left out of the cohort and never flagged or called clean | FR-G-04, design 3.1 | `test_a_job_whose_helper_gave_no_fingerprint_is_not_checked_and_never_clean` |
+## Grading: check config `requires` and `limits` (FR-G-02 in part; design 4.3c, 9.2.12)
+
+Faked runtime; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
+| A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
+| Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
