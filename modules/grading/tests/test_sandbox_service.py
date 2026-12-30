@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 pytest.importorskip("docker")
 
@@ -135,6 +137,22 @@ def test_the_git_ca_file_holds_certificates_only(
     else:
         with pytest.raises(service.SettingError, match="CLONE_CA_FILE"):
             service.load(settings)
+
+
+def test_a_private_key_in_the_git_ca_file_is_refused(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """A real key, made here and thrown away, so no key text is in the repository."""
+    key = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    file = tmp_path / "git-ca.crt"
+    for content in (CERTIFICATE + key.decode("ascii"), key.decode("ascii")):
+        file.write_text(content, encoding="ascii")
+        with pytest.raises(service.SettingError, match="CLONE_CA_FILE"):
+            service.load({**env, "GRADING_SANDBOX_CLONE_CA_FILE": str(file)})
 
 
 class Connection:
