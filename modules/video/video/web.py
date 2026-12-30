@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
+    from video.player.placement import PlacementParts
     from video.player.routes import PlayerParts
     from video.review.routes import Review
     from video.status.repository import Lessons
@@ -138,6 +139,19 @@ def _player_on(env: Mapping[str, str]) -> bool:
     return env.get("FEATURE_PLAYER", "").strip().lower() == "true"
 
 
+def _placement_parts(env: Mapping[str, str]) -> "PlacementParts":
+    import psycopg
+
+    from video.player.placement import PlacementParts, PostgresPlacements
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PlacementParts(
+        PostgresPlacements(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        )
+    )
+
+
 def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
     import psycopg
 
@@ -176,6 +190,7 @@ def create_app(
     review: "Review | None" = None,
     checkpoints: "Checkpoints | None" = None,
     player: "PlayerParts | None" = None,
+    placement: "PlacementParts | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
     """`status`, `uploads`, `form`, `review`, `checkpoints`, `player` and `upload_limits` are for tests; the service builds them from the environment."""
@@ -267,6 +282,12 @@ def create_app(
             from video.player.routes import add_player_routes
 
             add_player_routes(app, parts[0], player)
+        if placement is None and _player_on(os.environ):
+            placement = _placement_parts(os.environ)
+        if placement is not None:
+            from video.player.placement import add_placement_routes
+
+            add_placement_routes(app, parts[0], placement, base_url=parts[2])
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )
