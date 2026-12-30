@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Sequence
@@ -20,7 +21,7 @@ from grading.check_config import parse_check_config
 from grading.jobs.check_job import plan_checks
 from grading.sandbox.backend import ExecResult
 from grading.sandbox.database import Claim
-from grading.sandbox.runner import REQUIRES_PROBE, Settings, run_once
+from grading.sandbox.runner import _Job, REQUIRES_PROBE, Settings, run_once
 
 CHECKS = [
     {"key": "1.1", "name": "repo_clone", "arg": None},
@@ -460,3 +461,30 @@ def test_the_requires_probe_finds_what_is_there() -> None:
     assert json.loads(done.stdout) == {
         "missing": ["bin:no-such-program", "python:no-such-package"]
     }
+
+
+@pytest.mark.parametrize(
+    ("step", "never"),
+    [
+        ("volume", "clone"),
+        ("clone", "execution"),
+        ("remove_preparation", "execution"),
+        ("execution", "helper"),
+        ("helper", "command"),
+    ],
+)
+def test_a_cancelled_job_takes_no_further_step(step: str, never: str) -> None:
+    """Cancelling ends the lease; the worker stops at the next step (design 9.2.7)."""
+    lost = threading.Event()
+
+    class Calls(list[str]):
+        def append(self, name: str) -> None:
+            super().append(name)
+            if name == step:
+                lost.set()
+
+    backend = FakeBackend()
+    backend.calls = Calls()
+    job = _Job(backend, SETTINGS, Claim("job", "token", PAYLOAD, 120), time.monotonic)  # type: ignore[arg-type]
+    job.execute(lost)
+    assert step in backend.calls and never not in backend.calls

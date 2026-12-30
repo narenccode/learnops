@@ -78,6 +78,38 @@ describe("the status page", () => {
     ).toBeTruthy();
   });
 
+  it("offers Cancel for a running check, but not for another running job", async () => {
+    const fake = globalThis.fetch;
+    const job = (n: number, type: string) => ({
+      job: `33333333-0000-4000-8000-00000000000${String(n)}`,
+      type,
+      status: "running",
+      version: null,
+      attempts: 1,
+      max_attempts: 3,
+      run_after: "2026-12-30T09:00:00Z",
+      created_at: `2026-12-30T09:0${String(n)}:00Z`,
+      started_at: "2026-12-30T09:05:00Z",
+      finished_at: null,
+      error_code: null,
+      worker_last_seen: null,
+    });
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.includes("/jobs?")
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ jobs: [job(1, "check"), job(2, "draft")], more: false }),
+              {
+                headers: { "Content-Type": "application/json" },
+              },
+            ),
+          )
+        : fake(url, init),
+    );
+    await open();
+    expect(screen.getAllByRole("button", { name: /^Cancel the / })).toHaveLength(1);
+  });
+
   it("queues a fetch once, and says when one is already waiting", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: strings.fetchStart }));
@@ -100,7 +132,7 @@ describe("the status page", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^Cancel the / }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("no longer waiting");
+    expect(alert.textContent).toContain("already started or ended");
     expect(alert.textContent).toContain("Refresh its status");
   });
 

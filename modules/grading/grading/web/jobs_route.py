@@ -66,7 +66,7 @@ class Jobs(Protocol):
         """The course's newest jobs (all, or one status), and whether there are more."""
         ...
 
-    def cancel_queued(self, access: CourseAccess, job_id: uuid.UUID) -> str: ...
+    def cancel(self, access: CourseAccess, job_id: uuid.UUID) -> str: ...
 
 
 class PostgresJobs:
@@ -133,13 +133,15 @@ class PostgresJobs:
             raise JobsDown() from None
         return [JobProgress(*row) for row in rows[:limit]], len(rows) > limit
 
-    def cancel_queued(self, access: CourseAccess, job_id: uuid.UUID) -> str:
-        """Cancel only a queued job. Running handlers cannot be safely interrupted by this route."""
+    def cancel(self, access: CourseAccess, job_id: uuid.UUID) -> str:
+        """Cancel a queued job, or a running check job: ending its lease makes the sandbox worker
+        stop at its next step (design 9.2.7). Other running jobs cannot be safely interrupted.
+        """
         try:
             with self._connect(read_only=False) as conn:
                 with conn.transaction():
                     row = conn.execute(
-                        "SELECT status FROM grading.job WHERE id = %s AND site_id = %s "
+                        "SELECT status, type FROM grading.job WHERE id = %s AND site_id = %s "
                         "AND moodle_course_id = %s FOR UPDATE",
                         (
                             job_id,
@@ -149,11 +151,11 @@ class PostgresJobs:
                     ).fetchone()
                     if row is None:
                         return "not_found"
-                    if row[0] != "queued":
-                        return "not_queued"
+                    if row[0] != "queued" and tuple(row) != ("running", "check"):
+                        return "not_cancellable"
                     conn.execute(
-                        "UPDATE grading.job SET status = 'cancelled', finished_at = now() "
-                        "WHERE id = %s AND status = 'queued'",
+                        "UPDATE grading.job SET status = 'cancelled', finished_at = now(), "
+                        "lease_owner = NULL, lease_expires_at = NULL WHERE id = %s",
                         (job_id,),
                     )
                     principal = access.principal
@@ -254,12 +256,12 @@ def add_jobs_routes(app: FastAPI, jobs: Jobs | None) -> None:
         if jobs is None:
             raise refused(503, "database_not_configured")
         try:
-            result = jobs.cancel_queued(checked, job_id)
+            result = jobs.cancel(checked, job_id)
         except JobsDown:
             raise refused(503, "database_unavailable") from None
         if result == "not_found":
             raise refused(404, "job_not_found")
-        if result == "not_queued":
+        if result == "not_cancellable":
             raise refused(409, "job_not_cancellable")
         return JSONResponse(
             {"job": str(job_id), "status": "cancelled"},

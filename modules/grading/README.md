@@ -643,8 +643,11 @@ PYTHONPATH=../../libs:. python -m grading.web          # serves on GRADING_WEB_P
   times, stable error code, and the matching worker's last heartbeat. It never returns the job payload,
   the requester or the lease owner. The response is not cached.
 - **`POST /api/courses/{course}/jobs/{job_id}/cancel`** (design §6.1): requires CSRF and cancels a queued
-  job, recording `job.cancel` in the same transaction. A missing job is 404; a job that has started is
-  409. Running handlers cannot be safely interrupted, so this route only cancels queued jobs.
+  job, or a running `check` job, recording `job.cancel` in the same transaction. A missing job is 404; any
+  other job is 409, because its handler cannot be safely interrupted. A running check job loses its lease, so
+  the sandbox worker sees this at its next heartbeat (at most a third of the lease, 40 seconds by default),
+  takes no further step, removes the containers and volume and submits nothing. A command already running is
+  not interrupted: it ends by itself or at its time limit. No draft follows a cancelled check job.
 - **`GET /api/courses/{course}/submissions?page=N`** (FR-G-05, design §6.1; `web/review_route.py`): the
   course's current versions (stale ones are left out), 50 a page, ordered by assignment and learner. Each row:
   version id, assignment idnumber, the learner's Moodle user id (LearnOps stores no names), state, the latest
@@ -1016,7 +1019,7 @@ Every change is a POST with the session's CSRF token in `X-LearnOps-CSRF` (SEC-0
 
 **Status page** (`#/jobs`; PRD UI-04, design §6.1): "Fetch submissions from Moodle" queues a fetch (or says one is
 already waiting); the course's 50 newest jobs with their status, attempts, start time, the worker's last heartbeat, the
-reason of a failure and a link to the submission; Cancel for a job that is still waiting; Refresh. Everything comes from
+reason of a failure and a link to the submission; Cancel for a job that is still waiting or a running check; Refresh. Everything comes from
 the service, so the page can be left and opened again.
 
 ```
@@ -1185,7 +1188,7 @@ If removal of the containers and volume is not confirmed, nothing is submitted a
 again when its lease runs out.
 
 Not built here: the setup and cleanup time budgets (the runner applies them), a course's CPU and memory
-limits, `dependency_missing`, cancellation and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
+limits, `dependency_missing` and the heartbeat. The course check image must hold `grading.sandbox.file_check_helper`.
 
 ### The Docker runner
 

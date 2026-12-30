@@ -317,20 +317,31 @@ class _Job:
         job = self.claim.job_id
         image = self.settings.images.get(str(self.claim.payload.get("image")))
         self.backend.create_volume(job)
+        # `lost` is also how a cancel arrives (design 9.2.7): look before every step.
+        if lost.is_set():
+            return
         if not self.clone():
             return self.stop(self.clone_outcome)
+        if lost.is_set():
+            return
         # The network must be gone before anything else touches the work volume.
         if not self.backend.remove_preparation(job):
             return self.stop("preparation_not_removed")
         if image is None:
             return self.stop("image_not_allowed")
+        if lost.is_set():
+            return
         limits = self.claim.payload.get("limits", {})
         self.backend.create_execution(
             job, image, **{k: limits[k] for k in ("memory_mb", "cpus") if k in limits}
         )
         if not self.backend.isolated(job):
             return self.stop("sandbox_isolation_failed")
+        if lost.is_set():
+            return
         self.fixed_checks()
+        if lost.is_set():
+            return
         if self.still_isolated():  # a helper that timed out restarts the container
             if not self.required_packages() or self.still_isolated():
                 self.commands(lost)

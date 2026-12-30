@@ -227,8 +227,8 @@ ERRORS: Final[dict[str, tuple[str, str]]] = {
         "Open the grading assistant from the course that started the job.",
     ),
     "job_not_cancellable": (
-        "This job is no longer waiting, so it could not be cancelled.",
-        "Only a queued job can be cancelled here. Refresh its status.",
+        "This job has already started or ended, so it could not be cancelled.",
+        "Only a waiting job or a running check can be cancelled. Refresh its status.",
     ),
     "bad_page": (
         "That page number is not valid.",
