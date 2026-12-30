@@ -159,6 +159,7 @@ export const strings = {
   playerOpen: "Open the lecture player",
   playerBack: "Back to the lesson",
   playerDraft: "Draft: this lesson is not approved yet.",
+  playerExpired: "Open the lecture again from your Moodle course.",
   playerLayout: "Layout",
   playerModes: {
     dual: "Slides large",

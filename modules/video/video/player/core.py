@@ -84,9 +84,7 @@ class Player(BaseModel):
     chapters: list[Chapter]
     slides: list[Slide]
     cues: list[Cue]
-    urls_expire_at: str | None = (
-        None  # plain addresses do not expire (FR-X-11 comes later)
-    )
+    urls_expire_at: str | None = None  # set by the route when the addresses expire
 
 
 @functools.cache

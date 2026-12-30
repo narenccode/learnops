@@ -4808,6 +4808,18 @@ Bloom level: Apply.
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
 
+## Player expiring addresses (FR-X-11, part), Release 6
+
+No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.
+Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The proxy's check accepts a signed address and refuses others; the route is absent unless `hmac` is on | FR-X-11, B6.4 | `modules/video/tests/player/test_media_auth.py` |
+| The player route says when addresses expire; the lifetime is a setting | FR-X-11 | same file |
+| New addresses are loaded aside and swapped in at the same time; a failed one changes nothing | FR-X-11 | `modules/video/frontend/src/pages/player-renew.test.tsx` |
+| Renewal failing past expiry shows what to do, keeps the place and recovers (design 10) | FR-X-11, UI-05 | same file |
+
 ## FR-S-12 practice items in the build (part): `h5pactivity` in the `.mbz`, Release 5
 
 Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an

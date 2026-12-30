@@ -81,6 +81,7 @@ export interface PlayerData {
   approved: boolean;
   poster: string | null;
   tracks: PlayerTrack[];
+  urls_expire_at?: string | null;
   chapters?: PlayerChapter[];
   slides?: PlayerSlide[];
   captions?: PlayerCaption[];
