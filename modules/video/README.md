@@ -394,8 +394,9 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
 
 - With a `camera` and a `screen` track there are six layouts; the last one chosen is remembered per course in the
   browser. With one track the `main` video plays alone. Sound comes from the screen track.
-- One play button and one position bar drive both videos. **The two are not yet kept in step** (FR-X-04), and
-  there is no speed control, captions, chapters or thumbnails yet.
+- One play button, position bar and speed (0.5× to 2×) drive both videos. While playing, the camera is nudged or
+  moved to stay within 100 ms of the screen, and both pause while either is loading. **The drift has not been
+  measured in a browser.** There are no captions yet.
 - Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
   position bar.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
