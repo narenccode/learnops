@@ -4714,3 +4714,12 @@ met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 | Unknown roles, fields and cue types are ignored; an invalid optional file is left out; no usable manifest or main video is refused | B6.2, B6.3, FR-X-02 | `test_player_core.py` |
 | Addresses are made from relative paths | C-08 | `test_player_core.py` |
 | Only a mentor or administrator of the lesson's course; a learner is refused; the route is absent when the feature is off | SEC-02, EXT-05, EXT-07 | `test_player_routes.py`; the SQL in `tests/status/test_status_postgres.py` |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
