@@ -4819,6 +4819,17 @@ step: none yet. Bloom level: Apply.
 | Only approved questions of this course; other activities link to Moodle | FR-X-12, C-09, SEC-02 | `modules/video/tests/player/test_activities.py` |
 | Only listed https hosts are framed, in the response and in the pages' policy | FR-X-12, SEC-05 | same file |
 
+## Player low-data mode (FR-X-09, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not
+measured and nothing was seen in a browser, so FR-X-09 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The `360p` copy plays alone at the same place, and the mode can be left | FR-X-09 | `low data plays the 360p copy alone, at the same place, and goes back` |
+| Without a copy only the camera is off, or a one-video lesson says reduced quality is not available | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so`, `a single-track lesson without a 360p copy says reduced quality is not available` |
+| Offered after two stalls within 60 s, never for seeking; the viewer chooses | FR-X-09 | `two stalls within a minute offer it, and the viewer chooses`, `stalls more than a minute apart, or from seeking, offer nothing` |
+
 ## Player expiring addresses (FR-X-11, part), Release 6
 
 No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.

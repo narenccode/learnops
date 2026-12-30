@@ -340,3 +340,8 @@ p.summary {
   width: 100%;
   min-height: 14rem;
 }
+
+.player-controls button[aria-pressed="true"] {
+  font-weight: 700;
+  border: 3px solid #14213d;
+}
