@@ -28,10 +28,11 @@ outside call: it adds routes, a worker job, one table and a zip download.
    lab until it was added. It is in the Video README (section 3). The grant was applied on the lab and seen
    (`video=arwd/…` on `video.checkpoint`); it is not tried on any other copy.
 2. **`shared/0005_lti_session` was applied to the lab database** with the Video migrations, because `db_migrate up` applies
-   every area. It is the gateway's table (empty); the gateway owner has been, or is to be, told.
-3. **The lab gateway session returned the mentor's name and email** to the signed-in mentor in `GET /lti/session`. The design says
-   stored sessions drop both, so the lab gateway is probably on in-memory sessions. It is not Video's code and shows data only to
-   the person it belongs to; the gateway owner should confirm it is expected.
+   every area. It is the gateway's table (empty). The gateway owner has been told and asked for it to stay in place.
+3. **The lab gateway returned the mentor's name and email** to the signed-in mentor in `GET /lti/session`. This is expected: the
+   lab gateway is on the in-memory session store (allowed for the lab only), while the PostgreSQL store drops both before
+   saving. Confirmed on 30 December: `GATEWAY_DATABASE_URL` is empty in the running gateway (only whether it is set was
+   checked, not its value). The data goes only to the person it belongs to. Not Video's code.
 4. **The feature is off by default** (`FEATURE_CHECKPOINTS=false`). With it off the routes do not exist (tested) and the worker
    takes no checkpoint jobs. It is switched on, on the lab, only.
 5. **Model quality is not a security control.** A wrong word from a caption error can reach a question; the mentor's review is
