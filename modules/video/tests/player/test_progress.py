@@ -168,3 +168,20 @@ def test_recording_needs_our_page_and_a_mentor() -> None:
     assert post(client(store, "learner"), {"answers": ["x"]}).status_code == 403
     assert post(client(store), {"answers": ["x"]}, ref="Bad_Ref").status_code == 404
     assert store.answers == []
+
+
+class Finished(Store):
+    def answered(self, who: Principal, lesson_id: str) -> list[str] | None:
+        return ["check-01"] if lesson_id == LESSON else None
+
+
+def test_a_person_reads_which_quizzes_they_finished() -> None:
+    answer = client(Finished()).get(f"/lessons/{LESSON}/answers")
+    assert answer.json() == {"answered": ["check-01"]}
+    assert answer.headers["cache-control"] == "no-store"
+    assert (
+        client(Finished(), "learner").get(f"/lessons/{LESSON}/answers").status_code
+        == 403
+    )
+    other = LESSON.replace("1", "2")
+    assert client(Finished()).get(f"/lessons/{other}/answers").status_code == 404

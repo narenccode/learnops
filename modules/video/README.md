@@ -458,7 +458,8 @@ is shown, whether or not it was opened. The player cannot tell whether the activ
 `required` does not mean completion there. A required checkpoint quiz is different: every question must be answered.
 
 With `FEATURE_PLAYER_PROGRESS=true`, a finished quiz is recorded (`POST /lessons/{id}/activities/{ref}`): the chosen
-option of each question, one record for each person and cue, replaced when answered again. Nothing is graded, and
+option of each question, one record for each person and cue, replaced when answered again. A quiz finished before can
+be skipped and seeked past (`GET /lessons/{id}/answers` lists them). Nothing is graded, and
 `python -m video.progress remove` deletes it.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)

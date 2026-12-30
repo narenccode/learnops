@@ -74,7 +74,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   const [failed, setFailed] = useState<readonly string[]>([]);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
-  const cue = useCues(data.cues ?? []);
+  const cue = useCues(id, data.cues ?? []);
   const [speed, setSpeed] = useState(1);
   // True while both are paused because one is waiting for data; `playing` stays the viewer's wish.
   const holding = useRef(false);
@@ -341,7 +341,9 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
             ),
           )}
         </div>
-        {cue.open && <CuePane key={cue.key} id={id} cue={cue.open} done={goPast} />}
+        {cue.open && (
+          <CuePane key={cue.key} id={id} cue={cue.open} required={cue.required} done={goPast} />
+        )}
       </div>
       {buffering && <p role="status">{strings.playerBuffering}</p>}
       {shown.length > 0 && (

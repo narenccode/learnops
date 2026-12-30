@@ -69,6 +69,9 @@ class Answer(BaseModel):
 
 
 class ProgressStore(Protocol):
+    def answered(self, who: Principal, lesson_id: str) -> list[str] | None:
+        """The cues this person has answered; None when the lesson is not this course's."""
+
     def answer(
         self, who: Principal, lesson_id: str, ref: str, chosen: list[str]
     ) -> bool | None:
@@ -134,6 +137,17 @@ class PostgresProgress:
                 (lesson_id, who.iss, who.sub, ref, json.dumps({"chosen": chosen})),
             )
             return True
+
+    def answered(self, who: Principal, lesson_id: str) -> list[str] | None:
+        with self._connect() as db:
+            if not self._known(db, who, lesson_id):
+                return None
+            rows = db.execute(
+                "SELECT cue_ref FROM video.cue_response "
+                "WHERE lesson = %s AND iss = %s AND sub = %s ORDER BY cue_ref",
+                (lesson_id, who.iss, who.sub),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def read(self, who: Principal, lesson_id: str) -> Progress | None:
         with self._connect() as db:
@@ -232,6 +246,15 @@ def add_progress_routes(
         except TooManyRanges:
             return _answer(409, "too_many_ranges", player_messages.TOO_MANY_RANGES)
         return answer(found)
+
+    @router.get("/lessons/{lesson_id}/answers")
+    def finished(lesson_id: str, who: Principal = Depends(principal)) -> Any:
+        if who.role not in ROLES:
+            return _answer(403, "not_allowed", messages.NOT_ALLOWED)
+        found = parts.store.answered(who, lesson_id) if known(lesson_id) else None
+        if found is None:
+            return _answer(404, "lesson_not_found", messages.LESSON_NOT_FOUND)
+        return JSONResponse({"answered": found}, headers=NO_STORE)
 
     @router.post("/lessons/{lesson_id}/activities/{ref}")
     async def record(

@@ -9,10 +9,12 @@ import type { CueActivity, PlayerCue, QuizQuestion } from "../types";
 interface Props {
   id: string;
   cue: PlayerCue;
+  /** False also for a required cue that was finished before. */
+  required: boolean;
   done: () => void;
 }
 
-export function CuePane({ id, cue, done }: Props) {
+export function CuePane({ id, cue, required, done }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [activity, setActivity] = useState<CueActivity | null>(null);
   const [problem, setProblem] = useState("");
@@ -40,8 +42,8 @@ export function CuePane({ id, cue, done }: Props) {
   // A required quiz waits for every answer, also when it could not be loaded: a failed request is
   // not a way past it.
   const waiting =
-    cue.required && cue.type === "h5p" && (activity === null || answered < questions.length);
-  const skipping = !cue.required && answered < Math.max(questions.length, 1) && cue.type === "h5p";
+    required && cue.type === "h5p" && (activity === null || answered < questions.length);
+  const skipping = !required && answered < Math.max(questions.length, 1) && cue.type === "h5p";
 
   const goOn = () => {
     if (questions.length > 0 && answered === questions.length) {

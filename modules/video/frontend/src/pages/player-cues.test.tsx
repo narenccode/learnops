@@ -8,10 +8,12 @@ import { PlayerPage } from "./PlayerPage";
 const ID = "0b9f6f0e-3b0a-4c1e-9d7e-2f4b6a1c8d55";
 let cues: unknown[];
 let activity: unknown;
+let answered: string[];
 
 beforeEach(() => {
   forgetToken();
   localStorage.clear();
+  answered = [];
   cues = [{ t: 10, type: "h5p", ref: "check-01", label: "Check", required: true }];
   activity = {
     kind: "quiz",
@@ -31,17 +33,19 @@ beforeEach(() => {
     vi.fn((url: string) => {
       const body = String(url).includes("lti/session")
         ? { csrf_token: "tok", launch: { role: "mentor", context: { id: "42" } } }
-        : String(url).includes("/activities/")
-          ? activity
-          : {
-              title: "Intro",
-              duration_s: 600,
-              mode: "single",
-              approved: true,
-              poster: null,
-              tracks: [{ role: "main", url: "https://media.example.test/a.mp4", height: null }],
-              cues,
-            };
+        : String(url).endsWith("/answers")
+          ? { answered }
+          : String(url).includes("/activities/")
+            ? activity
+            : {
+                title: "Intro",
+                duration_s: 600,
+                mode: "single",
+                approved: true,
+                poster: null,
+                tracks: [{ role: "main", url: "https://media.example.test/a.mp4", height: null }],
+                cues,
+              };
       return Promise.resolve(new Response(JSON.stringify(body)));
     }),
   );
@@ -258,4 +262,24 @@ test("the answers are recorded when the quiz is finished, not when it is skipped
   fireEvent.click(button(strings.playerContinue));
   await vi.waitFor(() => expect(posted()).toHaveLength(1));
   expect(posted()[0]).toEqual([`../lessons/${ID}/activities/check-01`, { answers: ["A name"] }]);
+});
+
+test("a quiz finished before can be passed, and skipped when it comes up", async () => {
+  answered = ["check-01"];
+  await playing();
+  await vi.waitFor(() =>
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      expect.stringContaining("/answers"),
+      expect.anything(),
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  seekTo("200");
+  expect(region("Check")).toBeNull();
+  expect(video().currentTime).toBe(200);
+  seekTo("5");
+  at(10.05);
+  expect(region("Check")).toBeTruthy();
+  expect(button(strings.playerPlay).disabled).toBe(false);
+  expect(await screen.findByRole("button", { name: strings.playerSkip })).toBeTruthy();
 });

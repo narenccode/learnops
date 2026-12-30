@@ -366,3 +366,6 @@ def test_an_answer_is_kept_once_for_each_person_and_cue(db: Any) -> None:
     assert store.answer(MENTOR, lesson, "check-01", ["A"]) is True
     rows = db.execute("SELECT cue_ref, result FROM video.cue_response").fetchall()
     assert rows == [("check-01", {"chosen": ["A"]})]
+    assert store.answered(MENTOR, lesson) == ["check-01"]
+    assert store.answered(replace(MENTOR, sub="someone-else"), lesson) == []
+    assert store.answered(OTHER, lesson) is None

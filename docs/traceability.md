@@ -4910,5 +4910,6 @@ Made-up answers. Not seen in a browser, so FR-X-12 is not met. Demo step: none y
 
 | What is checked | PRD | Test |
 |---|---|---|
+| A quiz finished before no longer holds the viewer back | FR-X-12 | `a quiz finished before can be passed, and skipped when it comes up`, `test_a_person_reads_which_quizzes_they_finished` |
 | A finished quiz is recorded, a skipped one is not | FR-X-12 | `the answers are recorded when the quiz is finished, not when it is skipped` |
 | Only from our page, by a mentor, for an approved checkpoint of this course, with offered options | FR-X-12, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`, `test_an_answer_is_kept_once_for_each_person_and_cue` (database) |

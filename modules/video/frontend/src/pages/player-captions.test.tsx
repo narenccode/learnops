@@ -113,6 +113,12 @@ test("search keeps only the matching lines", async () => {
 test("a lesson without a transcript shows no panel", async () => {
   transcriptStatus = 404;
   await open();
-  await vi.waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3));
+  // Whatever else the page asks for, wait until it has asked for the transcript.
+  await vi.waitFor(() =>
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      expect.stringContaining("player/transcript"),
+      expect.anything(),
+    ),
+  );
   expect(screen.queryByRole("searchbox")).toBeNull();
 });
