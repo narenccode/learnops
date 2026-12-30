@@ -178,6 +178,7 @@ export const strings = {
   playerPause: "Pause",
   playerSeek: "Position in the lecture",
   playerContinue: "Continue",
+  playerRetry: "Try again",
   playerSkip: "Skip",
   playerOpenMoodle: "Open the course in Moodle for this activity",
   playerNoActivity: "This activity cannot be shown here.",

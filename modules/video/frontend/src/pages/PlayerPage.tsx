@@ -151,9 +151,9 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
     setPlaying(true);
   };
   const seek = (wanted: number) => {
-    const seconds = cue.seek(wanted);
-    // Stopped at a required cue on the way.
-    if (seconds !== wanted) {
+    const { at: seconds, stopped } = cue.seek(wanted);
+    // A required cue on the way, or at this very moment.
+    if (stopped) {
       hold(false);
       pauseAll();
       setPlaying(false);

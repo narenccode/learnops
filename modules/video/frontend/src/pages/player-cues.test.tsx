@@ -201,3 +201,37 @@ test("seeking cannot get past a required cue, until it is done", async () => {
   expect(region("Must")).toBeNull();
   expect(video().currentTime).toBe(300);
 });
+
+test("seeking exactly onto a required cue while playing pauses", async () => {
+  cues = [h5p(50, "Must", true)];
+  await playing();
+  const pauses = vi.mocked(HTMLMediaElement.prototype.pause).mock.calls.length;
+  seekTo("50");
+  expect(region("Must")).toBeTruthy();
+  expect(vi.mocked(HTMLMediaElement.prototype.pause).mock.calls.length).toBeGreaterThan(pauses);
+  expect(button(strings.playerPlay).disabled).toBe(true);
+});
+
+test("a required quiz that fails to load stays shut and can be tried again", async () => {
+  const good = activity;
+  activity = undefined;
+  const answer = vi.mocked(fetch).getMockImplementation();
+  let fail = true;
+  vi.mocked(fetch).mockImplementation((url, init) =>
+    fail && String(url).includes("/activities/")
+      ? Promise.resolve(new Response("{}", { status: 503 }))
+      : (answer as typeof fetch)(url, init),
+  );
+  await playing();
+  at(10.05);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(button(strings.playerContinue).disabled).toBe(true);
+  expect(button(strings.playerPlay).disabled).toBe(true);
+
+  activity = good;
+  fail = false;
+  fireEvent.click(button(strings.playerRetry));
+  fireEvent.click(await screen.findByRole("radio", { name: "A name" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button(strings.playerContinue).disabled).toBe(false);
+});

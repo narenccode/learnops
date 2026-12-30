@@ -17,6 +17,7 @@ export function CuePane({ id, cue, done }: Props) {
   const [activity, setActivity] = useState<CueActivity | null>(null);
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => heading.current?.focus(), []);
   useEffect(() => {
@@ -31,15 +32,13 @@ export function CuePane({ id, cue, done }: Props) {
     return () => {
       live = false;
     };
-  }, [id, cue]);
+  }, [id, cue, attempt]);
 
   const questions = activity?.kind === "quiz" ? activity.questions : [];
-  // A required quiz waits for every answer. If it cannot be loaded, nobody is kept waiting.
+  // A required quiz waits for every answer, also when it could not be loaded: a failed request is
+  // not a way past it.
   const waiting =
-    cue.required &&
-    cue.type === "h5p" &&
-    problem === "" &&
-    (activity === null || answered < questions.length);
+    cue.required && cue.type === "h5p" && (activity === null || answered < questions.length);
   const skipping = !cue.required && answered < Math.max(questions.length, 1) && cue.type === "h5p";
 
   return (
@@ -47,7 +46,20 @@ export function CuePane({ id, cue, done }: Props) {
       <h3 ref={heading} tabIndex={-1}>
         {cue.label}
       </h3>
-      {problem !== "" && <p role="alert">{problem}</p>}
+      {problem !== "" && (
+        <>
+          <p role="alert">{problem}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setProblem("");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {strings.playerRetry}
+          </button>
+        </>
+      )}
       {cue.type === "h5p" && activity === null && problem === "" && <p>{strings.loading}</p>}
       {questions.map((q, i) => (
         <Question key={i} number={i} question={q} onAnswer={() => setAnswered((n) => n + 1)} />

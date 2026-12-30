@@ -33,13 +33,14 @@ export function useCues(all: PlayerCue[]) {
       return queue.length > 1;
     },
     clear: () => setQueue([]),
-    /** The position to go to: a required cue that is not done cannot be passed (B6.2). */
-    seek: (to: number): number => {
+    /** The position to go to: a required cue that is not done cannot be passed (B6.2). `stopped`
+     * means such a cue is now open, also when it is exactly where the viewer asked to go. */
+    seek: (to: number): { at: number; stopped: boolean } => {
       const stop = cues.find((c, i) => c.required && !done.current.has(i) && c.t <= to);
       const at = stop ? stop.t : to;
       last.current = stop ? at : at - BEFORE_S;
       setQueue(stop ? where((c, i) => c.t === at && !done.current.has(i)) : []);
-      return at;
+      return { at, stopped: stop !== undefined };
     },
     /** Whether playback has just reached a cue; if so, it is now open. */
     reached: (now: number): boolean => {
