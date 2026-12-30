@@ -4678,3 +4678,21 @@ Faked runtime; not run on the sandbox host.
 | The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
+
+## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
+
+This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
+30 December 2026 used them together (details in `docs/releases/r5.md`). Off unless `FEATURE_CHECKPOINTS=true`. Demo step: E5
+step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored ungraded). Bloom level: Create.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| Questions are drafted per chapter from the transcript text, through the model interface, one chapter's failure leaves the others | FR-V-14, A7 rules 5 and 6 | `modules/video/tests/checkpoints/test_checkpoint_drafting.py`, `test_checkpoint_step.py`; lab: 25 chapters, 3 questions each |
+| The mentor edits, drops and approves; nothing is approved with unsaved edits; approve is idempotent | FR-V-14, A7 rule 5 | `modules/video/tests/checkpoint_review/`, `modules/video/frontend/src/pages/checkpointsSection.test.tsx`; lab: approving twice left `cues.json` unchanged |
+| `cues.json` holds one `h5p` cue per approved chapter, never required, and no cue for a draft | B6.2, FR-V-14 | `modules/video/tests/checkpoint_cues/`; lab: 5 cues, 4 after one chapter returned to draft |
+| The zip holds approved chapters only, with relative paths and no URL; it plays in Moodle and adds no grade item | B7, C-08, FR-V-14 | `modules/video/tests/checkpoint_download/`; lab: one `.h5p` played as teacher and learner, no gradebook item with grade type None |
+| Another course's lesson is "not found"; a learner is refused; the routes are absent when the feature is off | EXT-07, SEC-02 | `test_checkpoint_routes.py`, `test_checkpoint_service_postgres.py`; lab: a mentor of another course got 404 |
+| A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
+| Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
+| Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+

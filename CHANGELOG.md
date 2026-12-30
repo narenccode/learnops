@@ -3,6 +3,34 @@
 All notable changes to LearnOps, by release. The newest release is first. Release notes with limitations
 are in `docs/releases/`.
 
+## Release 5 (in preparation; not tagged or accepted) — Video part (FR-V-14)
+
+Updated 30 December 2026 after the lab run. Contents, results and every open point are in `docs/releases/r5.md`; only the
+guide freezes and tags (PRD D2). The Studio part (FR-S-12) is in the Studio owner's notes.
+
+### Added
+
+- Checkpoint questions per chapter (FR-V-14, stretch), behind `FEATURE_CHECKPOINTS` (off by default): a worker job drafts
+  multiple-choice questions from each chapter's transcript text through the model interface; mentors edit, drop and approve
+  them on the lesson page; the download is a zip of one `.h5p` question set per approved chapter plus a `course-fragment.yaml`;
+  `cues.json` gets one `h5p` cue per approved chapter. `python -m video.checkpoints` drafts from the command line, with `--dry-run`, `--check` and `--remove`.
+- Settings `VIDEO_CHECKPOINT_QUESTIONS` (default 3) and `VIDEO_CHECKPOINT_INPUT_BUDGET` (default 4000); table `video.checkpoint`
+  (migration `0006_checkpoint`); `libs/h5p` question-set writer.
+
+### Known limitations
+
+See `docs/releases/r5.md`. The main ones: the 5-minute review target (G-9) was met for Video alone (4 min 55 s for 25 chapters,
+made-up short chapters, the developer as reviewer), not for the combined week with Studio's items, and with a second reviewer;
+the lesson page has no "Edit again" for an approved chapter (the service has it); a lecture-length real chapter and the step
+"re-process, then approve" were not run on the lab; the harness extension for Release 5 is not confirmed.
+
+### Upgrade steps
+
+Apply the new migrations (`db_migrate up`, which also applies any waiting `shared` migration), then grant the `video` database
+account access to `video.checkpoint` (Video README, section 3), then set `FEATURE_CHECKPOINTS=true` if wanted and rebuild
+`video-web` and `video-worker`. Undo: set the flag to `false`; `python -m video.checkpoints <lesson folder> --remove` removes one
+lesson's drafts.
+
 ## Release 3 (in preparation; not tagged or accepted) — Video
 
 Updated 28 December 2026 after the lab runs. Contents, measured results and every open point are in
