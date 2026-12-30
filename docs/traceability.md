@@ -4576,3 +4576,13 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | The worker drafts every chapter, or the one the job names, and records the job, its step and the audit entries; the pipeline never takes a checkpoints job and the worker never takes a process job | OPS-10, OPS-06 | `test_the_worker_drafts_every_chapter_and_records_the_job`, `test_one_chapter_only_when_the_job_names_it`, `test_nothing_due_means_false`, `test_a_process_job_is_never_taken_and_a_checkpoints_job_is_not_taken_by_the_pipeline` |
 | A chapter that fails, a lesson that stopped being approved, an unexpected error and a lost worker fail the job with chapter numbers or an error type only, never lesson text | C-09, UI-05, OPS-06 | `test_a_chapter_that_cannot_be_drafted_fails_the_job_with_numbers_only`, `test_a_lesson_that_stopped_being_approved_fails_the_job_and_drafts_nothing`, `test_an_unexpected_error_keeps_only_its_type`, `test_a_job_the_worker_lost_is_failed_and_the_lesson_is_untouched` |
 | Off unless `FEATURE_CHECKPOINTS=true`: the poll touches no checkpoint job otherwise, and with it on recovers stale jobs and runs the due ones; Compose passes the flag and the two settings | EXT-05, OPS-01 | `test_a_poll_runs_checkpoint_jobs_only_when_the_flag_is_on`, `test_a_poll_touches_no_checkpoint_job_unless_the_flag_is_on`, `test_a_poll_with_the_flag_on_recovers_stale_checkpoint_jobs_and_runs_due_ones`, `test_the_worker_passes_the_setting_with_the_codes_default`, `test_the_worker_passes_the_checkpoint_settings_empty_so_the_code_default_applies` |
+
+## FR-V-14 checkpoint review wiring (part): the service in the web app behind the flag, Release 5
+
+`modules/video/video/web.py` builds `PostgresCheckpoints` from the environment when `FEATURE_CHECKPOINTS=true`, and `compose.yaml` passes the flag to `video-web` (off by default). The draft and download routes and the page are later pull requests, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
+| The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
+| Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
