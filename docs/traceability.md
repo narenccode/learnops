@@ -4619,7 +4619,7 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 
 ## FR-V-14 checkpoint questions on the lesson page (part), Release 5
 
-`modules/video/frontend/src/pages/CheckpointsSection.tsx`, shown by `LessonDetailPage` for a ready, approved lesson (design 15.5, 15.7). It calls the draft and download routes, which are other pull requests, so FR-V-14 is not met until they are merged. Demo step: none yet. Bloom level: Create.
+`modules/video/frontend/src/pages/CheckpointsSection.tsx`, shown by `LessonDetailPage` for a ready, approved lesson (design 15.5, 15.7). It calls the draft and download routes, which are merged. Demo step: none yet. Bloom level: Create.
 
 | What is checked | PRD | Test |
 |---|---|---|
