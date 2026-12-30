@@ -4745,3 +4745,15 @@ browser, so FR-X-06 and FR-X-07 are not met. Demo step: none yet. Bloom level: A
 |---|---|---|
 | A thumbnail per slide; choosing one moves both videos; the present one is marked; arrow keys move between them | FR-X-06 | `each slide has a thumbnail, and choosing one moves both videos`, `the slide and chapter at the present time are marked`, `arrow keys move between slides` |
 | Chapters are listed as plain text, seek when chosen and are marked on the position bar; nothing is shown without them | FR-X-07 | `choosing a chapter seeks, and titles stay plain text`, `the seek bar has a mark at each chapter start`, `a lesson without slides or chapters shows neither list` |
+
+## `libs/media_paths` expiring signers (FR-X-11, part), Release 6
+
+The `hmac` and `s3` signers of PRD B6.4. No proxy checks an `hmac` address yet, the page does not renew
+addresses and nothing was run against a real store or the lab, so FR-X-11 is not met. Demo step: none yet.
+Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
+| Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
+| `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |

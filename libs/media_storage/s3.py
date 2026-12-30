@@ -53,6 +53,19 @@ class S3Store:
         self._client = client
         self._bucket = bucket
 
+    def presign(self, key: str, ttl_seconds: int) -> str:
+        """A read address for one object that stops working after ``ttl_seconds``. No request is made."""
+        check_key(key)
+        try:
+            url = self._client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self._bucket, "Key": key},
+                ExpiresIn=ttl_seconds,
+            )
+        except (BotoCoreError, ClientError, Boto3Error) as error:
+            raise _fail(error) from None
+        return str(url)
+
     def _size(self, key: str) -> int:
         """The size of a key; NotFoundError if it does not exist."""
         try:
@@ -184,7 +197,9 @@ class S3Store:
         return sorted(keys)
 
 
-def create_s3_client(settings: "StorageSettings") -> Any:  # noqa: ANN401
+def create_s3_client(
+    settings: "StorageSettings", *, signature_version: str | None = None
+) -> Any:  # noqa: ANN401
     """A real boto3 client for an S3-compatible service. It makes no network call until it is used."""
     import boto3  # type: ignore[import-untyped]  # boto3 ships no type information
     from botocore.config import Config  # type: ignore[import-untyped]  # boto3 ships no type information
@@ -196,5 +211,7 @@ def create_s3_client(settings: "StorageSettings") -> Any:  # noqa: ANN401
         aws_access_key_id=settings.s3_access_key,
         aws_secret_access_key=settings.s3_secret_key,
         # Path-style: S3-compatible servers often have no wildcard DNS for bucket names.
-        config=Config(s3={"addressing_style": "path"}),
+        config=Config(
+            s3={"addressing_style": "path"}, signature_version=signature_version
+        ),
     )
