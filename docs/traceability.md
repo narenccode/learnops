@@ -4565,3 +4565,13 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
 | A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
 | The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
+
+## FR-V-14 checkpoint review wiring (part): the service in the web app behind the flag, Release 5
+
+`modules/video/video/web.py` builds `PostgresCheckpoints` from the environment when `FEATURE_CHECKPOINTS=true`, and `compose.yaml` passes the flag to `video-web` (off by default). The draft and download routes and the page are later pull requests, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
+| The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
+| Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
