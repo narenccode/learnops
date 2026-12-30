@@ -160,6 +160,14 @@ def approve(db: Any, store: MediaStore, lesson: str, who: Who) -> None:
                 raise Refused(messages.ALREADY)
             if row.pending is not None:
                 superseded = _swap(store, moves, row.folder)
+                # The new version has an empty cues.json, so its questions were made for an earlier
+                # version: they are shown as such, and nothing is drafted or published by itself
+                # (FR-V-14, design 15.4).
+                db.execute(
+                    "UPDATE video.checkpoint SET state = 'stale', updated_at = now() "
+                    "WHERE lesson_id = %s AND state <> 'stale'",
+                    (lesson,),
+                )
             db.execute(
                 "UPDATE video.lesson SET review_state = 'approved', approved_by_sub = %s, "
                 "approved_at = now(), pipeline_version = coalesce(pending_pipeline_version, "
