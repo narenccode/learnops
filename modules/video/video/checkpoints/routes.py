@@ -14,7 +14,7 @@ import uuid
 from typing import Any, Protocol
 
 from fastapi import APIRouter, Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
 
@@ -40,6 +40,8 @@ class Checkpoints(Protocol):
     def approve(
         self, who: Principal, lesson_id: str, chapter: int | None
     ) -> dict[str, Any]: ...
+
+    def download(self, who: Principal, lesson_id: str) -> bytes: ...
 
 
 def _answer(status: int, code: str, message: str) -> JSONResponse:
@@ -147,5 +149,27 @@ def add_checkpoint_routes(
                 if chapter is None:
                     return _answer(422, "chapter", review_messages.BAD_CHAPTER)
         return run(lambda: checkpoints.approve(who, lesson_id, chapter))
+
+    @router.get("/lessons/{lesson_id}/checkpoints/download")
+    def download(
+        lesson_id: str, request: Request, who: Principal = Depends(principal)
+    ) -> Any:
+        """The zip of the approved chapters. A read, so it needs no CSRF header; the service builds it
+        now and keeps nothing."""
+        if (stop := refused(request, who, lesson_id, change=False)) is not None:
+            return stop
+        try:
+            data = checkpoints.download(who, lesson_id)
+        except Refusal as refusal:
+            return _answer(refusal.status, refusal.code, str(refusal))
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={
+                **NO_STORE,
+                "Content-Disposition": 'attachment; filename="checkpoints.zip"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     app.include_router(router)

@@ -4597,3 +4597,13 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
 | The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
 | Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
+
+## FR-V-14 checkpoint download route (part), Release 5
+
+`GET /lessons/{id}/checkpoints/download` and `PostgresCheckpoints.download` (design 15.5 and 15.6), using the zip builder `download.py` (#669). The page does not call it yet and the draft route is another pull request, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds only approved chapters and the fragment; an edited, dropped or stale chapter leaves it; the same chapters give the same bytes; titles are the ones now in `chapters.json` | design 15.5, C-09, B7 | the download tests in `test_checkpoint_service_postgres.py` (live) |
+| Nothing approved is refused in words (409); another course's mentor gets not found | UI-05, EXT-07 | the same file |
+| The route is a read (no CSRF header), sent as a `no-store` attachment; a learner, no session and a bad lesson id are refused before the service; a refusal keeps its status and message | SEC-09, EXT-07 | the download tests in `test_checkpoint_routes.py` |
