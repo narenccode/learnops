@@ -187,5 +187,7 @@ def build_player(
                 url=url(c["ref"]) if c["type"] == "image" else None,
             )
             for c in readable_cues(listed("cues", validate_cues))
+            # An image cue with no picture has nothing to show, so it must not pause the lecture.
+            if c["type"] != "image" or _exists(store, f"{folder}/{c['ref']}")
         ],
     )
