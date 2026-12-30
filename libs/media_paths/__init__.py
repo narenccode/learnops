@@ -17,9 +17,11 @@ from media_paths.paths import (
     live_class_path,
 )
 from media_paths.signing import (
+    HmacSigner,
     MediaSigner,
     MediaSigningConfigError,
     NoneSigner,
+    S3Signer,
     create_media_signer,
 )
 from media_paths.validation import (
@@ -42,10 +44,12 @@ __all__ = [
     "MAX_PATH_NUMBER",
     "MIN_PATH_NUMBER",
     "CourseLessonTemplate",
+    "HmacSigner",
     "LiveClassTemplate",
     "MediaSigner",
     "MediaSigningConfigError",
     "NoneSigner",
+    "S3Signer",
     "check_course_lesson_template",
     "check_live_class_template",
     "course_lesson_path",
