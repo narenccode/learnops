@@ -4824,7 +4824,7 @@ Demo step: none yet. Bloom level: Apply.
 
 Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an
 `h5p` entry when `STUDIO_PRACTICE_ENABLED` is on. FR-S-12 itself is not met. **NOT VERIFIED:** a Moodle 5.3 restore of the file
-(lab step, design 15.6); reverse import is slice 6b. Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
+(lab step, design 15.6); reverse import is slice 6b (next section). Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|
@@ -4835,3 +4835,20 @@ Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 1
 | The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
 | A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
 | The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable`; `test_studio_compose.py`: `test_the_practice_switch_reaches_both_services_and_is_off_unless_set` |
+
+## FR-S-12 practice items in reverse import (part): an `h5pactivity` comes back as an `h5p` entry, Release 5
+
+Tests in `modules/studio/tests/test_reverse_h5pactivity.py`. Slice 6b of design 15.9: the library `import_mbz` reads the activity
+the build writes (slice 6a) back as an `h5p` entry with its file, whatever `STUDIO_PRACTICE_ENABLED` says. FR-S-12 itself is not
+met. **NOT VERIFIED:** that a real Moodle 5.3 export of an H5P activity reads the same way (the layout is that of a test-data
+backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 6a). Demo step: a later slice. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The activity comes back as `type: h5p`, `graded: false`, with its file at `practice/<idnumber>.h5p`, byte for byte, and `files` stays text only; a backup with no practice item has no binary files | B1, B7, FR-S-08, FR-S-12 | `test_an_h5pactivity_comes_back_as_an_h5p_entry_that_is_never_graded`, `test_its_file_comes_back_byte_for_byte_and_is_not_text`, `test_a_backup_with_no_practice_item_has_no_binary_files` |
+| Two activities that share one stored copy both come back; the imported package builds again with the same `.h5p` bytes and reads back the same (module rule 8, in the library) | module rule 8, FR-S-08 | `test_two_activities_that_share_one_stored_copy_both_come_back`, `test_the_imported_package_builds_again_with_the_same_h5p_bytes` |
+| An activity with no idnumber is left out and its file is not kept; a protected idnumber is left out and named | B1.4, FR-S-08 | `test_an_activity_without_an_idnumber_is_not_imported_and_its_file_is_not_kept`, `test_a_protected_h5p_activity_is_left_out_and_named` |
+| A file missing from the archive, not matching its hash, not a zip, a zip without `h5p.json`, over 20 MB, with no entry in the listing or no listing at all: the activity is left out and named in the report, and nothing wrong is kept | SEC-05, FR-S-08 | `test_a_file_that_is_not_in_the_archive_is_reported_by_item`, `test_a_stored_file_that_does_not_match_its_hash_is_not_kept`, `test_a_file_that_is_not_an_h5p_package_is_not_kept`, `test_a_zip_without_h5p_json_is_not_kept`, `test_a_file_over_the_limit_is_refused_by_the_size_the_listing_gives`, `test_an_activity_with_no_file_in_the_listing_is_not_imported`, `test_a_backup_with_no_files_xml_leaves_the_activity_out` |
+| The zip is only listed, never unpacked | SEC-05 | `test_nothing_from_the_zip_is_ever_unpacked` |
+| The second archive pass reads only the files asked for, keeps the first pass's limits and unsafe-entry refusals, leaves out a member over the size of an `.h5p`, and runs only when the backup has a practice item | SEC-05, FR-S-08 | `test_only_the_wanted_stored_files_are_read`, `test_the_stored_file_pass_keeps_the_limits_of_the_first_pass`, `test_a_member_over_the_limit_is_left_out_not_read`, `test_the_stored_file_pass_runs_only_when_there_is_an_h5p_activity` |
+| `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |

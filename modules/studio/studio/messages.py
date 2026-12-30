@@ -671,6 +671,26 @@ REPORT_MEDIA = (
     "Its text refers to files kept in Moodle (pictures or downloads). The files were not imported, "
     "so those links are broken in the package. Add the files to the package and fix the links."
 )
+REPORT_H5P_NO_FILE = (
+    "The H5P activity `{idnumber}` was left out: the backup does not name its .h5p file. Add the "
+    "practice item again in Studio, or add the H5P activity in Moodle after the package is restored."
+)
+REPORT_H5P_MISSING = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file is listed in the backup but is not "
+    "in it (or is larger than {limit}). Make the backup again, with the file, and import again."
+)
+REPORT_H5P_TOO_BIG = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file is larger than {limit}, which is "
+    "more than a practice item needs. Use a smaller file."
+)
+REPORT_H5P_HASH = (
+    "The H5P activity `{idnumber}` was left out: its .h5p file does not match the hash the backup "
+    "lists for it, so it may have changed after the backup was made. Make the backup again."
+)
+REPORT_H5P_NOT_PACKAGE = (
+    "The H5P activity `{idnumber}` was left out: its file is not an H5P package (a zip that holds "
+    "h5p.json). Replace it with a file made for this activity."
+)
 REPORT_REMOVED = (
     "When the course is built, the cleaning takes out: {removed}. Remove them from the text if they "
     "are not wanted."
