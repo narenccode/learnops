@@ -8,6 +8,8 @@ is written (PRD C1.8: a refused build changes nothing).
 
 from __future__ import annotations
 
+import io
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +19,7 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from contracts import DirectorySource, ValidationConfig, validate_package
+from contracts.source import FileState
 from contracts.course_rules import check_points_total
 
 from .. import messages
@@ -31,6 +34,9 @@ SECTION_ID_BASE = 10  # section 0 is 10, the next package section 11, and so on
 CMID_BASE = 100
 INSTANCE_BASE = 200
 CONTEXT_BASE = 300
+# The largest `.h5p` file one activity may carry. A practice item is a few kilobytes; the limit stops a
+# wrong file (a video, say) from being packed into the backup. Not a setting: nothing needs to change it.
+MAX_H5P_BYTES = 20 * 2**20
 
 
 class BuildRefused(ValueError):
@@ -53,6 +59,9 @@ class Activity:
     cmid: int
     instance: int
     contextid: int
+    # An `h5pactivity` carries its `.h5p` file: the bytes and the file's name (design 15.6).
+    package: bytes | None = None
+    package_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -79,7 +88,12 @@ class Course:
     protected_section: int | None = None
 
 
-_KINDS = {"page": "page", "assignment": "assign", "label": "label"}
+_KINDS = {
+    "page": "page",
+    "assignment": "assign",
+    "label": "label",
+    "h5p": "h5pactivity",
+}
 
 
 def read_course(
@@ -89,11 +103,13 @@ def read_course(
     config: ValidationConfig | None = None,
     mode: str | None = None,
     protected_section: int | None = None,
+    practice_enabled: bool = False,
 ) -> Course:
     """The course in the package folder `root`, or `BuildRefused` naming every problem found.
 
     `mode` is the mode the build was asked for; when it is given it must be the mode course.yaml
-    names. `protected_section` matters only to `sections-only` (PRD B1.4)."""
+    names. `protected_section` matters only to `sections-only` (PRD B1.4). `practice_enabled` says
+    whether an `h5p` entry may be built; while it is false such an entry is refused by name."""
     zone = _zone(timezone)
     source = DirectorySource(root)
     report = validate_package(source, config=config)
@@ -140,7 +156,7 @@ def read_course(
         number = raw["number"]
         _check_text(raw["title"], f"The title of section {number}", refused)
         for item in raw["activities"]:
-            activity = _activity(item, source, count, refused)
+            activity = _activity(item, source, root, count, refused, practice_enabled)
             if activity is None:
                 continue
             activities.append(activity)
@@ -212,12 +228,16 @@ def _check_text(text: str, place: str, refused: list[str]) -> None:
 
 
 def _activity(
-    item: dict[str, Any], source: DirectorySource, count: int, refused: list[str]
+    item: dict[str, Any],
+    source: DirectorySource,
+    root: Path,
+    count: int,
+    refused: list[str],
+    practice_enabled: bool,
 ) -> Activity | None:
     idnumber, kind = item["idnumber"], item["type"]
     if kind == "h5p":
-        refused.append(messages.BUILD_H5P.format(idnumber=idnumber))
-        return None
+        return _h5p_activity(item, source, root, count, refused, practice_enabled)
     if kind == "url":
         refused.append(messages.BUILD_URL.format(idnumber=idnumber))
         return None
@@ -250,6 +270,77 @@ def _activity(
         instance=INSTANCE_BASE + count,
         contextid=CONTEXT_BASE + count,
     )
+
+
+def _h5p_activity(
+    item: dict[str, Any],
+    source: DirectorySource,
+    root: Path,
+    count: int,
+    refused: list[str],
+    practice_enabled: bool,
+) -> Activity | None:
+    """An `h5p` entry (B1, B7): the practice item's `.h5p` file goes into the backup as it is.
+
+    Practice is never graded (the validator has checked `graded: false`), so there is no points
+    value and no completion rule. The file is read only after the shared validator has said it
+    is a file inside the package folder."""
+    idnumber, rel = item["idnumber"], item["file"]
+    if not practice_enabled:
+        refused.append(messages.BUILD_H5P.format(idnumber=idnumber))
+        return None
+    _check_text(item["title"], f"The title of `{idnumber}`", refused)
+    data = _read_h5p(source, root, rel, idnumber, refused)
+    if data is None:
+        return None
+    return Activity(
+        kind=_KINDS["h5p"],
+        idnumber=idnumber,
+        title=item["title"],
+        html="",
+        points=None,
+        submission=(),
+        complete_on_submit=False,
+        cmid=CMID_BASE + count,
+        instance=INSTANCE_BASE + count,
+        contextid=CONTEXT_BASE + count,
+        package=data,
+        package_name=rel.rsplit("/", 1)[-1],
+    )
+
+
+def _read_h5p(
+    source: DirectorySource, root: Path, rel: str, idnumber: str, refused: list[str]
+) -> bytes | None:
+    """The bytes of the `.h5p` file, or None after saying why not. The size is checked before the
+    file is read, and the zip is only listed, never unpacked."""
+    if (
+        source.file_state(rel) is not FileState.OK
+    ):  # the validator checked; this keeps the read safe
+        refused.append(
+            messages.BUILD_H5P_NOT_A_PACKAGE.format(idnumber=idnumber, file=rel)
+        )
+        return None
+    path = (root / rel).resolve()
+    if path.stat().st_size > MAX_H5P_BYTES:
+        refused.append(
+            messages.BUILD_H5P_TOO_BIG.format(
+                idnumber=idnumber, file=rel, limit=f"{MAX_H5P_BYTES / 2**20:g} MB"
+            )
+        )
+        return None
+    data = path.read_bytes()
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = archive.namelist()
+    except zipfile.BadZipFile:
+        names = []
+    if "h5p.json" not in names:
+        refused.append(
+            messages.BUILD_H5P_NOT_A_PACKAGE.format(idnumber=idnumber, file=rel)
+        )
+        return None
+    return data
 
 
 def _after(after: object, cmids: dict[str, int]) -> int | None:

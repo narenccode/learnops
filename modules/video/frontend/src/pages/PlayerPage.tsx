@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
+import { languageName, needsCors, showCaptions } from "../player/captions";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
+import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
+import { Transcript } from "../player/Transcript";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
 import { time as clock } from "./Chapters";
@@ -52,14 +55,18 @@ export function PlayerPage({ id }: { id: string }) {
       </p>
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <p role="alert">{state.message}</p>}
-      {state.status === "ready" && <Player data={state.data[0]} course={state.data[1]} />}
+      {state.status === "ready" && <Player id={id} data={state.data[0]} course={state.data[1]} />}
     </section>
   );
 }
 
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
  * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
-function Player({ data, course }: { data: PlayerData; course: string }) {
+function Player({ id, data: first, course }: { id: string; data: PlayerData; course: string }) {
+  const renewal = useRenewal(id, first);
+  const { data, next, ready, take, drop } = renewal;
+  // Where playback was when new addresses were taken, to carry on from there.
+  const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Mode | null>(null);
   const [failed, setFailed] = useState<readonly string[]>([]);
@@ -70,6 +77,8 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
   const holding = useRef(false);
   const [buffering, setBuffering] = useState(false);
   const { low, offer, choose: setLowData, stalled } = useLowData();
+  const [captions, setCaptions] = useState(""); // the language shown; "" is off
+  const tracks = data.captions ?? [];
 
   const track = (role: string): PlayerTrack | undefined =>
     failed.includes(role) ? undefined : data.tracks.find((t) => t.role === role);
@@ -93,7 +102,8 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
   useEffect(() => {
     if (!dual || !playing) return;
     const align = () => {
-      const [master, follower] = stage.current?.querySelectorAll("video") ?? [];
+      const [master, follower] =
+        stage.current?.querySelectorAll<HTMLVideoElement>("video:not([data-next])") ?? [];
       if (!master || !follower || holding.current || follower.seeking || follower.ended) return;
       const { rate, time } = correction(master.currentTime, follower.currentTime, speed);
       follower.playbackRate = rate;
@@ -108,7 +118,13 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     };
   }, [dual, playing, speed]);
 
-  const videos = () => [...(stage.current?.querySelectorAll("video") ?? [])];
+  // The hidden ones, loading new addresses, take no part in playback.
+  const videos = () => [
+    ...(stage.current?.querySelectorAll<HTMLVideoElement>("video:not([data-next])") ?? []),
+  ];
+  // The shown videos and, while new addresses load, their replacements. Keyed by address, so a
+  // replacement stays the same element when it takes over.
+  const loading = shown.flatMap((t) => next?.tracks.find((n) => n.role === t.role) ?? []);
   const pauseAll = () => videos().forEach((v) => v.pause());
   const playAll = () =>
     videos().forEach((v) => {
@@ -144,23 +160,46 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     setPicked(next);
     rememberMode(course, next);
   };
+  const loaded = (role: string) => {
+    ready.current.add(role);
+    if (!shown.every((t) => ready.current.has(t.role))) return;
+    resume.current = { time: videos()[0]?.currentTime ?? now, playing };
+    hold(false);
+    take();
+  };
+  useLayoutEffect(() => {
+    const at = resume.current;
+    if (at === null) return;
+    resume.current = null;
+    videos().forEach((v) => {
+      v.currentTime = at.time;
+      v.playbackRate = speed;
+    });
+    // The new elements have their own tracks, which start switched off.
+    showCaptions(videos()[0], captions);
+    if (at.playing) playAll();
+    // Only when the addresses change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
   // Changing the quality replaces videos: stop, then carry on once the new ones are in the page.
-  const resume = useRef(false);
+  const switching = useRef(false);
   const changeData = (on: boolean) => {
-    resume.current = playing;
+    switching.current = playing;
     hold(false);
     pauseAll();
     setLowData(on);
   };
   useLayoutEffect(() => {
-    if (!resume.current) return;
-    resume.current = false;
+    if (!switching.current) return;
+    switching.current = false;
     videos().forEach((v) => (v.playbackRate = speed));
     playAll();
     // Only when the mode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [low]);
   const lost = (role: string) => {
+    // An expired address fails to load. Keep the video and its place; the page says what to do.
+    if (renewal.isExpired()) return;
     // Losing the sound track changes the source, so everything stops and is started again.
     if (role !== "camera") {
       hold(false);
@@ -179,6 +218,7 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     <>
       <h2 id="player-title">{data.title}</h2>
       {!data.approved && <p className="player-draft">{strings.playerDraft}</p>}
+      {renewal.lost && <p role="alert">{strings.playerExpired}</p>}
       {failed.includes("camera") && <p role="alert">{strings.playerNoCamera}</p>}
       {failed.includes("screen") && <p role="alert">{strings.playerNoSlides}</p>}
       {shown.length === 0 && <p role="alert">{strings.playerNoVideo}</p>}
@@ -201,38 +241,70 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
         </div>
       )}
       <div ref={stage} className="player-stage" data-mode={mode}>
-        {shown.map((t, i) => (
-          <video
-            key={t.role}
-            data-role={t.role}
-            src={t.url}
-            aria-label={strings.playerTracks[t.role]}
-            poster={i === 0 ? (data.poster ?? undefined) : undefined}
-            muted={i > 0}
-            playsInline
-            preload="metadata"
-            onError={() => lost(t.role)}
-            onLoadedMetadata={(e) => {
-              e.currentTarget.currentTime = now;
-              e.currentTarget.playbackRate = speed;
-            }}
-            onWaiting={(e) => waitForData(e.currentTarget)}
-            onCanPlay={goOn}
-            onPlay={i === 0 ? () => setPlaying(true) : undefined}
-            onPause={
-              i === 0
-                ? // Not the viewer: a video being replaced, or one paused while the mode changes.
-                  (e) =>
-                    e.currentTarget.isConnected &&
-                    !holding.current &&
-                    !resume.current &&
-                    setPlaying(false)
-                : undefined
-            }
-            onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
-            onEnded={i === 0 ? pauseAll : undefined}
-          />
-        ))}
+        {/* One list: React reuses an element by its key only within one list. */}
+        {[...shown, ...loading].map((t, i) =>
+          i < shown.length ? (
+            <video
+              key={t.url}
+              data-role={t.role}
+              // Before src, so that the first request is already made this way.
+              crossOrigin={i === 0 && needsCors(tracks) ? "anonymous" : undefined}
+              src={t.url}
+              aria-label={strings.playerTracks[t.role]}
+              poster={i === 0 ? (data.poster ?? undefined) : undefined}
+              muted={i > 0}
+              playsInline
+              preload="metadata"
+              onError={() => lost(t.role)}
+              onLoadedMetadata={(e) => {
+                e.currentTarget.currentTime = now;
+                showCaptions(e.currentTarget, i === 0 ? captions : "");
+                e.currentTarget.playbackRate = speed;
+              }}
+              onWaiting={(e) => waitForData(e.currentTarget)}
+              onCanPlay={goOn}
+              onPlay={i === 0 ? () => setPlaying(true) : undefined}
+              onPause={
+                i === 0
+                  ? // Not the viewer: a video being replaced, or one paused while the mode changes.
+                    (e) =>
+                      e.currentTarget.isConnected &&
+                      !holding.current &&
+                      !switching.current &&
+                      setPlaying(false)
+                  : undefined
+              }
+              onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
+              onEnded={i === 0 ? pauseAll : undefined}
+            >
+              {i === 0 &&
+                tracks.map((c) => (
+                  <track
+                    key={c.lang}
+                    kind="captions"
+                    src={c.url}
+                    srcLang={c.lang}
+                    label={languageName(c.lang)}
+                  />
+                ))}
+            </video>
+          ) : (
+            <video
+              key={t.url}
+              data-next
+              data-role={t.role}
+              // As the shown one asks, since this element takes its place.
+              crossOrigin={t.role === shown[0]?.role && needsCors(tracks) ? "anonymous" : undefined}
+              src={t.url}
+              muted
+              playsInline
+              preload="auto"
+              onLoadedMetadata={(e) => (e.currentTarget.currentTime = now)}
+              onCanPlay={() => loaded(t.role)}
+              onError={drop}
+            />
+          ),
+        )}
       </div>
       {buffering && <p role="status">{strings.playerBuffering}</p>}
       {shown.length > 0 && (
@@ -278,6 +350,25 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
               ))}
             </select>
           </label>
+          {tracks.length > 0 && (
+            <label>
+              {strings.playerCaptions}{" "}
+              <select
+                value={captions}
+                onChange={(e) => {
+                  setCaptions(e.target.value);
+                  showCaptions(stage.current?.querySelector("video"), e.target.value);
+                }}
+              >
+                <option value="">{strings.playerCaptionsOff}</option>
+                {tracks.map((c) => (
+                  <option key={c.lang} value={c.lang}>
+                    {languageName(c.lang)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
       {shown.length > 0 && (
@@ -286,6 +377,7 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
           <ChapterList chapters={data.chapters ?? []} now={now} seek={seek} />
         </>
       )}
+      {shown.length > 0 && <Transcript id={id} now={now} seek={seek} />}
     </>
   );
 }

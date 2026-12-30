@@ -13,7 +13,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 
-from .activities import GRADE_CATEGORY_ID, activity_files
+from .activities import GRADE_CATEGORY_ID, activity_files, package_entries
 from .course_model import COURSE_CONTEXT_ID, COURSE_ID, SECTION_ID_BASE, Course, Section
 from .xmlout import container, el, empty, fields, to_bytes
 
@@ -79,7 +79,7 @@ def course_files(course: Course, now: int) -> dict[str, bytes]:
     files: dict[str, bytes] = {
         "moodle_backup.xml": _moodle_backup(course, now),
         "completion.xml": to_bytes(container("course_completion")),
-        "files.xml": to_bytes(container("files")),
+        "files.xml": _files_xml(course, now),
         "grade_history.xml": to_bytes(el("grade_history", container("grade_grades"))),
         "gradebook.xml": _gradebook(course, now),
         "groups.xml": to_bytes(
@@ -112,6 +112,18 @@ def course_files(course: Course, now: int) -> dict[str, bytes]:
         for activity in section.activities:
             files.update(activity_files(activity, section, now))
     return files
+
+
+def _files_xml(course: Course, now: int) -> bytes:
+    """Every stored file of the course: today only the `.h5p` packages of `h5pactivity` items."""
+    entries = [
+        entry
+        for section in course.sections
+        for activity in section.activities
+        if activity.package is not None
+        for entry in package_entries(activity, now)
+    ]
+    return to_bytes(container("files", *entries))
 
 
 def _written_sections(course: Course) -> list[Section]:

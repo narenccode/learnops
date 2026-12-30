@@ -98,6 +98,15 @@ COLUMNS: dict[str, set[str]] = {
         "created_at",
         "updated_at",
     },
+    # Release 6, FR-X-01: docs/design/player.md section 5.
+    "placement": {
+        "iss",
+        "lti_context_id",
+        "resource_link_id",
+        "lesson",
+        "set_by_sub",
+        "set_at",
+    },
 }
 
 # Design section 5: every state list, as (table, column) -> values.
@@ -263,7 +272,8 @@ def test_every_column_of_the_design_is_present_and_no_other(table: str) -> None:
     assert set(_column_types(_table_bodies()[table])) == COLUMNS[table]
 
 
-@pytest.mark.parametrize("table", sorted(COLUMNS))
+# The placement is keyed by the Moodle placement itself (player design section 5).
+@pytest.mark.parametrize("table", sorted(set(COLUMNS) - {"placement"}))
 def test_primary_key_is_a_generated_uuid(table: str) -> None:
     id_type = _column_types(_table_bodies()[table])["id"]
     assert (

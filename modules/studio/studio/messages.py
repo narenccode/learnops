@@ -33,6 +33,10 @@ CONFIG_BAD_TIMEZONE = (
     "{name} is '{value}', which is not a time zone name. "
     "Set it to a name such as Asia/Kolkata or UTC, or remove it to use {default}."
 )
+CONFIG_BAD_FLAG = (
+    "{name} is '{value}', which is not true or false. Write true to switch it on or false "
+    "to switch it off, then start the service again."
+)
 CONFIG_BAD_PROTECTED = (
     "{name} is not valid: {reason} Set it to a comma-separated list of idnumbers such as "
     "final-project,course-feedback, or remove it."
@@ -472,8 +476,16 @@ BUILD_FOUND_BADGE = (
     "it was not written. This should not happen: tell the LearnOps administrator."
 )
 BUILD_H5P = (
-    "h5p activity `{idnumber}` is not supported until Release 5. "
-    "Remove it from the package to build the rest."
+    "h5p activity `{idnumber}` is not built while practice is switched off. Set "
+    "STUDIO_PRACTICE_ENABLED=true to build it, or remove it from the package to build the rest."
+)
+BUILD_H5P_NOT_A_PACKAGE = (
+    "h5p activity `{idnumber}`: the file `{file}` is not an H5P package (a zip that holds "
+    "h5p.json). Replace it with a file made for this activity."
+)
+BUILD_H5P_TOO_BIG = (
+    "h5p activity `{idnumber}`: the file `{file}` is larger than {limit}, so it was not added. "
+    "Use a smaller file."
 )
 BUILD_URL = (
     "URL activity `{idnumber}` cannot be built yet, because the course package format does not "
@@ -740,3 +752,46 @@ CLI_RESTORE_WOULD = (
     "Would record: build {build} becomes {outcome}. Nothing was written."
 )
 CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
+
+PRACTICE_UNKNOWN_KIND = "'{kind}' is not a kind of practice item. Use one of: {kinds}."
+PRACTICE_TOO_MANY = (
+    "The model gave {count} {things}, but at most {limit} were asked for, so this draft was not "
+    "kept. Generate it again."
+)
+PRACTICE_THINGS = {
+    "question_set": "questions",
+    "drag_and_drop": "exercises",
+    "branching": "scenes",
+}
+PRACTICE_QUESTION_REPEATS = (
+    "The right answer and the wrong answers of question {number} are not all different. "
+    "Edit the question so every answer differs, or drop it."
+)
+PRACTICE_EXERCISE_REPEATS = (
+    "Two items, two targets or two steps of exercise {number} are the same. "
+    "Edit the exercise so each one differs, or drop it."
+)
+PRACTICE_NODE_SAME_ID = (
+    "The id of node {number} is the same id as an earlier node's. "
+    "Give every node its own id, or ask for a new scenario."
+)
+PRACTICE_START_MISSING = (
+    "The start of the scenario is not one of its nodes. Ask for a new scenario."
+)
+PRACTICE_CHOICE_TARGET_MISSING = (
+    "A choice in node {number} leads to a node that does not exist. "
+    "Point the choice at an existing node, or ask for a new scenario."
+)
+PRACTICE_ENDING_HAS_CHOICES = (
+    "Choices were found in node {number}, which is marked as an ending. "
+    "Remove its choices or unmark the ending."
+)
+PRACTICE_TOO_FEW_CHOICES = (
+    "A node that is not an ending needs at least two choices, and node {number} has fewer. "
+    "Add a choice or mark it as an ending."
+)
+PRACTICE_NO_ENDING = "The scenario has no ending that can be reached from the start. Ask for a new scenario."
+PRACTICE_NODE_UNREACHABLE = (
+    "From the start, node {number} cannot be reached. "
+    "Remove it or add a choice that leads to it."
+)
