@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getJson, readSession } from "../api";
 import { languageName, needsCors, showCaptions } from "../player/captions";
 import { CuePane } from "../player/CuePane";
+import { FullScreen, leaveFullScreen } from "../player/FullScreen";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
@@ -159,6 +160,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     setNow(seconds);
     const at = playing ? cue.reached(seconds) : null;
     if (at !== null) {
+      leaveFullScreen();
       hold(false);
       pauseAll();
       setPlaying(false);
@@ -176,6 +178,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     const { at: seconds, stopped } = cue.seek(wanted);
     // A required cue on the way, or at this very moment.
     if (stopped) {
+      leaveFullScreen();
       hold(false);
       pauseAll();
       setPlaying(false);
@@ -376,6 +379,14 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
               <option key={c.start} value={c.start} />
             ))}
           </datalist>
+          <FullScreen
+            // Only the panes this layout shows.
+            roles={shown
+              .map((t) => t.role)
+              .filter((r) => !(mode === "slides" && r === "camera"))
+              .filter((r) => !(mode === "camera" && r === "screen"))}
+            video={(role) => videos().find((v) => v.dataset.role === role)}
+          />
           <button type="button" aria-pressed={low} onClick={() => changeData(!low)}>
             {strings.playerLowData}
           </button>

@@ -4903,3 +4903,15 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | The practice files of the whole package are added up and the backup is refused when they are more than a backup may unpack to, so one stored file named by many activities cannot be written out many times; the limit is on the total, the refusal names the backup, the size and the limit and holds no item's name, and the command line and the queue write nothing | SEC-05, OPS-10, FR-S-08 | `test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit`, `test_the_limit_is_on_the_total_not_on_one_file`, `test_the_refusal_says_the_size_the_limit_and_what_to_do`, `test_the_command_line_refuses_it_and_writes_no_folder`, `test_studio_import_queue_sql.py::test_activities_sharing_one_h5p_cannot_fill_the_package_folder` |
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
+
+## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
+screen reader, so neither requirement is met. The draggable divider of the design's UI section is not built. Demo step:
+none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each shown pane can be put on full screen; a cue leaves it | FR-X-10 | same file; `a cue leaves full screen, so that its pane can be seen` |
+| Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
+| The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |

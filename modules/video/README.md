@@ -406,6 +406,8 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
 - Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off; a lesson with one video and no copy says reduced quality is not
   available. The page offers it
   after two stalls within a minute. How much data it saves has not been measured.
+- Each shown pane has a **Full screen** button. A cue leaves full screen so that its question can be seen. At phone
+  width the panes stack and the controls are larger.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Lesson of a Moodle activity (FR-X-01, part; Release 6)

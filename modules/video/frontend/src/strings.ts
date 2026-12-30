@@ -178,6 +178,7 @@ export const strings = {
   playerPlay: "Play",
   playerPause: "Pause",
   playerSeek: "Position in the lecture",
+  playerFullScreen: "Full screen: {pane}",
   playerLowData: "Low-data mode",
   playerLowOffer: "The video keeps stopping to load.",
   playerLowSwitch: "Use low-data mode",

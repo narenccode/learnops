@@ -345,3 +345,18 @@ p.summary {
   font-weight: 700;
   border: 3px solid #14213d;
 }
+
+/* At phone width the controls are large enough to touch (FR-X-10, FR-X-14). */
+@media (max-width: 40rem) {
+  .player-modes button,
+  .player-controls button,
+  .player-controls select,
+  .player-chapters button,
+  .player-transcript li button {
+    min-height: 2.75rem;
+  }
+
+  .player-controls input[type="range"] {
+    flex-basis: 100%;
+  }
+}

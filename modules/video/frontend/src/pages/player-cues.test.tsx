@@ -241,3 +241,14 @@ test("a required quiz that fails to load stays shut and can be tried again", asy
   expect(screen.queryByRole("alert")).toBeNull();
   expect(button(strings.playerContinue).disabled).toBe(false);
 });
+
+test("a cue leaves full screen, so that its pane can be seen", async () => {
+  const exit = vi.fn(() => Promise.resolve());
+  await playing();
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, value: video() });
+  Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exit });
+  at(10.05);
+  expect(exit).toHaveBeenCalledOnce();
+  Reflect.deleteProperty(document, "fullscreenElement");
+  Reflect.deleteProperty(document, "exitFullscreen");
+});
