@@ -1,7 +1,7 @@
 # Design document: Dual-stream lecture player
 
 **Module:** video
-**Owner:** @vnaags · **Peer reviewer:** not yet named
+**Owner:** @vnaags · **Peer reviewer:** @Harshithamanjunatha
 **Release(s):** Release 6 (extension)
 **Status:** Draft
 
