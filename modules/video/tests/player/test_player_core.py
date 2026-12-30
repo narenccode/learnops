@@ -85,7 +85,13 @@ def test_an_image_cue_has_an_address_and_an_unknown_type_is_ignored(
 
 def test_an_image_cue_whose_picture_is_missing_is_left_out(make_lesson: Make) -> None:
     cues = [
-        {"t": 1, "type": "image", "ref": "board.png", "label": "Board", "required": True},
+        {
+            "t": 1,
+            "type": "image",
+            "ref": "board.png",
+            "label": "Board",
+            "required": True,
+        },
         {"t": 2, "type": "h5p", "ref": "check-01", "label": "Check"},
     ]
     player = build(make_lesson(files={"cues.json": json.dumps(cues)}))
