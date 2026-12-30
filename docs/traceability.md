@@ -4695,4 +4695,3 @@ step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored un
 | A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
 | Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
 | Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
-
