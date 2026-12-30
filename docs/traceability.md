@@ -4616,3 +4616,13 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 |---|---|---|
 | The route passes the chapter or none, needs the CSRF header, refuses a learner and a bad body (422), keeps a refusal's status and words, and is not cached | SEC-09, EXT-07, UI-05 | `test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached`, `test_a_bad_draft_body_is_422_and_nothing_runs`, `test_a_refused_draft_keeps_its_status_and_words` |
 | Pressing twice gives one job; one chapter is its own job; a lesson not approved queues nothing; another course's lesson is not found | OPS-10, C-09 | `test_draft_queues_one_job_and_pressing_twice_returns_the_same`, `test_draft_of_one_chapter_is_its_own_job`, `test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing`, `test_draft_for_a_lesson_of_another_course_is_not_found` |
+
+## FR-V-14 checkpoint questions on the lesson page (part), Release 5
+
+`modules/video/frontend/src/pages/CheckpointsSection.tsx`, shown by `LessonDetailPage` for a ready, approved lesson (design 15.5, 15.7). It calls the draft and download routes, which are merged. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
+| Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
+| The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |

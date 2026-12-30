@@ -4,6 +4,7 @@ import { getJson, readSession } from "../api";
 import { strings } from "../strings";
 import type { LessonDetail } from "../types";
 import { Chapters } from "./Chapters";
+import { CheckpointsSection } from "./CheckpointsSection";
 import { Review } from "./Review";
 import { Slides } from "./Slides";
 import { Snippet } from "./Snippet";
@@ -77,6 +78,9 @@ export function LessonDetailPage({ id }: { id: string }) {
               changed={refresh}
             />
           </section>
+          {state.data.state === "ready" && state.data.review_state === "approved" && (
+            <CheckpointsSection lessonId={id} />
+          )}
           <Slides lesson={state.data} />
           <section aria-labelledby="captions-title">
             <h3 id="captions-title">{strings.captionsTitle}</h3>

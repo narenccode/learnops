@@ -399,6 +399,8 @@ With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `fals
 
 Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The draft route queues the drafting job; the worker makes the questions.
 
+**The lesson page (FR-V-14 part).** For a lesson that is ready and approved, `LessonDetailPage` shows a "Checkpoint questions (AI draft)" section (`pages/CheckpointsSection.tsx` with the cards of `CheckpointCards.tsx`). It loads `GET lessons/<id>/checkpoints`; when the service has `FEATURE_CHECKPOINTS` off that route is a 404 and the section is not shown at all, and an answer that is not a list of cards is ignored. A mentor can draft all chapters or one again (`POST .../draft`, which queues the job: the page says it can take a few minutes and has a Refresh button), edit and save a chapter (`PATCH .../<chapter>`), approve one chapter or all drafts (`POST .../approve`) and download the zip (`GET .../download`). Every question is shown as plain text and written by React as text, never as markup.
+
 ## Manifest step (FR-V-08)
 
 `python -m video.manifest <lesson> --title TEXT [--dry-run | --check] [--config FILE]` checks the lesson's
