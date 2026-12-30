@@ -413,6 +413,18 @@ opens (only a ready one can be saved); later launches from it go straight to the
 it yet.
 
 
+## Expiring media addresses (FR-X-11, part; Release 6)
+
+`MEDIA_SIGNING=hmac` (with `MEDIA_SIGNING_SECRET`) or `s3` makes the player's addresses expire after
+`MEDIA_URL_TTL_S` seconds; the page takes new ones a minute before and carries on playing. If none have arrived
+when they expire, it says to open the lecture again from the Moodle course, stays at the same place and keeps asking. The default `none` gives
+plain addresses, so FR-X-11 is not met with it.
+
+With `hmac`, **the addresses protect nothing until the media proxy checks them.** The proxy sends each media request
+to `GET /media-auth` with the browser's path and query in `X-Original-URI`, as it does for `/uploads-auth`; 204 allows,
+403 refuses. That proxy change has not been made or tried on the lab, and it needs the guide's agreement: the Moodle
+snippets use plain addresses, so the check must not cover the paths they read.
+
 ## Activities during the lecture (FR-X-12, part; Release 6)
 
 The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player

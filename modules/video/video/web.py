@@ -27,6 +27,7 @@ from video.logs import LOGGER_NAME, configure_logging
 if TYPE_CHECKING:
     from gateway_session import SessionSource
 
+    from media_paths.signing import HmacSigner
     from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
     from video.player.placement import PlacementParts
@@ -152,11 +153,23 @@ def _placement_parts(env: Mapping[str, str]) -> "PlacementParts":
     )
 
 
+def _media_auth_signer(env: Mapping[str, str]) -> "HmacSigner | None":
+    """The signer whose addresses the proxy asks about; None unless MEDIA_SIGNING=hmac."""
+    from media_paths.signing import HmacSigner, create_media_signer
+
+    if env.get("MEDIA_SIGNING") != "hmac":
+        return None
+    signer = create_media_signer(env)
+    assert isinstance(signer, HmacSigner)
+    return signer
+
+
 def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
     import psycopg
 
     from media_paths.signing import create_media_signer
     from media_storage.config import StorageSettings, create_store
+    from video.player.media_auth import url_ttl
     from video.player.core import activity_hosts
     from video.player.repository import PostgresPlayer
     from video.player.routes import PlayerParts
@@ -168,6 +181,7 @@ def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
         ),
         lambda: create_store(StorageSettings.from_env(env)),
         lambda: create_media_signer(env),
+        url_ttl(env),
         activity_hosts(env),
     )
 
@@ -193,6 +207,7 @@ def create_app(
     checkpoints: "Checkpoints | None" = None,
     player: "PlayerParts | None" = None,
     placement: "PlacementParts | None" = None,
+    media_auth: "HmacSigner | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
     """`status`, `uploads`, `form`, `review`, `checkpoints`, `player` and `upload_limits` are for tests; the service builds them from the environment."""
@@ -290,6 +305,12 @@ def create_app(
             from video.player.placement import add_placement_routes
 
             add_placement_routes(app, parts[0], placement, base_url=parts[2])
+        if media_auth is None and _player_on(os.environ):
+            media_auth = _media_auth_signer(os.environ)
+        if media_auth is not None:
+            from video.player.media_auth import add_media_auth
+
+            add_media_auth(app, media_auth)
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

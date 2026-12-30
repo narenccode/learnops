@@ -286,6 +286,11 @@ p.summary {
   padding: 0;
 }
 
+/* Videos loading new addresses are never seen (FR-X-11). */
+.player-stage video[data-next] {
+  display: none;
+}
+
 /* The transcript scrolls inside its own box, so the video stays in view (FR-X-15). */
 .player-transcript ol {
   position: relative;
