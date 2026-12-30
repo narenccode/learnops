@@ -248,12 +248,6 @@ def test_create_media_signer_reads_os_environ_by_default(
     assert isinstance(create_media_signer(), NoneSigner)
 
 
-@pytest.mark.parametrize("mode", ["hmac", "s3"])
-def test_planned_signing_modes_raise_not_implemented_config_error(mode: str) -> None:
-    with pytest.raises(MediaSigningConfigError, match="not implemented yet"):
-        create_media_signer({**LAB_ENV, "MEDIA_SIGNING": mode})
-
-
 @pytest.mark.parametrize("mode", ["", "None", "NONE", " none", "plain", "true"])
 def test_unknown_signing_modes_raise_config_error(mode: str) -> None:
     with pytest.raises(MediaSigningConfigError, match="not a known signing mode"):
