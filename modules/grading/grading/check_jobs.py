@@ -12,19 +12,28 @@ from __future__ import annotations
 
 import html
 import logging
+import os
+import stat
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .check_config import CheckConfig, CheckConfigError, parse_check_config
+from . import messages
+from .check_config import (
+    MAX_BYTES,
+    CheckConfig,
+    CheckConfigError,
+    Problem,
+    parse_check_config,
+)
+from .jobs.check_job import check_request, plan_checks, store_not_run
 from .jobs.draft_job import queue_draft
-from .jobs.queue import Database, JobQueue, JobRequest, QueueSettings, whole_number
+from .jobs.queue import Database, JobQueue, QueueSettings, whole_number
 
 LOG = logging.getLogger(__name__)
 SANDBOX_CHECKS = ("repo_clone", "repo_file", "readme_sections", "command", "word_count")
-DEFAULT_IMAGE = "python312"  # for a course whose table needs no `command:` check
 UNAVAILABLE = "sandbox_unavailable"
 UNAVAILABLE_EVIDENCE = "Checks are paused: the sandbox is not available."
 # name: default, lowest, highest
@@ -47,17 +56,66 @@ class SandboxChecks:
         return cls(Path(folder) if folder else None)
 
     def config(self, site_id: str, shortname: str) -> CheckConfig | None:
-        """The course's check config, or None: its `command:` checks are then not configured."""
+        """The course's check config, or None: its `command:` checks are then not configured.
+
+        None also covers a file that cannot be used; the log then says which field to fix or what
+        is wrong with the file, never a value from it (it may hold a secret pasted by mistake)."""
         name = html.unescape(shortname)
         # The name comes from Moodle: it must stay one file name inside the site's folder.
         if self.checks_dir is None or not name or set(name) & {"/", "\\", "\0"}:
             return None
         file = self.checks_dir / site_id / f"{name}.yaml"
         try:
-            return parse_check_config(file.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, CheckConfigError):
-            LOG.warning("check_config_unusable site=%s", site_id)
-            return None
+            text = _read_plain_file(file)
+            return None if text is None else parse_check_config(text)
+        except CheckConfigError as problem:
+            LOG.warning("check_config_unusable site=%s why=%s", site_id, problem)
+        except OSError:
+            LOG.warning(
+                "check_config_unusable site=%s why=%s",
+                site_id,
+                messages.CHECK_CONFIG_UNREADABLE,
+            )
+        return None
+
+
+def _read_plain_file(file: Path) -> str | None:
+    """The text of a plain file of at most MAX_BYTES; None when there is no such file (a course
+    need not have one); `CheckConfigError` for a link, a folder, a file over the limit or text that is
+    not UTF-8. A link is looked at, not followed, and the size is checked before anything is read."""
+    try:
+        info = file.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    reason = None
+    if not stat.S_ISREG(info.st_mode):
+        reason = messages.CHECK_CONFIG_NOT_A_FILE
+    elif info.st_size > MAX_BYTES:
+        reason = messages.CHECK_CONFIG_FILE_TOO_LARGE.format(limit=MAX_BYTES // 1024)
+    if reason is not None:
+        raise CheckConfigError([Problem(messages.CHECK_CONFIG_FILE, reason)])
+    flags = os.O_RDONLY | getattr(
+        os, "O_NOFOLLOW", 0
+    )  # also refuses a link made after the check
+    with os.fdopen(os.open(file, flags), "rb") as handle:
+        data = handle.read(MAX_BYTES + 1)
+    try:
+        if len(data) > MAX_BYTES:
+            raise CheckConfigError(
+                [
+                    Problem(
+                        messages.CHECK_CONFIG_FILE,
+                        messages.CHECK_CONFIG_FILE_TOO_LARGE.format(
+                            limit=MAX_BYTES // 1024
+                        ),
+                    )
+                ]
+            )
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise CheckConfigError(
+            [Problem(messages.CHECK_CONFIG_FILE, messages.CHECK_CONFIG_NOT_UTF8)]
+        ) from None
 
 
 def sandbox_checks(table: Any) -> list[dict[str, str | None]]:
@@ -82,31 +140,25 @@ def enqueue_check_job(
     repo_url: str,
     report_words: int | None,
     config: CheckConfig | None,
-) -> None:
-    asked = {c["arg"] for c in checks if c["name"] == "command"}
-    commands = {
-        name: {"argv": list(command.argv), "timeout_s": command.timeout_s}
-        for name, command in (config.commands.items() if config else ())
-        if name in asked
-    }
-    JobQueue(database, settings).enqueue(
-        JobRequest(
-            run_id=run_id,
-            type="check",
-            site_id=site_id,
-            moodle_course_id=course_id,
-            idempotency_key=f"check:{version_id}:{check_run}",
-            payload={
-                "check_run": str(check_run),
-                "repo_url": repo_url,
-                "checks": checks,
-                "image": config.image if config else DEFAULT_IMAGE,
-                "commands": commands,
-                "report_words": report_words,
-            },
-            version_id=version_id,
-        )
+) -> bool:
+    """Store the checks that cannot run and queue a job for the rest; False when none is left."""
+    plan = plan_checks(
+        [(str(c["key"]), str(c["name"]), c["arg"]) for c in checks],
+        config,
+        check_run=check_run,
+        repo_url=repo_url,
+        repo_reason=None,
+        word_count=report_words,
     )
+    if plan is None:
+        return False
+    store_not_run(database, check_run, plan.not_run)
+    if plan.payload is None:
+        return False
+    JobQueue(database, settings).enqueue(
+        check_request(run_id, site_id, course_id, version_id, check_run, plan.payload)
+    )
+    return True
 
 
 # A run with a check job, nothing of it still to do, and no draft job yet.

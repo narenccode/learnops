@@ -73,6 +73,8 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 \password video
 ```
 
+`ON ALL TABLES` covers only the tables that exist when it runs. After a migration that adds a Video table, give the account the same rights on it, for example `GRANT SELECT, INSERT, UPDATE, DELETE ON video.checkpoint TO video;` (migration `0006`); without it the service fails on that table with a permission error. Found on the lab on 30 December 2026.
+
 ### 4. Settings
 
 `cp .env.example .env`, then set at least these (never commit `.env`):
@@ -380,22 +382,26 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 
 | Variable | Used for | Default |
 |---|---|---|
-| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run, Video's part alone: 4 min 55 s, a partial result; `docs/releases/r5.md`) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
 Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
-With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has three routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
+With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
 
 | Route | Does |
 |---|---|
 | `GET /lessons/{id}/checkpoints` | The cards of the current revision (chapter, title, times, state, questions) and whether a download is possible |
 | `PATCH /lessons/{id}/checkpoints/{chapter}` | Saves the edited questions of a chapter. Each question is checked (no link, answers differ, limits as the model's answer). An empty list drops the chapter. Editing an approved chapter makes it a draft again and takes its cue away. |
 | `POST /lessons/{id}/checkpoints/approve` | Approves one chapter (`{"chapter": N}`) or every drafted chapter (no body), then rewrites `cues.json` from the approved chapters only, in one step. Pressing it twice changes nothing the second time. |
+| `GET /lessons/{id}/checkpoints/download` | The zip of the **approved** chapters only: one `.h5p` file per chapter and a `course.yaml` fragment, built at download time and never kept, so a draft, edited, dropped or stale chapter is never in it. Titles are the ones in `chapters.json` now. Refused in words ("No chapter is approved yet…") when nothing is approved. A read, so no CSRF header; sent as a `no-store` attachment (`checkpoints.zip`). After adding each file to the course, set the activity's grade type to **None**. |
+| `POST /lessons/{id}/checkpoints/draft` | Queues the drafting of every chapter (no body) or one (`{"chapter": N}`) and returns `{"queued": true, "job": id}`; the worker does the model calls. Pressing it twice returns the job already waiting. A lesson that is not ready and approved is refused (409). |
 
-Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The draft and download routes are not built yet.
+Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The draft route queues the drafting job; the worker makes the questions.
+
+**The lesson page (FR-V-14 part).** For a lesson that is ready and approved, `LessonDetailPage` shows a "Checkpoint questions (AI draft)" section (`pages/CheckpointsSection.tsx` with the cards of `CheckpointCards.tsx`). It loads `GET lessons/<id>/checkpoints`; when the service has `FEATURE_CHECKPOINTS` off that route is a 404 and the section is not shown at all, and an answer that is not a list of cards is ignored. A mentor can draft all chapters or one again (`POST .../draft`, which queues the job: the page says it can take a few minutes and has a Refresh button), edit and save a chapter (`PATCH .../<chapter>`), approve one chapter or all drafts (`POST .../approve`) and download the zip (`GET .../download`). Every question is shown as plain text and written by React as text, never as markup.
 
 ## Manifest step (FR-V-08)
 

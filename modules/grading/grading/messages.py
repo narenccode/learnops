@@ -889,7 +889,14 @@ CHECK_UNKNOWN: Final = "The check {name} is not one this step knows, so it was n
 CHECK_NO_REPO_EVIDENCE: Final = "No usable repository link was found in the submission ({reason}), so this check was not run."
 CHECK_URL_NOT_ALLOWED: Final = "The repository link is not a plain https link, so it was not cloned and this check was not run."
 CHECK_COURSE_CHECKS_MISSING: Final = (
-    "This course has no check configuration, so this check was not run."
+    "This course has no usable check configuration, so this check was not run. "
+    "Ask the operator to add or fix the course's check file."
+)
+CHECK_CONFIG_NOT_A_FILE: Final = (
+    "it is not a plain file (a link or a folder is not read); put the file itself there"
+)
+CHECK_CONFIG_UNREADABLE: Final = (
+    "the file cannot be read; check that the user running Grading may read it"
 )
 CHECK_COMMAND_NOT_CONFIGURED: Final = (
     "The command {name} is not in this course's check configuration, so it was not run."
@@ -906,6 +913,18 @@ SANDBOX_BAD_SETTING = (
 )
 SANDBOX_NO_DOCKER = (
     "Docker cannot be reached. Start it, or run this on the sandbox host."
+)
+SANDBOX_ALREADY_RUNNING = "Another sandbox worker is running on this host. Stop it first, or let it do the work."
+SANDBOX_NOT_CLEAN = (
+    "Something left from before could not be removed, so no job was taken. Run "
+    "`python -m grading.sandbox` to see it, remove it and start again."
+)
+SANDBOX_NO_RULES = (
+    "The firewall rules could not be read. Pass the output of `sudo iptables -S`."
+)
+SANDBOX_STILL_NOT_CHECKED = (
+    "not checked: that DNS queries are dropped on the host and that the reaper is running. "
+    "Check these on the sandbox host."
 )
 SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
 SANDBOX_REMOVED = "removed {kind} {name}"

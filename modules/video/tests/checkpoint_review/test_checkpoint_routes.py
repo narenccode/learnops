@@ -76,6 +76,15 @@ class Service:
     ) -> dict[str, Any]:
         return self._do("approve", lesson_id, chapter)
 
+    def download(self, who: Principal, lesson_id: str) -> bytes:
+        self._do("download", who.context_id, lesson_id)
+        return b"PK-the-zip"
+
+    def draft(
+        self, who: Principal, lesson_id: str, chapter: int | None
+    ) -> dict[str, Any]:
+        return self._do("draft", lesson_id, chapter)
+
 
 def client(
     service: Service, who: Principal = MENTOR, cookie: bool = True
@@ -96,6 +105,8 @@ CHANGES = [
     ("patch", f"/lessons/{ID}/checkpoints/2", {"questions": [QUESTION]}),
     ("post", f"/lessons/{ID}/checkpoints/approve", {"chapter": 2}),
     ("post", f"/lessons/{ID}/checkpoints/approve", None),
+    ("post", f"/lessons/{ID}/checkpoints/draft", {"chapter": 2}),
+    ("post", f"/lessons/{ID}/checkpoints/draft", None),
 ]
 ALL = [*CHANGES, ("get", f"/lessons/{ID}/checkpoints", None)]
 
@@ -222,3 +233,85 @@ def test_the_routes_are_not_there_when_the_feature_is_off() -> None:
     web = TestClient(app, base_url="https://testserver")
     web.cookies.set(SESSION_COOKIE, "abc")
     assert web.get(f"/lessons/{ID}/checkpoints").status_code == 404
+
+
+DOWNLOAD = f"/lessons/{ID}/checkpoints/download"
+
+
+def test_a_mentor_and_an_administrator_can_download_the_zip() -> None:
+    for who in (MENTOR, ADMIN):
+        service = Service()
+        answer = client(service, who).get(DOWNLOAD)
+        assert answer.status_code == 200 and answer.content == b"PK-the-zip"
+        assert answer.headers["content-type"] == "application/zip"
+        assert (
+            answer.headers["content-disposition"]
+            == 'attachment; filename="checkpoints.zip"'
+        )
+        assert answer.headers["cache-control"] == "no-store"
+        assert answer.headers["x-content-type-options"] == "nosniff"
+        assert service.calls == [("download", "42", ID)]
+
+
+def test_the_download_is_a_get_and_needs_no_csrf_header() -> None:
+    assert client(Service()).get(DOWNLOAD).status_code == 200
+    assert client(Service()).post(DOWNLOAD, headers=HEADER).status_code == 405
+
+
+def test_a_learner_cannot_download_and_nothing_runs() -> None:
+    service = Service()
+    answer = client(service, LEARNER).get(DOWNLOAD)
+    assert answer.status_code == 403 and service.calls == []
+
+
+def test_no_session_cannot_download() -> None:
+    service = Service()
+    assert client(service, cookie=False).get(DOWNLOAD).status_code == 401
+    assert service.calls == []
+
+
+def test_a_lesson_id_that_is_not_a_uuid_is_not_found_before_the_service() -> None:
+    service = Service()
+    answer = client(service).get("/lessons/not-a-uuid/checkpoints/download")
+    assert answer.status_code == 404 and service.calls == []
+
+
+def test_a_refusal_when_nothing_is_approved_keeps_its_status_and_message() -> None:
+    service = Service(Refusal(409, "nothing_approved", "Approve a chapter first."))
+    answer = client(service).get(DOWNLOAD)
+    assert answer.status_code == 409
+    assert answer.json()["error"] == "nothing_approved"
+    assert "Approve a chapter first." in answer.json()["message"]
+    assert answer.headers["cache-control"] == "no-store"
+
+
+def test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached() -> (
+    None
+):
+    service = Service()
+    web = client(service)
+    one = web.post(
+        f"/lessons/{ID}/checkpoints/draft", json={"chapter": 2}, headers=HEADER
+    )
+    every = web.post(f"/lessons/{ID}/checkpoints/draft", headers=HEADER)
+    assert one.status_code == 200 and every.status_code == 200
+    assert service.calls == [("draft", ID, 2), ("draft", ID, None)]
+    assert one.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "body", [[], {"chapter": 0}, {"chapter": True}, {"chapter": "2"}, {"other": 1}]
+)
+def test_a_bad_draft_body_is_422_and_nothing_runs(body: Any) -> None:
+    service = Service()
+    answer = client(service).post(
+        f"/lessons/{ID}/checkpoints/draft", json=body, headers=HEADER
+    )
+    assert answer.status_code == 422 and service.calls == []
+
+
+def test_a_refused_draft_keeps_its_status_and_words() -> None:
+    service = Service(Refusal(409, "not_ready", "Approve the lesson first."))
+    answer = client(service).post(f"/lessons/{ID}/checkpoints/draft", headers=HEADER)
+    assert answer.status_code == 409 and answer.json()["error"] == "not_ready"
+    assert answer.json()["message"] == "Approve the lesson first."

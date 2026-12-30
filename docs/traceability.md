@@ -4573,6 +4573,20 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
 | The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
 
+## FR-G-02 (part): the check config reader refuses links and big files, and says why (design 4.3(c), Q33)
+
+`SandboxChecks.config()` (#678) read any file at the course's path, followed links, read a whole oversize file before the parser
+cut it, and logged only a generic warning, so a broken file looked the same as no file. Now a link or a folder is refused, an
+oversize file is not opened, a file that is not UTF-8 is refused, and the log names the field to fix without a value from the file.
+No file is no longer a warning. The evidence text a mentor sees says the course has no *usable* check configuration. Course names
+are handled as before (`T&amp;1` still finds `T&1.yaml`). Tests in `modules/grading/tests/test_check_jobs.py`. Demo step: none yet.
+Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A link, a folder and an oversize file are refused; an oversize file is never opened | SEC-04, FR-G-02 | `test_a_link_is_not_followed`, `test_a_folder_in_place_of_the_file_is_refused`, `test_a_file_over_the_limit_is_refused_and_the_log_says_so`, `test_a_file_over_the_limit_is_not_even_opened` |
+| A file that is not UTF-8 is refused; a broken file is logged with its field and never a value | SEC-04, C-09 | `test_a_file_that_is_not_utf8_is_refused_and_the_log_says_so`, `test_a_broken_file_is_logged_with_the_field_to_fix_and_never_a_value` |
+| No file is not a warning; the mentor's text says "usable" and names the operator | UI-05 | `test_a_course_without_a_file_is_not_a_warning`, `test_the_mentor_is_told_the_check_file_may_be_unusable_not_only_missing` |
 ## FR-V-14 checkpoint drafting job (part): the queue function and the worker, Release 5
 
 `modules/video/video/checkpoints/jobs.py` (design 15.2, OPS-10), called from the worker's poll, with `FEATURE_CHECKPOINTS` and the two settings passed to `video-worker` in `compose.yaml`. Nothing queues it from a route yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
@@ -4597,3 +4611,103 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
 | The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
 | Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
+
+## FR-V-14 checkpoint download route (part), Release 5
+
+`GET /lessons/{id}/checkpoints/download` and `PostgresCheckpoints.download` (design 15.5 and 15.6), using the zip builder `download.py` (#669). The page does not call it yet and the draft route is another pull request, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds only approved chapters and the fragment; an edited, dropped or stale chapter leaves it; the same chapters give the same bytes; titles are the ones now in `chapters.json` | design 15.5, C-09, B7 | the download tests in `test_checkpoint_service_postgres.py` (live) |
+| Nothing approved is refused in words (409); another course's mentor gets not found | UI-05, EXT-07 | the same file |
+| The route is a read (no CSRF header), sent as a `no-store` attachment; a learner, no session and a bad lesson id are refused before the service; a refusal keeps its status and message | SEC-09, EXT-07 | the download tests in `test_checkpoint_routes.py` |
+
+## FR-V-14 checkpoint draft route (part), Release 5
+
+`POST /lessons/{id}/checkpoints/draft` in `modules/video/video/checkpoints/routes.py` and `PostgresCheckpoints.draft` in `service.py`: queues the drafting job with `queue_drafting`; no model call in the request (design 15.2, 15.5).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The route passes the chapter or none, needs the CSRF header, refuses a learner and a bad body (422), keeps a refusal's status and words, and is not cached | SEC-09, EXT-07, UI-05 | `test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached`, `test_a_bad_draft_body_is_422_and_nothing_runs`, `test_a_refused_draft_keeps_its_status_and_words` |
+| Pressing twice gives one job; one chapter is its own job; a lesson not approved queues nothing; another course's lesson is not found | OPS-10, C-09 | `test_draft_queues_one_job_and_pressing_twice_returns_the_same`, `test_draft_of_one_chapter_is_its_own_job`, `test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing`, `test_draft_for_a_lesson_of_another_course_is_not_found` |
+
+## FR-V-14 checkpoint questions on the lesson page (part), Release 5
+
+`modules/video/frontend/src/pages/CheckpointsSection.tsx`, shown by `LessonDetailPage` for a ready, approved lesson (design 15.5, 15.7). It calls the draft and download routes, which are merged. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
+| Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
+| The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
+## FR-G-02 (part): the sandbox worker's service file (design 6.4, 9.2.1)
+
+A systemd unit for the sandbox host. Not installed or run there.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The unit runs `--run` as its own user, waits for a running job on stop, and sets no option that would hide the volume helper's mounts or block `sudo` | FR-G-02, SEC-04 | `modules/grading/tests/test_sandbox_unit_file.py` |
+## Grading: sandbox clean start and firewall check (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Faked runtime and fictional rules; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| Starting the worker removes what is left; no job is taken beside another worker or over leftovers | `modules/grading/tests/test_sandbox_service.py`: `test_the_start_removes_what_is_left_whatever_its_age`, `test_no_job_is_taken_beside_another_worker_or_over_leftovers`, `test_only_one_worker_can_hold_the_host_lock` |
+| `--check` finds an outbound DNS rule, an allowed address that is not the configured one, and a missing drop | `modules/grading/tests/test_sandbox_firewall.py` |
+## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
+
+| Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
+|---|---|
+| Check jobs are off unless set; the check configs are mounted read-only by an add-on file | `test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default`, `test_the_check_configs_are_mounted_read_only` |
+
+## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
+
+Test only; no code changed. `modules/grading/tests/test_sandbox_worker_to_flag_postgres.py` joins two tests that each stopped
+short: the worker's PostgreSQL test ended at "one row per check" with a fingerprint helper that printed nothing usable, and the
+similarity PostgreSQL test started from a fingerprint it submitted itself. Here the real fingerprint helper's document goes through
+`run_once` (claim, fixed helpers, submit) into `grading.similarity_fingerprint`, and the cohort comparison flags a renamed copy.
+The containers are a fake backend and the repositories are made-up text: nothing is cloned or run. A real repository has still not
+been fingerprinted. Needs `TEST_DATABASE_URL` (skipped otherwise). Demo step: none. Bloom level: Analyze.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The worker's submit stores one code fingerprint under the code method version, and the job ends `done` | FR-G-04, FR-G-02 | `test_the_workers_result_stores_a_code_fingerprint_under_the_code_method` |
+| Two jobs for a renamed copy give a flag; an unrelated repository gives none | FR-G-04 | `test_a_renamed_copy_is_flagged_after_two_jobs_and_an_unrelated_repository_is_not` |
+| A job whose helper gave no usable fingerprint is stored `not_checked`, left out of the cohort and never flagged or called clean | FR-G-04, design 3.1 | `test_a_job_whose_helper_gave_no_fingerprint_is_not_checked_and_never_clean` |
+## Grading: check config `requires` and `limits` (FR-G-02 in part; design 4.3c, 9.2.12)
+
+Faked runtime; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
+| A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
+| Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
+
+## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
+
+This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
+30 December 2026 used them together (details in `docs/releases/r5.md`). Off unless `FEATURE_CHECKPOINTS=true`. Demo step: E5
+step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored ungraded). Bloom level: Create.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| Questions are drafted per chapter from the transcript text, through the model interface, one chapter's failure leaves the others | FR-V-14, A7 rules 5 and 6 | `modules/video/tests/checkpoints/test_checkpoint_drafting.py`, `test_checkpoint_step.py`; lab: 25 chapters, 3 questions each |
+| The mentor edits, drops and approves; nothing is approved with unsaved edits; approve is idempotent | FR-V-14, A7 rule 5 | `modules/video/tests/checkpoint_review/`, `modules/video/frontend/src/pages/checkpointsSection.test.tsx`; lab: approving twice left `cues.json` unchanged |
+| `cues.json` holds one `h5p` cue per approved chapter, never required, and no cue for a draft | B6.2, FR-V-14 | `modules/video/tests/checkpoint_cues/`; lab: 5 cues, 4 after one chapter returned to draft |
+| The zip holds approved chapters only, with relative paths and no URL; it plays in Moodle and adds no grade item | B7, C-08, FR-V-14 | `modules/video/tests/checkpoint_download/`; lab: one `.h5p` played as teacher and learner, no gradebook item with grade type None |
+| Another course's lesson is "not found"; a learner is refused; the routes are absent when the feature is off | EXT-07, SEC-02 | `test_checkpoint_routes.py`, `test_checkpoint_service_postgres.py`; lab: a mentor of another course got 404 |
+| A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
+| Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
+| Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |

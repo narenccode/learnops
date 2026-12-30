@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from grading.check_config import CheckConfig, parse_check_config
 from grading.check_jobs import queue_waiting_drafts
 from grading.fetch import SubmissionPlan
 from grading.jobs.fetch_job import _start_checks
@@ -31,18 +32,27 @@ def clean(db: Any) -> Any:
 
 CHECKS = (
     Check("repo_clone", None),
-    Check("command", "setup"),
+    Check("repo_file", "README.md"),
     Check("word_count", "3"),
 )
 
 
-def _start(db: Any, repo_url: str | None, *, http: bool = False) -> None:
+def _start(
+    db: Any,
+    repo_url: str | None,
+    *,
+    http: bool = False,
+    table_checks: tuple[Check, ...] = CHECKS,
+    config: CheckConfig | None = None,
+) -> None:
     confirm(db)
     fetch(db, FakeMoodle())  # stores one version
     for table in ("submission_check", "check_run", "job"):
         db.execute(f"DELETE FROM grading.{table}")  # noqa: S608 - fixed names
     version = db.execute("SELECT id FROM grading.submission_version").fetchone()[0]
-    checks = (*CHECKS, Check("http_ok", "demo_url")) if http else CHECKS
+    checks = table_checks
+    if http:
+        checks = (*checks, Check("http_ok", "demo_url"))
     criterion = Criterion("Works", 5, "All", checks)
     table = MarkingTable("table", (criterion,), 5)
     plan = SubmissionPlan(
@@ -56,7 +66,7 @@ def _start(db: Any, repo_url: str | None, *, http: bool = False) -> None:
     )
     with db.transaction():
         _start_checks(
-            db, QueueSettings(), None, "moodle53", 6, version, table, plan, True
+            db, QueueSettings(), None, "moodle53", 6, version, table, plan, True, config
         )
 
 
@@ -76,7 +86,7 @@ def test_the_draft_waits_for_the_check_job_and_is_queued_once(db: Any) -> None:
     _start(db, "https://git.example.test/a/b")
     assert _jobs(db) == ["check"]
     payload = db.execute("SELECT payload FROM grading.job").fetchone()[0]
-    assert payload["report_words"] == 3 and payload["commands"] == {}
+    assert payload["word_count"] == 3 and payload["limits"] == {}
     assert [c["key"] for c in payload["checks"]] == ["1.1", "1.2", "1.3"]
     assert uuid.UUID(payload["check_run"])
     assert queue_waiting_drafts(db, QueueSettings()) == 0
@@ -104,7 +114,7 @@ def test_without_a_repository_nothing_passes_except_the_word_count(db: Any) -> N
     ).fetchall()
     assert rows == [
         ("repo_clone", "fail", "field_missing"),
-        ("command", "fail", "field_missing"),
+        ("repo_file", "fail", "field_missing"),
         ("word_count", "pass", None),
     ]
 
@@ -162,3 +172,51 @@ def test_a_busy_sandbox_is_not_called_unavailable(db: Any, sign_of_life: str) ->
         "AND idempotency_key <> 'check:other'"
     ).fetchone()[0]
     assert status == "queued"
+
+
+COMMANDS = """schema: learnops.checks/v1
+image: python312
+commands:
+  setup:
+    argv: ["python", "-m", "compileall", "-q", "."]
+    timeout_s: 60
+    requires: ["bin:python"]
+limits: {memory_mb: 1024}
+"""
+
+
+def test_a_command_check_travels_with_what_the_worker_reads(db: Any) -> None:
+    checks = (Check("command", "setup"), Check("command", "other"))
+    _start(
+        db,
+        "https://git.example.test/a/b",
+        table_checks=checks,
+        config=parse_check_config(COMMANDS),
+    )
+    payload = db.execute("SELECT payload FROM grading.job").fetchone()[0]
+    assert payload["limits"] == {"memory_mb": 1024}
+    assert payload["checks"] == [
+        {
+            "key": "1.1",
+            "name": "command",
+            "arg": "setup",
+            "argv": ["python", "-m", "compileall", "-q", "."],
+            "timeout_s": 60,
+            "requires": ["bin:python"],
+        }
+    ]
+    rows = db.execute(
+        "SELECT check_key, result, reason_code FROM grading.submission_check"
+    ).fetchall()
+    assert rows == [("1.2", "error", "command_not_configured")]
+
+
+def test_commands_without_a_course_config_queue_the_draft_at_once(db: Any) -> None:
+    _start(
+        db, "https://git.example.test/a/b", table_checks=(Check("command", "setup"),)
+    )
+    assert _jobs(db) == ["draft"]
+    row = db.execute(
+        "SELECT result, reason_code FROM grading.submission_check"
+    ).fetchone()
+    assert row == ("error", "course_checks_missing")

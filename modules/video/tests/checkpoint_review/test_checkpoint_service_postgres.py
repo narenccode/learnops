@@ -455,3 +455,179 @@ def test_an_edit_that_drops_a_draft_row_also_reconciles_the_file(
     service(db, store).edit(MENTOR, lesson, 1, [])
     assert states(db)[1] == "dropped"
     assert store.read_bytes(f"{FOLDER}/cues.json") == b"[]"
+
+
+def _zip_names(data: bytes) -> list[str]:
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return sorted(archive.namelist())
+
+
+def test_the_download_holds_only_approved_chapters_and_the_fragment(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    names = _zip_names(service(db, store).download(MENTOR, lesson))
+    assert len([n for n in names if n.endswith(".h5p")]) == 1
+    assert any(n.endswith(".yaml") for n in names)
+    # The files are named by the activity's idnumber, which ends in the chapter number.
+    assert [n for n in names if n.endswith(".h5p")][0].endswith("-01.h5p")
+
+
+def test_the_download_uses_the_chapter_title_as_it_is_now(
+    db: Any, store: LocalStore
+) -> None:
+    import io
+    import zipfile
+
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    data = service(db, store).download(MENTOR, lesson)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        fragment = next(n for n in archive.namelist() if n.endswith(".yaml"))
+        text = archive.read(fragment).decode("utf-8")
+    assert "Check: Setup" in text and "Old title" not in text
+
+
+def test_the_same_approved_chapters_give_the_same_zip(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    first = service(db, store).download(MENTOR, lesson)
+    assert service(db, store).download(MENTOR, lesson) == first
+
+
+def test_the_download_is_refused_when_nothing_is_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(MENTOR, lesson)
+    assert refused.value.status == 409 and refused.value.code == "nothing_approved"
+    assert WORDS not in str(refused.value)
+
+
+def test_a_stale_or_edited_chapter_leaves_the_download(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    service(db, store).edit(MENTOR, lesson, 1, [{**QUESTION, "question": "New?"}])
+    names = _zip_names(service(db, store).download(MENTOR, lesson))
+    assert len([n for n in names if n.endswith(".h5p")]) == 1  # chapter 2 only
+    service(db, store).edit(MENTOR, lesson, 2, [])
+    with pytest.raises(Refusal):
+        service(db, store).download(MENTOR, lesson)
+
+
+def test_another_courses_mentor_cannot_download(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, 1)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(OTHER_COURSE, lesson)
+    assert refused.value.status == 404
+
+
+def test_the_download_is_refused_for_a_lesson_that_is_no_longer_approved(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'draft' WHERE id = %s", (lesson,)
+    )
+    with pytest.raises(Refusal) as refused:
+        service(db, store).download(MENTOR, lesson)
+    assert refused.value.status == 409 and refused.value.code == "not_approved"
+    db.execute(
+        "UPDATE video.lesson SET review_state = 'approved', removed_at = now() WHERE id = %s",
+        (lesson,),
+    )
+    with pytest.raises(Refusal) as removed:
+        service(db, store).download(MENTOR, lesson)
+    assert removed.value.status in (404, 409)
+
+
+def test_a_download_waits_for_a_change_in_progress_and_then_sees_it(
+    db: Any, store: LocalStore
+) -> None:
+    """The approval is taken back in an open transaction: the download must wait for it and then refuse,
+    not read the old rows (the boundary of a concurrent state change)."""
+    import threading
+    import time
+
+    import psycopg
+
+    lesson = make(db)
+    service(db, store).approve(MENTOR, lesson, None)
+    result: dict[str, Any] = {}
+
+    def download() -> None:
+        reader = PostgresCheckpoints(lambda: psycopg.connect(URL), store)
+        try:
+            result["data"] = reader.download(MENTOR, lesson)
+        except Refusal as refusal:
+            result["refused"] = refusal
+
+    with psycopg.connect(URL) as other:
+        other.execute(
+            "UPDATE video.lesson SET review_state = 'draft' WHERE id = %s", (lesson,)
+        )
+        worker = threading.Thread(target=download)
+        worker.start()
+        time.sleep(1.0)
+        assert worker.is_alive() and result == {}  # waiting on the lesson's lock
+        other.commit()
+    worker.join(timeout=10)
+    assert "data" not in result
+    assert result["refused"].status == 409 and result["refused"].code == "not_approved"
+
+
+def test_draft_queues_one_job_and_pressing_twice_returns_the_same(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    first = service(db, store).draft(MENTOR, lesson, None)
+    second = service(db, store).draft(MENTOR, lesson, None)
+    assert first["queued"] is True and first["job"] == second["job"]
+    jobs = db.execute(
+        "SELECT kind, state, pipeline_version, created_by_sub FROM video.job WHERE lesson_id = %s",
+        (lesson,),
+    ).fetchall()
+    assert jobs == [("checkpoints", "queued", "checkpoints", "mentor-1")]
+
+
+def test_draft_of_one_chapter_is_its_own_job(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    every = service(db, store).draft(MENTOR, lesson, None)
+    one = service(db, store).draft(MENTOR, lesson, 2)
+    assert one["job"] != every["job"]
+    versions = db.execute(
+        "SELECT pipeline_version FROM video.job WHERE lesson_id = %s ORDER BY created_at",
+        (lesson,),
+    ).fetchall()
+    assert [v[0] for v in versions] == ["checkpoints", "checkpoints:2"]
+
+
+def test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db, review="draft")
+    with pytest.raises(Refusal) as refused:
+        service(db, store).draft(MENTOR, lesson, None)
+    assert refused.value.status == 409
+    assert db.execute("SELECT count(*) FROM video.job").fetchone()[0] == 0
+
+
+def test_draft_for_a_lesson_of_another_course_is_not_found(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).draft(OTHER_COURSE, lesson, None)
+    assert refused.value.status == 404
+    assert db.execute("SELECT count(*) FROM video.job").fetchone()[0] == 0

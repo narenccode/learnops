@@ -264,3 +264,61 @@ def test_a_check_claims_nothing_and_works_while_jobs_are_off(
         out=io.StringIO(),
     )
     assert code == 0
+
+
+class Volumes:
+    def __init__(self) -> None:
+        self.pruned: list[int] = []
+
+    def delete(self, job_id: str) -> bool:
+        return True
+
+    def prune(self, older_than_s: int, *, dry_run: bool) -> None:
+        self.pruned.append(older_than_s)
+
+
+@pytest.mark.parametrize("removable", [True, False])
+def test_the_start_removes_what_is_left_whatever_its_age(
+    monkeypatch: pytest.MonkeyPatch, removable: bool
+) -> None:
+    ages: list[float] = []
+
+    def left(client: object, age: float, *_: object) -> list[str]:
+        ages.append(age)
+        return ["a", "b"]
+
+    monkeypatch.setattr(service.reaper, "expired", left)
+    monkeypatch.setattr(service.reaper, "remove", lambda _: removable)
+    volumes = Volumes()
+    assert service.clean_start(None, volumes, 0.0) is removable  # type: ignore[arg-type]
+    assert ages == [-1] and volumes.pruned == [600]
+
+
+@pytest.mark.parametrize(("lock", "clean", "code"), [(None, True, 2), (7, False, 1)])
+def test_no_job_is_taken_beside_another_worker_or_over_leftovers(
+    env: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    lock: int | None,
+    clean: bool,
+    code: int,
+) -> None:
+    cleaned: list[bool] = []
+    monkeypatch.setattr(service, "lock_host", lambda _: lock)
+    monkeypatch.setattr(
+        service, "clean_start", lambda *_: cleaned.append(True) or clean
+    )
+    monkeypatch.setattr(service, "serve", lambda *_, **__: pytest.fail("served"))
+    got = main(
+        ["--run"],
+        environ=env,
+        connect=lambda: SimpleNamespace(ping=lambda: True),
+        out=io.StringIO(),
+    )
+    assert got == code and cleaned == ([] if lock is None else [True])
+
+
+def test_only_one_worker_can_hold_the_host_lock(tmp_path: Path) -> None:
+    pytest.importorskip("fcntl")  # Linux only; runs in CI
+    path = str(tmp_path / "worker.lock")
+    assert service.lock_host(path) is not None
+    assert service.lock_host(path) is None
