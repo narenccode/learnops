@@ -3,12 +3,12 @@
 **Module:** video
 **Owner:** @vnaags · **Peer reviewer:** @Harshithamanjunatha
 **Release(s):** Release 6 (extension)
-**Status:** Draft
+**Status:** Approved (the guide, 30 December 2026, [issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-8219923690))
 
 The guide started Release 6 and named the owner on 30 December 2026
 ([issue #112](https://github.com/narenccode/learnops/issues/112#issuecomment-8217632400)). The design
-is reviewed as one document. No code starts before the guide approves it, and each code pull request
-still needs its peer approval. Everything here is **proposed**: nothing
+was reviewed as one document. Each code pull request still needs its peer approval, and a gate in §13
+still blocks what depends on it. Everything here is **proposed**: nothing
 is built or measured.
 
 ## 1. Purpose and scope
@@ -364,8 +364,8 @@ progress (FR-X-13).
 
 | # | Risk or question | Needs the lab? | Plan or owner |
 |---|---|---|---|
-| 1 | OI-25: how is Learner represented, and when? | No | Guide |
-| 2 | Is it acceptable that the player draws checkpoint questions itself and links out for other `h5p` items? (Licences: 3.6) | No | Guide, gate 4 |
+| 1 | OI-25: how is Learner represented, and when? | No | **Principle decided** ([guide](https://github.com/narenccode/learnops/issues/112#issuecomment-8219839559)): a Learner role accepted only by the player's learner routes. The B3 change needs its own pull request and approval |
+| 2 | May the player draw checkpoint questions itself and link out for other `h5p` items? (Licences: 3.6) | No | **Decided: yes** ([guide](https://github.com/narenccode/learnops/issues/112#issuecomment-8219839559)) |
 | 3 | Completion through LTI grade services: B3 carries no grade-service claim, and it may create a gradebook item that must not touch protected completion criteria | Yes | Guide; lab check before completion is built |
 | 4 | `hmac` needs a proxy change on the lab | Yes | Guide |
 | 5 | Can the recording setup be aligned to 40 ms from its sound, over 60 minutes? | Yes | Gate 3; otherwise an offset field, which is a contract change |
@@ -374,8 +374,8 @@ progress (FR-X-13).
 | 8 | Test browsers without H.264 support cannot play the videos | No | Check which browser the harness uses |
 | 9 | Phones may refuse to play two videos at once | No | Try on real devices early; fall back to single mode |
 | 10 | A browser may slow timers in a hidden tab, letting tracks drift | No | Re-align when the tab is shown again |
-| 11 | May Learners see slides and transcript of a lesson whose AI drafts are approved? Assumed yes | No | Guide |
-| 12 | §C6.5 says the launch issues a short-lived player session. This design reuses the gateway session (2 h idle) | No | Guide |
+| 11 | May Learners see slides and transcript of an approved lesson of their course? | No | **Decided: yes** ([guide](https://github.com/narenccode/learnops/issues/112#issuecomment-8219923690)) |
+| 12 | §C6.5 says the launch issues a short-lived player session. This design reuses the gateway session (2 h idle) | No | **Decided: reuse it** ([guide](https://github.com/narenccode/learnops/issues/112#issuecomment-8219839559)); the PRD text is to be updated |
 
 **PRD Appendix C** (the "to verify" list, App-C) is not the same as §C6, the Part C chapter that
 specifies this player. No App-C item was written for the player. Item 5 (H5P content-type versions on
@@ -393,7 +393,7 @@ A pull request that depends on a gate **does not start** until the gate's result
 | 1 Learner access | OI-25 decision, then the B3 contract change in its own pull request | Guide; owner | 16 |
 | 2 Completion | Contract decision and its pull request; lab check of the gradebook | Guide; owner | 14 |
 | 3 Alignment | Lab recording of 60 minutes aligned to 40 ms at start and end | Owner | 10, 11 |
-| 4 Activities | The guide accepts the display choice in 3.6 | Guide | 12 |
+| 4 Activities | **Passed** 30 December: the guide accepts the display choice in 3.6 | Guide | 12 |
 
 | Order | Pull request | Requirements | Depends on |
 |---|---|---|---|
@@ -415,8 +415,14 @@ A pull request that depends on a gate **does not start** until the gate's result
 | 16 | Learner access | FR-X-01 | 15, gate 1 |
 | 17 | Harness player tests (owner of the harness to be agreed) | §D1 | 1 to 14 |
 
+**Conditions of the approval:** pull request 13 brings the `docs/data-map.md` rows and the retention
+period for watch progress and cue answers (chosen by the owner and peer, and posted on issue #112).
+Changes to `libs/page_server` and `libs/gateway_session` keep today's behaviour for other modules, and
+their tests still pass. The recording guide (pull request 11) states the minutes a two-file recording
+adds for a mentor and gives the simplest set-up first.
+
 ## 14. Review and approval
 
 - [ ] Owner: I understand and can explain every section.
-- [ ] Peer reviewer: checked against the PRD chapter and the contracts; comments resolved.
-- [ ] Guide: approved (sets `Status: Approved`).
+- [x] Peer reviewer: checked against the PRD chapter and the contracts; comments resolved.
+- [x] Guide: approved (30 December 2026).

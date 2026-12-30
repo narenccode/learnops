@@ -82,6 +82,10 @@ services:
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-}
       # Checkpoint questions (FR-V-14): the review routes exist only when this is true (EXT-05).
       FEATURE_CHECKPOINTS: ${FEATURE_CHECKPOINTS:-false}
+      # The lecture player (FR-X-02): its route exists only when this is true. Its media addresses come from
+      # MEDIA_BASE_URL through the signer MEDIA_SIGNING names (only none is built).
+      FEATURE_PLAYER: ${FEATURE_PLAYER:-false}
+      MEDIA_SIGNING: ${MEDIA_SIGNING:-none}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
