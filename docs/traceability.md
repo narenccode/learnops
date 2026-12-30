@@ -4736,6 +4736,11 @@ met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 | The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
 | `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
 
+## Player sync and speed (FR-X-04 and FR-X-05, part), Release 6
+
+Tests in `modules/video/frontend/src/player/sync.test.ts` and `src/pages/player-sync.test.tsx`, with made-up videos.
+The drift over a 60-minute lecture has not been measured, so FR-X-04 and FR-X-05 are not met. Demo step: none yet.
+
 ## `libs/media_paths` expiring signers (FR-X-11, part), Release 6
 
 The `hmac` and `s3` signers of PRD B6.4. No proxy checks an `hmac` address yet, the page does not renew
@@ -4744,6 +4749,10 @@ Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|
+| The second video is nudged above 60 ms and moved above 100 ms, only while playing, and again when the tab is shown | FR-X-04 | `sync.test.ts`; `while playing, a drifting camera is nudged, then moved`, `nothing is corrected while paused`, `a tab shown again is re-aligned at once` |
+| Both pause while either loads and go on together; Pause or a failed camera ends the wait | FR-X-04, C6.8 | `when one video waits for data both pause, and both go on together`, `Pause during a wait stays paused`, `a camera that fails during a wait lets the slides go on` |
+| Speeds 0.5 to 2 in steps of 0.25, on both videos and on one loaded later | FR-X-05 | `the speeds are 0.5 to 2 in steps of 0.25`, `a chosen speed is set on both videos and on one loaded later` |
+
 | An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
