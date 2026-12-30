@@ -28,12 +28,12 @@ from .check_config import (
     Problem,
     parse_check_config,
 )
+from .jobs.check_job import check_request, plan_checks, store_not_run
 from .jobs.draft_job import queue_draft
-from .jobs.queue import Database, JobQueue, JobRequest, QueueSettings, whole_number
+from .jobs.queue import Database, JobQueue, QueueSettings, whole_number
 
 LOG = logging.getLogger(__name__)
 SANDBOX_CHECKS = ("repo_clone", "repo_file", "readme_sections", "command", "word_count")
-DEFAULT_IMAGE = "python312"  # for a course whose table needs no `command:` check
 UNAVAILABLE = "sandbox_unavailable"
 UNAVAILABLE_EVIDENCE = "Checks are paused: the sandbox is not available."
 # name: default, lowest, highest
@@ -140,31 +140,25 @@ def enqueue_check_job(
     repo_url: str,
     report_words: int | None,
     config: CheckConfig | None,
-) -> None:
-    asked = {c["arg"] for c in checks if c["name"] == "command"}
-    commands = {
-        name: {"argv": list(command.argv), "timeout_s": command.timeout_s}
-        for name, command in (config.commands.items() if config else ())
-        if name in asked
-    }
-    JobQueue(database, settings).enqueue(
-        JobRequest(
-            run_id=run_id,
-            type="check",
-            site_id=site_id,
-            moodle_course_id=course_id,
-            idempotency_key=f"check:{version_id}:{check_run}",
-            payload={
-                "check_run": str(check_run),
-                "repo_url": repo_url,
-                "checks": checks,
-                "image": config.image if config else DEFAULT_IMAGE,
-                "commands": commands,
-                "report_words": report_words,
-            },
-            version_id=version_id,
-        )
+) -> bool:
+    """Store the checks that cannot run and queue a job for the rest; False when none is left."""
+    plan = plan_checks(
+        [(str(c["key"]), str(c["name"]), c["arg"]) for c in checks],
+        config,
+        check_run=check_run,
+        repo_url=repo_url,
+        repo_reason=None,
+        word_count=report_words,
     )
+    if plan is None:
+        return False
+    store_not_run(database, check_run, plan.not_run)
+    if plan.payload is None:
+        return False
+    JobQueue(database, settings).enqueue(
+        check_request(run_id, site_id, course_id, version_id, check_run, plan.payload)
+    )
+    return True
 
 
 # A run with a check job, nothing of it still to do, and no draft job yet.

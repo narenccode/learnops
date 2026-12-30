@@ -27,6 +27,26 @@ LOG = logging.getLogger(__name__)
 REPOSITORY = "/work/repo"
 # -I: the current folder is not imported, so a learner's grading/ folder cannot replace the helper.
 EVIDENCE_CHARS = 500  # the submit function refuses more
+# Run in the execution container before any command: which `requires` entries the image does not have
+# (design 9.2.12). It is given `bin:<program>` or `python:<package>` and imports nothing it finds.
+REQUIRES_PROBE = """
+import importlib.metadata, importlib.util, json, shutil, sys
+missing = []
+for item in sys.argv[1:]:
+    kind, _, name = item.partition(":")
+    if kind == "bin":
+        found = shutil.which(name) is not None
+    else:
+        try:
+            importlib.metadata.distribution(name)
+            found = True
+        except importlib.metadata.PackageNotFoundError:
+            module = name.replace("-", "_")
+            found = module.isidentifier() and importlib.util.find_spec(module) is not None
+    if not found:
+        missing.append(item)
+print(json.dumps({"missing": missing}))
+"""
 
 
 @dataclass(frozen=True)
@@ -204,9 +224,48 @@ class _Job:
                 if check["name"] in ("repo_file", "readme_sections"):
                     self.results[check["key"]] = _result(check, "error", reason)
 
+    def required_packages(self) -> bool:
+        """True when the image was asked. A command whose `requires` the image lacks ends `error` / `dependency_missing` and is not
+        run: its exit code could not tell that from a failing check (design 9.2.12)."""
+        needing = [
+            c for c in self.checks if c["name"] == "command" and c.get("requires")
+        ]
+        wanted = sorted({item for c in needing for item in c["requires"]})
+        if not wanted:
+            return False
+        limit = min(self.settings.check_timeout_s, self.deadline - self.clock())
+        done = self.backend.run(
+            self.claim.job_id,
+            ["python", "-I", "-c", REQUIRES_PROBE, *wanted],
+            timeout_s=limit,
+            data=True,
+        )
+        missing = _json(done.output).get("missing")
+        answered = (
+            not done.timed_out
+            and done.exit_code == 0
+            and _limit_reached(done) is None
+            and isinstance(missing, list)
+        )
+        for check in needing:
+            if not answered:  # not knowing is never a plain fail
+                self.results[check["key"]] = _result(check, "error", "helper_failed")
+                continue
+            lacking = [item for item in check["requires"] if item in missing]
+            if lacking:
+                self.results[check["key"]] = _result(
+                    check,
+                    "error",
+                    "dependency_missing",
+                    "missing: " + ", ".join(lacking),
+                )
+        return True
+
     def commands(self, lost: threading.Event) -> None:
         spent = 0.0
         for check in (c for c in self.checks if c["name"] == "command"):
+            if check["key"] in self.results:
+                continue
             if lost.is_set():
                 return
             own = min(check["timeout_s"], self.settings.check_timeout_s)
@@ -265,12 +324,16 @@ class _Job:
             return self.stop("preparation_not_removed")
         if image is None:
             return self.stop("image_not_allowed")
-        self.backend.create_execution(job, image)
+        limits = self.claim.payload.get("limits", {})
+        self.backend.create_execution(
+            job, image, **{k: limits[k] for k in ("memory_mb", "cpus") if k in limits}
+        )
         if not self.backend.isolated(job):
             return self.stop("sandbox_isolation_failed")
         self.fixed_checks()
         if self.still_isolated():  # a helper that timed out restarts the container
-            self.commands(lost)
+            if not self.required_packages() or self.still_isolated():
+                self.commands(lost)
 
 
 def run_once(
