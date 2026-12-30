@@ -2371,8 +2371,8 @@ was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then un
 ## Grading: `grading fetch`, read-only (`modules/grading`), Release 4
 
 Files: `modules/grading/grading/fetch.py`, `cli.py`, `config.py`, `__main__.py`; tests in
-`modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 is not
-complete.** The command reads Moodle and lists what a fetch would take, with each assignment's marking
+`modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 was not
+complete at this step; it is complete since the lab run of 28 December 2026** (section "FR-G-01 on the Moodle 5.3 lab, full fetch"). The command reads Moodle and lists what a fetch would take, with each assignment's marking
 table; `--dry-run` downloads report files, in memory only; it stores nothing. Run only against a fake
 Moodle.
 
@@ -4361,8 +4361,9 @@ above (the full grading fetch workflow, including the persisted worker path).
 **Seen the same day, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
 `not_checked`). The drafts, the review and the write-back are in the next section.
 
-**NOT VERIFIED (FR-G-01):** repository and demo parts found on Week 3 data (the Week 3 task has no check that reads them, so the texts
-carried only a `Report:` section; the parts were found on Week 1 and Week 2 submissions in the dry run).
+**FR-G-01 is complete** (owner's statement, 30 December 2026; the guide decides at the gate). Not seen on Week 3 data: the repository and demo
+parts (the Week 3 task has no check that reads them, so the texts carried only a `Report:` section); they were found on Week 1 and Week 2
+submissions in the dry run.
 
 ## Grading: Week 3 drafts, review and write-back on the Moodle 5.3 lab, 28 December 2026 (FR-G-03, FR-G-05, FR-G-06, Release 4)
 
