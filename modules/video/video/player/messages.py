@@ -3,5 +3,7 @@
 NOT_READY = "This lesson is still being processed. Try again later."
 UNPLAYABLE = "This lesson cannot be played. Tell your mentor."
 MEDIA_UNAVAILABLE = "The lesson's media cannot be reached because it is not set up. Tell your administrator."
-NO_PLACEMENT = "Open this page from the activity in your Moodle course to choose its lesson."
+NO_PLACEMENT = (
+    "Open this page from the activity in your Moodle course to choose its lesson."
+)
 BAD_PLACEMENT = "Choose a lesson of this course and try again."

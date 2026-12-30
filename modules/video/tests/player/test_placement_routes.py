@@ -77,9 +77,7 @@ def test_a_mentor_chooses_a_lesson() -> None:
 
 def test_only_a_mentor_may_choose() -> None:
     store = Placements()
-    assert (
-        put(client(store, "administrator"), {"lesson": LESSON}).status_code == 403
-    )
+    assert put(client(store, "administrator"), {"lesson": LESSON}).status_code == 403
     assert client(store, "learner").get("/placement").status_code == 403
     assert store.saved == []
 
