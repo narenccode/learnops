@@ -408,6 +408,8 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   after two stalls within a minute. How much data it saves has not been measured.
 - Each shown pane has a **Full screen** button. A cue leaves full screen so that its question can be seen. At phone
   width the panes stack and the controls are larger.
+- A divider between the two panes is dragged or moved with the arrow keys; chapters and transcript sit beside the
+  panes on a wide screen; the thumbnail strip can be closed.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Lesson of a Moodle activity (FR-X-01, part; Release 6)

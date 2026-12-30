@@ -4907,11 +4907,12 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
-screen reader, so neither requirement is met. The draggable divider of the design's UI section is not built. Demo step:
+screen reader, so neither requirement is met. Demo step:
 none yet. Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|
 | Each shown pane can be put on full screen; a cue leaves it | FR-X-10 | same file; `a cue leaves full screen, so that its pane can be seen` |
+| The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
 | Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |

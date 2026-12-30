@@ -232,12 +232,13 @@ p.summary {
   background: #000000;
 }
 
+/* The divider sets --player-split; without it each layout has its own start (PRD C6.4). */
 .player-stage[data-mode="dual"] {
-  grid-template-columns: 3fr 1fr;
+  grid-template-columns: var(--player-split, 75%) minmax(0, 1fr);
 }
 
 .player-stage[data-mode="side"] {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: var(--player-split, 50%) minmax(0, 1fr);
 }
 
 .player-stage[data-mode="pip"] video[data-role="camera"],
@@ -358,5 +359,47 @@ p.summary {
 
   .player-controls input[type="range"] {
     flex-basis: 100%;
+  }
+}
+
+/* The divider sits over the gap between the panes and follows the same variable. */
+.player-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--player-split, 75%);
+  width: 0.75rem;
+  cursor: col-resize;
+  touch-action: none;
+  background: #14213d;
+  opacity: 0.35;
+}
+
+.player-stage[data-mode="side"] ~ .player-divider {
+  left: var(--player-split, 50%);
+}
+
+.player-divider:hover,
+.player-divider:focus-visible {
+  opacity: 1;
+}
+
+@media (max-width: 40rem) {
+  .player-divider {
+    display: none;
+  }
+}
+
+/* Chapters and transcript beside the panes where there is room, under them where there is not. */
+.player-main {
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .player-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    gap: 1rem;
+    align-items: start;
   }
 }
