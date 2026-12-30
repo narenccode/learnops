@@ -73,6 +73,8 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 \password video
 ```
 
+`ON ALL TABLES` covers only the tables that exist when it runs. After a migration that adds a Video table, give the account the same rights on it, for example `GRANT SELECT, INSERT, UPDATE, DELETE ON video.checkpoint TO video;` (migration `0006`); without it the service fails on that table with a permission error. Found on the lab on 30 December 2026.
+
 ### 4. Settings
 
 `cp .env.example .env`, then set at least these (never commit `.env`):
@@ -380,7 +382,7 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 
 | Variable | Used for | Default |
 |---|---|---|
-| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run, Video's part alone: 4 min 55 s, a partial result; `docs/releases/r5.md`) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
 Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
