@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from gateway_session import SESSION_COOKIE, Principal
 from lti.gateway.csrf import CSRF_HEADER, csrf_token
 from video.config import Settings
-from video.player.progress import Progress, ProgressParts, merge
+from video.player.progress import Progress, ProgressParts, TooManyRanges, merge
 from video.web import create_app
 
 BASE = "https://gateway.invalid"
@@ -105,3 +105,13 @@ def test_a_bad_body_is_refused(changes: dict[str, Any]) -> None:
     store = Store()
     assert put(client(store), {**BODY, **changes}).status_code == 422
     assert store.saved == []
+
+
+class Full(Store):
+    def save(self, who: Principal, lesson_id: str, sent: Progress) -> Progress | None:
+        raise TooManyRanges
+
+
+def test_too_many_ranges_are_refused_not_dropped() -> None:
+    answer = put(client(Full()), BODY)
+    assert (answer.status_code, answer.json()["error"]) == (409, "too_many_ranges")

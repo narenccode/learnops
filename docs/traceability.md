@@ -4811,7 +4811,8 @@ Bloom level: Apply.
 ## Player watch progress (FR-X-13, part), Release 6
 
 Routes, tables and the removal command. The player page does not save progress yet, completion is not reported
-(gate 2) so FR-X-13 is not met. Retention: as long as the lesson exists (issue #112). Demo step: none yet. Bloom level: Apply.
+(gate 2) so FR-X-13 is not met. Retention: as long as the lesson exists (issue #112). A save with more
+than 2000 separate ranges is refused whole, and a person is removed by issuer and `sub` together. Demo step: none yet. Bloom level: Apply.
 
 | What is checked | PRD | Test |
 |---|---|---|

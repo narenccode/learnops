@@ -8,3 +8,6 @@ CONFIRM = (
 )
 NOT_CONFIRMED = "Nothing was deleted."
 DONE = "Deleted {watched} watch records and {answers} cue answers."
+ISSUER_NEEDED = (
+    "Give --sub and --iss together: a sub names a person only at its own issuer."
+)

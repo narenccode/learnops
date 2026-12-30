@@ -41,6 +41,10 @@ def merge(*lists: Iterable[Range]) -> list[Range]:
     return joined
 
 
+class TooManyRanges(Exception):
+    """More separate ranges than are stored: refused, so no watched history is dropped."""
+
+
 class Progress(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -60,7 +64,8 @@ class ProgressStore(Protocol):
         """This person's progress (empty when none); None when the lesson is not this course's."""
 
     def save(self, who: Principal, lesson_id: str, sent: Progress) -> Progress | None:
-        """Add the ranges to the stored ones; None when the lesson is not this course's."""
+        """Add the ranges to the stored ones; None when the lesson is not this course's. Raises
+        `TooManyRanges`, storing nothing, when the union would not fit."""
 
 
 class PostgresProgress:
@@ -105,8 +110,11 @@ class PostgresProgress:
             )
             # Locked, so that two tabs saving at once do not lose each other's ranges.
             stored = self._row(db, who, lesson_id, "FOR UPDATE")
+            union = merge(stored.segments, sent.segments)
+            if len(union) > MAX_RANGES:
+                raise TooManyRanges  # leaves the transaction, so nothing changes
             saved = Progress(
-                segments=merge(stored.segments, sent.segments)[:MAX_RANGES],
+                segments=union,
                 position_s=sent.position_s,
                 mode=sent.mode or stored.mode,
             )
@@ -176,8 +184,10 @@ def add_progress_routes(
             sent = Progress.model_validate(await request.json())
         except (ValidationError, ValueError, RecursionError):
             return _answer(422, "form", player_messages.BAD_PROGRESS)
-        return answer(
-            parts.store.save(who, lesson_id, sent) if known(lesson_id) else None
-        )
+        try:
+            found = parts.store.save(who, lesson_id, sent) if known(lesson_id) else None
+        except TooManyRanges:
+            return _answer(409, "too_many_ranges", player_messages.TOO_MANY_RANGES)
+        return answer(found)
 
     app.include_router(router)

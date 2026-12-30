@@ -438,7 +438,7 @@ Delete the progress of one lesson or one person (`--check` and `--dry-run` chang
 
 ```
 python -m video.progress remove --lesson courses/<course>/<module>/<lesson> --dry-run
-python -m video.progress remove --sub <LTI sub>
+python -m video.progress remove --sub <LTI sub> --iss <platform issuer>
 ```
 
 **A deletion cannot be undone except from a database backup.** A removed lesson's rows are deleted when it is purged,
