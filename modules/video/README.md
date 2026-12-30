@@ -387,6 +387,24 @@ python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--
 
 Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
 
+## Lecture player page (FR-X-02 and FR-X-03, part; Release 6)
+
+The page `#/play/{id}` plays a ready lesson from `GET /lessons/{id}/player`; the lesson page links to it only when
+that route answers (it exists only with `FEATURE_PLAYER=true`).
+
+- With a `camera` and a `screen` track there are six layouts; the last one chosen is remembered per course in the
+  browser. With one track the `main` video plays alone. Sound comes from the screen track.
+- One play button, position bar and speed (0.5× to 2×) drive both videos. While playing, the camera is nudged or
+  moved to stay within 100 ms of the screen, and both pause while either is loading. **The drift has not been
+  measured in a browser.**
+- Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
+  position bar.
+- Captions are off until a language is chosen. When caption files come from another address than the page, the
+  media server must allow that address (CORS), or the video does not load.
+- A transcript panel (`GET /lessons/{id}/player/transcript`) follows the lecture, seeks on a click and can be
+  searched. It is not shown when the lesson has no usable transcript.
+- If the camera fails the slides play on; if the screen track fails the `main` video is shown.
+
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
 With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
@@ -1082,3 +1100,17 @@ One JSON object per line on stdout: time, level, event, request id, action, stat
 `user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.
+
+## Lecture player (FR-X-02, part; Release 6)
+
+With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exist) `video-web` has one route,
+`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. The page that uses it is described under "Lecture player page".
+
+- It reads the lesson's served folder (never `.pending/`) and answers with the title, duration, mode, tracks,
+  captions, chapters, slides and cues. The mode is `dual` when the lesson has both a `camera` and a `screen`
+  file, otherwise `single`. `approved` is `false` for a draft.
+- Media addresses are `MEDIA_BASE_URL` plus the relative path (`MEDIA_SIGNING=none`). They do not expire;
+  time-limited addresses (FR-X-11) are not built.
+- A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
+  invalid optional file is left out.
+- **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.

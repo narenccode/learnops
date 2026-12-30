@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
+    from video.player.routes import PlayerParts
     from video.review.routes import Review
     from video.status.repository import Lessons
     from video.uploads.checks import UploadLimits
@@ -132,6 +133,29 @@ def _postgres_checkpoints(env: Mapping[str, str]) -> "Checkpoints":
     )
 
 
+def _player_on(env: Mapping[str, str]) -> bool:
+    """FEATURE_PLAYER (EXT-05): only "true" turns the player on."""
+    return env.get("FEATURE_PLAYER", "").strip().lower() == "true"
+
+
+def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
+    import psycopg
+
+    from media_paths.signing import create_media_signer
+    from media_storage.config import StorageSettings, create_store
+    from video.player.repository import PostgresPlayer
+    from video.player.routes import PlayerParts
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PlayerParts(
+        PostgresPlayer(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        ),
+        lambda: create_store(StorageSettings.from_env(env)),
+        lambda: create_media_signer(env),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -151,9 +175,10 @@ def create_app(
     form: "LessonForm | None" = None,
     review: "Review | None" = None,
     checkpoints: "Checkpoints | None" = None,
+    player: "PlayerParts | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
-    """`status`, `uploads`, `form`, `review`, `checkpoints` and `upload_limits` are for tests; the service builds them from the environment."""
+    """`status`, `uploads`, `form`, `review`, `checkpoints`, `player` and `upload_limits` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -235,6 +260,13 @@ def create_app(
             from video.checkpoints.routes import add_checkpoint_routes
 
             add_checkpoint_routes(app, parts[0], checkpoints, parts[2])
+        # The lecture player (FR-X-02): off unless FEATURE_PLAYER=true or parts are given (tests).
+        if player is None and _player_on(os.environ):
+            player = _player_parts(os.environ)
+        if player is not None:
+            from video.player.routes import add_player_routes
+
+            add_player_routes(app, parts[0], player)
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

@@ -4418,6 +4418,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
 
+## The lecture player page (FR-X-02 and FR-X-03, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player.test.tsx`, against made-up answers of the player route. Not run in
+a real browser or on the lab, so FR-X-02 and FR-X-03 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Two tracks offer six layouts and only the screen has sound; one track plays `main` alone | FR-X-02, FR-X-03 | `two tracks offer six layouts, start in dual, and only the screen has sound`, `one track plays main alone with no layout buttons` |
+| The layout is remembered per course | FR-X-03 | `the chosen layout is kept for this course only` |
+| Play, pause and seek reach both videos; a failed track leaves the other playing | FR-X-02, C6.8 | `play, pause and seek reach both videos`, `a failed camera leaves the slides playing and says so`, `a failed screen track falls back to the main video` |
+| A draft is labelled, errors are shown, and the link appears only when the route answers | C-09, UI-05 | `an unapproved lesson is labelled a draft`, `the server's message is shown when the lesson cannot be played`, `the lesson page links to the player only when the route answers` |
+
 ## `libs/h5p` question-set writer (FR-V-14, part), Release 5
 
 Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
@@ -4704,3 +4716,80 @@ fake model answers and the tests read the result. Bloom level: Create.
 | Repeated answers, items, targets and steps are refused by item number, without quoting the model's text | design 15.7 | `test_practice_checks.py`: `test_a_question_whose_answers_repeat_is_refused_by_number`, `test_matching_with_a_repeated_item_or_target_is_refused`, `test_ordering_with_a_repeated_step_is_refused`, `test_a_message_never_quotes_the_models_text` |
 | A branching scenario must be playable: a start, no missing or repeated ids, endings without choices, two or more choices elsewhere, every node reachable, an ending reachable (loops are allowed) | design 15.3 | `test_a_choice_to_a_node_that_does_not_exist_is_refused`, `test_a_start_that_is_not_a_node_is_refused`, `test_two_nodes_with_the_same_id_are_refused`, `test_an_ending_with_choices_is_refused`, `test_a_node_that_is_not_an_ending_needs_two_or_more_choices`, `test_a_scenario_with_no_reachable_ending_is_refused`, `test_a_node_nobody_can_reach_is_refused_by_number`, `test_a_loop_back_is_allowed_while_an_ending_can_still_be_reached` |
 | The Studio image holds the model interface and its prompts | OPS-01 | `test_studio_dockerfile.py`: `test_the_image_copies_the_model_interface_and_its_prompts` |
+
+## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
+
+This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
+30 December 2026 used them together (details in `docs/releases/r5.md`). Off unless `FEATURE_CHECKPOINTS=true`. Demo step: E5
+step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored ungraded). Bloom level: Create.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| Questions are drafted per chapter from the transcript text, through the model interface, one chapter's failure leaves the others | FR-V-14, A7 rules 5 and 6 | `modules/video/tests/checkpoints/test_checkpoint_drafting.py`, `test_checkpoint_step.py`; lab: 25 chapters, 3 questions each |
+| The mentor edits, drops and approves; nothing is approved with unsaved edits; approve is idempotent | FR-V-14, A7 rule 5 | `modules/video/tests/checkpoint_review/`, `modules/video/frontend/src/pages/checkpointsSection.test.tsx`; lab: approving twice left `cues.json` unchanged |
+| `cues.json` holds one `h5p` cue per approved chapter, never required, and no cue for a draft | B6.2, FR-V-14 | `modules/video/tests/checkpoint_cues/`; lab: 5 cues, 4 after one chapter returned to draft |
+| The zip holds approved chapters only, with relative paths and no URL; it plays in Moodle and adds no grade item | B7, C-08, FR-V-14 | `modules/video/tests/checkpoint_download/`; lab: one `.h5p` played as teacher and learner, no gradebook item with grade type None |
+| Another course's lesson is "not found"; a learner is refused; the routes are absent when the feature is off | EXT-07, SEC-02 | `test_checkpoint_routes.py`, `test_checkpoint_service_postgres.py`; lab: a mentor of another course got 404 |
+| A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
+| Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
+| Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+
+## The lecture player's lesson route (FR-X-02, part), Release 6
+
+`GET /lessons/{id}/player` (design `docs/design/player.md`, 3.1). The page is in the next section; until it is checked in a browser, FR-X-02 is not
+met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| `camera` with `screen` gives `dual`; anything less gives `single`; a track without its file is left out | FR-X-02 | `modules/video/tests/player/test_player_core.py` |
+| Unknown roles, fields and cue types are ignored; an invalid optional file is left out; no usable manifest or main video is refused | B6.2, B6.3, FR-X-02 | `test_player_core.py` |
+| Addresses are made from relative paths | C-08 | `test_player_core.py` |
+| Only a mentor or administrator of the lesson's course; a learner is refused; the route is absent when the feature is off | SEC-02, EXT-05, EXT-07 | `test_player_routes.py`; the SQL in `tests/status/test_status_postgres.py` |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
+
+## Player captions and transcript (FR-X-08 and FR-X-15, part), Release 6
+
+Tests with made-up lessons. Not seen in a real browser, so FR-X-08 and FR-X-15 are not met. Demo step: none yet.
+
+## Player slide strip and chapters (FR-X-06 and FR-X-07, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-navigation.test.tsx`, with a made-up lesson. Not seen in a real
+browser, so FR-X-06 and FR-X-07 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A thumbnail per slide; choosing one moves both videos; the present one is marked; arrow keys move between them | FR-X-06 | `each slide has a thumbnail, and choosing one moves both videos`, `the slide and chapter at the present time are marked`, `arrow keys move between slides` |
+| Chapters are listed as plain text, seek when chosen and are marked on the position bar; nothing is shown without them | FR-X-07 | `choosing a chapter seeks, and titles stay plain text`, `the seek bar has a mark at each chapter start`, `a lesson without slides or chapters shows neither list` |
+
+## Player sync and speed (FR-X-04 and FR-X-05, part), Release 6
+
+Tests in `modules/video/frontend/src/player/sync.test.ts` and `src/pages/player-sync.test.tsx`, with made-up videos.
+The drift over a 60-minute lecture has not been measured, so FR-X-04 and FR-X-05 are not met. Demo step: none yet.
+
+## `libs/media_paths` expiring signers (FR-X-11, part), Release 6
+
+The `hmac` and `s3` signers of PRD B6.4. No proxy checks an `hmac` address yet, the page does not renew
+addresses and nothing was run against a real store or the lab, so FR-X-11 is not met. Demo step: none yet.
+Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Captions are off until a language is chosen; CORS is asked only for captions from another address | FR-X-08 | `modules/video/frontend/src/pages/player-captions.test.tsx` |
+| The transcript marks the present line, seeks, searches, shows plain text and is absent without a file | FR-X-15 | same file |
+| The route serves segments without word times, refuses as the player route does, and answers 404 for a missing or invalid file | FR-X-15, B5.4, SEC-02 | `modules/video/tests/player/test_player_routes.py` |
+
+| The second video is nudged above 60 ms and moved above 100 ms, only while playing, and again when the tab is shown | FR-X-04 | `sync.test.ts`; `while playing, a drifting camera is nudged, then moved`, `nothing is corrected while paused`, `a tab shown again is re-aligned at once` |
+| Both pause while either loads and go on together; Pause or a failed camera ends the wait | FR-X-04, C6.8 | `when one video waits for data both pause, and both go on together`, `Pause during a wait stays paused`, `a camera that fails during a wait lets the slides go on` |
+| Speeds 0.5 to 2 in steps of 0.25, on both videos and on one loaded later | FR-X-05 | `the speeds are 0.5 to 2 in steps of 0.25`, `a chosen speed is set on both videos and on one loaded later` |
+
+| An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
+| Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
+| `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |

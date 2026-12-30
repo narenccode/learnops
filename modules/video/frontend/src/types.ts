@@ -66,3 +66,45 @@ export interface Checkpoint {
   state: CheckpointState;
   questions: CheckpointQuestion[];
 }
+
+/** What `GET /lessons/{id}/player` answers, as far as this page uses it. */
+export interface PlayerTrack {
+  role: "main" | "main-low" | "camera" | "screen";
+  url: string;
+  height: number | null;
+}
+
+export interface PlayerData {
+  title: string;
+  duration_s: number;
+  mode: "dual" | "single";
+  approved: boolean;
+  poster: string | null;
+  tracks: PlayerTrack[];
+  chapters?: PlayerChapter[];
+  slides?: PlayerSlide[];
+  captions?: PlayerCaption[];
+}
+
+export interface PlayerChapter {
+  start: number;
+  end: number;
+  title: string;
+}
+
+export interface PlayerSlide {
+  t: number;
+  url: string;
+  text: string | null;
+}
+
+export interface PlayerCaption {
+  lang: string;
+  url: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+}
