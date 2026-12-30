@@ -115,18 +115,38 @@ def _chapter_of(version: str) -> int | None:
 
 
 def claim(db: Database, worker: str) -> Job | None:
-    """Take the oldest queued checkpoints job. Jobs of the video pipeline are never taken here."""
+    """Take the oldest queued checkpoints job whose lesson has no checkpoints job running. Jobs of the
+    video pipeline are never taken here. Two jobs of one lesson never run at once: the lesson's
+    advisory lock makes two workers asking together take turns, and the second then sees the first
+    running (the check is repeated after the lock, which the first query's snapshot cannot do)."""
     with db.transaction():
+        candidate = db.execute(
+            "SELECT j.id, j.lesson_id FROM video.job j WHERE j.kind = %s AND j.state = 'queued' "
+            "AND j.run_after <= now() AND NOT EXISTS ("
+            "SELECT 1 FROM video.job r WHERE r.kind = j.kind AND r.lesson_id = j.lesson_id "
+            "AND r.state = 'running') "
+            "ORDER BY j.run_after, j.created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+            (KIND,),
+        ).fetchone()
+        if candidate is None:
+            return None
+        db.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (str(candidate[1]),),
+        )
+        busy = db.execute(
+            "SELECT 1 FROM video.job WHERE kind = %s AND lesson_id = %s AND state = 'running'",
+            (KIND, candidate[1]),
+        ).fetchone()
+        if busy is not None:
+            return (
+                None  # it will be taken on a later wake-up, when the first job is done
+            )
         row = db.execute(
             "UPDATE video.job SET state = 'running', locked_by = %s, locked_at = now(), "
-            "attempts = attempts + 1 WHERE id = ("
-            "SELECT id FROM video.job WHERE kind = %s AND state = 'queued' AND run_after <= now() "
-            "ORDER BY run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) "
-            "RETURNING id, lesson_id, pipeline_version",
-            (worker, KIND),
+            "attempts = attempts + 1 WHERE id = %s RETURNING id, lesson_id, pipeline_version",
+            (worker, candidate[0]),
         ).fetchone()
-        if row is None:
-            return None
         lesson = db.execute(
             "SELECT course_slug, lesson_id, iss, lti_context_id FROM video.lesson WHERE id = %s",
             (row[1],),
@@ -146,6 +166,43 @@ def claim(db: Database, worker: str) -> Job | None:
         lesson[2],
         lesson[3],
     )
+
+
+class LostJob(Exception):
+    """This worker no longer owns the job (it was recovered), so it must write nothing more."""
+
+
+def heartbeat(db: Database, job: Job, worker: str) -> bool:
+    """Renew the lease: `locked_at` is what `recover_stale` reads. False when the job is not this
+    worker's any more."""
+    row = db.execute(
+        "UPDATE video.job SET locked_at = now() "
+        "WHERE id = %s AND locked_by = %s AND state = 'running' RETURNING id",
+        (job.id, worker),
+    ).fetchone()
+    return row is not None
+
+
+class JobRepository(PostgresRepository):
+    """The repository of one running job. A draft is saved only while the job is still this worker's,
+    checked in the same transaction as the save and under a lock that `recover_stale` has to wait for,
+    so a worker that lost its job cannot write a draft after the recovery."""
+
+    def __init__(self, db: Any, job_id: str, worker: str) -> None:
+        super().__init__(db)
+        self._job_id = job_id
+        self._worker = worker
+
+    def save_draft(self, *args: Any, **kwargs: Any) -> None:
+        with self._db.transaction():
+            owned = self._db.execute(
+                "SELECT 1 FROM video.job WHERE id = %s AND locked_by = %s AND state = 'running' "
+                "FOR SHARE",
+                (self._job_id, self._worker),
+            ).fetchone()
+            if owned is None:
+                raise LostJob
+            super().save_draft(*args, **kwargs)
 
 
 def _finish(db: Database, job: Job, worker: str, error: str | None) -> None:
@@ -193,16 +250,23 @@ def recover_stale(db: Database, older_than_s: float) -> int:
     return len(rows)
 
 
+def _renew(db: Database, job: Job, worker: str) -> None:
+    """Before each chapter: keep the lease, or stop if the job was recovered."""
+    if not heartbeat(db, job, worker):
+        raise LostJob
+
+
 def _run(
     db: Database,
     store: MediaStore,
     job: Job,
+    worker: str,
     env: Mapping[str, str],
     connect: Callable[[str], Any],
     log_calls: bool | None,
 ) -> str | None:
     """The error text to store, or None when every chapter was drafted."""
-    repo = PostgresRepository(db)
+    repo = JobRepository(db, job.id, worker)
     record_ = repo.lesson(job.course, job.lesson)
     if record_ is None or not (record_.ready and record_.approved):
         return messages.NOT_ELIGIBLE
@@ -212,7 +276,15 @@ def _run(
         # The call is logged to shared.model_calls (PRD B5.3); without a logger no model is called.
         with model_calls_logged(env, connect, enabled=log_calls):
             outcome = drafting.draft_lesson(
-                store, repo, record_, folder, job.lesson, chapters, job.chapter, env
+                store,
+                repo,
+                record_,
+                folder,
+                job.lesson,
+                chapters,
+                job.chapter,
+                env,
+                before_chapter=lambda: _renew(db, job, worker),
             )
     except (
         drafting.DraftError,
@@ -223,6 +295,8 @@ def _run(
         return str(error)  # fixed texts that hold no lesson text
     except LessonNotEligible:
         return messages.NOT_ELIGIBLE
+    except LostJob:
+        return messages.LOST
     except (ModelError, ModelConfigError) as error:
         return messages.STOPPED.format(kind=type(error).__name__)
     if outcome.failed:
@@ -245,7 +319,7 @@ def run_one(
     if job is None:
         return False
     try:
-        error = _run(db, store, job, env, connect, log_calls)
+        error = _run(db, store, job, worker, env, connect, log_calls)
     except Exception as unexpected:  # noqa: BLE001 - its text can hold paths, addresses or lesson text
         error = messages.STOPPED.format(kind=type(unexpected).__name__)
     _finish(db, job, worker, error)

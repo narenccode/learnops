@@ -327,3 +327,153 @@ def test_a_poll_runs_checkpoint_jobs_only_when_the_flag_is_on(
     assert jobs.run_due(db, store, "w1", {}, lambda url: db, stop, log_calls=False) == 0
     assert db.execute("SELECT state FROM video.job").fetchone() == ("queued",)
     assert jobs.run_due(db, store, "w1", ON, lambda url: db, stop, log_calls=False) == 1
+
+
+def lesson_two(db: Any) -> str:
+    return str(
+        db.execute(
+            "INSERT INTO video.lesson (course_slug, lesson_id, lti_context_id, iss, title, kind, "
+            "state, review_state, pipeline_version) VALUES ('python-101', '01-intro/03-loops', "
+            "'7', 'iss', 'T', 'upload', 'ready', 'approved', '1.0.0') RETURNING id"
+        ).fetchone()[0]
+    )
+
+
+def test_two_jobs_of_one_lesson_never_run_at_the_same_time(db: Any) -> None:
+    lesson = make_lesson(db)
+    queue_drafting(db, lesson, None, "m")
+    queue_drafting(db, lesson, 1, "m")
+    first = jobs.claim(db, "w1")
+    assert first is not None
+    assert jobs.claim(db, "w2") is None  # the other scope waits for the first
+    jobs._finish(db, first, "w1", None)
+    second = jobs.claim(db, "w2")
+    assert second is not None and second.id != first.id
+
+
+def test_jobs_of_different_lessons_run_together(db: Any) -> None:
+    queue_drafting(db, make_lesson(db), None, "m")
+    queue_drafting(db, lesson_two(db), None, "m")
+    one, two = jobs.claim(db, "w1"), jobs.claim(db, "w2")
+    assert one is not None and two is not None and one.lesson_id != two.lesson_id
+
+
+def test_two_workers_asking_at_once_cannot_both_take_a_job_of_one_lesson(
+    db: Any,
+) -> None:
+    import psycopg
+
+    lesson = make_lesson(db)
+    for round_ in range(8):
+        db.execute("DELETE FROM video.step")
+        db.execute("DELETE FROM video.job")
+        queue_drafting(db, lesson, None, "m")
+        queue_drafting(db, lesson, 1 + round_ % 2, "m")
+        barrier = threading.Barrier(2)
+        taken: list[Any] = []
+
+        def ask(name: str) -> None:
+            with psycopg.connect(URL, autocommit=True) as mine:
+                barrier.wait()
+                taken.append(jobs.claim(mine, name))
+
+        threads = [threading.Thread(target=ask, args=(w,)) for w in ("wa", "wb")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len([t for t in taken if t is not None]) == 1
+        assert db.execute(
+            "SELECT count(*) FROM video.job WHERE state = 'running'"
+        ).fetchone() == (1,)
+
+
+def test_a_heartbeat_keeps_the_job_and_says_no_after_the_job_was_lost(db: Any) -> None:
+    queue_drafting(db, make_lesson(db), None, "m")
+    job = jobs.claim(db, "w1")
+    assert job is not None
+    db.execute("UPDATE video.job SET locked_at = now() - interval '2 hours'")
+    assert jobs.heartbeat(db, job, "w1") is True
+    assert db.execute(
+        "SELECT locked_at > now() - interval '1 minute' FROM video.job"
+    ).fetchone() == (True,)
+    assert jobs.heartbeat(db, job, "someone-else") is False
+    db.execute("UPDATE video.job SET locked_at = now() - interval '2 hours'")
+    assert jobs.recover_stale(db, 600) == 1
+    assert jobs.heartbeat(db, job, "w1") is False
+
+
+def test_a_long_running_job_stays_owned_because_every_chapter_renews_it(
+    db: Any, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue_drafting(db, make_lesson(db), None, "m")
+    answers()
+    real = jobs.heartbeat
+    fresh: list[bool] = []
+
+    def spy(database: Any, job: Any, worker: str) -> bool:
+        database.execute("UPDATE video.job SET locked_at = now() - interval '2 hours'")
+        alive = real(database, job, worker)
+        fresh.append(
+            database.execute(
+                "SELECT locked_at > now() - interval '1 minute' FROM video.job"
+            ).fetchone()[0]
+        )
+        return alive
+
+    monkeypatch.setattr(jobs, "heartbeat", spy)
+    assert run(db, store) is True
+    assert fresh and all(fresh)
+    assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone() == (2,)
+
+
+def test_a_worker_that_lost_its_job_cannot_save_a_draft_or_finish_the_job(
+    db: Any, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue_drafting(db, make_lesson(db), None, "m")
+    answers()
+    real = step.draft_questions
+    calls: list[int] = []
+
+    def slow(inputs: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:  # while the model works, another worker recovers the job
+            db.execute("UPDATE video.job SET locked_at = now() - interval '3 hours'")
+            assert jobs.recover_stale(db, 600) == 1
+        return real(inputs)
+
+    monkeypatch.setattr(step, "draft_questions", slow)
+    assert run(db, store) is True
+    assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone() == (0,)
+    assert len(calls) == 1  # chapter 2 was not even tried
+    state, error = db.execute("SELECT state, error_message FROM video.job").fetchone()
+    assert (
+        state == "failed" and "stopped" in error
+    )  # the recovery's text, not overwritten
+    assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone() == (0,)
+
+
+def test_a_job_that_was_lost_is_not_saved_over_even_when_the_save_races_the_recovery(
+    db: Any,
+) -> None:
+    lesson = make_lesson(db)
+    queue_drafting(db, lesson, None, "m")
+    job = jobs.claim(db, "w1")
+    assert job is not None
+    repository = jobs.JobRepository(db, job.id, "w1")
+    record = repository.lesson("python-101", "01-intro/02-variables")
+    assert record is not None
+    db.execute("UPDATE video.job SET locked_at = now() - interval '3 hours'")
+    jobs.recover_stale(db, 600)
+    with pytest.raises(jobs.LostJob):
+        repository.save_draft(
+            record,
+            revision=1,
+            chapter=1,
+            start=0.0,
+            end=60.0,
+            title="Setup",
+            idnumber="cp-01-02-r1-01",
+            questions=[ANSWER["questions"][0]],
+        )
+    assert db.execute("SELECT count(*) FROM video.checkpoint").fetchone() == (0,)
