@@ -1,32 +1,54 @@
-// Stopping at the moments of cues.json (FR-X-12).
+// Stopping at the moments of cues.json (FR-X-12). The player's own seeking goes through `seek`, so a
+// time update that moved far on is playback that arrived late, and nothing it passed is lost.
 import { useRef, useState } from "react";
 
 import type { PlayerCue } from "../types";
 
 const KNOWN = ["h5p", "image", "url"];
-// Time updates come about four times a second, at up to twice the speed; a larger step is a jump.
-const LARGEST_STEP_S = 2;
+// A seek to the exact moment of a cue opens it when playback starts from there.
+const BEFORE_S = 0.001;
 
-export function useCues(cues: PlayerCue[]) {
-  const [open, setOpen] = useState<PlayerCue | null>(null);
+export function useCues(all: PlayerCue[]) {
+  const cues = all.filter((c) => KNOWN.includes(c.type)).sort((a, b) => a.t - b.t);
+  // The cues reached and not yet left, in order. Positions in `cues`, so new addresses are picked up.
+  const [queue, setQueue] = useState<number[]>([]);
+  const done = useRef(new Set<number>());
   const last = useRef(-1);
+
+  const where = (wanted: (c: PlayerCue, i: number) => boolean) =>
+    cues.flatMap((c, i) => (wanted(c, i) ? [i] : []));
+  const index = queue[0];
+  const open = index === undefined ? null : (cues[index] ?? null);
 
   return {
     open,
-    close: () => setOpen(null),
-    /** After a seek: nothing that was jumped over is opened. */
-    jumped: (to: number) => {
-      last.current = to;
-      setOpen(null);
+    /** Tells two cues at the same moment apart. */
+    key: index,
+    /** A required cue is waiting, the open one or one after it. */
+    blocked: queue.some((i) => cues[i]?.required),
+    /** The open cue is done; true when another one waits at this moment. */
+    next: (): boolean => {
+      if (index !== undefined) done.current.add(index);
+      setQueue(queue.slice(1));
+      return queue.length > 1;
     },
-    /** The cue that playback has just reached, if any; it is now the open one. */
-    reached: (now: number): PlayerCue | null => {
+    clear: () => setQueue([]),
+    /** The position to go to: a required cue that is not done cannot be passed (B6.2). */
+    seek: (to: number): number => {
+      const stop = cues.find((c, i) => c.required && !done.current.has(i) && c.t <= to);
+      const at = stop ? stop.t : to;
+      last.current = stop ? at : at - BEFORE_S;
+      setQueue(stop ? where((c, i) => c.t === at && !done.current.has(i)) : []);
+      return at;
+    },
+    /** Whether playback has just reached a cue; if so, it is now open. */
+    reached: (now: number): boolean => {
       const from = last.current;
       last.current = now;
-      if (now - from > LARGEST_STEP_S) return null;
-      const cue = cues.find((c) => KNOWN.includes(c.type) && c.t > from && c.t <= now) ?? null;
-      if (cue) setOpen(cue);
-      return cue;
+      const found = where((c) => c.t > from && c.t <= now);
+      if (found.length === 0) return false;
+      setQueue(found);
+      return true;
     },
   };
 }

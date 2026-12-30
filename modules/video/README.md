@@ -418,7 +418,8 @@ it yet.
 The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player
 (`GET /lessons/{id}/activities/{ref}`); nothing is graded or stored. A picture is shown; a `url` cue is framed only
 from a host listed in `PLAYER_ACTIVITY_HOSTS`; any other activity links to the course in Moodle. A required quiz
-must be answered to go on, though seeking past it is possible.
+must be answered to go on, and seeking past it stops at it; going back is allowed. Cues at the same moment open one
+after the other. What has been done is remembered only until the page is left.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 

@@ -69,7 +69,6 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const cue = useCues(data.cues ?? []);
-  const blocked = cue.open?.required === true;
   const [speed, setSpeed] = useState(1);
   // True while both are paused because one is waiting for data; `playing` stays the viewer's wish.
   const holding = useRef(false);
@@ -147,12 +146,18 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
     }
   };
   const goPast = () => {
-    cue.close();
+    if (cue.next()) return;
     playAll();
     setPlaying(true);
   };
-  const seek = (seconds: number) => {
-    cue.jumped(seconds);
+  const seek = (wanted: number) => {
+    const seconds = cue.seek(wanted);
+    // Stopped at a required cue on the way.
+    if (seconds !== wanted) {
+      hold(false);
+      pauseAll();
+      setPlaying(false);
+    }
     videos().forEach((v) => (v.currentTime = seconds));
     setNow(seconds);
   };
@@ -231,16 +236,16 @@ function Player({ id, data, course }: { id: string; data: PlayerData; course: st
             </video>
           ))}
         </div>
-        {cue.open && <CuePane key={cue.open.t} id={id} cue={cue.open} done={goPast} />}
+        {cue.open && <CuePane key={cue.key} id={id} cue={cue.open} done={goPast} />}
       </div>
       {buffering && <p role="status">{strings.playerBuffering}</p>}
       {shown.length > 0 && (
         <div className="player-controls">
           <button
             type="button"
-            disabled={blocked}
+            disabled={cue.blocked}
             onClick={() => {
-              cue.close();
+              cue.clear();
               hold(false);
               if (playing) pauseAll();
               else playAll();

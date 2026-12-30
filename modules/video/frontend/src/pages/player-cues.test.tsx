@@ -135,3 +135,69 @@ test("a page from a host that is not allowed is not framed", async () => {
   expect(await screen.findByText(strings.playerNoActivity)).toBeTruthy();
   expect(document.querySelector("iframe")).toBeNull();
 });
+
+const h5p = (t: number, label: string, required = false) => ({
+  t,
+  type: "h5p",
+  ref: "check-01",
+  label,
+  required,
+});
+const seekTo = (value: string) =>
+  fireEvent.change(screen.getByRole("slider", { name: strings.playerSeek }), {
+    target: { value },
+  });
+const region = (name: string) => screen.queryByRole("region", { name });
+/** Skips the open cue. Its questions have loaded by then or not; it is optional either way. */
+const skip = () => fireEvent.click(screen.getByRole("button", { name: strings.playerSkip }));
+
+test("cues at the same moment open one after the other", async () => {
+  cues = [h5p(10, "First"), h5p(10, "Second")];
+  await playing();
+  at(10.05);
+  expect(region("First")).toBeTruthy();
+  const plays = vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length;
+  skip();
+  expect(region("Second")).toBeTruthy();
+  expect(vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length).toBe(plays);
+  skip();
+  expect(region("Second")).toBeNull();
+  expect(vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length).toBe(plays + 1);
+});
+
+test("a cue at zero opens at the start, also when the first update is late", async () => {
+  cues = [h5p(0, "Before you begin")];
+  render(<PlayerPage id={ID} />);
+  await screen.findByRole("button", { name: strings.playerPlay });
+  fireEvent.click(button(strings.playerPlay));
+  fireEvent.play(video());
+  at(1.4);
+  expect(region("Before you begin")).toBeTruthy();
+});
+
+test("a late time update does not lose a cue", async () => {
+  cues = [h5p(20, "Later one")];
+  await playing();
+  at(45);
+  expect(region("Later one")).toBeTruthy();
+});
+
+test("seeking cannot get past a required cue, until it is done", async () => {
+  cues = [h5p(10, "Optional"), h5p(50, "Must", true)];
+  await playing();
+  seekTo("200");
+  expect(region("Must")).toBeTruthy();
+  expect(region("Optional")).toBeNull();
+  expect(video().currentTime).toBe(50);
+  expect(button(strings.playerPlay).disabled).toBe(true);
+  // Going back to watch again is allowed.
+  seekTo("30");
+  expect(region("Must")).toBeNull();
+  expect(video().currentTime).toBe(30);
+  seekTo("200");
+  fireEvent.click(await screen.findByRole("radio", { name: "A name" }));
+  fireEvent.click(button(strings.playerContinue));
+  seekTo("300");
+  expect(region("Must")).toBeNull();
+  expect(video().currentTime).toBe(300);
+});
