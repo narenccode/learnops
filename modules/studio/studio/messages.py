@@ -780,6 +780,23 @@ CLI_RESTORE_WOULD = (
 CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
 
 PRACTICE_UNKNOWN_KIND = "'{kind}' is not a kind of practice item. Use one of: {kinds}."
+PRACTICE_NOT_VALID = "The model's answer does not fit the {kind} format, so this draft was not kept. Generate it again."
+PRACTICE_NO_ITEM = (
+    "There is no item {item} in this draft. Choose one of the items on the card."
+)
+PRACTICE_BAD_ITEM_STATE = (
+    "'{state}' is not a state an item can have. Use one of: {states}."
+)
+PRACTICE_NO_DRAFT = "There is no such draft. Open the list of drafts and choose one."
+PRACTICE_DRAFT_STATE = (
+    "This draft is {state}, so it cannot be changed this way. It must be {needed}."
+)
+PRACTICE_BAD_ITEM_COUNT = "Ask for {low} to {high} items, not {value}."
+PRACTICE_BAD_SOURCE = (
+    "The {field} of the model call is empty, so the draft was not saved. Say which prompt, provider "
+    "and model made it."
+)
+PRACTICE_BAD_DAYS = "Keep drafts for 1 to 365 days, not {value}."
 PRACTICE_TOO_MANY = (
     "The model gave {count} {things}, but at most {limit} were asked for, so this draft was not "
     "kept. Generate it again."

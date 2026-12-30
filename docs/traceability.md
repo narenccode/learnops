@@ -4808,6 +4808,17 @@ Bloom level: Apply.
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
 
+## Player low-data mode (FR-X-09, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not
+measured and nothing was seen in a browser, so FR-X-09 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The `360p` copy plays alone at the same place, and the mode can be left | FR-X-09 | `low data plays the 360p copy alone, at the same place, and goes back` |
+| Without a copy only the camera is off, or a one-video lesson says reduced quality is not available | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so`, `a single-track lesson without a 360p copy says reduced quality is not available` |
+| Offered after two stalls within 60 s, never for seeking; the viewer chooses | FR-X-09 | `two stalls within a minute offer it, and the viewer chooses`, `stalls more than a minute apart, or from seeking, offer nothing` |
+
 ## Player expiring addresses (FR-X-11, part), Release 6
 
 No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.
@@ -4835,6 +4846,22 @@ Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 1
 | The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
 | A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
 | The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable`; `test_studio_compose.py`: `test_the_practice_switch_reaches_both_services_and_is_off_unless_set` |
+
+## FR-S-12 practice drafts (part): the table and the store, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 3 of design 15.9: the table `studio.practice_draft`, the review card and the
+store. Nothing calls them yet, so FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply.
+The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| `down` drops only the practice table and `up` brings it back; the list of Studio migrations has the sixth | OPS-07 | `test_practice_draft_sql.py`: `test_down_removes_only_the_practice_table_and_up_brings_it_back`; `test_studio_migration.py`: `test_the_runner_finds_the_studio_migration_after_the_shared_ones` and the three rollback tests |
+| The table refuses a wrong state, kind, slug, count, empty requester, a card that is not a list, a version of another package, a drafted set with no card or source, and a half-named review; a package with drafts cannot be deleted | design 15.4, EXT-06 | `test_a_draft_with_a_wrong_value_is_refused`, `test_the_version_must_belong_to_the_package`, `test_a_package_that_has_drafts_cannot_be_deleted`, `test_a_drafted_set_needs_its_card_and_where_it_came_from`, `test_the_table_refuses_an_empty_or_blank_prompt_provider_or_model`, `test_a_review_names_the_reviewer_and_the_time_together_or_not_at_all`, `test_a_scenario_of_three_scenes_is_accepted` |
+| A model answer becomes a card of pending items, one per question or exercise and one for a scenario; an answer that does not fit, is too long or repeats an answer is refused without its text | B5, design 15.4 | `test_practice_card.py`: `test_a_question_set_gives_one_pending_item_per_question`, `test_drag_and_drop_gives_one_item_per_exercise`, `test_a_scenario_is_one_item_because_it_is_kept_or_dropped_whole`, `test_the_card_is_a_copy_so_a_later_change_to_the_answer_does_not_reach_it`, `test_an_answer_that_does_not_fit_the_schema_is_refused_without_its_text`, `test_an_answer_with_more_items_than_asked_for_is_refused`, `test_an_answer_with_a_repeated_answer_is_refused_by_number`, `test_an_unknown_kind_is_refused` |
+| A mentor keeps, drops or changes their mind on one item; the set is kept when one item is kept and dropped when all are; the kept items are the ones a build would pack | G-9, design 15.4 | `test_marking_an_item_changes_only_that_item_and_leaves_the_old_card_alone`, `test_a_mentor_may_change_their_mind`, `test_an_item_that_is_not_in_the_card_is_refused`, `test_a_state_that_an_item_cannot_have_is_refused`, `test_a_set_is_kept_when_one_item_is_kept_and_dropped_only_when_all_are`, `test_the_kept_items_are_the_ones_a_build_would_pack` |
+| A draft goes queued, drafting, ready with its card and where it came from; each step works only from the state before it; an unknown draft is reported; the request is checked before anything is written | design 15.4 | `test_a_draft_goes_from_queued_to_ready_with_its_card_and_metadata`, `test_an_answer_that_does_not_fit_is_refused_and_the_draft_stays_as_it_was`, `test_each_step_works_only_from_the_state_before_it`, `test_saving_an_answer_with_an_empty_source_is_refused_and_changes_nothing`, `test_a_draft_that_cannot_be_made_is_marked_failed`, `test_an_unknown_draft_is_reported_not_guessed`, `test_the_request_is_checked_before_anything_is_written` |
+| A review records who and when; two choices in a row both stay; a draft that is approved cannot be reviewed; a scenario is kept whole | SEC-02, design 15.4 | `test_keeping_an_item_marks_the_set_kept_and_names_the_reviewer`, `test_two_choices_in_a_row_both_stay`, `test_dropping_every_item_drops_the_set_and_a_change_of_mind_brings_it_back`, `test_a_choice_on_an_item_that_is_not_there_changes_nothing`, `test_an_approved_or_failed_draft_cannot_be_reviewed`, `test_a_scenario_is_kept_whole` |
+| Drafts are listed oldest first and only for their package; only old dropped and failed drafts are deleted, counted from the review when there is one; the number of days is 1 to 365 | design 15.4 | `test_the_drafts_of_a_package_come_oldest_first_and_only_that_package`, `test_only_old_dropped_and_failed_drafts_are_deleted`, `test_a_dropped_draft_counts_from_the_day_it_was_reviewed`, `test_the_number_of_days_must_be_from_1_to_365` |
 
 ## FR-S-12 practice items in reverse import (part): an `h5pactivity` comes back as an `h5p` entry, Release 5
 
