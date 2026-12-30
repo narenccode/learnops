@@ -4324,6 +4324,13 @@ Unit tests with a faked Engine. **T31 is not run.**
 | Off unless enabled; unsafe or missing settings stop the start; a dry run connects to nothing | `test_good_settings_load`, `test_a_missing_or_unsafe_setting_stops_the_start`, `test_a_dry_run_connects_to_nothing` |
 | A failed job does not stop the loop or submit anything | `test_a_failed_job_drops_the_connection_and_the_loop_goes_on`, `test_once_says_whether_the_job_failed` |
 
+## Grading: sandbox clone with a private CA (FR-G-02 in part, SEC-04; design 9.2.4)
+
+| Requirement | Tests |
+|---|---|
+| Only the preparation container gets the CA, read-only; a file with anything but certificates is refused | `test_sandbox_docker_backend.py`: `test_only_the_preparation_container_gets_the_git_ca_read_only`; `test_sandbox_service.py`: `test_the_git_ca_file_holds_certificates_only`, `test_a_private_key_in_the_git_ca_file_is_refused` |
+| The clone works where the container's user has no name | `test_sandbox_clone_helper.py`: `test_clones_where_the_user_has_no_name` |
+
 ## LTI gateway: database session store (`libs/lti/gateway/pg_sessions.py`), Release 1
 
 **The SQL tests are skipped without `TEST_DATABASE_URL` and have not been run.**
@@ -4529,6 +4536,20 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 |---|---|---|
 | The SQL finds an approved lesson, saves and replaces a draft, never replaces an approved row, audits without lesson text, removes the rows; the lesson is checked again under a lock when saving, and only drafts can be written | OPS-06, design 15.4 | `test_an_approved_ready_lesson_is_found_and_others_are_not`, `test_a_draft_is_saved_and_read_back`, `test_an_approved_row_is_never_replaced`, `test_a_save_writes_one_audit_entry_without_lesson_text`, `test_remove_deletes_every_row_of_the_lesson_and_counts_them`, `test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written`, `test_save_draft_takes_no_state_so_only_drafts_can_be_written` |
 
+## FR-V-14 checkpoint review service (part): approve, edit, `cues.json` and the stale rule, Release 5
+
+`modules/video/video/checkpoints/service.py` (design 15.4 and 15.5), tested on PostgreSQL 16, and the stale rule in `video/approval/core.py`. Nothing creates the service in the running app yet (the wiring and the `FEATURE_CHECKPOINTS` flag are a later pull request), so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A draft is never in `cues.json`; approving one chapter or all writes only approved chapters' cues, with the title in `chapters.json` now, valid against B6 and within the video length | C-09, B6.2, design 15.4 | `test_a_draft_is_never_in_cues_json`, `test_approving_one_chapter_writes_only_its_cue_with_the_current_title`, `test_approving_all_drafts_writes_every_cue_in_time_order`, `test_a_cue_that_cannot_be_valid_rolls_the_approval_back` |
+| Approving twice changes nothing the second time | design 15.5 | `test_approving_twice_changes_nothing_the_second_time` |
+| Editing an approved chapter makes it a draft and takes its cue away; dropping every question makes it `dropped`; a dropped or stale chapter cannot be approved or edited | design 15.2, 15.4 | `test_editing_an_approved_chapter_makes_it_a_draft_and_takes_its_cue_away`, `test_dropping_every_question_makes_the_chapter_dropped_and_it_cannot_be_approved`, `test_a_stale_chapter_cannot_be_edited_or_approved` |
+| A mentor of another course gets not found and changes nothing; a lesson that is not approved cannot have its questions approved | design 15.5 | `test_a_mentor_of_another_course_gets_not_found_and_changes_nothing`, `test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved` |
+| Approving a re-processed version makes the questions stale and leaves an empty `cues.json` | design 15.4 | `test_approving_a_re_processed_version_makes_the_questions_stale`, `test_approving_a_first_run_leaves_the_questions_as_they_are` |
+| Every approve and edit is audited without lesson text | OPS-06 | `test_every_approve_and_edit_is_audited_without_lesson_text` |
+| `cues.json` never shows approvals that did not commit: a commit that fails after the file was written puts the old file back; if that fails too, the next change rewrites it from the database | design 15.4, OPS-06 | `test_a_commit_that_fails_after_the_file_was_written_puts_the_old_cues_back`, `test_a_commit_that_fails_after_an_edit_keeps_the_approved_cue_in_the_file`, `test_after_a_failed_commit_the_next_approval_works_and_the_file_matches_the_database`, `test_if_the_old_file_cannot_be_put_back_the_next_change_rewrites_it_from_the_database`, `test_a_failed_put_back_is_reconciled_by_the_next_edit_of_a_draft_row`, `test_an_edit_that_drops_a_draft_row_also_reconciles_the_file` |
+
 ## FR-V-14 checkpoint drafting command (part), Release 5
 
 `python -m video.checkpoints` in `modules/video/video/checkpoints/` (design 15.2 and 15.5), tested with the fake model, a fake store and a fake repository, and the SQL on PostgreSQL 16. No worker job, route or page calls it yet, and the approval routes are not built, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
@@ -4566,3 +4587,46 @@ Bloom level: Apply.
 | A link, a folder and an oversize file are refused; an oversize file is never opened | SEC-04, FR-G-02 | `test_a_link_is_not_followed`, `test_a_folder_in_place_of_the_file_is_refused`, `test_a_file_over_the_limit_is_refused_and_the_log_says_so`, `test_a_file_over_the_limit_is_not_even_opened` |
 | A file that is not UTF-8 is refused; a broken file is logged with its field and never a value | SEC-04, C-09 | `test_a_file_that_is_not_utf8_is_refused_and_the_log_says_so`, `test_a_broken_file_is_logged_with_the_field_to_fix_and_never_a_value` |
 | No file is not a warning; the mentor's text says "usable" and names the operator | UI-05 | `test_a_course_without_a_file_is_not_a_warning`, `test_the_mentor_is_told_the_check_file_may_be_unusable_not_only_missing` |
+## FR-V-14 checkpoint drafting job (part): the queue function and the worker, Release 5
+
+`modules/video/video/checkpoints/jobs.py` (design 15.2, OPS-10), called from the worker's poll, with `FEATURE_CHECKPOINTS` and the two settings passed to `video-worker` in `compose.yaml`. Nothing queues it from a route yet, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Queueing adds one `checkpoints` job for a ready, approved lesson, audited; one chapter is kept in the job; a second press of the same scope gives the same job, and a different scope (all chapters against one, or another chapter) gets its own; a lesson that is not ready, not approved, removed or unknown is refused | OPS-10, OPS-06, design 15.2 | `test_queueing_adds_one_checkpoints_job_and_audits_it`, `test_a_chapter_is_kept_in_the_job_and_a_bad_chapter_is_refused`, `test_a_lesson_that_is_not_ready_and_approved_cannot_be_queued`, `test_a_removed_or_unknown_lesson_cannot_be_queued`, `test_pressing_the_button_twice_for_the_same_scope_gives_the_same_job`, `test_a_chapter_request_is_not_taken_for_a_queued_all_chapters_job`, `test_an_all_chapters_request_is_not_taken_for_a_queued_chapter_job`, `test_a_running_job_of_the_same_scope_is_returned_and_of_another_is_not`, `test_a_finished_job_does_not_stop_a_new_one` |
+| The worker drafts every chapter, or the one the job names, and records the job, its step and the audit entries; the pipeline never takes a checkpoints job and the worker never takes a process job | OPS-10, OPS-06 | `test_the_worker_drafts_every_chapter_and_records_the_job`, `test_one_chapter_only_when_the_job_names_it`, `test_nothing_due_means_false`, `test_a_process_job_is_never_taken_and_a_checkpoints_job_is_not_taken_by_the_pipeline` |
+| A chapter that fails, a lesson that stopped being approved, an unexpected error and a lost worker fail the job with chapter numbers or an error type only, never lesson text | C-09, UI-05, OPS-06 | `test_a_chapter_that_cannot_be_drafted_fails_the_job_with_numbers_only`, `test_a_lesson_that_stopped_being_approved_fails_the_job_and_drafts_nothing`, `test_an_unexpected_error_keeps_only_its_type`, `test_a_job_the_worker_lost_is_failed_and_the_lesson_is_untouched` |
+| Off unless `FEATURE_CHECKPOINTS=true`: the poll touches no checkpoint job otherwise, and with it on recovers stale jobs and runs the due ones; Compose passes the flag and the two settings | EXT-05, OPS-01 | `test_a_poll_runs_checkpoint_jobs_only_when_the_flag_is_on`, `test_a_poll_touches_no_checkpoint_job_unless_the_flag_is_on`, `test_a_poll_with_the_flag_on_recovers_stale_checkpoint_jobs_and_runs_due_ones`, `test_the_worker_passes_the_setting_with_the_codes_default`, `test_the_worker_passes_the_checkpoint_settings_empty_so_the_code_default_applies` |
+
+| A job of one lesson never runs while another job of that lesson runs (an all-chapters job and a one-chapter job take turns); other lessons run together; two workers asking at once take only one job | OPS-10, design 15.4 | `test_two_jobs_of_one_lesson_never_run_at_the_same_time`, `test_jobs_of_different_lessons_run_together`, `test_two_workers_asking_at_once_cannot_both_take_a_job_of_one_lesson` |
+| The worker renews its lease before each chapter, so a long job is not recovered; a worker that lost its job stops, saves no draft and does not overwrite the recovery's failure (the save checks ownership under a lock the recovery has to wait for) | OPS-10, design 15.4 | `test_a_heartbeat_keeps_the_job_and_says_no_after_the_job_was_lost`, `test_a_long_running_job_stays_owned_because_every_chapter_renews_it`, `test_a_worker_that_lost_its_job_cannot_save_a_draft_or_finish_the_job`, `test_a_job_that_was_lost_is_not_saved_over_even_when_the_save_races_the_recovery` |
+
+
+## FR-V-14 checkpoint review wiring (part): the service in the web app behind the flag, Release 5
+
+`modules/video/video/web.py` builds `PostgresCheckpoints` from the environment when `FEATURE_CHECKPOINTS=true`, and `compose.yaml` passes the flag to `video-web` (off by default). The draft and download routes and the page are later pull requests, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Without the flag (unset, empty, `false`, `yes`, `1`, `on`) the checkpoint routes do not exist; with `true` (any case, spaces) they use the service built from the environment | EXT-05 | `test_without_the_flag_there_are_no_checkpoint_routes`, `test_with_the_flag_the_routes_use_the_service_built_from_the_environment` |
+| The web app and the command agree on what turns the flag on | EXT-05 | `test_the_web_app_and_the_command_agree_on_what_turns_the_flag_on` |
+| Building the service connects to nothing and opens no media folder; Compose passes the flag to `video-web`, default `false` | OPS-01, OPS-02 | `test_the_service_is_built_without_connecting_or_opening_the_media_folder`, `test_compose_passes_the_flag_to_the_web_service_off_by_default` |
+
+## FR-V-14 checkpoint download route (part), Release 5
+
+`GET /lessons/{id}/checkpoints/download` and `PostgresCheckpoints.download` (design 15.5 and 15.6), using the zip builder `download.py` (#669). The page does not call it yet and the draft route is another pull request, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The zip holds only approved chapters and the fragment; an edited, dropped or stale chapter leaves it; the same chapters give the same bytes; titles are the ones now in `chapters.json` | design 15.5, C-09, B7 | the download tests in `test_checkpoint_service_postgres.py` (live) |
+| Nothing approved is refused in words (409); another course's mentor gets not found | UI-05, EXT-07 | the same file |
+| The route is a read (no CSRF header), sent as a `no-store` attachment; a learner, no session and a bad lesson id are refused before the service; a refusal keeps its status and message | SEC-09, EXT-07 | the download tests in `test_checkpoint_routes.py` |
+
+## FR-V-14 checkpoint draft route (part), Release 5
+
+`POST /lessons/{id}/checkpoints/draft` in `modules/video/video/checkpoints/routes.py` and `PostgresCheckpoints.draft` in `service.py`: queues the drafting job with `queue_drafting`; no model call in the request (design 15.2, 15.5).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The route passes the chapter or none, needs the CSRF header, refuses a learner and a bad body (422), keeps a refusal's status and words, and is not cached | SEC-09, EXT-07, UI-05 | `test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached`, `test_a_bad_draft_body_is_422_and_nothing_runs`, `test_a_refused_draft_keeps_its_status_and_words` |
+| Pressing twice gives one job; one chapter is its own job; a lesson not approved queues nothing; another course's lesson is not found | OPS-10, C-09 | `test_draft_queues_one_job_and_pressing_twice_returns_the_same`, `test_draft_of_one_chapter_is_its_own_job`, `test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing`, `test_draft_for_a_lesson_of_another_course_is_not_found` |

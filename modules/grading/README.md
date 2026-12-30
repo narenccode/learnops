@@ -1212,11 +1212,14 @@ python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the curre
 
 `--dry-run` and `--check` work with jobs off. It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
 review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
-check image, fixed git host addresses and a database address with certificate checking. One process runs
+check image, fixed git host addresses and a database address with `sslmode=verify-full`. A git server
+cloned by its address is listed as the address alone, and then no `--add-host` is used. One process runs
 one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.
 
-Not built: a private CA for the clone step (a git server with one cannot be cloned yet), the worker
-heartbeat, and the service file that starts it on the sandbox host.
+For a git server with its own certificate authority, set `GRADING_SANDBOX_CLONE_CA_FILE` to its
+certificate (file mode 644): only the preparation container gets it, read-only.
+
+Not built: the worker heartbeat and the service file that starts it on the sandbox host.
 
 ### The work volume helper
 

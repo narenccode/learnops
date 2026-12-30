@@ -80,6 +80,8 @@ services:
       # The address put in front of a lesson's relative media path for the Moodle snippet and the page's
       # media source (https only; empty = the snippet step says it is not set). Read at start: restart after a change.
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-}
+      # Checkpoint questions (FR-V-14): the review routes exist only when this is true (EXT-05).
+      FEATURE_CHECKPOINTS: ${FEATURE_CHECKPOINTS:-false}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -186,6 +188,11 @@ services:
       VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
       # The same for the summary call (only used when FEATURE_SUMMARIES is on).
       VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
+      # Drafting checkpoint questions (FR-V-14): off unless FEATURE_CHECKPOINTS is true. Questions per chapter (empty means 3)
+      # and the most estimated tokens of one chapter's speech per call (empty means 4000).
+      FEATURE_CHECKPOINTS: ${FEATURE_CHECKPOINTS:-false}
+      VIDEO_CHECKPOINT_QUESTIONS: ${VIDEO_CHECKPOINT_QUESTIONS:-}
+      VIDEO_CHECKPOINT_INPUT_BUDGET: ${VIDEO_CHECKPOINT_INPUT_BUDGET:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

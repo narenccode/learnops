@@ -1,6 +1,6 @@
-"""`GET /lessons/{id}/checkpoints`, `PATCH /lessons/{id}/checkpoints/{chapter}` and
-`POST /lessons/{id}/checkpoints/approve` (design 15.5; FR-V-14, C-09). The draft and download routes
-come in a later pull request.
+"""`GET /lessons/{id}/checkpoints`, `PATCH /lessons/{id}/checkpoints/{chapter}`,
+`POST /lessons/{id}/checkpoints/approve`, `POST /lessons/{id}/checkpoints/draft` and
+`GET /lessons/{id}/checkpoints/download` (design 15.5; FR-V-14, C-09).
 
 The same rules as the review routes: the course comes from the checked session, a lesson of another
 course is "not found", and every change carries the CSRF check (SEC-09). Only a mentor or an
@@ -14,7 +14,7 @@ import uuid
 from typing import Any, Protocol
 
 from fastapi import APIRouter, Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from gateway_session import SESSION_COOKIE, AccessRefused, Principal, SessionSource
 from lti.gateway.csrf import CSRF_HEADER, csrf_ok, csrf_token
 
@@ -40,6 +40,12 @@ class Checkpoints(Protocol):
     def approve(
         self, who: Principal, lesson_id: str, chapter: int | None
     ) -> dict[str, Any]: ...
+
+    def draft(
+        self, who: Principal, lesson_id: str, chapter: int | None
+    ) -> dict[str, Any]: ...
+
+    def download(self, who: Principal, lesson_id: str) -> bytes: ...
 
 
 def _answer(status: int, code: str, message: str) -> JSONResponse:
@@ -130,22 +136,63 @@ def add_checkpoint_routes(
             return _answer(422, "form", review_messages.BAD_BODY)
         return run(lambda: checkpoints.edit(who, lesson_id, number, listed))
 
+    async def scope(request: Request) -> tuple[int | None, JSONResponse | None]:
+        """The chapter of an approve or draft request: none means every chapter."""
+        raw = await request.body()
+        if not raw.strip():
+            return None, None
+        body = await body_of(request)
+        if not isinstance(body, dict) or set(body) - {"chapter"}:
+            return None, _answer(422, "form", review_messages.BAD_BODY)
+        if "chapter" not in body:
+            return None, None
+        chapter = _chapter(body["chapter"])
+        if chapter is None:
+            return None, _answer(422, "chapter", review_messages.BAD_CHAPTER)
+        return chapter, None
+
     @router.post("/lessons/{lesson_id}/checkpoints/approve")
     async def approve(
         lesson_id: str, request: Request, who: Principal = Depends(principal)
     ) -> Any:
         if (stop := refused(request, who, lesson_id, change=True)) is not None:
             return stop
-        raw = await request.body()
-        chapter: int | None = None
-        if raw.strip():  # no body means every drafted chapter
-            body = await body_of(request)
-            if not isinstance(body, dict) or set(body) - {"chapter"}:
-                return _answer(422, "form", review_messages.BAD_BODY)
-            if "chapter" in body:
-                chapter = _chapter(body["chapter"])
-                if chapter is None:
-                    return _answer(422, "chapter", review_messages.BAD_CHAPTER)
+        chapter, bad = await scope(request)
+        if bad is not None:
+            return bad
         return run(lambda: checkpoints.approve(who, lesson_id, chapter))
+
+    @router.post("/lessons/{lesson_id}/checkpoints/draft")
+    async def draft(
+        lesson_id: str, request: Request, who: Principal = Depends(principal)
+    ) -> Any:
+        if (stop := refused(request, who, lesson_id, change=True)) is not None:
+            return stop
+        chapter, bad = await scope(request)
+        if bad is not None:
+            return bad
+        return run(lambda: checkpoints.draft(who, lesson_id, chapter))
+
+    @router.get("/lessons/{lesson_id}/checkpoints/download")
+    def download(
+        lesson_id: str, request: Request, who: Principal = Depends(principal)
+    ) -> Any:
+        """The zip of the approved chapters. A read, so it needs no CSRF header; the service builds it
+        now and keeps nothing."""
+        if (stop := refused(request, who, lesson_id, change=False)) is not None:
+            return stop
+        try:
+            data = checkpoints.download(who, lesson_id)
+        except Refusal as refusal:
+            return _answer(refusal.status, refusal.code, str(refusal))
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={
+                **NO_STORE,
+                "Content-Disposition": 'attachment; filename="checkpoints.zip"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     app.include_router(router)
