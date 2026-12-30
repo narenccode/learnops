@@ -4717,7 +4717,7 @@ step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored un
 
 ## The lecture player's lesson route (FR-X-02, part), Release 6
 
-`GET /lessons/{id}/player` (design `docs/design/player.md`, 3.1). No player page plays it yet, so FR-X-02 is not
+`GET /lessons/{id}/player` (design `docs/design/player.md`, 3.1). The page is in the next section; until it is checked in a browser, FR-X-02 is not
 met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
 
 | What is checked | PRD | Test or evidence |

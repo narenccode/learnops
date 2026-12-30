@@ -1097,7 +1097,7 @@ reaches the log; an exception is logged by its class name only.
 ## Lecture player (FR-X-02, part; Release 6)
 
 With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exist) `video-web` has one route,
-`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. **There is no player page yet.**
+`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. The page that uses it is described under "Lecture player page".
 
 - It reads the lesson's served folder (never `.pending/`) and answers with the title, duration, mode, tracks,
   captions, chapters, slides and cues. The mode is `dual` when the lesson has both a `camera` and a `screen`
