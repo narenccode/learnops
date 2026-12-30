@@ -91,6 +91,9 @@ class DockerBackend:
         self.client, self.settings, self.volumes = client, settings, volumes
         self._cgroups = cgroups
         self._names: dict[str, str] = {}  # job -> volume name
+        self._limits: dict[
+            str, tuple[int, int]
+        ] = {}  # job -> (memory, nano CPUs), lowered
 
     # -- containers --
 
@@ -139,16 +142,18 @@ class DockerBackend:
             tmpfs={"/tmp": f"rw,nosuid,nodev,noexec,size={s.tmpfs_mb}m"},
             cap_drop=["ALL"],
             security_opt=["no-new-privileges"],
-            nano_cpus=int(s.cpus * 1_000_000_000),
-            mem_limit=s.memory,
-            memswap_limit=s.memory,
             pids_limit=s.pids,
             init=True,
             ipc_mode="private",
             ulimits=self._ulimits(),
             log_config=LogConfig(type="none"),
             restart_policy={"Name": "no"},
-            **options,
+            **{  # a course's lower limits, in `options`, replace the platform's
+                "nano_cpus": int(s.cpus * 1_000_000_000),
+                "mem_limit": s.memory,
+                "memswap_limit": s.memory,
+                **options,
+            },
         )
         container.start()
 
@@ -190,8 +195,31 @@ class DockerBackend:
     def remove_preparation(self, job_id: str) -> bool:
         return self._remove(f"sbx-prep-{job_id}")
 
-    def create_execution(self, job_id: str, image: str) -> None:
-        self._start(f"sbx-exec-{job_id}", job_id, image, network_mode="none")
+    def create_execution(
+        self,
+        job_id: str,
+        image: str,
+        *,
+        memory_mb: int | None = None,
+        cpus: int | None = None,
+    ) -> None:
+        self._limits.pop(job_id, None)
+        options: dict[str, Any] = {}
+        if memory_mb is not None or cpus is not None:
+            memory, nano = self._allowed(job_id)
+            if memory_mb is not None:
+                memory = min(memory, memory_mb * 1024 * 1024)
+            if cpus is not None:
+                nano = min(nano, cpus * 1_000_000_000)
+            self._limits[job_id] = (memory, nano)
+            options = {"mem_limit": memory, "memswap_limit": memory, "nano_cpus": nano}
+        self._start(f"sbx-exec-{job_id}", job_id, image, network_mode="none", **options)
+
+    def _allowed(self, job_id: str) -> tuple[int, int]:
+        """(memory in bytes, nano CPUs) this job's execution container must have."""
+        s = self.settings
+        platform = (parse_bytes(s.memory), int(s.cpus * 1_000_000_000))
+        return self._limits.get(job_id, platform)
 
     def isolated(self, job_id: str) -> bool:
         container = self._get(f"sbx-exec-{job_id}")
@@ -218,7 +246,7 @@ class DockerBackend:
             if m.get("Type") != "tmpfs"
         ]
         limits = {(u["Name"], u["Soft"], u["Hard"]) for u in host.get("Ulimits") or []}
-        memory = parse_bytes(s.memory)
+        memory, nano_cpus = self._allowed(job_id)
         return bool(
             attrs["Config"].get("User") == USER
             and mounts == [("volume", self._names.get(job_id), "/work")]
@@ -233,7 +261,7 @@ class DockerBackend:
             and not host.get("Privileged")
             and "no-new-privileges" in (host.get("SecurityOpt") or [])
             and host.get("PidsLimit") == s.pids
-            and host.get("NanoCpus") == int(s.cpus * 1_000_000_000)
+            and host.get("NanoCpus") == nano_cpus
             and host.get("Memory") == memory
             and host.get("MemorySwap") == memory
             and (host.get("RestartPolicy") or {}).get("Name") in ("no", "")
@@ -259,6 +287,7 @@ class DockerBackend:
                 gone = False
         if gone:
             self._names.pop(job_id, None)
+            self._limits.pop(job_id, None)
         return gone
 
     # -- exec --
