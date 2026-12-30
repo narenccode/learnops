@@ -405,6 +405,14 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   searched. It is not shown when the lesson has no usable transcript.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
+## Lesson of a Moodle activity (FR-X-01, part; Release 6)
+
+With `FEATURE_PLAYER=true`, a mentor who opens the tool from a Moodle activity chooses which lesson that activity
+opens (only a ready one can be saved); later launches from it go straight to the player. `GET` and `PUT /placement`; the choice is kept in
+`video.placement` (migration `0007`; undo: `db_migrate down video`, which deletes the choices). Learners cannot use
+it yet.
+
+
 ## Expiring media addresses (FR-X-11, part; Release 6)
 
 `MEDIA_SIGNING=hmac` (with `MEDIA_SIGNING_SECRET`) or `s3` makes the player's addresses expire after

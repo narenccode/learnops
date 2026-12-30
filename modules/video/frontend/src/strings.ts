@@ -193,6 +193,12 @@ export const strings = {
   playerNoSlides: "Slides unavailable. The single video is shown; press Play to go on.",
   playerNoVideo:
     "The video cannot be played. Reload the page, and tell your mentor if it fails again.",
+  placementTitle: "This activity",
+  placementOpen: "Open the lesson of this activity",
+  placementChoose: "Lesson this activity opens",
+  placementNone: "Choose a lesson",
+  placementSave: "Save",
+  placementSaved: "Saved.",
   reviewTitle: "Review",
   noScript: "This page needs JavaScript. Turn it on in your browser, then reload the page.",
   notFound: "That page does not exist. Go back to the lessons.",
