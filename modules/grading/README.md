@@ -1256,9 +1256,22 @@ With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the he
 folder goes too, and the helper's `prune` then removes old folders Docker no longer knows (a failed
 delete, or a crash). Without the helper setting the reaper still removes containers and volumes, then
 says the work folders were not checked and exits 1. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
-check job runs again when its lease ends. Nothing runs the reaper periodically yet. `--check` cannot see
-the host's firewall: check there that DNS queries are dropped and that no outbound DNS rule exists. It also does not compare the approved git host addresses with the firewall's
-allowed destinations (design 9.2.4 asks for this; not built).
+check job runs again when its lease ends. Nothing runs the reaper periodically yet.
+
+When `--run` starts, it first removes **every** labelled container and volume, whatever its age (design
+9.2.7), and takes no job if one cannot be removed. So that this never hits a live job, only one worker
+may run on a host: it holds a lock on `GRADING_SANDBOX_LOCK_FILE` (default
+`/run/lock/learnops-sandbox-worker.lock`). A folder younger than 10 minutes that Docker no longer knows
+is left for the reaper.
+
+`--check` cannot read the firewall itself. To compare it with the configured git host addresses and to
+look for an outbound DNS rule, pass the rules in:
+
+```bash
+sudo iptables -S | python -m grading.sandbox --check --firewall-rules -
+```
+
+It still cannot see that DNS queries are dropped: check that on the host.
 
 ### Check jobs (tools host)
 

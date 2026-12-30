@@ -4641,6 +4641,14 @@ Bloom level: Apply.
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
 
+## Grading: sandbox clean start and firewall check (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Faked runtime and fictional rules; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| Starting the worker removes what is left; no job is taken beside another worker or over leftovers | `modules/grading/tests/test_sandbox_service.py`: `test_the_start_removes_what_is_left_whatever_its_age`, `test_no_job_is_taken_beside_another_worker_or_over_leftovers`, `test_only_one_worker_can_hold_the_host_lock` |
+| `--check` finds an outbound DNS rule, an allowed address that is not the configured one, and a missing drop | `modules/grading/tests/test_sandbox_firewall.py` |
 ## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
 
 | Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
