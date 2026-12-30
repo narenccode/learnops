@@ -35,6 +35,9 @@ COPY libs/contracts ./contracts
 # The checker's rules, run by the worker on a stored version (FR-S-03; design item 10).
 COPY libs/course_rules ./course_rules
 COPY contracts /contracts
+# The model interface and its prompts: the practice step registers three tasks (FR-S-12, design 15.3).
+# The prompts are in the library, so this one line carries them.
+COPY libs/model_interface ./model_interface
 
 # The built pages, which studio-web serves at /app/ (STUDIO_STATIC_DIR).
 COPY --from=pages /pages/dist /srv/studio-pages

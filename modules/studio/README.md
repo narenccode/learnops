@@ -806,6 +806,35 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **NOT VERIFIED:** a browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
   reader (UI-03), and the load time of the pages other than the package list.
 
+## The practice tasks (FR-S-12, slice 2, Release 5 stretch)
+
+Part of FR-S-12, not all of it. `studio/practice/tasks.py` registers three model tasks through the
+model interface, one per kind of practice item: `studio_practice_question_set`,
+`studio_practice_drag_and_drop` and `studio_practice_branching`. Their prompts are
+`libs/model_interface/prompts/studio_practice_<kind>/v1.md`. `studio/practice/checks.py` refuses an answer
+a schema cannot catch: repeated answers, items, targets or steps, and a branching scenario that cannot be
+played (a missing start or target, an ending with choices, a node nobody can reach, no reachable ending).
+A refusal names the item by its number and never repeats the model's text.
+
+`max_items` is the most questions, exercises or scenes (nodes) a draft may hold. A schema cannot know the
+request, so `checks.check(kind, output, max_items)` refuses a longer answer first, saying how many came
+back and how many were asked for. A scenario needs three scenes at least, so a request for one or two
+is refused before the model is called; the other kinds accept 1 to 10.
+
+**What is not built yet:** nothing calls these tasks, nothing is stored, and there is no route, page or
+setting. So there is nothing to switch on: `STUDIO_PRACTICE_ENABLED` and the other variables of design
+15.7 arrive with the slice that first needs them (3b). AI output is a draft: a mentor approves each
+item before anything reaches learners (C-09). No `.h5p` file is written here (slice 5).
+
+**Try it** (no model is called; the fake provider answers):
+
+```
+pytest modules/studio/tests/practice
+```
+
+The Studio image now copies `libs/model_interface` (which holds the prompts). That is the only change
+to the image. Undo: revert the pull request; no data, table or setting was added.
+
 ## Run
 
 ```bash

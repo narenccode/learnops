@@ -4698,6 +4698,27 @@ Faked runtime; not run on the sandbox host.
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
 
+## FR-S-12 practice tasks (part): the three model tasks, their prompts and the checks on their answers, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 2 of design 15.9: no model is called, nothing is stored
+and there is no route, so FR-S-12 itself is not met. Demo step: a later slice (the review page); here the
+fake model answers and the tests read the result. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The three task names are the ones the design names and cannot clash with `video_*` | B5, FR-S-12 | `test_practice_tasks.py`: `test_the_task_names_are_the_three_the_design_names`, `test_no_task_name_can_clash_with_the_video_tasks` |
+| A task is registered once however often it is asked for; an unknown kind is refused with the kinds that exist | B5.1 | `test_a_task_is_registered_once_however_often_it_is_asked_for`, `test_an_unknown_kind_is_refused_with_the_kinds_that_exist` |
+| Each prompt is version 1 of its own task, says the week text is data, asks for plain text and tells the model a mentor reviews it | B5.3, C-09, root rule 5 | `test_the_prompt_is_version_one_of_its_own_task`, `test_the_prompt_says_the_week_text_is_data_and_asks_for_plain_text`, `test_the_branching_prompt_says_every_node_id_must_differ` |
+| Good output of each kind is accepted; input with an extra field or a bad item count is refused before the model | B5.1 | `test_good_output_is_accepted`, `test_input_with_an_extra_field_is_refused_before_the_model`, `test_the_item_count_must_be_a_whole_number_from_1_to_10` |
+| Output that breaks the schema is retried once, then fails; links, blank text, one distractor, extra fields, too few pairs or steps and a bad kind are refused | B5.2, design 15.3 | `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_after_the_one_retry_fails` |
+| HTML and code in a question stay as text; a node id is lower case words joined by hyphens | design 15.7 | `test_html_and_code_in_a_question_stay_as_text`, `test_a_node_id_is_lower_case_words_joined_by_hyphens` |
+| Importing the tasks loads no provider SDK | root rule 6 | `test_importing_the_practice_tasks_loads_no_provider_sdk` |
+| Repeated answers, items, targets and steps are refused by item number, without quoting the model's text | design 15.7 | `test_practice_checks.py`: `test_a_question_whose_answers_repeat_is_refused_by_number`, `test_matching_with_a_repeated_item_or_target_is_refused`, `test_ordering_with_a_repeated_step_is_refused`, `test_a_message_never_quotes_the_models_text` |
+| A branching scenario must be playable: a start, no missing or repeated ids, endings without choices, two or more choices elsewhere, every node reachable, an ending reachable (loops are allowed) | design 15.3 | `test_a_choice_to_a_node_that_does_not_exist_is_refused`, `test_a_start_that_is_not_a_node_is_refused`, `test_two_nodes_with_the_same_id_are_refused`, `test_an_ending_with_choices_is_refused`, `test_a_node_that_is_not_an_ending_needs_two_or_more_choices`, `test_a_scenario_with_no_reachable_ending_is_refused`, `test_a_node_nobody_can_reach_is_refused_by_number`, `test_a_loop_back_is_allowed_while_an_ending_can_still_be_reached` |
+| More questions, exercises or scenes than the request asked for are refused with both numbers, and the count is checked before the items are read; as many as asked, or fewer, are accepted | B5, FR-S-12, design 15.3 | `test_practice_checks.py`: `test_more_items_than_were_asked_for_are_refused_with_both_numbers`, `test_as_many_items_as_were_asked_for_or_fewer_are_accepted`, `test_the_count_is_checked_before_the_items_are_read` |
+| A scenario needs three scenes, so a request for one or two is refused before the model is called; the other kinds still accept 1 or 2 | B5.1 | `test_practice_tasks.py`: `test_a_scenario_needs_three_scenes_so_a_request_for_fewer_is_refused_before_the_model`, `test_one_or_two_items_can_still_be_asked_of_the_other_kinds`, `test_a_scenario_of_three_scenes_can_be_asked_for` |
+| The Studio image holds the model interface and its prompts | OPS-01 | `test_studio_dockerfile.py`: `test_the_image_copies_the_model_interface_and_its_prompts` |
+
 ## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
 
 This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
