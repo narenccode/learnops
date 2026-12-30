@@ -24,6 +24,7 @@ VERSION = uuid.UUID(int=7)
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 psycopg = pytest.importorskip("psycopg") if URL else None
+Jsonb = pytest.importorskip("psycopg.types.json").Jsonb if URL else None
 
 
 def _sql(name: str) -> str:
@@ -350,27 +351,81 @@ def test_public_cannot_execute_the_functions(db: Any) -> None:
     assert granted == []
 
 
-def test_temporary_objects_never_run_inside_a_function(db: Any, sandbox: Any) -> None:
-    """A temporary domain named like a type would run its check with the function owner's rights."""
+@pytest.mark.parametrize("function", FUNCTIONS)
+def test_temporary_objects_never_run_inside_a_function(
+    db: Any, sandbox: Any, function: str
+) -> None:
+    """A temporary domain named like a type would run its check with the function owner's rights.
+    Each function runs its successful path, in a session of its own (a session keeps what it compiled).
+    """
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id", [VERSION]
+    ).fetchone()[0]
     job = _job(db)
-    ran: list[str] = []
-    sandbox.add_notice_handler(lambda diag: ran.append(diag.message_primary))
-    sandbox.execute(
-        "CREATE FUNCTION pg_temp.seen() RETURNS boolean LANGUAGE plpgsql AS "
-        "$$ BEGIN RAISE NOTICE 'ran as %', current_user; RETURN true; END $$"
+    db.execute(
+        "UPDATE grading.job SET payload = jsonb_build_object('check_run', %s::text, "
+        "'repo_url', 'https://git.example.test/t/t.git', "
+        """'checks', '[{"key":"1.1","name":"repo_clone","arg":null}]'::jsonb) WHERE id = %s""",
+        [str(run), job],
     )
-    for name in ("uuid", "text", "jsonb"):
+    token = uuid.uuid4()
+    if function != "sandbox_claim":
+        db.execute(
+            "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = %s, "
+            "lease_expires_at = now() + interval '1 minute' WHERE id = %s",
+            [f"sandbox:{token}", job],
+        )
+    # A sequence keeps its value when an error rolls the call back, so a hit is never lost.
+    sandbox.execute("CREATE TEMPORARY SEQUENCE hits")
+    sandbox.execute("GRANT USAGE ON SEQUENCE pg_temp.hits TO PUBLIC")
+    sandbox.execute(
+        "CREATE FUNCTION pg_temp.seen() RETURNS pg_catalog.bool LANGUAGE plpgsql AS "
+        f"$$ BEGIN IF current_user <> '{ROLE}' THEN PERFORM pg_catalog.nextval('pg_temp.hits'); "
+        "END IF; RETURN true; END $$"
+    )
+    for name in ("uuid", "text", "jsonb", "timestamptz", "int4", "bool"):
         sandbox.execute(
             f"CREATE DOMAIN pg_temp.{name} AS pg_catalog.{name} CHECK (pg_temp.seen())"
         )
-    row = _claim(sandbox)
-    assert row[0] == job
-    _extend(sandbox, job, row[1])
-    sandbox.execute(
-        "SELECT grading.sandbox_submit(%s, %s, '[]'::pg_catalog.jsonb, 'ok')",
-        [job, row[1]],
-    )
-    assert ran == []
+
+    failure = None
+    try:
+        if function == "sandbox_claim":
+            assert _claim(sandbox)[0] == job
+        elif function == "sandbox_extend":
+            assert _extend(sandbox, job, token) is True
+        else:
+            answer = sandbox.execute(
+                "SELECT grading.sandbox_submit(%s, %s, %s, 'ok', %s, %s)",
+                [
+                    job,
+                    token,
+                    Jsonb(
+                        [
+                            {
+                                "key": "1.1",
+                                "result": "pass",
+                                "evidence": "found",
+                                "duration_ms": 5,
+                            }
+                        ]
+                    ),
+                    Jsonb({"text": "made up", "truncated": False}),
+                    Jsonb(
+                        {"method_version": "t54", "status": "not_checked", "value": {}}
+                    ),
+                ],
+            ).fetchone()[0]
+            assert answer == "ok"
+    except (AssertionError, psycopg.Error) as error:
+        failure = error
+
+    assert _trap_ran(sandbox) is False, "temporary code ran inside the function"
+    assert failure is None
+
+
+def _trap_ran(conn: Any) -> bool:
+    return bool(conn.execute("SELECT is_called FROM pg_temp.hits").fetchone()[0])
 
 
 def test_objects_of_the_same_name_in_another_schema_are_not_used(
