@@ -4743,6 +4743,7 @@ for gate 1, and nothing was launched from a real Moodle, so FR-X-01 is not met. 
 
 | What is checked | PRD | Test |
 |---|---|---|
+| Only a ready lesson can be saved, also when the API is called directly | FR-X-01 | `test_a_placement_keeps_one_lesson_of_its_own_course` (needs a database) |
 | Only a mentor chooses, only from the course of the launch, only from our own page | FR-X-01, SEC-02, SEC-09 | `modules/video/tests/player/test_placement_routes.py` |
 | The resource link id is passed on, and its absence changes nothing for other tools | design 3.7 | `libs/gateway_session/tests/test_resource_link.py` |
 | The mentor chooses a ready lesson; a launch opens it | FR-X-01 | `modules/video/frontend/src/pages/placement.test.tsx` |

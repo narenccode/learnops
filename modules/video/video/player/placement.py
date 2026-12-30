@@ -26,7 +26,7 @@ class Placements(Protocol):
         """The lesson id of this placement; None when there is none or it was removed."""
 
     def set(self, who: Principal, lesson_id: str) -> bool:
-        """Store the choice; False when the lesson is not one of this course."""
+        """Store the choice; False unless the lesson is a ready one of this course."""
 
 
 class PostgresPlacements:
@@ -46,13 +46,14 @@ class PostgresPlacements:
         return None if row is None else str(row[0])
 
     def set(self, who: Principal, lesson_id: str) -> bool:
-        # One statement: the row is written only if the lesson belongs to the course of the launch.
+        # One statement: the row is written only for a ready lesson of the course of the launch.
         with self._connect() as db:
             done = db.execute(
                 "INSERT INTO video.placement "
                 "(iss, lti_context_id, resource_link_id, lesson, set_by_sub) "
                 "SELECT iss, lti_context_id, %s, id, %s FROM video.lesson "
                 "WHERE iss = %s AND lti_context_id = %s AND id = %s AND removed_at IS NULL "
+                "AND state = 'ready' "
                 "ON CONFLICT (iss, lti_context_id, resource_link_id) DO UPDATE SET "
                 "lesson = EXCLUDED.lesson, set_by_sub = EXCLUDED.set_by_sub, set_at = now()",
                 (who.resource_link_id, who.sub, who.iss, who.context_id, lesson_id),
@@ -115,7 +116,7 @@ def add_placement_routes(
         except (ValueError, KeyError, TypeError, AttributeError):
             return _answer(422, "form", player_messages.BAD_PLACEMENT)
         if not parts.placements.set(who, lesson):
-            return _answer(404, "lesson_not_found", messages.LESSON_NOT_FOUND)
+            return _answer(404, "lesson_not_found", player_messages.BAD_PLACEMENT)
         return JSONResponse({"lesson": lesson, "can_set": True}, headers=NO_STORE)
 
     app.include_router(router)

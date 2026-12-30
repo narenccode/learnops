@@ -7,4 +7,4 @@ NO_TRANSCRIPT = "This lesson has no transcript."
 NO_PLACEMENT = (
     "Open this page from the activity in your Moodle course to choose its lesson."
 )
-BAD_PLACEMENT = "Choose a lesson of this course and try again."
+BAD_PLACEMENT = "Choose a ready lesson of this course and try again."

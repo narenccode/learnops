@@ -275,6 +275,12 @@ def test_a_placement_keeps_one_lesson_of_its_own_course(db: Any) -> None:
     mentor = replace(MENTOR, resource_link_id="link-1")
     lesson = failed_lesson(db)
     assert placements.get(mentor) is None
+    # Only a ready lesson can be saved, however the request is made.
+    for state in ("uploading", "queued", "processing", "failed"):
+        db.execute("UPDATE video.lesson SET state = %s", (state,))
+        assert not placements.set(mentor, lesson)
+    assert placements.get(mentor) is None
+    db.execute("UPDATE video.lesson SET state = 'ready'")
     assert not placements.set(replace(OTHER, resource_link_id="link-1"), lesson)
     assert placements.set(mentor, lesson) and placements.set(mentor, lesson)
     assert placements.get(mentor) == lesson
