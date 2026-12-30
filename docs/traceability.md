@@ -4903,3 +4903,15 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | The practice files of the whole package are added up and the backup is refused when they are more than a backup may unpack to, so one stored file named by many activities cannot be written out many times; the limit is on the total, the refusal names the backup, the size and the limit and holds no item's name, and the command line and the queue write nothing | SEC-05, OPS-10, FR-S-08 | `test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit`, `test_the_limit_is_on_the_total_not_on_one_file`, `test_the_refusal_says_the_size_the_limit_and_what_to_do`, `test_the_command_line_refuses_it_and_writes_no_folder`, `test_studio_import_queue_sql.py::test_activities_sharing_one_h5p_cannot_fill_the_package_folder` |
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
+
+## Player page saves watch progress (FR-X-13, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-progress.test.tsx`. Not seen in a browser, and completion is not
+reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Ranges are saved every 15 s and on pause; a failed save is sent again | FR-X-13 | `watched ranges are saved every 15 seconds and on pause`, `a save that fails is sent again with the next one` |
+| What was jumped over is not counted | FR-X-13 | `what was jumped over is not counted as watched` |
+| The lecture starts where this person stopped | FR-X-13 | `the lecture starts where this person stopped` |
+| Nothing is sent when progress is switched off | FR-X-13, C-09 | `when progress is switched off, nothing is sent` |

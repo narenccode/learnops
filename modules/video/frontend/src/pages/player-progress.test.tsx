@@ -1,0 +1,142 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { forgetToken } from "../api";
+import { strings } from "../strings";
+import { PlayerPage } from "./PlayerPage";
+
+const ID = "0b9f6f0e-3b0a-4c1e-9d7e-2f4b6a1c8d55";
+let stored: { status: number; position_s: number };
+let sent: { segments: number[][]; position_s: number; mode: string | null }[];
+let refuse: boolean;
+
+beforeEach(() => {
+  forgetToken();
+  localStorage.clear();
+  stored = { status: 200, position_s: 0 };
+  sent = [];
+  refuse = false;
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      const path = String(url);
+      const reply = (body: unknown, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(body), { status }));
+      if (path.includes("lti/session"))
+        return reply({ csrf_token: "tok", launch: { role: "mentor", context: { id: "42" } } });
+      if (path.endsWith("/progress")) {
+        if (init?.method !== "PUT")
+          return reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
+        if (refuse) return reply({}, 503);
+        sent.push(JSON.parse(String(init.body)) as (typeof sent)[number]);
+        return reply({});
+      }
+      return reply({
+        title: "Intro",
+        duration_s: 600,
+        mode: "single",
+        approved: true,
+        poster: null,
+        tracks: [{ role: "main", url: "https://media.example.test/a.mp4", height: null }],
+      });
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function video(): HTMLVideoElement {
+  const found = document.querySelector("video");
+  if (found === null) throw new Error("no video");
+  return found;
+}
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+function at(seconds: number) {
+  video().currentTime = seconds;
+  fireEvent.timeUpdate(video());
+}
+async function open() {
+  render(<PlayerPage id={ID} />);
+  await screen.findByRole("button", { name: strings.playerPlay });
+  await wait(0);
+}
+function play() {
+  fireEvent.click(screen.getByRole("button", { name: strings.playerPlay }));
+  fireEvent.play(video());
+}
+const pause = () => fireEvent.click(screen.getByRole("button", { name: strings.playerPause }));
+
+test("watched ranges are saved every 15 seconds and on pause", async () => {
+  await open();
+  play();
+  at(0.5);
+  at(1);
+  at(2);
+  await wait(15_000);
+  expect(sent).toEqual([{ segments: [[0.5, 2]], position_s: 2, mode: null }]);
+  at(2.5);
+  pause();
+  await wait(0);
+  expect(sent[1]).toEqual({ segments: [[2, 2.5]], position_s: 2.5, mode: null });
+  await wait(30_000);
+  expect(sent).toHaveLength(2);
+});
+
+test("what was jumped over is not counted as watched", async () => {
+  await open();
+  play();
+  at(1);
+  at(2);
+  fireEvent.change(screen.getByRole("slider", { name: strings.playerSeek }), {
+    target: { value: "100" },
+  });
+  at(100.5);
+  at(400); // a jump the page did not make itself
+  at(401);
+  pause();
+  await wait(0);
+  expect(sent[0]?.segments).toEqual([
+    [1, 2],
+    [100, 100.5],
+    [400, 401],
+  ]);
+});
+
+test("a save that fails is sent again with the next one", async () => {
+  await open();
+  play();
+  at(1);
+  at(2);
+  refuse = true;
+  await wait(15_000);
+  refuse = false;
+  at(3);
+  await wait(15_000);
+  expect(sent).toEqual([{ segments: [[1, 3]], position_s: 3, mode: null }]);
+});
+
+test("the lecture starts where this person stopped", async () => {
+  stored.position_s = 250;
+  await open();
+  expect(video().currentTime).toBe(250);
+  expect(screen.getByRole<HTMLInputElement>("slider").value).toBe("250");
+});
+
+test("when progress is switched off, nothing is sent", async () => {
+  stored.status = 404;
+  await open();
+  play();
+  at(1);
+  at(2);
+  await wait(15_000);
+  pause();
+  await wait(0);
+  expect(sent).toEqual([]);
+});

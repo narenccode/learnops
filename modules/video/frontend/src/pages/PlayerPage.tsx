@@ -10,6 +10,7 @@ import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { Transcript } from "../player/Transcript";
 import { useCues } from "../player/useCues";
+import { useProgress } from "../player/useProgress";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
 import { time as clock } from "./Chapters";
@@ -102,6 +103,16 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
       ? (picked ?? rememberedMode(course))
       : "slides";
 
+  // Set below, once `seek` exists.
+  const goBack = useRef<(seconds: number) => void>(() => undefined);
+  const progress = useProgress(
+    id,
+    playing,
+    data.duration_s,
+    mode === "single" ? null : mode,
+    (at) => goBack.current(at),
+  );
+
   useEffect(() => {
     if (!dual || !playing) return;
     const align = () => {
@@ -157,6 +168,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   };
   const tick = (seconds: number) => {
     setNow(seconds);
+    if (playing) progress.watched(seconds);
     const at = playing ? cue.reached(seconds) : null;
     if (at !== null) {
       hold(false);
@@ -165,6 +177,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
       // A late update is already past the cue: go back, so nothing of the lesson is skipped.
       videos().forEach((v) => (v.currentTime = at));
       setNow(at);
+      progress.jumped(at);
     }
   };
   const goPast = () => {
@@ -182,7 +195,15 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     }
     videos().forEach((v) => (v.currentTime = seconds));
     setNow(seconds);
+    progress.jumped(seconds);
   };
+  // Back to where this person stopped, unless they have already begun. It goes through `seek`, so a
+  // required cue before that point is still asked.
+  useEffect(() => {
+    goBack.current = (at) => {
+      if (!playing && now === 0) seek(at);
+    };
+  });
   const choose = (next: Mode) => {
     setPicked(next);
     rememberMode(course, next);

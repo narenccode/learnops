@@ -431,7 +431,8 @@ snippets use plain addresses, so the check must not cover the paths they read.
 ## Watch progress (FR-X-13, part; Release 6)
 
 With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
-signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
+signed-in person's watched time ranges. The player page saves them every 15 seconds and on pause, and starts where
+the person stopped. What was watched in the seconds before a tab is closed may not be saved. Learners cannot use it.
 Migration `0008` adds the tables.
 
 Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
