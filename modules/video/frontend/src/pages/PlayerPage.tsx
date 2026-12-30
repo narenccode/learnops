@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
 import { languageName, needsCors, showCaptions } from "../player/captions";
+import { CuePane } from "../player/CuePane";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
 import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { Transcript } from "../player/Transcript";
+import { useCues } from "../player/useCues";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
 import { time as clock } from "./Chapters";
@@ -72,6 +74,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   const [failed, setFailed] = useState<readonly string[]>([]);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
+  const cue = useCues(data.cues ?? []);
   const [speed, setSpeed] = useState(1);
   // True while both are paused because one is waiting for data; `playing` stays the viewer's wish.
   const holding = useRef(false);
@@ -152,7 +155,31 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     setSpeed(next);
     videos().forEach((v) => (v.playbackRate = next));
   };
-  const seek = (seconds: number) => {
+  const tick = (seconds: number) => {
+    setNow(seconds);
+    const at = playing ? cue.reached(seconds) : null;
+    if (at !== null) {
+      hold(false);
+      pauseAll();
+      setPlaying(false);
+      // A late update is already past the cue: go back, so nothing of the lesson is skipped.
+      videos().forEach((v) => (v.currentTime = at));
+      setNow(at);
+    }
+  };
+  const goPast = () => {
+    if (cue.next()) return;
+    playAll();
+    setPlaying(true);
+  };
+  const seek = (wanted: number) => {
+    const { at: seconds, stopped } = cue.seek(wanted);
+    // A required cue on the way, or at this very moment.
+    if (stopped) {
+      hold(false);
+      pauseAll();
+      setPlaying(false);
+    }
     videos().forEach((v) => (v.currentTime = seconds));
     setNow(seconds);
   };
@@ -245,78 +272,85 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
           ))}
         </div>
       )}
-      <div ref={stage} className="player-stage" data-mode={mode}>
-        {/* One list: React reuses an element by its key only within one list. */}
-        {[...shown, ...loading].map((t, i) =>
-          i < shown.length ? (
-            <video
-              key={t.url}
-              data-role={t.role}
-              // Before src, so that the first request is already made this way.
-              crossOrigin={i === 0 && needsCors(tracks) ? "anonymous" : undefined}
-              src={t.url}
-              aria-label={strings.playerTracks[t.role]}
-              poster={i === 0 ? (data.poster ?? undefined) : undefined}
-              muted={i > 0}
-              playsInline
-              preload="metadata"
-              onError={() => lost(t.role)}
-              onLoadedMetadata={(e) => {
-                e.currentTarget.currentTime = now;
-                showCaptions(e.currentTarget, i === 0 ? captions : "");
-                e.currentTarget.playbackRate = speed;
-              }}
-              onWaiting={(e) => waitForData(e.currentTarget)}
-              onCanPlay={goOn}
-              onPlay={i === 0 ? () => setPlaying(true) : undefined}
-              onPause={
-                i === 0
-                  ? // Not the viewer: a video being replaced, or one paused while the mode changes.
-                    (e) =>
-                      e.currentTarget.isConnected &&
-                      !holding.current &&
-                      !switching.current &&
-                      setPlaying(false)
-                  : undefined
-              }
-              onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
-              onEnded={i === 0 ? pauseAll : undefined}
-            >
-              {i === 0 &&
-                tracks.map((c) => (
-                  <track
-                    key={c.lang}
-                    kind="captions"
-                    src={c.url}
-                    srcLang={c.lang}
-                    label={languageName(c.lang)}
-                  />
-                ))}
-            </video>
-          ) : (
-            <video
-              key={t.url}
-              data-next
-              data-role={t.role}
-              // As the shown one asks, since this element takes its place.
-              crossOrigin={t.role === shown[0]?.role && needsCors(tracks) ? "anonymous" : undefined}
-              src={t.url}
-              muted
-              playsInline
-              preload="auto"
-              onLoadedMetadata={(e) => (e.currentTarget.currentTime = now)}
-              onCanPlay={() => loaded(t.role)}
-              onError={drop}
-            />
-          ),
-        )}
+      <div className="player-screen" data-cue={cue.open ? "open" : undefined}>
+        <div ref={stage} className="player-stage" data-mode={mode}>
+          {/* One list: React reuses an element by its key only within one list. */}
+          {[...shown, ...loading].map((t, i) =>
+            i < shown.length ? (
+              <video
+                key={t.url}
+                data-role={t.role}
+                // Before src, so that the first request is already made this way.
+                crossOrigin={i === 0 && needsCors(tracks) ? "anonymous" : undefined}
+                src={t.url}
+                aria-label={strings.playerTracks[t.role]}
+                poster={i === 0 ? (data.poster ?? undefined) : undefined}
+                muted={i > 0}
+                playsInline
+                preload="metadata"
+                onError={() => lost(t.role)}
+                onLoadedMetadata={(e) => {
+                  e.currentTarget.currentTime = now;
+                  showCaptions(e.currentTarget, i === 0 ? captions : "");
+                  e.currentTarget.playbackRate = speed;
+                }}
+                onWaiting={(e) => waitForData(e.currentTarget)}
+                onCanPlay={goOn}
+                onPlay={i === 0 ? () => setPlaying(true) : undefined}
+                onPause={
+                  i === 0
+                    ? // Not the viewer: a video being replaced, or one paused while the mode changes.
+                      (e) =>
+                        e.currentTarget.isConnected &&
+                        !holding.current &&
+                        !switching.current &&
+                        setPlaying(false)
+                    : undefined
+                }
+                onTimeUpdate={i === 0 ? (e) => tick(e.currentTarget.currentTime) : undefined}
+                onEnded={i === 0 ? pauseAll : undefined}
+              >
+                {i === 0 &&
+                  tracks.map((c) => (
+                    <track
+                      key={c.lang}
+                      kind="captions"
+                      src={c.url}
+                      srcLang={c.lang}
+                      label={languageName(c.lang)}
+                    />
+                  ))}
+              </video>
+            ) : (
+              <video
+                key={t.url}
+                data-next
+                data-role={t.role}
+                // As the shown one asks, since this element takes its place.
+                crossOrigin={
+                  t.role === shown[0]?.role && needsCors(tracks) ? "anonymous" : undefined
+                }
+                src={t.url}
+                muted
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(e) => (e.currentTarget.currentTime = now)}
+                onCanPlay={() => loaded(t.role)}
+                onError={drop}
+              />
+            ),
+          )}
+        </div>
+        {cue.open && <CuePane key={cue.key} id={id} cue={cue.open} done={goPast} />}
       </div>
       {buffering && <p role="status">{strings.playerBuffering}</p>}
       {shown.length > 0 && (
         <div className="player-controls">
           <button
             type="button"
+            disabled={cue.blocked}
             onClick={() => {
+              cue.clear();
               hold(false);
               if (playing) pauseAll();
               else playAll();

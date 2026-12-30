@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ class PlayerParts:
     store: Callable[[], MediaStore]
     signer: Callable[[], MediaSigner]
     ttl_s: int = 3600  # MEDIA_URL_TTL_S
+    hosts: frozenset[str] = frozenset()  # PLAYER_ACTIVITY_HOSTS
 
 
 def _answer(status: int, code: str, message: str) -> JSONResponse:
@@ -85,6 +87,20 @@ def add_player_routes(
         body = {"segments": [s.model_dump() for s in segments]}
         return JSONResponse(body, headers=NO_STORE)
 
+    @router.get("/lessons/{lesson_id}/activities/{ref}")
+    def activity(lesson_id: str, ref: str, who: Principal = Depends(principal)) -> Any:
+        row = ready_lesson(who, lesson_id)
+        if isinstance(row, JSONResponse):
+            return row
+        # A Moodle idnumber as Video makes them: lowercase letters, digits and single hyphens.
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", ref):
+            return _answer(404, "activity_not_found", player_messages.NO_ACTIVITY)
+        found = parts.repository.questions(who, lesson_id, ref)
+        if found is None:
+            url = f"{who.iss.rstrip('/')}/course/view.php?id={who.context_id}"
+            return JSONResponse({"kind": "moodle", "url": url}, headers=NO_STORE)
+        return JSONResponse({"kind": "quiz", "questions": found}, headers=NO_STORE)
+
     @router.get("/lessons/{lesson_id}/player")
     def player(lesson_id: str, who: Principal = Depends(principal)) -> Any:
         row = ready_lesson(who, lesson_id)
@@ -99,6 +115,7 @@ def add_player_routes(
                 row.folder,
                 sign=lambda path: signer.sign(path, parts.ttl_s),
                 approved=row.review_state == "approved",
+                hosts=parts.hosts,
             )
         except (MediaSigningConfigError, StorageConfigError, StorageError, OSError):
             # Only a fixed event name: the error's text can hold a path or an address.

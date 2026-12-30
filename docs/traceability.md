@@ -4808,6 +4808,17 @@ Bloom level: Apply.
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
 
+## Player cues and checkpoint quiz (FR-X-12, part), Release 6
+
+Made-up cues and questions. Not seen in a real browser and no answer is recorded yet, so FR-X-12 is not met. Demo
+step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Pauses at a cue; a required quiz must be answered and cannot be passed by seeking; optional ones can be skipped; cues at one moment, at zero or passed by a late update all open | FR-X-12 | `modules/video/frontend/src/pages/player-cues.test.tsx` |
+| Only approved questions of this course; other activities link to Moodle | FR-X-12, C-09, SEC-02 | `modules/video/tests/player/test_activities.py` |
+| Only listed https hosts are framed, in the response and in the pages' policy | FR-X-12, SEC-05 | same file |
+
 ## Player watch progress (FR-X-13, part), Release 6
 
 Routes, tables and the removal command. The player page does not save progress yet, completion is not reported

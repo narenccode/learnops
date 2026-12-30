@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from typing import Any, Final, Literal
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel
@@ -70,7 +72,7 @@ class Cue(BaseModel):
     ref: str
     label: str
     required: bool
-    url: str | None = None  # only for an image cue: the picture's address
+    url: str | None = None  # an image cue's picture, or an allowed page of a url cue
 
 
 class Player(BaseModel):
@@ -150,8 +152,32 @@ def read_transcript(store: MediaStore, folder: str) -> list[Segment]:
     return [Segment.model_validate(s) for s in document["segments"]]
 
 
+def activity_hosts(env: Mapping[str, str]) -> frozenset[str]:
+    """PLAYER_ACTIVITY_HOSTS: the host names a `url` cue may be framed from."""
+    words = env.get("PLAYER_ACTIVITY_HOSTS", "").lower().split()
+    return frozenset(
+        w for w in words if re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", w)
+    )
+
+
+def _allowed_page(ref: str, hosts: frozenset[str]) -> str | None:
+    """The address itself when it is a plain https address of an allowed host."""
+    try:
+        parts = urlsplit(ref)
+        # The whole authority, so no user name or other port slips past the allow-list.
+        ok = parts.scheme == "https" and parts.netloc.lower() in hosts
+    except ValueError:
+        return None
+    return ref if ok else None
+
+
 def build_player(
-    store: MediaStore, folder: str, *, sign: Sign, approved: bool
+    store: MediaStore,
+    folder: str,
+    *,
+    sign: Sign,
+    approved: bool,
+    hosts: frozenset[str] = frozenset(),
 ) -> Player:
     """`folder` is `courses/<course>/<lesson>` from the lesson's own row, never from a request."""
     manifest = _json(store, f"{folder}/lesson.json")
@@ -208,7 +234,11 @@ def build_player(
                 ref=c["ref"],
                 label=c["label"],
                 required=cue_is_required(c),
-                url=url(c["ref"]) if c["type"] == "image" else None,
+                url=url(c["ref"])
+                if c["type"] == "image"
+                else _allowed_page(c["ref"], hosts)
+                if c["type"] == "url"
+                else None,
             )
             for c in readable_cues(listed("cues", validate_cues))
             # An image cue with no picture has nothing to show, so it must not pause the lecture.
