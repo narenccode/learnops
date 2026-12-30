@@ -73,6 +73,8 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 \password video
 ```
 
+`ON ALL TABLES` covers only the tables that exist when it runs. After a migration that adds a Video table, give the account the same rights on it, for example `GRANT SELECT, INSERT, UPDATE, DELETE ON video.checkpoint TO video;` (migration `0006`); without it the service fails on that table with a permission error. Found on the lab on 30 December 2026.
+
 ### 4. Settings
 
 `cp .env.example .env`, then set at least these (never commit `.env`):
