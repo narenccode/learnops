@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 import yaml
-from test_backup_build import NOW, read_mbz
+from test_backup_build import NOW, make_package, read_mbz
 from test_backup_h5pactivity import (
     FILE_NAME,
     FOLDER,
@@ -85,6 +85,37 @@ def swap_stored(files: dict[str, bytes], data: bytes) -> None:
                 item.find("filesize").text = str(len(data))  # type: ignore[union-attr]
 
     edit_xml(files, "files.xml", relist)
+
+
+def big_h5p(size: int) -> bytes:
+    """A valid `.h5p` (a zip with `h5p.json`) of about `size` bytes that does not shrink when stored."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as package:
+        package.writestr("h5p.json", "{}")
+        package.writestr("content/pad.bin", bytes(range(256)) * (size // 256))
+    return buffer.getvalue()
+
+
+def many_practice(tmp_path: Path, data: bytes, count: int) -> Path:
+    """The B8.2 sample with `count` practice items in week 1, every one with the same `.h5p` bytes."""
+
+    def add(document: dict[str, Any]) -> None:
+        for number in range(1, count + 1):
+            document["sections"][0]["activities"].append(
+                {
+                    "type": "h5p",
+                    "idnumber": f"wk-01-practice-{number}",
+                    "title": f"Practice {number}",
+                    "graded": False,
+                    "file": f"{FOLDER}/wk-01-practice-{number}.h5p",
+                }
+            )
+
+    root = make_package(tmp_path, add)
+    (root / FOLDER).mkdir()
+    for number in range(1, count + 1):
+        (root / FOLDER / f"wk-01-practice-{number}.h5p").write_bytes(data)
+    return root
 
 
 # --- what comes back ---------------------------------------------------------------------------
@@ -284,6 +315,82 @@ def test_nothing_from_the_zip_is_ever_unpacked(
     monkeypatch.setattr(zipfile.ZipFile, "extractall", refuse)
     monkeypatch.setattr(zipfile.ZipFile, "read", refuse)
     assert import_mbz(pack(tmp_path, files_of(with_practice(tmp_path / "a")))).ok
+
+
+# --- one stored file, many activities (review of #726) ------------------------------------------
+
+SHARED = 400_000  # about this many bytes in the one `.h5p` that four activities share
+
+
+def shared_backup(tmp_path: Path) -> Path:
+    """A backup that stores one ~400 KB `.h5p` once and has four activities that name it."""
+    files = files_of(many_practice(tmp_path / "a", big_h5p(SHARED), 4))
+    assert len([name for name in files if name.startswith("files/")]) == 1
+    assert (
+        sum(len(data) for data in files.values()) < 1_000_000
+    )  # the input is well inside the limit
+    return pack(tmp_path, files)
+
+
+def test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit(
+    tmp_path: Path,
+) -> None:
+    backup = shared_backup(tmp_path)
+    with pytest.raises(ReverseRefused, match="practice"):
+        import_mbz(backup, limits=Limits(max_unpacked_bytes=1_000_000))
+
+
+def test_the_limit_is_on_the_total_not_on_one_file(tmp_path: Path) -> None:
+    backup = shared_backup(tmp_path)
+    result = import_mbz(backup, limits=Limits(max_unpacked_bytes=2_000_000))
+    assert len(result.binary_files) == 4
+    one = len(big_h5p(SHARED))
+    assert sum(len(data) for data in result.binary_files.values()) == 4 * one
+
+
+def test_the_refusal_says_the_size_the_limit_and_what_to_do(tmp_path: Path) -> None:
+    with pytest.raises(ReverseRefused) as refused:
+        import_mbz(shared_backup(tmp_path), limits=Limits(max_unpacked_bytes=1_000_000))
+    text = refused.value.message
+    assert "backup.mbz" in text and "nothing was written" in text.lower()
+    assert "wk-01-practice" not in text  # no item's name or text is in it
+
+
+def test_the_command_line_refuses_it_and_writes_no_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from studio.cli import main
+
+    backup = shared_backup(tmp_path)
+    monkeypatch.setenv("STUDIO_MAX_UNZIPPED_MB", "1")
+    target = tmp_path / "out"
+    assert main(["import-mbz", str(backup), "--output", str(target)]) != 0
+    assert not target.exists()
+    shown = capsys.readouterr()
+    assert "practice" in shown.out + shown.err
+    assert (
+        main(["import-mbz", str(backup), "--dry-run"]) != 0
+    )  # reading alone refuses it too
+
+
+def test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out(
+    tmp_path: Path,
+) -> None:
+    files = files_of(with_practice(tmp_path / "a"))
+
+    def wrong_size(root: ET.Element) -> None:
+        for item in root.findall("file"):
+            if item.findtext("filename") == FILE_NAME:
+                item.find("filesize").text = str(  # type: ignore[union-attr]
+                    int(item.findtext("filesize") or 0) + 1
+                )
+
+    edit_xml(files, "files.xml", wrong_size)
+    result = import_mbz(pack(tmp_path, files))
+    assert result.binary_files == {}
+    assert any(IDNUMBER in text and "size" in text for text in left_out(result))
 
 
 # --- the archive reader ------------------------------------------------------------------------

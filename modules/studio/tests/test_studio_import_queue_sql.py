@@ -141,6 +141,27 @@ def test_a_file_that_is_not_a_backup_fails_with_a_sentence(world: World) -> None
     assert not world.has_file(upload)
 
 
+def test_activities_sharing_one_h5p_cannot_fill_the_package_folder(
+    world: World, tmp_path: Path
+) -> None:
+    """Review of #726: one stored `.h5p` named by many activities would be written once for each."""
+    from test_reverse_h5pactivity import big_h5p, files_of, many_practice, pack
+
+    backup = pack(
+        tmp_path, files_of(many_practice(tmp_path / "pkg", big_h5p(400_000), 4))
+    )
+    job_id = world.queued(data=backup.read_bytes())
+    settings = Settings.from_env({"STUDIO_MAX_UNZIPPED_MB": "1"})
+    assert (
+        import_queue.process_one(world.db, world.store, settings, worker_id="w") is True
+    )
+    state, result, _, package_id, upload = world.job(job_id)
+    assert (state, package_id) == ("failed", None)
+    assert "practice" in result["messages"][0]
+    assert one(world.db, "SELECT count(*) FROM studio.package") == 0
+    assert not world.has_file(upload)
+
+
 def test_a_name_that_is_taken_fails_and_leaves_no_file(world: World) -> None:
     first = world.queued()
     world.run()

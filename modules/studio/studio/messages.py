@@ -602,6 +602,12 @@ REVERSE_TOO_LARGE = (
     "{name} unpacks to more than {limit} MB, so it was stopped and nothing was read. Back up the "
     "course without files, or ask the LearnOps administrator for a larger size limit."
 )
+REVERSE_PRACTICE_TOO_LARGE = (
+    "{name} holds practice items whose files would take {total} MB in the package, more than the "
+    "{limit} MB limit, because every item gets its own copy of its file. Nothing was written. Remove "
+    "some practice items in Moodle and back up again, or ask the LearnOps administrator for a larger "
+    "size limit."
+)
 REVERSE_XML_TOO_LARGE = (
     "{entry} inside {name} is larger than {limit} MB for an .xml file, so nothing was read. Back up "
     "the course again in Moodle; if it happens again, tell the LearnOps administrator."
@@ -684,8 +690,8 @@ REPORT_H5P_TOO_BIG = (
     "more than a practice item needs. Use a smaller file."
 )
 REPORT_H5P_HASH = (
-    "The H5P activity `{idnumber}` was left out: its .h5p file does not match the hash the backup "
-    "lists for it, so it may have changed after the backup was made. Make the backup again."
+    "The H5P activity `{idnumber}` was left out: its .h5p file does not match the size or the hash "
+    "the backup lists for it, so it may have changed after the backup was made. Make the backup again."
 )
 REPORT_H5P_NOT_PACKAGE = (
     "The H5P activity `{idnumber}` was left out: its file is not an H5P package (a zip that holds "

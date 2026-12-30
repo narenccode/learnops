@@ -496,8 +496,14 @@ unpacked and 5,000 entries).
   keeps only the stored files they name, with the same limits and refusals. The file is kept only when the backup names it,
   the listed size is at most 20 MB, the bytes match the sha1 the backup lists, and it is a zip that holds `h5p.json` (listed,
   never unpacked; nothing inside it is read). Otherwise the activity is left out and named in the report, with what to do.
-  `studio import-mbz` and the import queue write the bytes into the package folder. A file made by someone else is kept
-  as it is: its content type and libraries are not checked here.
+  The listed size must also be the file's real size. `studio import-mbz` and the import queue write the bytes into the
+  package folder. A file made by someone else is kept as it is: its content type and libraries are not checked here.
+- **One stored file, many activities.** Several activities can name the same stored file, and each gets its own path in
+  the package, so a small backup could be written out many times over. `import_mbz` therefore adds up the practice files of
+  the whole package and refuses the backup when they are more than a backup may unpack to (`Limits.max_unpacked_bytes`;
+  `STUDIO_MAX_UNZIPPED_MB` for the command line and the queue, 200 MB by default). It does so before it returns, so
+  `studio import-mbz` and the worker write nothing and the job fails with a sentence that names the backup, the size and the
+  limit.
 - **An activity's own access rule is not imported.** B1 has `unlock` on a section only, so a package cannot hold it. The
   report names the activity and shows the rule, so that it can be set on the section or again in Moodle.
 - **Protected items** (`final-project`, `course-feedback` and the idnumbers a site adds) are left out and named (B1.4). The points of a left-out

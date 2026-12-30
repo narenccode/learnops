@@ -136,8 +136,9 @@ def import_mbz(
     name = Path(path).name
     files = read_backup(Path(path), limits or Limits())
     course = parse_backup(files, name)
-    stored = _stored_packages(Path(path), course, limits or Limits())
-    return _convert(course, zone, config or ValidationConfig(), name, stored)
+    limits = limits or Limits()
+    stored = _stored_packages(Path(path), course, limits)
+    return _convert(course, zone, config or ValidationConfig(), name, stored, limits)
 
 
 def _stored_packages(
@@ -154,6 +155,30 @@ def _stored_packages(
         and _SHA1.fullmatch(activity.h5p_file.content_hash)
     }
     return read_stored_files(path, limits, wanted) if wanted else {}
+
+
+def _check_package_size(
+    binary_files: dict[str, bytes], limits: Limits, name: str
+) -> None:
+    """Refuse a package whose practice files together are larger than a backup may unpack to.
+
+    One stored file can be named by many activities and each gets its own path in the package, so a
+    small backup could otherwise be written out many times over (review of #726). The count is made
+    here, before the result exists, so neither the command line nor the queue writes anything."""
+    total = sum(len(data) for data in binary_files.values())
+    if total > limits.max_unpacked_bytes:
+        raise ReverseRefused(
+            messages.REVERSE_PRACTICE_TOO_LARGE.format(
+                name=name,
+                total=_megabytes(total),
+                limit=_megabytes(limits.max_unpacked_bytes),
+            )
+        )
+
+
+def _megabytes(size: int) -> str:
+    """`size` in megabytes with up to two decimals and no trailing zeros: 200, 1.53, 0.95."""
+    return f"{size / (1024 * 1024):.2f}".rstrip("0").rstrip(".")
 
 
 def _stored_name(content_hash: str) -> str:
@@ -175,6 +200,7 @@ def _convert(
     config: ValidationConfig,
     name: str,
     stored: dict[str, bytes],
+    limits: Limits,
 ) -> ImportResult:
     notes = _Notes()
     protected = set(DEFAULT_PROTECTED) | set(config.protected_idnumbers)
@@ -260,6 +286,8 @@ def _convert(
         )
         files.update(item.bodies)
         binary_files.update(item.binaries)
+
+    _check_package_size(binary_files, limits, name)
 
     slug = re.sub(r"[^a-z0-9]+", "-", course.shortname.lower()).strip("-") or "course"
     notes.add("warning", "course", messages.REPORT_SLUG.format(slug=slug))
@@ -442,7 +470,10 @@ def _h5p_activity(
             messages.REPORT_H5P_MISSING.format(idnumber=idnumber, limit=limit),
         )
         return None
-    if hashlib.sha1(data).hexdigest() != listed.content_hash:
+    if (
+        len(data) != listed.size
+        or hashlib.sha1(data).hexdigest() != listed.content_hash
+    ):
         notes.add(
             "not_imported", place, messages.REPORT_H5P_HASH.format(idnumber=idnumber)
         )
