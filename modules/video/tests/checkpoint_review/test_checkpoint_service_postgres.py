@@ -455,3 +455,49 @@ def test_an_edit_that_drops_a_draft_row_also_reconciles_the_file(
     service(db, store).edit(MENTOR, lesson, 1, [])
     assert states(db)[1] == "dropped"
     assert store.read_bytes(f"{FOLDER}/cues.json") == b"[]"
+
+
+def test_draft_queues_one_job_and_pressing_twice_returns_the_same(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    first = service(db, store).draft(MENTOR, lesson, None)
+    second = service(db, store).draft(MENTOR, lesson, None)
+    assert first["queued"] is True and first["job"] == second["job"]
+    jobs = db.execute(
+        "SELECT kind, state, pipeline_version, created_by_sub FROM video.job WHERE lesson_id = %s",
+        (lesson,),
+    ).fetchall()
+    assert jobs == [("checkpoints", "queued", "checkpoints", "mentor-1")]
+
+
+def test_draft_of_one_chapter_is_its_own_job(db: Any, store: LocalStore) -> None:
+    lesson = make(db)
+    every = service(db, store).draft(MENTOR, lesson, None)
+    one = service(db, store).draft(MENTOR, lesson, 2)
+    assert one["job"] != every["job"]
+    versions = db.execute(
+        "SELECT pipeline_version FROM video.job WHERE lesson_id = %s ORDER BY created_at",
+        (lesson,),
+    ).fetchall()
+    assert [v[0] for v in versions] == ["checkpoints", "checkpoints:2"]
+
+
+def test_draft_for_a_lesson_that_is_not_approved_is_refused_and_queues_nothing(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db, review="draft")
+    with pytest.raises(Refusal) as refused:
+        service(db, store).draft(MENTOR, lesson, None)
+    assert refused.value.status == 409
+    assert db.execute("SELECT count(*) FROM video.job").fetchone()[0] == 0
+
+
+def test_draft_for_a_lesson_of_another_course_is_not_found(
+    db: Any, store: LocalStore
+) -> None:
+    lesson = make(db)
+    with pytest.raises(Refusal) as refused:
+        service(db, store).draft(OTHER_COURSE, lesson, None)
+    assert refused.value.status == 404
+    assert db.execute("SELECT count(*) FROM video.job").fetchone()[0] == 0

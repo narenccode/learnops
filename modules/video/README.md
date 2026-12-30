@@ -387,15 +387,16 @@ Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; th
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
-With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has three routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
+With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
 
 | Route | Does |
 |---|---|
 | `GET /lessons/{id}/checkpoints` | The cards of the current revision (chapter, title, times, state, questions) and whether a download is possible |
 | `PATCH /lessons/{id}/checkpoints/{chapter}` | Saves the edited questions of a chapter. Each question is checked (no link, answers differ, limits as the model's answer). An empty list drops the chapter. Editing an approved chapter makes it a draft again and takes its cue away. |
 | `POST /lessons/{id}/checkpoints/approve` | Approves one chapter (`{"chapter": N}`) or every drafted chapter (no body), then rewrites `cues.json` from the approved chapters only, in one step. Pressing it twice changes nothing the second time. |
+| `POST /lessons/{id}/checkpoints/draft` | Queues the drafting of every chapter (no body) or one (`{"chapter": N}`) and returns `{"queued": true, "job": id}`; the worker does the model calls. Pressing it twice returns the job already waiting. A lesson that is not ready and approved is refused (409). |
 
-Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The draft and download routes are not built yet.
+Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The download route is a separate pull request.
 
 ## Manifest step (FR-V-08)
 

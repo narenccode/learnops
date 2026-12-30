@@ -76,6 +76,11 @@ class Service:
     ) -> dict[str, Any]:
         return self._do("approve", lesson_id, chapter)
 
+    def draft(
+        self, who: Principal, lesson_id: str, chapter: int | None
+    ) -> dict[str, Any]:
+        return self._do("draft", lesson_id, chapter)
+
 
 def client(
     service: Service, who: Principal = MENTOR, cookie: bool = True
@@ -96,6 +101,8 @@ CHANGES = [
     ("patch", f"/lessons/{ID}/checkpoints/2", {"questions": [QUESTION]}),
     ("post", f"/lessons/{ID}/checkpoints/approve", {"chapter": 2}),
     ("post", f"/lessons/{ID}/checkpoints/approve", None),
+    ("post", f"/lessons/{ID}/checkpoints/draft", {"chapter": 2}),
+    ("post", f"/lessons/{ID}/checkpoints/draft", None),
 ]
 ALL = [*CHANGES, ("get", f"/lessons/{ID}/checkpoints", None)]
 
@@ -222,3 +229,35 @@ def test_the_routes_are_not_there_when_the_feature_is_off() -> None:
     web = TestClient(app, base_url="https://testserver")
     web.cookies.set(SESSION_COOKIE, "abc")
     assert web.get(f"/lessons/{ID}/checkpoints").status_code == 404
+
+
+def test_a_draft_request_passes_the_chapter_or_none_and_the_answer_is_not_cached() -> (
+    None
+):
+    service = Service()
+    web = client(service)
+    one = web.post(
+        f"/lessons/{ID}/checkpoints/draft", json={"chapter": 2}, headers=HEADER
+    )
+    every = web.post(f"/lessons/{ID}/checkpoints/draft", headers=HEADER)
+    assert one.status_code == 200 and every.status_code == 200
+    assert service.calls == [("draft", ID, 2), ("draft", ID, None)]
+    assert one.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "body", [[], {"chapter": 0}, {"chapter": True}, {"chapter": "2"}, {"other": 1}]
+)
+def test_a_bad_draft_body_is_422_and_nothing_runs(body: Any) -> None:
+    service = Service()
+    answer = client(service).post(
+        f"/lessons/{ID}/checkpoints/draft", json=body, headers=HEADER
+    )
+    assert answer.status_code == 422 and service.calls == []
+
+
+def test_a_refused_draft_keeps_its_status_and_words() -> None:
+    service = Service(Refusal(409, "not_ready", "Approve the lesson first."))
+    answer = client(service).post(f"/lessons/{ID}/checkpoints/draft", headers=HEADER)
+    assert answer.status_code == 409 and answer.json()["error"] == "not_ready"
+    assert answer.json()["message"] == "Approve the lesson first."

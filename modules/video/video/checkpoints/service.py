@@ -20,6 +20,8 @@ from gateway_session import Principal
 from media_storage.base import MediaStore, NotFoundError, StorageError
 
 from video.checkpoints import cues, questions
+from video.checkpoints.jobs import queue_drafting
+from video.checkpoints.repository import LessonNotEligible
 from video.checkpoints import review_messages as messages
 from video.review.routes import Refusal
 
@@ -158,6 +160,19 @@ class PostgresCheckpoints:
             # approved rows, which also heals a file whose put-back failed (`_file_follows_commit`).
             self._write_cues(db, lesson, undo)
         return {"chapter": chapter, "state": state}
+
+    def draft(
+        self, who: Principal, lesson_id: str, chapter: int | None
+    ) -> dict[str, Any]:
+        """Queue the drafting of every chapter, or of one. The worker does the model calls, never this
+        request (OPS-10). Pressing twice returns the job already waiting."""
+        with self._connect() as db:
+            lesson = self._lesson(db, who, lesson_id)
+            try:
+                job = queue_drafting(db, lesson.id, chapter, who.sub)
+            except LessonNotEligible:
+                raise Refusal(409, "not_ready", messages.NOT_READY_TO_DRAFT) from None
+        return {"queued": True, "job": job}
 
     def approve(
         self, who: Principal, lesson_id: str, chapter: int | None
