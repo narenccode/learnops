@@ -1,6 +1,6 @@
 # Grading sandbox independent review
 
-**Status: part one signed on 24 December 2026 with open conditions; part two not started.** This document is the sign-off checklist for the Q30/Q64 review. It does not itself approve the design, authorize a test, or clear the sandbox for learner code.
+**Status: part one signed on 24 December 2026 with open conditions; part two started on 30 December 2026 and not complete.** This document is the sign-off checklist for the Q30/Q64 review. It does not itself approve the design, authorize a test, or clear the sandbox for learner code.
 
 **Independent reviewer:** Akshita (Student 1, Course Studio), named by the guide and accepted by Akshita. She is outside Module 3 and owns no grading paths. This is an independent review, not code-owner approval. Part one was reviewed and signed by the alternate the guide named, shraddha0103 (Student 2), who is also outside Module 3 and owns no grading paths ([issue 112, comment 7990322355](https://github.com/narenccode/learnops/issues/112#issuecomment-7990322355)).
 
@@ -184,15 +184,15 @@ Run this part only after part one has passed and the guide has supplied the dedi
 
 | Test | Evidence expected | Result | Evidence reference / reviewer notes |
 |---|---|---|---|
-| T27 | Clone egress is limited to approved destinations; a container on the default `docker0` bridge reaches nothing | Not run — gated | |
-| T28 | The execution container is created with no network, before learner-code execution would begin | Not run — gated | |
+| T27 | Clone egress is limited to approved destinations; a container on the default `docker0` bridge reaches nothing | **Passed** (30 December) | Run [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692) |
+| T28 | The execution container is created with no network, before learner-code execution would begin | **Passed** (30 December) | Run [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692) |
 | T29 | Resource attacks are contained | Not run — gated | |
 | T30 | Check-result tampering is refused or detected | Not run — gated | |
 | T31 | Reaper and concurrent-job cleanup work | Not run — gated | |
 | T32 | Sandbox database role is restricted | Not run — gated | |
-| T43 | IPv6 egress is blocked during and after clone | Not run — gated | |
-| T44 | Private, loopback, link-local and metadata addresses are unreachable during clone, including redirects and DNS answers | Not run — gated | |
-| T45 | Image has no setuid/setgid binaries, Docker socket or devices; digest matches | Not run — gated | |
+| T43 | IPv6 egress is blocked during and after clone | **Passed** on the second run (30 December) | Run [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692). The first run failed its capture check, because the script counted multicast from other lab machines; its packets were not kept, so the reviewer relies on the rerun |
+| T44 | Private, loopback, link-local and metadata addresses are unreachable during clone, including redirects and DNS answers | **Partly** (30 December): the redirect case is not run | Runs [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866), [8209966187](https://github.com/narenccode/learnops/issues/112#issuecomment-8209966187); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692), [8210038134](https://github.com/narenccode/learnops/issues/112#issuecomment-8210038134). Loopback and the probes during a clone passed. DNS answers were stood in by `--add-host` |
+| T45 | Image has no setuid/setgid binaries, Docker socket or devices; digest matches | Run (29 December); **not yet reviewed in part two** | 16 checks passed for both images, as the maintainer reported ([8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065)); see conditions 3 to 5 above |
 | T46 | Privileged container actions are refused; a write outside `/work`, a symlink out of the work folder and a git-hook payload are contained | Not run — gated | |
 | T47 | Disk and inode exhaustion are contained and reported | Not run — gated | |
 | T48 | Clone attack cases are rejected or contained | Not run — gated | |
@@ -202,8 +202,18 @@ Run this part only after part one has passed and the guide has supplied the dedi
 | T52 | Worker/daemon interruption leaves no orphan and recovery works | Not run — gated | |
 | T53 | Per-check and total timeouts stop work and preserve completed results | Not run — gated | |
 | T54 | Database functions reject wrong/expired leases and out-of-job keys; direct table access is absent | Not run — gated | |
-| T55 | On the pinned Docker version, host confirms the execution container has no network, the probe fails, and a container created with a network stops the run before learner code | Not run — gated | |
+| T55 | On the pinned Docker version, host confirms the execution container has no network, the probe fails, and a container created with a network stops the run before learner code | **Partly** (30 December): the worker stopping a run is not run | Run [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692). See the note below the table |
 | T57 | A process or connection started in the preparation container does not reach the execution container | Not run — gated | |
+
+**Results of 30 December** (reviewer: shraddha0103, who read the scripts and logs and did not run anything). The tests
+were run on the sandbox VM by the maintainer (Harshitha), by script and not by the worker, with the clock **not
+synchronised** and no learner code. T28 and T55 used a plain Docker volume, not the size-capped one. The scripts and
+logs are private.
+
+**For the Q64 decision** (reported by the maintainer, [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400)): the container cannot be connected to a
+network while it has mode `none`, but someone with the Docker socket can run `docker network disconnect none` and then
+connect one; this worked on the VM. Learner code has no access to the socket, and the worker does neither. The reviewer
+has not ruled on it.
 
 T56 is excluded unless the guide approves the optional gVisor evaluation under Q61. If approved, repeat applicable tests under that runtime and record it separately.
 
