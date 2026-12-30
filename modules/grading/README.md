@@ -1287,8 +1287,9 @@ sandbox working through a backlog is not affected. This needs a draft worker to 
 again does not rerun the checks of a version already stored.
 
 A command whose `requires` names a package the check image lacks is `error` / `dependency_missing` and
-is not run. A course's `limits` can only lower memory, CPUs and the total time. The compose file does not
-pass these two variables to the workers yet.
+is not run. A course's `limits` can only lower memory, CPUs and the total time. With Compose, set the flag and
+`GRADING_SANDBOX_WAIT_S` in `.env`; for `command:` checks also set `GRADING_CHECKS_HOST_DIR` and add
+`-f modules/grading/compose.checks.yaml`.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
