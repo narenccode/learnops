@@ -565,7 +565,10 @@ PYTHONPATH=../../libs python -m grading.worker draft --check     # model setting
   a check failed or errored, the excerpt it was given was cut: `excerpt_truncated`, or it is judgement only:
   `judgement_not_checked`), or `unavailable` with the validation's reason. Excerpts go to judgement-only criteria
   (proposed); a criterion with checks is judged on them.
-- **When the model does not help:** a provider that is down tries the job again (`model_unavailable`); invalid
+- **When the model does not help:** a provider that is down tries the job again (`model_unavailable`); the spend guard's refusals have their
+  own reasons (`budget_exceeded` fails the job, `spend_unreconciled` tries it again until an administrator records
+  the reconciliation, `cost_ceiling_unknown` fails it: the prices are not set), and `model_log_unavailable` is left
+  for a call record or spend figure that cannot be read; invalid
   output after the library's retry stores an `unavailable` draft set (`model_output_invalid`), not retried; a
   stale version is never drafted, and a draft set already made for the same check run and prompt is not made
   again. Nothing from inputs, prompts or model output is logged.

@@ -4685,3 +4685,17 @@ Faked runtime; not run on the sandbox host.
 | The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
+
+## Grading: the draft job names each spend guard refusal (FR-G-03, design 10; Release 4)
+
+The draft job used to report every spend guard refusal as `model_log_unavailable`, which points at the call record and not at the
+budget (lab runs of 23 and 28 December). It now fails with `budget_exceeded`, retries with `spend_unreconciled` and fails with
+`cost_ceiling_unknown`; an unreadable spend figure and a call record that cannot be written keep `model_log_unavailable`. No model is
+called in any of them and nothing is stored. The two new reason names are in design section 10 and the Grading README. A provider
+rejection such as an invalid key already ends as `model_unavailable`, because the transport turns every provider failure into
+`ProviderUnavailable`; no separate reason exists for it. Not run on the lab.
+
+| Requirement | Tests |
+|---|---|
+| Each guard refusal has its own reason and stores nothing; the unreadable spend keeps the log reason | `modules/grading/tests/test_draft_job_postgres.py`: `test_a_spend_guard_refusal_has_its_own_reason_and_stores_nothing` (five cases) |
+| The page says what each reason means and what to do, and shows an unknown code alone (UI-05) | `modules/grading/frontend/src/pages/jobs.test.tsx`: "says what each spend reason means and what to do" |

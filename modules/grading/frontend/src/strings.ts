@@ -1,6 +1,17 @@
 // Every text the pages show, in one place so it can be translated later (PRD UI-07). Messages say what
 // happened and what to do next (UI-05). Texts from the service (its `message` and `hint`) are shown as
 // they come: they live in modules/grading/grading/messages.py.
+// What a job's reason means and what to do next (UI-05). A code with no sentence is shown alone.
+const jobErrorReasons: Record<string, string> = {
+  budget_exceeded: "The AI budget is used up. Grade this by hand, or ask your administrator.",
+  spend_unreconciled:
+    "An earlier AI call has an unknown cost that is not checked yet. Ask your administrator to check it, then try again.",
+  cost_ceiling_unknown: "The AI prices are not set, so nothing was sent. Ask your administrator.",
+  model_log_unavailable:
+    "The AI call record could not be read or written, so nothing was used. Try again later.",
+  model_unavailable: "The AI service is not available. Try again later or grade by hand.",
+};
+
 export const strings = {
   appName: "Grading assistant",
   noScript: "These pages need JavaScript. Turn it on in your browser, then open the page again.",
@@ -306,7 +317,11 @@ export const strings = {
     failed: "Failed",
     cancelled: "Cancelled",
   } as Record<string, string>,
-  jobErrorCode: (code: string) => `Reason: ${code}`,
+  jobErrorReasons,
+  jobErrorCode: (code: string) =>
+    jobErrorReasons[code] === undefined
+      ? `Reason: ${code}`
+      : `Reason: ${code}. ${jobErrorReasons[code]}`,
 
   // The version states of design §5.4. An unknown state is shown by its name, never hidden.
   states: {
