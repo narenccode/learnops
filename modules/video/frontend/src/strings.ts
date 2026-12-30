@@ -129,6 +129,9 @@ export const strings = {
     "No questions have been drafted for this lesson. Press the button to draft questions for each chapter.",
   checkpointsHelp:
     "Read every question and its answers. A question can be wrong if the captions were wrong. Nothing is used until you approve a chapter.",
+  checkpointsQueued:
+    "Drafting has started. It can take a few minutes: the questions appear here when it is done. Press Refresh to look again.",
+  checkpointsRefresh: "Refresh the questions",
   checkpointsDraftAll: "Draft questions for all chapters",
   checkpointsDraftAgain: "Draft this chapter again",
   checkpointsApproveAll: "Approve all drafts",

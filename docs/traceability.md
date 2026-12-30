@@ -4565,3 +4565,14 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 | Every change needs the CSRF check; no session is 401; a learner is refused; a lesson id that is not a UUID is 404; a bad chapter or body is 422 | SEC-09, EXT-07 | `test_a_change_without_the_csrf_header_is_refused_and_nothing_runs`, `test_no_session_is_a_401`, `test_a_learner_is_refused_and_nothing_runs`, `test_a_chapter_outside_1_to_99_is_refused_before_the_service`, `test_a_bad_approve_body_is_422` |
 | A mentor and an administrator can read the cards; an edit and an approve pass the chapter and the questions on; a refusal keeps its status and message, with no caching | design 15.5, UI-05 | `test_a_mentor_and_an_administrator_can_read_the_cards`, `test_an_edit_passes_the_chapter_and_the_questions`, `test_approving_one_chapter_and_approving_all`, `test_a_refusal_from_the_service_is_shown_with_its_status_and_message` |
 | The routes are not there when no service is given | EXT-05 | `test_the_routes_are_not_there_when_the_feature_is_off` |
+
+## FR-V-14 checkpoint questions on the lesson page (part), Release 5
+
+`modules/video/frontend/src/pages/CheckpointsSection.tsx`, shown by `LessonDetailPage` for a ready, approved lesson (design 15.5, 15.7). It calls the draft and download routes, which are other pull requests, so FR-V-14 is not met until they are merged. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The section loads the lesson's cards; it is not shown when the feature is off (404) or when the answer is not a list of cards | EXT-05 | `it loads the cards of the lesson and shows them`, `when the feature is off the section is not shown at all`, `an answer that is not a list of cards is ignored, not shown` (`checkpointsSection.test.tsx`) |
+| Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
+| The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
+
