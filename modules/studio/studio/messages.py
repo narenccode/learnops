@@ -740,3 +740,37 @@ CLI_RESTORE_WOULD = (
     "Would record: build {build} becomes {outcome}. Nothing was written."
 )
 CLI_RESTORE_UNCHANGED = "Nothing to do: build {build} is already {outcome}."
+
+PRACTICE_UNKNOWN_KIND = "'{kind}' is not a kind of practice item. Use one of: {kinds}."
+PRACTICE_QUESTION_REPEATS = (
+    "The right answer and the wrong answers of question {number} are not all different. "
+    "Edit the question so every answer differs, or drop it."
+)
+PRACTICE_EXERCISE_REPEATS = (
+    "Two items, two targets or two steps of exercise {number} are the same. "
+    "Edit the exercise so each one differs, or drop it."
+)
+PRACTICE_NODE_SAME_ID = (
+    "The id of node {number} is the same id as an earlier node's. "
+    "Give every node its own id, or ask for a new scenario."
+)
+PRACTICE_START_MISSING = (
+    "The start of the scenario is not one of its nodes. Ask for a new scenario."
+)
+PRACTICE_CHOICE_TARGET_MISSING = (
+    "A choice in node {number} leads to a node that does not exist. "
+    "Point the choice at an existing node, or ask for a new scenario."
+)
+PRACTICE_ENDING_HAS_CHOICES = (
+    "Choices were found in node {number}, which is marked as an ending. "
+    "Remove its choices or unmark the ending."
+)
+PRACTICE_TOO_FEW_CHOICES = (
+    "A node that is not an ending needs at least two choices, and node {number} has fewer. "
+    "Add a choice or mark it as an ending."
+)
+PRACTICE_NO_ENDING = "The scenario has no ending that can be reached from the start. Ask for a new scenario."
+PRACTICE_NODE_UNREACHABLE = (
+    "From the start, node {number} cannot be reached. "
+    "Remove it or add a choice that leads to it."
+)
