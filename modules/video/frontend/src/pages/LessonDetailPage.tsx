@@ -79,10 +79,7 @@ export function LessonDetailPage({ id }: { id: string }) {
             />
           </section>
           {state.data.state === "ready" && state.data.review_state === "approved" && (
-            <section aria-labelledby="checkpoints-title">
-              <h3 id="checkpoints-title">{strings.checkpointsTitle}</h3>
-              <CheckpointsSection lessonId={id} />
-            </section>
+            <CheckpointsSection lessonId={id} />
           )}
           <Slides lesson={state.data} />
           <section aria-labelledby="captions-title">

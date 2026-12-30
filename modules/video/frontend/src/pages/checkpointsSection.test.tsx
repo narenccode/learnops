@@ -209,3 +209,24 @@ test("the lesson page does not ask for checkpoints before the lesson is approved
     cleanup();
   }
 });
+
+test("with the feature off (404) the lesson page shows neither the heading nor the section", async () => {
+  const json = (b: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(b), { status }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      if (String(url).includes("lti/session"))
+        return json({ csrf_token: "t", launch: { role: "mentor" } });
+      if (String(url).endsWith("/checkpoints")) return json({ detail: "Not Found" }, 404);
+      return json(lessonDetail({}));
+    }),
+  );
+  const { container } = render(<LessonDetailPage id={ID} />);
+  await screen.findByText("Intro");
+  await waitFor(() => expect(screen.queryByText(strings.loading)).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("heading", { name: strings.checkpointsTitle })).toBeNull();
+  expect(container.querySelector("#checkpoints-title")).toBeNull();
+  expect(container.querySelector("[aria-labelledby='checkpoints-title']")).toBeNull();
+});

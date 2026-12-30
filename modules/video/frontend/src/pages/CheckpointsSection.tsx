@@ -34,7 +34,9 @@ export function CheckpointsSection({ lessonId }: { lessonId: string }) {
   const queued = useAction();
   const base = `lessons/${lessonId}/checkpoints`;
 
-  if (state.status === "loading") return <p>{strings.loading}</p>;
+  // The heading and the wrapper belong to this component: with the feature off (or while the answer
+  // is not known yet) nothing at all is drawn, so no empty heading is left on the page.
+  if (state.status === "loading") return null;
   if (state.status === "failed") return <p role="alert">{state.message}</p>;
   if (state.data === null) return null;
 
@@ -57,7 +59,8 @@ export function CheckpointsSection({ lessonId }: { lessonId: string }) {
   };
 
   return (
-    <>
+    <section aria-labelledby="checkpoints-title">
+      <h3 id="checkpoints-title">{strings.checkpointsTitle}</h3>
       <CheckpointCards checkpoints={state.data.checkpoints} actions={actions} />
       <p role={queued.failed ? "alert" : "status"} aria-live="polite">
         {queued.note}
@@ -67,6 +70,6 @@ export function CheckpointsSection({ lessonId }: { lessonId: string }) {
           {strings.checkpointsRefresh}
         </button>
       </p>
-    </>
+    </section>
   );
 }
