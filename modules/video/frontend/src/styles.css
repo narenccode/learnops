@@ -309,3 +309,8 @@ p.summary {
   border: 3px solid #14213d;
   font-weight: 700;
 }
+
+.player-controls button[aria-pressed="true"] {
+  font-weight: 700;
+  border: 3px solid #14213d;
+}

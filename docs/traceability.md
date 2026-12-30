@@ -4808,6 +4808,17 @@ Bloom level: Apply.
 | Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
 | `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
 
+## Player low-data mode (FR-X-09, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not
+measured and nothing was seen in a browser, so FR-X-09 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The `360p` copy plays alone at the same place, and the mode can be left | FR-X-09 | `low data plays the 360p copy alone, at the same place, and goes back` |
+| Without a copy only the camera is off, or a one-video lesson says reduced quality is not available | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so`, `a single-track lesson without a 360p copy says reduced quality is not available` |
+| Offered after two stalls within 60 s, never for seeking; the viewer chooses | FR-X-09 | `two stalls within a minute offer it, and the viewer chooses`, `stalls more than a minute apart, or from seeking, offer nothing` |
+
 ## Player expiring addresses (FR-X-11, part), Release 6
 
 No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.
