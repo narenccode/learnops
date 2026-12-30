@@ -4816,7 +4816,7 @@ measured and nothing was seen in a browser, so FR-X-09 is not met. Demo step: no
 | What is checked | PRD | Test |
 |---|---|---|
 | The `360p` copy plays alone at the same place, and the mode can be left | FR-X-09 | `low data plays the 360p copy alone, at the same place, and goes back` |
-| Without a copy only the camera is off, and the page says so | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so` |
+| Without a copy only the camera is off, or a one-video lesson says reduced quality is not available | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so`, `a single-track lesson without a 360p copy says reduced quality is not available` |
 | Offered after two stalls within 60 s, never for seeking; the viewer chooses | FR-X-09 | `two stalls within a minute offer it, and the viewer chooses`, `stalls more than a minute apart, or from seeking, offer nothing` |
 
 ## Player expiring addresses (FR-X-11, part), Release 6

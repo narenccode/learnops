@@ -182,6 +182,7 @@ export const strings = {
   playerLowOffer: "The video keeps stopping to load.",
   playerLowSwitch: "Use low-data mode",
   playerNoLowCopy: "This lesson has no low-quality copy, so only the camera is turned off.",
+  playerNoLowQuality: "Reduced-quality playback is not available for this lesson.",
   playerSlides: "Slides",
   playerSlideAt: "Slide at {time}",
   playerChapters: "Chapters",

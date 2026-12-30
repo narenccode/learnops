@@ -118,3 +118,12 @@ test("stalls more than a minute apart, or from seeking, offer nothing", async ()
   stall();
   expect(offer()).toBeNull();
 });
+
+test("a single-track lesson without a 360p copy says reduced quality is not available", async () => {
+  roles = ["main"];
+  await open();
+  fireEvent.click(toggle());
+  expect(shown()).toEqual(["main"]);
+  expect(screen.getByText(strings.playerNoLowQuality)).toBeTruthy();
+  expect(screen.queryByText(strings.playerNoLowCopy)).toBeNull();
+});

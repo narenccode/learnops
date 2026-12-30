@@ -230,7 +230,12 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
           </button>
         </p>
       )}
-      {low && !small && <p role="status">{strings.playerNoLowCopy}</p>}
+      {low && !small && (
+        // Only a lesson with a camera has something to turn off.
+        <p role="status">
+          {screenTrack && track("camera") ? strings.playerNoLowCopy : strings.playerNoLowQuality}
+        </p>
+      )}
       {dual && (
         <div role="group" aria-label={strings.playerLayout} className="player-modes">
           {MODES.map((m) => (

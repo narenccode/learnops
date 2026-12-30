@@ -403,7 +403,8 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
   media server must allow that address (CORS), or the video does not load.
 - A transcript panel (`GET /lessons/{id}/player/transcript`) follows the lecture, seeks on a click and can be
   searched. It is not shown when the lesson has no usable transcript.
-- Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off. The page offers it
+- Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off; a lesson with one video and no copy says reduced quality is not
+  available. The page offers it
   after two stalls within a minute. How much data it saves has not been measured.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
