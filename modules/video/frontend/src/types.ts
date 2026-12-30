@@ -83,6 +83,7 @@ export interface PlayerData {
   tracks: PlayerTrack[];
   chapters?: PlayerChapter[];
   slides?: PlayerSlide[];
+  captions?: PlayerCaption[];
 }
 
 export interface PlayerChapter {
@@ -95,4 +96,15 @@ export interface PlayerSlide {
   t: number;
   url: string;
   text: string | null;
+}
+
+export interface PlayerCaption {
+  lang: string;
+  url: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
 }
