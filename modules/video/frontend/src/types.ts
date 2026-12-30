@@ -84,6 +84,7 @@ export interface PlayerData {
   urls_expire_at?: string | null;
   chapters?: PlayerChapter[];
   slides?: PlayerSlide[];
+  captions?: PlayerCaption[];
 }
 
 export interface PlayerChapter {
@@ -96,4 +97,15 @@ export interface PlayerSlide {
   t: number;
   url: string;
   text: string | null;
+}
+
+export interface PlayerCaption {
+  lang: string;
+  url: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
 }

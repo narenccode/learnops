@@ -18,6 +18,7 @@ const lesson = () => ({
     url: `https://media.example.test/${role}.mp4?v=${version}`,
     height: null,
   })),
+  captions: [{ lang: "en", url: `https://media.example.test/captions.vtt?v=${version}` }],
   urls_expire_at: new Date(Date.now() + 600_000).toISOString(),
 });
 
@@ -64,14 +65,25 @@ test("new addresses are loaded aside and swapped in at the same moment, still pl
   expect(sources("video[data-next]")).toEqual(["screen.mp4?v=2", "camera.mp4?v=2"]);
 
   first.currentTime = 123;
+  fireEvent.change(screen.getByRole("combobox", { name: strings.playerCaptions }), {
+    target: { value: "en" },
+  });
+  const captions = [{ language: "en", mode: "disabled" }];
+  Object.defineProperty(next("screen"), "textTracks", { value: captions });
+  expect(next("screen").getAttribute("crossorigin")).toBe("anonymous");
+  const preloaded = [next("screen"), next("camera")];
   const played = vi.mocked(HTMLMediaElement.prototype.play).mock.contexts.length;
   fireEvent.canPlay(next("screen"));
   fireEvent.canPlay(next("camera"));
   const now = [...document.querySelectorAll("video")];
   expect(sources("video")).toEqual(["screen.mp4?v=2", "camera.mp4?v=2"]);
+  // The loaded elements themselves take over; nothing loads a second time.
+  expect(now[0]).toBe(preloaded[0]);
+  expect(now[1]).toBe(preloaded[1]);
   expect(now.map((v) => v.currentTime)).toEqual([123, 123]);
   expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts.slice(played)).toEqual(now);
   expect(now.map((v) => v.muted)).toEqual([false, true]);
+  expect(captions[0]?.mode).toBe("showing");
 });
 
 test("a failed new address leaves the old video playing", async () => {

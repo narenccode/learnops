@@ -18,8 +18,8 @@ from media_storage.base import MediaStore, StorageError
 from media_storage.config import StorageConfigError
 from video import messages
 from video.player import messages as player_messages
-from video.player.core import Unplayable, build_player
-from video.player.repository import PlayerRepository
+from video.player.core import Unplayable, build_player, read_transcript
+from video.player.repository import PlayerRepository, PlayerRow
 
 NO_STORE = {"Cache-Control": "no-store"}
 # Learner access is a later pull request (design 3.7, gate 1): refused here too, not only by the session.
@@ -55,8 +55,8 @@ def add_player_routes(
 
     router = APIRouter()
 
-    @router.get("/lessons/{lesson_id}/player")
-    def player(lesson_id: str, who: Principal = Depends(principal)) -> Any:
+    def ready_lesson(who: Principal, lesson_id: str) -> PlayerRow | JSONResponse:
+        """The lesson's row, or why this person cannot have it."""
         if who.role not in ROLES:
             return _answer(403, "not_allowed", messages.NOT_ALLOWED)
         try:
@@ -68,6 +68,28 @@ def add_player_routes(
             return _answer(404, "lesson_not_found", messages.LESSON_NOT_FOUND)
         if row.state != "ready":
             return _answer(409, "not_ready", player_messages.NOT_READY)
+        return row
+
+    @router.get("/lessons/{lesson_id}/player/transcript")
+    def transcript(lesson_id: str, who: Principal = Depends(principal)) -> Any:
+        row = ready_lesson(who, lesson_id)
+        if isinstance(row, JSONResponse):
+            return row
+        try:
+            segments = read_transcript(parts.store(), row.folder)
+        except (StorageConfigError, StorageError, OSError):
+            log.warning("player.media_unavailable", extra={"action": "lesson.player"})
+            return _answer(503, "media_unavailable", player_messages.MEDIA_UNAVAILABLE)
+        if not segments:
+            return _answer(404, "no_transcript", player_messages.NO_TRANSCRIPT)
+        body = {"segments": [s.model_dump() for s in segments]}
+        return JSONResponse(body, headers=NO_STORE)
+
+    @router.get("/lessons/{lesson_id}/player")
+    def player(lesson_id: str, who: Principal = Depends(principal)) -> Any:
+        row = ready_lesson(who, lesson_id)
+        if isinstance(row, JSONResponse):
+            return row
         try:
             signer = parts.signer()
             # Taken before signing, so the page is never told a later time than an address has.
