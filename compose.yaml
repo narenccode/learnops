@@ -86,6 +86,11 @@ services:
       # MEDIA_BASE_URL through the signer MEDIA_SIGNING names (only none is built).
       FEATURE_PLAYER: ${FEATURE_PLAYER:-false}
       MEDIA_SIGNING: ${MEDIA_SIGNING:-none}
+      # hmac only: the key and query names of the player's expiring addresses, and how long they last.
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-}
+      MEDIA_SIGNING_EXPIRES_PARAM: ${MEDIA_SIGNING_EXPIRES_PARAM:-expires}
+      MEDIA_SIGNING_SIGNATURE_PARAM: ${MEDIA_SIGNING_SIGNATURE_PARAM:-signature}
+      MEDIA_URL_TTL_S: ${MEDIA_URL_TTL_S:-3600}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"

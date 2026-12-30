@@ -285,3 +285,8 @@ p.summary {
   list-style: none;
   padding: 0;
 }
+
+/* Videos loading new addresses are never seen (FR-X-11). */
+.player-stage video[data-next] {
+  display: none;
+}

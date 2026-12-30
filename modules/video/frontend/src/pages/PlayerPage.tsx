@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getJson, readSession } from "../api";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
+import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
@@ -51,14 +52,17 @@ export function PlayerPage({ id }: { id: string }) {
       </p>
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <p role="alert">{state.message}</p>}
-      {state.status === "ready" && <Player data={state.data[0]} course={state.data[1]} />}
+      {state.status === "ready" && <Player id={id} data={state.data[0]} course={state.data[1]} />}
     </section>
   );
 }
 
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
  * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
-function Player({ data, course }: { data: PlayerData; course: string }) {
+function Player({ id, data: first, course }: { id: string; data: PlayerData; course: string }) {
+  const { data, next, ready, take, drop } = useRenewal(id, first);
+  // Where playback was when new addresses were taken, to carry on from there.
+  const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Mode | null>(null);
   const [failed, setFailed] = useState<readonly string[]>([]);
@@ -89,7 +93,8 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
   useEffect(() => {
     if (!dual || !playing) return;
     const align = () => {
-      const [master, follower] = stage.current?.querySelectorAll("video") ?? [];
+      const [master, follower] =
+        stage.current?.querySelectorAll<HTMLVideoElement>("video:not([data-next])") ?? [];
       if (!master || !follower || holding.current || follower.seeking || follower.ended) return;
       const { rate, time } = correction(master.currentTime, follower.currentTime, speed);
       follower.playbackRate = rate;
@@ -104,7 +109,13 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     };
   }, [dual, playing, speed]);
 
-  const videos = () => [...(stage.current?.querySelectorAll("video") ?? [])];
+  // The hidden ones, loading new addresses, take no part in playback.
+  const videos = () => [
+    ...(stage.current?.querySelectorAll<HTMLVideoElement>("video:not([data-next])") ?? []),
+  ];
+  // The shown videos and, while new addresses load, their replacements. Keyed by address, so a
+  // replacement stays the same element when it takes over.
+  const loading = shown.flatMap((t) => next?.tracks.find((n) => n.role === t.role) ?? []);
   const pauseAll = () => videos().forEach((v) => v.pause());
   const playAll = () =>
     videos().forEach((v) => {
@@ -138,6 +149,25 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
     setPicked(next);
     rememberMode(course, next);
   };
+  const loaded = (role: string) => {
+    ready.current.add(role);
+    if (!shown.every((t) => ready.current.has(t.role))) return;
+    resume.current = { time: videos()[0]?.currentTime ?? now, playing };
+    hold(false);
+    take();
+  };
+  useLayoutEffect(() => {
+    const at = resume.current;
+    if (at === null) return;
+    resume.current = null;
+    videos().forEach((v) => {
+      v.currentTime = at.time;
+      v.playbackRate = speed;
+    });
+    if (at.playing) playAll();
+    // Only when the addresses change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
   const lost = (role: string) => {
     // Losing the sound track changes the source, so everything stops and is started again.
     if (role !== "camera") {
@@ -172,7 +202,7 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
       <div ref={stage} className="player-stage" data-mode={mode}>
         {shown.map((t, i) => (
           <video
-            key={t.role}
+            key={t.url}
             data-role={t.role}
             src={t.url}
             aria-label={strings.playerTracks[t.role]}
@@ -188,9 +218,28 @@ function Player({ data, course }: { data: PlayerData; course: string }) {
             onWaiting={waitForData}
             onCanPlay={goOn}
             onPlay={i === 0 ? () => setPlaying(true) : undefined}
-            onPause={i === 0 ? () => !holding.current && setPlaying(false) : undefined}
+            onPause={
+              i === 0
+                ? // A replaced video is paused as it leaves the page: that is not the viewer.
+                  (e) => e.currentTarget.isConnected && !holding.current && setPlaying(false)
+                : undefined
+            }
             onTimeUpdate={i === 0 ? (e) => setNow(e.currentTarget.currentTime) : undefined}
             onEnded={i === 0 ? pauseAll : undefined}
+          />
+        ))}
+        {loading.map((t) => (
+          <video
+            key={t.url}
+            data-next
+            data-role={t.role}
+            src={t.url}
+            muted
+            playsInline
+            preload="auto"
+            onLoadedMetadata={(e) => (e.currentTarget.currentTime = now)}
+            onCanPlay={() => loaded(t.role)}
+            onError={drop}
           />
         ))}
       </div>
