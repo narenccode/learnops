@@ -1153,8 +1153,8 @@ rm -rf <folder>                                                    # undo
 and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
 ## Check job payload and the fixed-helpers step (FR-G-02, FR-G-04 in part; design 5.3, 9.2.2)
 
-Two pieces of the sandbox check job that need no Docker. Nothing calls them yet: there is no worker, no
-image, and `fetch_job` does not queue a `check` job.
+Two pieces of the sandbox check job that need no Docker. With check jobs on (below), `fetch_job` plans
+the job with the first; the sandbox worker runs the second.
 
 - `grading/jobs/check_job.py` plans the job. `sandbox_checks(table)` lists the checks the sandbox answers
   (`repo_file`, `readme_sections`, `word_count`, `command`, keyed `<criterion>.<check>` like `http_ok`).
@@ -1162,8 +1162,8 @@ image, and `fetch_job` does not queue a `check` job.
   and returns the payload (`check_run`, `repo_url`, `image`, `checks` with resolved `argv`, `timeout_s` and
   `requires` for each `command`, `limits`, `starter_hashes`, `word_count`) and the checks that cannot run.
   Those are stored at once by `store_not_run` as `fail` (no link, or two) or `error` (an unreadable link,
-  a link that is not plain `https`, no check config for the course, a command the config does not name),
-  never as a pass. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
+  a link that is not plain `https`), never as a pass. A `command` is also `error` when the course has no
+  usable check config or the config does not name it; the other checks still run. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
 - `grading/sandbox/fixed_helpers.py` runs on the sandbox worker. `run_fixed_helpers(run, ...)` asks the
   file-check helper and the fingerprint helper (through the worker's `docker exec`, passed in as `run`) and
   returns what `grading.sandbox_submit` takes: the result of each fixed check, the README excerpt (scrubbed
@@ -1283,8 +1283,9 @@ An unavailable sandbox never blocks a draft. A check job that has waited `GRADIN
 sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
 again does not rerun the checks of a version already stored.
 
-Not read yet: a check config's `requires` and `limits`. The compose file does not pass these two
-variables to the workers yet.
+A command whose `requires` names a package the check image lacks is `error` / `dependency_missing` and
+is not run. A course's `limits` can only lower memory, CPUs and the total time. The compose file does not
+pass these two variables to the workers yet.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 

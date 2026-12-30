@@ -482,11 +482,10 @@ def _start_checks(
     queued_check = False
     if others and plan.repo_url is not None:
         words = None if plan.report_text is None else len(plan.report_text.split())
-        enqueue_check_job(
+        queued_check = enqueue_check_job(
             database, settings, run_id, site_id, course_id, version_id, run, others,
             plan.repo_url, words, config,
         )  # fmt: skip
-        queued_check = True
     elif others:
         _store_without_repository(database, run, others, plan)
     if not checks:
