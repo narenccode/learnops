@@ -337,3 +337,32 @@ def test_a_save_that_would_not_fit_changes_nothing(db: Any) -> None:
     assert store.read(MENTOR, lesson) == full
     # A range that only joins stored ones still fits.
     assert store.save(MENTOR, lesson, Progress(segments=[(1, 2)])) is not None
+
+
+def test_an_answer_is_kept_once_for_each_person_and_cue(db: Any) -> None:
+    """FR-X-12, SEC-02: only for an approved checkpoint of this course, only offered options."""
+    import json
+
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    questions = [{"question": "Q", "correct_answer": "A", "distractors": ["B"]}]
+    db.execute(
+        "INSERT INTO video.checkpoint (lesson_id, revision, chapter_number, chapter_start, "
+        "chapter_end, title, idnumber, questions) "
+        "VALUES (%s, 1, 1, 0, 60, 'Loops', 'check-01', %s::jsonb)",
+        (lesson, json.dumps(questions)),
+    )
+    assert store.answer(MENTOR, lesson, "check-01", ["A"]) is None  # not approved
+    db.execute(
+        "UPDATE video.checkpoint SET state = 'approved', approved_by_sub = '7', "
+        "approved_at = now()"
+    )
+    assert store.answer(OTHER, lesson, "check-01", ["A"]) is None
+    assert store.answer(MENTOR, lesson, "check-01", ["C"]) is False
+    assert store.answer(MENTOR, lesson, "check-01", ["A", "B"]) is False
+    assert store.answer(MENTOR, lesson, "check-01", ["B"]) is True
+    assert store.answer(MENTOR, lesson, "check-01", ["A"]) is True
+    rows = db.execute("SELECT cue_ref, result FROM video.cue_response").fetchall()
+    assert rows == [("check-01", {"chosen": ["A"]})]

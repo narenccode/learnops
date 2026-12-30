@@ -4,6 +4,7 @@ only their own. Added only when FEATURE_PLAYER and FEATURE_PLAYER_PROGRESS are o
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
@@ -59,7 +60,21 @@ class Progress(BaseModel):
         return self
 
 
+class Answer(BaseModel):
+    """The option chosen for each question of one checkpoint, in order."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    answers: list[str] = Field(min_length=1, max_length=50)
+
+
 class ProgressStore(Protocol):
+    def answer(
+        self, who: Principal, lesson_id: str, ref: str, chosen: list[str]
+    ) -> bool | None:
+        """Keep this person's latest answer; None when this course has no approved checkpoint
+        `ref` in the lesson, False when an answer is not one of the options."""
+
     def read(self, who: Principal, lesson_id: str) -> Progress | None:
         """This person's progress (empty when none); None when the lesson is not this course's."""
 
@@ -91,6 +106,34 @@ class PostgresProgress:
         if row is None:
             return Progress()
         return Progress(segments=row[0], position_s=row[1], mode=row[2])
+
+    def answer(
+        self, who: Principal, lesson_id: str, ref: str, chosen: list[str]
+    ) -> bool | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT c.questions FROM video.checkpoint c "
+                "JOIN video.lesson l ON l.id = c.lesson_id "
+                "WHERE l.iss = %s AND l.lti_context_id = %s AND l.id = %s "
+                "AND l.removed_at IS NULL AND c.idnumber = %s AND c.state = 'approved'",
+                (who.iss, who.context_id, lesson_id, ref),
+            ).fetchone()
+            if row is None or not row[0]:
+                return None
+            options = [[q["correct_answer"], *q["distractors"]] for q in row[0]]
+            if len(chosen) != len(options) or any(
+                c not in o for c, o in zip(chosen, options, strict=True)
+            ):
+                return False
+            # One row for each person and cue: answering again replaces it. Nothing is graded.
+            db.execute(
+                "INSERT INTO video.cue_response (lesson, iss, sub, cue_ref, result) "
+                "VALUES (%s, %s, %s, %s, %s::jsonb) "
+                "ON CONFLICT (lesson, iss, sub, cue_ref) DO UPDATE SET "
+                "result = EXCLUDED.result, answered_at = now()",
+                (lesson_id, who.iss, who.sub, ref, json.dumps({"chosen": chosen})),
+            )
+            return True
 
     def read(self, who: Principal, lesson_id: str) -> Progress | None:
         with self._connect() as db:
@@ -189,5 +232,31 @@ def add_progress_routes(
         except TooManyRanges:
             return _answer(409, "too_many_ranges", player_messages.TOO_MANY_RANGES)
         return answer(found)
+
+    @router.post("/lessons/{lesson_id}/activities/{ref}")
+    async def record(
+        lesson_id: str, ref: str, request: Request, who: Principal = Depends(principal)
+    ) -> Any:
+        if who.role not in ROLES:
+            return _answer(403, "not_allowed", messages.NOT_ALLOWED)
+        if not csrf_ok(
+            expected=csrf_token(request.cookies.get(SESSION_COOKIE, "")),
+            header=request.headers.get(CSRF_HEADER),
+            origin=request.headers.get("Origin"),
+            base_url=base_url,
+        ):
+            return _answer(403, "not_from_the_page", messages.NOT_FROM_THE_PAGE)
+        try:
+            sent = Answer.model_validate(await request.json())
+        except (ValidationError, ValueError, RecursionError):
+            return _answer(422, "form", player_messages.BAD_ANSWER)
+        found = None
+        if known(lesson_id) and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", ref):
+            found = parts.store.answer(who, lesson_id, ref, sent.answers)
+        if found is None:
+            return _answer(404, "activity_not_found", player_messages.NO_ACTIVITY)
+        if not found:
+            return _answer(422, "form", player_messages.BAD_ANSWER)
+        return JSONResponse({"saved": True}, headers=NO_STORE)
 
     app.include_router(router)

@@ -241,3 +241,21 @@ test("a required quiz that fails to load stays shut and can be tried again", asy
   expect(screen.queryByRole("alert")).toBeNull();
   expect(button(strings.playerContinue).disabled).toBe(false);
 });
+
+const posted = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(([, init]) => init?.method === "POST")
+    .map(([url, init]) => [String(url), JSON.parse(String(init?.body)) as unknown]);
+
+test("the answers are recorded when the quiz is finished, not when it is skipped", async () => {
+  cues = [h5p(10, "Check"), h5p(20, "Again")];
+  await playing();
+  at(10.05);
+  skip();
+  at(20.05);
+  fireEvent.click(await screen.findByRole("radio", { name: "A name" }));
+  fireEvent.click(button(strings.playerContinue));
+  await vi.waitFor(() => expect(posted()).toHaveLength(1));
+  expect(posted()[0]).toEqual([`../lessons/${ID}/activities/check-01`, { answers: ["A name"] }]);
+});

@@ -4903,3 +4903,12 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | The practice files of the whole package are added up and the backup is refused when they are more than a backup may unpack to, so one stored file named by many activities cannot be written out many times; the limit is on the total, the refusal names the backup, the size and the limit and holds no item's name, and the command line and the queue write nothing | SEC-05, OPS-10, FR-S-08 | `test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit`, `test_the_limit_is_on_the_total_not_on_one_file`, `test_the_refusal_says_the_size_the_limit_and_what_to_do`, `test_the_command_line_refuses_it_and_writes_no_folder`, `test_studio_import_queue_sql.py::test_activities_sharing_one_h5p_cannot_fill_the_package_folder` |
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
+
+## Player records quiz answers (FR-X-12, part), Release 6
+
+Made-up answers. Not seen in a browser, so FR-X-12 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A finished quiz is recorded, a skipped one is not | FR-X-12 | `the answers are recorded when the quiz is finished, not when it is skipped` |
+| Only from our page, by a mentor, for an approved checkpoint of this course, with offered options | FR-X-12, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`, `test_an_answer_is_kept_once_for_each_person_and_cue` (database) |

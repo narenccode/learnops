@@ -447,7 +447,7 @@ python -m video.progress remove --sub <LTI sub> --iss <platform issuer>
 ## Activities during the lecture (FR-X-12, part; Release 6)
 
 The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player
-(`GET /lessons/{id}/activities/{ref}`); nothing is graded or stored. A picture is shown; a `url` cue is framed only
+(`GET /lessons/{id}/activities/{ref}`); nothing is graded. A picture is shown; a `url` cue is framed only
 from a host listed in `PLAYER_ACTIVITY_HOSTS`; any other activity links to the course in Moodle. A required quiz
 must be answered to go on, and seeking past it stops at it; going back is allowed. If its questions cannot be loaded it stays shut, with a
 button to try again. Cues at the same moment open one
@@ -456,6 +456,10 @@ after the other. What has been done is remembered only until the page is left.
 A required cue for another Moodle activity only asks the viewer to see the link: **Continue** is enabled once the link
 is shown, whether or not it was opened. The player cannot tell whether the activity was completed in Moodle, so
 `required` does not mean completion there. A required checkpoint quiz is different: every question must be answered.
+
+With `FEATURE_PLAYER_PROGRESS=true`, a finished quiz is recorded (`POST /lessons/{id}/activities/{ref}`): the chosen
+option of each question, one record for each person and cue, replaced when answered again. Nothing is graded, and
+`python -m video.progress remove` deletes it.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 
