@@ -144,8 +144,8 @@ hand). The evidence is private; a copy with addresses replaced was sent to the r
   registry. **Limits:** the load and layer comparison are as the maintainer reported. The T45 script's compiler
   pattern was corrected afterwards to catch symlinks; the corrected script was run on the VM later on 29 December
   and passed, 16 checks and 0 failed, as the maintainer reported
-  ([8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065)); the reviewer has not
-  seen the output.
+  ([8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065)); the reviewer had not
+  seen the output then; it was read on 30 December (T45 in part two).
 - **Condition 4, no DNS.** Check 1: a lookup of an unapproved name failed, its packets were stopped on the VM, and
   none was captured on the network card. Check 2: the fictional test repository was cloned by address with
   certificate checking on and no `--add-host`; without the lab CA the clone failed. Check 3: the address came from a
@@ -186,15 +186,15 @@ Run this part only after part one has passed and the guide has supplied the dedi
 |---|---|---|---|
 | T27 | Clone egress is limited to approved destinations; a container on the default `docker0` bridge reaches nothing | **Passed** (30 December) | Run [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692) |
 | T28 | The execution container is created with no network, before learner-code execution would begin | **Passed** (30 December) | Run [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692) |
-| T29 | Resource attacks are contained | Not run — gated | |
+| T29 | Resource attacks are contained | **Partly** (30 December): timeouts and reason codes need the worker | Run [8211722070](https://github.com/narenccode/learnops/issues/112#issuecomment-8211722070); reviewed [8211775449](https://github.com/narenccode/learnops/issues/112#issuecomment-8211775449). Process, memory, CPU and open-file limits held |
 | T30 | Check-result tampering is refused or detected | Not run — gated | |
 | T31 | Reaper and concurrent-job cleanup work | Not run — gated | |
 | T32 | Sandbox database role is restricted | Not run — gated | |
 | T43 | IPv6 egress is blocked during and after clone | **Passed** on the second run (30 December) | Run [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692). The first run failed its capture check, because the script counted multicast from other lab machines; its packets were not kept, so the reviewer relies on the rerun |
 | T44 | Private, loopback, link-local and metadata addresses are unreachable during clone, including redirects and DNS answers | **Partly** (30 December): the redirect case is not run | Runs [8209606866](https://github.com/narenccode/learnops/issues/112#issuecomment-8209606866), [8209966187](https://github.com/narenccode/learnops/issues/112#issuecomment-8209966187); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692), [8210038134](https://github.com/narenccode/learnops/issues/112#issuecomment-8210038134). Loopback and the probes during a clone passed. DNS answers were stood in by `--add-host` |
-| T45 | Image has no setuid/setgid binaries, Docker socket or devices; digest matches | Run (29 December); **not yet reviewed in part two** | 16 checks passed for both images, as the maintainer reported ([8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065)); see conditions 3 to 5 above |
-| T46 | Privileged container actions are refused; a write outside `/work`, a symlink out of the work folder and a git-hook payload are contained | Not run — gated | |
-| T47 | Disk and inode exhaustion are contained and reported | Not run — gated | |
+| T45 | Image has no setuid/setgid binaries, Docker socket or devices; digest matches | **Passed** (run 29 December, reviewed 30 December) | Run [8186780065](https://github.com/narenccode/learnops/issues/112#issuecomment-8186780065); reviewed [8213010353](https://github.com/narenccode/learnops/issues/112#issuecomment-8213010353). Both images, 16 checks, 0 failed, with the corrected script. The log has no date or host, so the reviewer relies on the maintainer that it is that VM run |
+| T46 | Privileged container actions are refused; a write outside `/work`, a symlink out of the work folder and a git-hook payload are contained | **Partly** (30 December): the git-hook payload is not run | Run [8211722070](https://github.com/narenccode/learnops/issues/112#issuecomment-8211722070); reviewed [8211775449](https://github.com/narenccode/learnops/issues/112#issuecomment-8211775449). `/dev/shm` and `/dev/mqueue` are writable (in memory); no change proposed |
+| T47 | Disk and inode exhaustion are contained and reported | **Partly** (30 December): the worker reporting `disk_limit` is not run | Run [8210918194](https://github.com/narenccode/learnops/issues/112#issuecomment-8210918194); reviewed [8211113311](https://github.com/narenccode/learnops/issues/112#issuecomment-8211113311). `/tmp` file count was not tried here; see T57 |
 | T48 | Clone attack cases are rejected or contained | Not run — gated | |
 | T49 | A background process cannot survive into the next command check | Not run — gated | |
 | T50 | Output flood is bounded and reported as truncated | Not run — gated | |
@@ -203,11 +203,11 @@ Run this part only after part one has passed and the guide has supplied the dedi
 | T53 | Per-check and total timeouts stop work and preserve completed results | Not run — gated | |
 | T54 | Database functions reject wrong/expired leases and out-of-job keys; direct table access is absent | Not run — gated | |
 | T55 | On the pinned Docker version, host confirms the execution container has no network, the probe fails, and a container created with a network stops the run before learner code | **Partly** (30 December): the worker stopping a run is not run | Run [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400); reviewed [8209885692](https://github.com/narenccode/learnops/issues/112#issuecomment-8209885692). See the note below the table |
-| T57 | A process or connection started in the preparation container does not reach the execution container | Not run — gated | |
+| T57 | A process or connection started in the preparation container does not reach the execution container | **Partly** (30 December): the run stopping when the preparation container is not removed is not run | Run [8211259951](https://github.com/narenccode/learnops/issues/112#issuecomment-8211259951); reviewed [8212607618](https://github.com/narenccode/learnops/issues/112#issuecomment-8212607618). Also measured: `/tmp` has no file-count limit; no change proposed |
 
 **Results of 30 December** (reviewer: shraddha0103, who read the scripts and logs and did not run anything). The tests
 were run on the sandbox VM by the maintainer (Harshitha), by script and not by the worker, with the clock **not
-synchronised** and no learner code. T28 and T55 used a plain Docker volume, not the size-capped one. The scripts and
+synchronised** and no learner code. T28 and T55 used a plain Docker volume, not the size-capped one. T47 and T57 used the installed volume helper. T45 was run on 29 December. The scripts and
 logs are private.
 
 **For the Q64 decision** (reported by the maintainer, [8209736400](https://github.com/narenccode/learnops/issues/112#issuecomment-8209736400)): the container cannot be connected to a
