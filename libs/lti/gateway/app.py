@@ -18,6 +18,7 @@ import os
 import secrets
 import time
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -97,6 +98,8 @@ def create_app(
             messages.MEMORY_STORE_REFUSED.format(variable=ALLOW_MEMORY_STORE_VARIABLE)
         )
     sessions: SessionStore = store if store is not None else InMemorySessionStore(clock)
+    # Its own threads: a launch can stop waiting for one (see the course link below).
+    course_link_threads = ThreadPoolExecutor(thread_name_prefix="course-link")
     keyset = load_keyset(
         config.public_key_path
     )  # fail at start-up, not on first request
@@ -205,9 +208,13 @@ def create_app(
             # happens there, the launch goes on.
             try:
                 # The thread cannot be cancelled, but each part of it has its own short limit; the
-                # launch stops waiting for it after `course_link_wait` seconds.
+                # launch stops waiting for it after `course_link_wait` seconds. Not
+                # `run_in_threadpool`: from anyio 4.17.0 cancelling it waits for the thread.
                 outcome = await asyncio.wait_for(
-                    run_in_threadpool(course_links.record, result), course_link_wait
+                    asyncio.get_running_loop().run_in_executor(
+                        course_link_threads, course_links.record, result
+                    ),
+                    course_link_wait,
                 )
             except TimeoutError:
                 outcome = "timeout"

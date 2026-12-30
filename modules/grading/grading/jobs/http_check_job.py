@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 from ..http_ok import HttpOkResult, check_http_ok
+from ..check_jobs import has_check_job
 from .draft_job import queue_draft
 from .queue import QueueSettings, still_held
 from .runner import Failed, Handler, JobContext, Retry
@@ -107,7 +108,8 @@ def http_check_handler(
                         ),
                     )
                 job = context.job
-                if job.version_id is not None:
+                # With sandbox checks in the same run, the draft waits for those too.
+                if job.version_id is not None and not has_check_job(database, run):
                     queue_draft(
                         database,
                         settings or QueueSettings(),

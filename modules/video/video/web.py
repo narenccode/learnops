@@ -27,6 +27,7 @@ from video.logs import LOGGER_NAME, configure_logging
 if TYPE_CHECKING:
     from gateway_session import SessionSource
 
+    from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
     from video.review.routes import Review
     from video.status.repository import Lessons
@@ -112,6 +113,25 @@ def _postgres_review(env: Mapping[str, str]) -> "Review":
     )
 
 
+def _checkpoints_on(env: Mapping[str, str]) -> bool:
+    """FEATURE_CHECKPOINTS (EXT-05): only "true" turns it on. Kept equal to `drafting.enabled`, which a
+    test checks; it is repeated here so that the web service need not import the model interface."""
+    return env.get("FEATURE_CHECKPOINTS", "").strip().lower() == "true"
+
+
+def _postgres_checkpoints(env: Mapping[str, str]) -> "Checkpoints":
+    import psycopg
+
+    from media_storage.config import StorageSettings, create_store
+    from video.checkpoints.service import PostgresCheckpoints
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PostgresCheckpoints(
+        lambda: psycopg.connect(database, autocommit=True, connect_timeout=10),
+        lambda: create_store(StorageSettings.from_env(env)),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -130,9 +150,10 @@ def create_app(
     uploads: "Uploads | None" = None,
     form: "LessonForm | None" = None,
     review: "Review | None" = None,
+    checkpoints: "Checkpoints | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
-    """`status`, `uploads`, `form`, `review` and `upload_limits` are for tests; the service builds them from the environment."""
+    """`status`, `uploads`, `form`, `review`, `checkpoints` and `upload_limits` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -206,6 +227,14 @@ def create_app(
         add_review_routes(
             app, parts[0], review or _postgres_review(os.environ), parts[2]
         )
+        # Checkpoint questions (FR-V-14): the routes exist only when a service is given (tests) or
+        # FEATURE_CHECKPOINTS=true; the service is built from the environment then.
+        if checkpoints is None and _checkpoints_on(os.environ):
+            checkpoints = _postgres_checkpoints(os.environ)
+        if checkpoints is not None:
+            from video.checkpoints.routes import add_checkpoint_routes
+
+            add_checkpoint_routes(app, parts[0], checkpoints, parts[2])
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

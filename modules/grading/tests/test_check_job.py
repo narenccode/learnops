@@ -150,11 +150,16 @@ def test_a_check_that_the_config_does_not_know_is_not_run_and_never_a_pass() -> 
     assert "deploy" in missing.evidence
 
 
-def test_a_course_without_a_check_config_runs_nothing_and_says_why() -> None:
+def test_without_a_check_config_only_the_commands_are_not_run() -> None:
     result = plan(config=None)
-    assert result.payload is None
+    assert result.payload is not None
+    sent = [c["name"] for c in result.payload["checks"]]
+    assert sent == [name for _, name, _ in CHECKS if name != "command"]
+    assert result.payload["image"] == "python312"
     assert [(n.key, n.result, n.reason) for n in result.not_run] == [
-        (key, "error", "course_checks_missing") for key, _, _ in CHECKS
+        (key, "error", "course_checks_missing")
+        for key, name, _ in CHECKS
+        if name == "command"
     ]
 
 
