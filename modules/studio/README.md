@@ -459,7 +459,7 @@ course made from the template. The file holds only the sections the package list
 
 ### Practice items in a build (`h5p` entries, FR-S-12, slice 6a, Release 5 stretch)
 
-- **Switch.** `STUDIO_PRACTICE_ENABLED` (default `false`). While it is off, a package with an `h5p` entry is refused by name,
+- **Switch.** `STUDIO_PRACTICE_ENABLED` (default `false`; `compose.yaml` passes it to both Studio services, so a value in `.env` reaches the worker that builds). While it is off, a package with an `h5p` entry is refused by name,
   as in Release 2. While it is on, `build_mbz(..., practice_enabled=True)` writes an `h5pactivity` for the entry.
 - **What is written.** The activity's own files (`module.xml`, `h5pactivity.xml`, `roles.xml`, `grades.xml`,
   `grade_history.xml`, `inforef.xml`), the `.h5p` file under `files/<first two characters of its sha1>/<sha1>`, its entry (and the
