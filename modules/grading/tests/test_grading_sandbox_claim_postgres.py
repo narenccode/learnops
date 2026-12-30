@@ -269,7 +269,7 @@ def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
     assert len(rows) == 3
     for owner, login, definer, config in rows:
         assert (owner, login, definer) == (f"{ROLE}_fn", False, True)
-        assert config == ["search_path=pg_catalog, grading"]
+        assert config == ["search_path=pg_catalog, grading, pg_temp"]
 
 
 def test_the_role_file_runs_again(db: Any) -> None:
@@ -324,3 +324,73 @@ def test_the_role_file_refuses_an_owner_role_that_owns_something_else(
     finally:
         db.execute(f'ALTER ROLE "{ROLE}" NOCREATEDB')
         db.execute(drop.format(name=name))
+
+
+# -- search_path (design §9.2.6, T54) ---------------------------------------------------------------
+
+FUNCTIONS = ("sandbox_claim", "sandbox_extend", "sandbox_submit")
+
+
+def test_every_function_searches_the_temporary_schema_last(db: Any) -> None:
+    rows = db.execute(
+        "SELECT p.proname, p.proconfig FROM pg_proc p "
+        "JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = 'grading' AND p.prosecdef ORDER BY 1"
+    ).fetchall()
+    assert [r[0] for r in rows] == list(FUNCTIONS)
+    assert all(r[1] == ["search_path=pg_catalog, grading, pg_temp"] for r in rows)
+
+
+def test_public_cannot_execute_the_functions(db: Any) -> None:
+    granted = db.execute(
+        "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, "
+        "LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
+        "WHERE n.nspname = 'grading' AND p.prosecdef AND a.grantee = 0"
+    ).fetchall()
+    assert granted == []
+
+
+def test_temporary_objects_never_run_inside_a_function(db: Any, sandbox: Any) -> None:
+    """A temporary domain named like a type would run its check with the function owner's rights."""
+    job = _job(db)
+    ran: list[str] = []
+    sandbox.add_notice_handler(lambda diag: ran.append(diag.message_primary))
+    sandbox.execute(
+        "CREATE FUNCTION pg_temp.seen() RETURNS boolean LANGUAGE plpgsql AS "
+        "$$ BEGIN RAISE NOTICE 'ran as %', current_user; RETURN true; END $$"
+    )
+    for name in ("uuid", "text", "jsonb"):
+        sandbox.execute(
+            f"CREATE DOMAIN pg_temp.{name} AS pg_catalog.{name} CHECK (pg_temp.seen())"
+        )
+    row = _claim(sandbox)
+    assert row[0] == job
+    _extend(sandbox, job, row[1])
+    sandbox.execute(
+        "SELECT grading.sandbox_submit(%s, %s, '[]'::pg_catalog.jsonb, 'ok')",
+        [job, row[1]],
+    )
+    assert ran == []
+
+
+def test_objects_of_the_same_name_in_another_schema_are_not_used(
+    db: Any, sandbox: Any
+) -> None:
+    job = _job(db)
+    shadow = f"shadow_{secrets.token_hex(4)}"
+    db.execute(f"CREATE SCHEMA {shadow}")
+    try:
+        db.execute(f"CREATE TABLE {shadow}.job (LIKE grading.job)")
+        db.execute(f"CREATE TABLE {shadow}.sandbox_limit (LIKE grading.sandbox_limit)")
+        db.execute(
+            f"CREATE FUNCTION {shadow}.now() RETURNS timestamptz LANGUAGE sql "
+            "AS $$ SELECT '1970-01-01'::timestamptz $$"
+        )
+        db.execute(f'GRANT USAGE ON SCHEMA {shadow} TO "{ROLE}"')
+        sandbox.execute(f"SET search_path = {shadow}, pg_catalog")
+        assert sandbox.execute("SELECT now()").fetchone()[0].year == 1970
+        row = _claim(sandbox)
+        assert row[0] == job
+        assert _extend(sandbox, job, row[1]) is True
+    finally:
+        db.execute(f"DROP SCHEMA {shadow} CASCADE")
