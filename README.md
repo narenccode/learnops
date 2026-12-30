@@ -170,7 +170,7 @@ python -m studio import-mbz ../../testdata/b8-1-template-course/b8-1-template-co
 cd ../..
 ```
 
-Expected: the first prints "no B1 errors found" and some "Not checked" lines (exit 0); the second prints "the package would validate and build. Nothing was written." (exit 0). The third exits `1` on purpose: the template has two problems (it has no tasks yet) and the report lists them. Exit `1` means "the package has problems", not a crash. A real `studio build` keeps a record of every file it makes, so it needs `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without them it refuses and tells you to use `--check` or `--dry-run`.
+Expected: the first prints "no B1 errors found" and some "Not checked" lines (exit 0); the second prints "the package would validate and build. Nothing was written." (exit 0). The third exits `1` on purpose: the template has three problems and the report lists them (the sample task has no marking table, week 1 has no assignment, and week 2 does not unlock after week 1's task); the template does have one task. Exit `1` means "the package has problems", not a crash. A real `studio build` keeps a record of every file it makes, so it needs `STUDIO_DATABASE_URL` and `STUDIO_STORAGE_ROOT`; without them it refuses and tells you to use `--check` or `--dry-run`.
 
 ### Course Studio: pages (needs a database, the gateway and a Moodle test copy)
 
