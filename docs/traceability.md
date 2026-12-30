@@ -4529,6 +4529,20 @@ The SQL the drafting command will use (`modules/video/video/checkpoints/reposito
 |---|---|---|
 | The SQL finds an approved lesson, saves and replaces a draft, never replaces an approved row, audits without lesson text, removes the rows; the lesson is checked again under a lock when saving, and only drafts can be written | OPS-06, design 15.4 | `test_an_approved_ready_lesson_is_found_and_others_are_not`, `test_a_draft_is_saved_and_read_back`, `test_an_approved_row_is_never_replaced`, `test_a_save_writes_one_audit_entry_without_lesson_text`, `test_remove_deletes_every_row_of_the_lesson_and_counts_them`, `test_a_lesson_that_stopped_being_eligible_after_the_lookup_is_not_written`, `test_save_draft_takes_no_state_so_only_drafts_can_be_written` |
 
+## FR-V-14 checkpoint review service (part): approve, edit, `cues.json` and the stale rule, Release 5
+
+`modules/video/video/checkpoints/service.py` (design 15.4 and 15.5), tested on PostgreSQL 16, and the stale rule in `video/approval/core.py`. Nothing creates the service in the running app yet (the wiring and the `FEATURE_CHECKPOINTS` flag are a later pull request), so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A draft is never in `cues.json`; approving one chapter or all writes only approved chapters' cues, with the title in `chapters.json` now, valid against B6 and within the video length | C-09, B6.2, design 15.4 | `test_a_draft_is_never_in_cues_json`, `test_approving_one_chapter_writes_only_its_cue_with_the_current_title`, `test_approving_all_drafts_writes_every_cue_in_time_order`, `test_a_cue_that_cannot_be_valid_rolls_the_approval_back` |
+| Approving twice changes nothing the second time | design 15.5 | `test_approving_twice_changes_nothing_the_second_time` |
+| Editing an approved chapter makes it a draft and takes its cue away; dropping every question makes it `dropped`; a dropped or stale chapter cannot be approved or edited | design 15.2, 15.4 | `test_editing_an_approved_chapter_makes_it_a_draft_and_takes_its_cue_away`, `test_dropping_every_question_makes_the_chapter_dropped_and_it_cannot_be_approved`, `test_a_stale_chapter_cannot_be_edited_or_approved` |
+| A mentor of another course gets not found and changes nothing; a lesson that is not approved cannot have its questions approved | design 15.5 | `test_a_mentor_of_another_course_gets_not_found_and_changes_nothing`, `test_a_lesson_that_is_not_approved_cannot_have_its_questions_approved` |
+| Approving a re-processed version makes the questions stale and leaves an empty `cues.json` | design 15.4 | `test_approving_a_re_processed_version_makes_the_questions_stale`, `test_approving_a_first_run_leaves_the_questions_as_they_are` |
+| Every approve and edit is audited without lesson text | OPS-06 | `test_every_approve_and_edit_is_audited_without_lesson_text` |
+| `cues.json` never shows approvals that did not commit: a commit that fails after the file was written puts the old file back; if that fails too, the next change rewrites it from the database | design 15.4, OPS-06 | `test_a_commit_that_fails_after_the_file_was_written_puts_the_old_cues_back`, `test_a_commit_that_fails_after_an_edit_keeps_the_approved_cue_in_the_file`, `test_after_a_failed_commit_the_next_approval_works_and_the_file_matches_the_database`, `test_if_the_old_file_cannot_be_put_back_the_next_change_rewrites_it_from_the_database`, `test_a_failed_put_back_is_reconciled_by_the_next_edit_of_a_draft_row`, `test_an_edit_that_drops_a_draft_row_also_reconciles_the_file` |
+
 ## FR-V-14 checkpoint drafting command (part), Release 5
 
 `python -m video.checkpoints` in `modules/video/video/checkpoints/` (design 15.2 and 15.5), tested with the fake model, a fake store and a fake repository, and the SQL on PostgreSQL 16. No worker job, route or page calls it yet, and the approval routes are not built, so FR-V-14 is not met. Demo step: none yet. Bloom level: Create.
