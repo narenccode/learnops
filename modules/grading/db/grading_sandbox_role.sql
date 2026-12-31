@@ -79,4 +79,19 @@ GRANT EXECUTE ON FUNCTION grading.sandbox_claim() TO grading_sandbox;
 GRANT EXECUTE ON FUNCTION grading.sandbox_extend(uuid, uuid) TO grading_sandbox;
 GRANT EXECUTE ON FUNCTION grading.sandbox_submit(uuid, uuid, jsonb, text, jsonb, jsonb) TO grading_sandbox;
 
+-- A login that can create temporary objects must not be able to put them where a definer function looks.
+-- Every role has the right through PUBLIC, so it is taken from PUBLIC, for this database (guide, #112 8228859867).
+-- The undo file must not give back a right that was already gone, so this file notes, on the owner role
+-- and for this database only, that it was the one to take it away. A second run keeps the note.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_database d, LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+               WHERE d.datname = current_database() AND a.grantee = 0 AND a.privilege_type = 'TEMPORARY') THEN
+        EXECUTE format('ALTER ROLE grading_sandbox_fn IN DATABASE %I SET learnops.revoked_temporary = %L',
+                       current_database(), 'on');
+    END IF;
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END
+$$;
+
 COMMIT;
