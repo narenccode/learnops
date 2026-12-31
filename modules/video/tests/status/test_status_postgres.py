@@ -362,3 +362,16 @@ def test_an_older_save_arriving_late_cannot_move_the_position_back(db: Any) -> N
     assert newer == Progress(segments=[(0, 20)], position_s=300, mode="side")
     # A save without an order, from a page that sends none, still overwrites, as before.
     assert store.save(MENTOR, lesson, Progress(position_s=5)).position_s == 5  # type: ignore[union-attr]
+
+
+def test_two_saves_with_the_same_order_leave_the_stored_position_alone(db: Any) -> None:
+    """Two tabs can make the same order; neither can be told to be the newer, so the stored one stays."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    store.save(MENTOR, lesson, Progress(position_s=10, mode="pip", order=500))
+    tied = store.save(
+        MENTOR, lesson, Progress(segments=[(1, 2)], position_s=99, order=500)
+    )
+    assert tied == Progress(segments=[(1, 2)], position_s=10, mode="pip")

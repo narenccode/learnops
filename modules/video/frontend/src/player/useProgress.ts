@@ -30,7 +30,10 @@ export function useProgress(
   useEffect(() => {
     goTo.current = resume;
   });
-  const on = useRef(false);
+  // Whether progress is kept: not known until the first read is answered, then on or off (404).
+  const kept = useRef<"unknown" | "on" | "off">("unknown");
+  // A save asked for before that: sent when the answer says progress is on, dropped when off.
+  const waitingForRead = useRef(false);
   const [ended, setEnded] = useState(false);
   const unsent = useRef<Range[]>([]);
   const position = useRef(0);
@@ -44,6 +47,11 @@ export function useProgress(
   // highest, so a save arriving late cannot move it back, also when the one sent as the tab is
   // left overlaps an earlier one.
   const last = useRef(0);
+  // A number below 1000 that differs between tabs, so two of them seldom make the same order.
+  const salt = useRef(0);
+  useEffect(() => {
+    salt.current = Math.floor(Math.random() * 1000);
+  }, []);
   // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
   const previous = useRef(0);
   const layout = useRef(mode);
@@ -51,26 +59,16 @@ export function useProgress(
     layout.current = mode;
   });
 
-  useEffect(() => {
-    let live = true;
-    getJson<{ position_s?: number }>(`lessons/${id}/progress`)
-      .then((found) => {
-        if (!live) return;
-        on.current = true;
-        const at = found.position_s ?? 0;
-        sentPosition.current = at;
-        if (at > 0 && at < duration - END_S) goTo.current(at);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [id, duration]);
-
   const save = useCallback(
     function save(leaving = false): void {
-      if (!on.current) return;
+      if (kept.current === "off") return;
       if (unsent.current.length === 0 && position.current === sentPosition.current) return;
+      // The first read is not answered yet: wait for it, but a page being left cannot, so it
+      // sends at once and the server refuses it when progress is off.
+      if (kept.current === "unknown" && !leaving) {
+        waitingForRead.current = true;
+        return;
+      }
       // A page being left cannot wait for the answer; the one before it was sent earlier.
       if (inFlight.current && !leaving) {
         again.current = true;
@@ -78,7 +76,7 @@ export function useProgress(
       }
       const segments = unsent.current;
       unsent.current = [];
-      last.current = Math.max(last.current + 1, Date.now() * 1000);
+      last.current = Math.max(last.current + 1, Date.now() * 1000 + salt.current);
       const body = {
         segments,
         position_s: position.current,
@@ -106,6 +104,35 @@ export function useProgress(
     },
     [id],
   );
+
+  useEffect(() => {
+    let live = true;
+    getJson<{ position_s?: number }>(`lessons/${id}/progress`)
+      .then((found) => {
+        if (!live) return;
+        kept.current = "on";
+        const at = found.position_s ?? 0;
+        sentPosition.current = at;
+        if (at > 0 && at < duration - END_S) goTo.current(at);
+        if (waitingForRead.current) {
+          waitingForRead.current = false;
+          save();
+        }
+      })
+      .catch((error: unknown) => {
+        if (!live) return;
+        // Only a 404 means "switched off"; another failure may pass, and a save is tried then.
+        const off = error instanceof ApiError && error.status === 404;
+        kept.current = off ? "off" : "on";
+        if (waitingForRead.current) {
+          waitingForRead.current = false;
+          if (!off) save();
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, duration, save]);
 
   useEffect(() => {
     if (!playing) return;

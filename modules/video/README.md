@@ -440,7 +440,9 @@ the person stopped. What is not yet saved is sent when the tab is closed, though
 session has ended the page says to open the lecture again from Moodle, and keeps the place in the browser for that person only (issuer and subject, so two people on one browser never
 resume at each other's place). Each save carries an `order`, higher than the one before. One is on its way at a time, except the one sent as the
 tab is left, which cannot wait; so the server keeps the position and layout of the save with the highest `order`, and
-a save arriving late only adds its ranges (a save with no `order` still overwrites). Leaving the tab saves also a seek
+a save arriving late, or with the same `order` from another tab, only adds its ranges (a save with no `order` still
+overwrites). What is done before the first read is answered is kept and sent when the answer says progress is on;
+a page being left sends at once. Leaving the tab saves also a seek
 made while paused. Learners cannot use it.
 Migration `0008` adds the tables and `0009` the `order` column (undo: its `.down.sql`).
 

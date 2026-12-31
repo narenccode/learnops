@@ -52,8 +52,8 @@ class Progress(BaseModel):
     segments: list[Range] = Field(default_factory=list, max_length=MAX_RANGES)
     position_s: float = Field(default=0, ge=0, le=MAX_SECONDS)
     mode: Literal["dual", "side", "pip", "pipSwapped", "camera", "slides"] | None = None
-    # The page's own count of its saves, higher for a later one. A save with a lower order than the
-    # stored one is a late arrival and leaves the position and layout alone. Not sent back.
+    # The page's own count of its saves, higher for a later one. A save with an order not higher than
+    # the stored one is a late arrival and leaves the position and layout alone. Not sent back.
     order: int | None = Field(
         default=None, ge=0, le=MAX_ORDER, strict=True, exclude=True
     )
@@ -121,10 +121,11 @@ class PostgresProgress:
                 key,
             ).fetchone()
             held_order = held[0] if held else None
+            # An equal order (two tabs) cannot be told apart, so the stored position stays.
             late = (
                 sent.order is not None
                 and held_order is not None
-                and sent.order < held_order
+                and sent.order <= held_order
             )
             union = merge(stored.segments, sent.segments)
             if len(union) > MAX_RANGES:

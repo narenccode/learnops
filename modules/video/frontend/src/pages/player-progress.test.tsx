@@ -10,6 +10,9 @@ let stored: { status: number; position_s: number };
 let sent: { segments: number[][]; position_s: number; mode: string | null }[];
 // The order each save carried, apart from the rest so the other tests need not name it.
 let orders: number[];
+// A test can keep the first read back too.
+let readHold: ((answer: () => void) => void) | null;
+let readWaiting: (() => void)[];
 let refuse: boolean;
 let ended: boolean;
 let who: { iss: string; sub: string };
@@ -27,6 +30,8 @@ beforeEach(() => {
   hold = null;
   waiting = [];
   orders = [];
+  readHold = null;
+  readWaiting = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -42,8 +47,13 @@ beforeEach(() => {
           launch: { role: "mentor", context: { id: "42" }, ...who },
         });
       if (path.endsWith("/progress")) {
-        if (init?.method !== "PUT")
-          return reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
+        if (init?.method !== "PUT") {
+          const answer = () =>
+            reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
+          return readHold
+            ? new Promise((resolve) => readHold?.(() => resolve(answer())))
+            : answer();
+        }
         if (refuse) return reply({}, 503);
         if (ended) return reply({ error: "session_ended", message: "Session ended." }, 401);
         const { order, ...rest } = JSON.parse(String(init.body)) as (typeof sent)[number] & {
@@ -289,4 +299,45 @@ test("every save carries a higher order than the one before, also the one sent a
   waiting.splice(0).forEach((answer) => answer());
   await wait(0);
   expect(sent).toHaveLength(2);
+});
+
+test("what is done before the first read is answered is kept and sent once it is", async () => {
+  readHold = (answer) => readWaiting.push(answer);
+  stored.position_s = 250; // an earlier visit; the person began from the start anyway
+  await open();
+  play();
+  at(1);
+  at(2);
+  pause();
+  await wait(0);
+  expect(sent).toHaveLength(0);
+  readWaiting.shift()?.();
+  await wait(0);
+  expect(sent).toEqual([{ segments: [[0, 2]], position_s: 2, mode: null }]);
+  expect(video().currentTime).toBe(2); // no jump to the earlier place after starting
+});
+
+test("leaving before the first read is answered still sends what was watched", async () => {
+  readHold = (answer) => readWaiting.push(answer);
+  await open();
+  play();
+  at(1);
+  at(2);
+  fireEvent(window, new Event("pagehide"));
+  await wait(0);
+  expect(sent).toEqual([{ segments: [[0, 2]], position_s: 2, mode: null }]);
+});
+
+test("when progress turns out to be off, what was kept before the answer is dropped", async () => {
+  readHold = (answer) => readWaiting.push(answer);
+  stored.status = 404;
+  await open();
+  play();
+  at(1);
+  at(2);
+  pause();
+  await wait(0);
+  readWaiting.shift()?.();
+  await wait(15_000);
+  expect(sent).toHaveLength(0);
 });

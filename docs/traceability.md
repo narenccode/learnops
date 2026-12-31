@@ -4933,6 +4933,8 @@ none yet. Bloom level: Apply.
 | A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
 | One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
 | Every save carries a higher order, also the one sent as the tab is left; the server keeps the newest position | FR-X-13 | `every save carries a higher order than the one before…`, `test_an_older_save_arriving_late_cannot_move_the_position_back` (database), `test_a_save_may_carry_an_order…` |
+| What is done before the first read is answered is kept and sent, or dropped when progress is off; leaving sends at once | FR-X-13 | `what is done before the first read is answered…`, `leaving before the first read…`, `when progress turns out to be off…` |
+| Two saves with the same order leave the stored position alone | FR-X-13 | `test_two_saves_with_the_same_order_leave_the_stored_position_alone` (database) |
 | Leaving the tab after a seek made while paused saves the position | FR-X-13 | `leaving the tab after a seek made while paused still saves the position` |
 | The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
 
