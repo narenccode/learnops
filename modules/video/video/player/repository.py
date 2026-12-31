@@ -20,6 +20,12 @@ class PlayerRow:
 class PlayerRepository(Protocol):
     def find(self, who: Principal, lesson_id: str) -> PlayerRow | None: ...
 
+    def questions(
+        self, who: Principal, lesson_id: str, ref: str
+    ) -> list[dict[str, Any]] | None:
+        """The approved checkpoint questions of one cue; None when there are none. The caller has
+        already checked that the lesson belongs to the person's course."""
+
 
 class PostgresPlayer:
     """`connect` opens an autocommit connection; one is used per call."""
@@ -37,3 +43,16 @@ class PostgresPlayer:
         if row is None:
             return None
         return PlayerRow(f"courses/{row[0]}/{row[1]}", row[2], row[3])
+
+    def questions(
+        self, who: Principal, lesson_id: str, ref: str
+    ) -> list[dict[str, Any]] | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT c.questions FROM video.checkpoint c "
+                "JOIN video.lesson l ON l.id = c.lesson_id "
+                "WHERE l.iss = %s AND l.lti_context_id = %s AND l.id = %s "
+                "AND c.idnumber = %s AND c.state = 'approved'",
+                (who.iss, who.context_id, lesson_id, ref),
+            ).fetchone()
+        return None if row is None or not row[0] else list(row[0])

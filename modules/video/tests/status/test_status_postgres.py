@@ -2,13 +2,22 @@
 
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from gateway_session import Principal
+from video.player.placement import PostgresPlacements
+from video.player.progress import (
+    MAX_RANGES,
+    PostgresProgress,
+    Progress,
+    TooManyRanges,
+)
 from video.player.repository import PostgresPlayer
+from video.progress.cli import PostgresRepository as ProgressRows
 from video.status.repository import PostgresLessons
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -263,3 +272,68 @@ def test_the_player_reads_only_the_sessions_course_and_no_removed_lesson(
     assert player.find(OTHER, lesson) is None
     db.execute("UPDATE video.lesson SET removed_at = now()")
     assert player.find(MENTOR, lesson) is None
+
+
+def test_a_placement_keeps_one_lesson_of_its_own_course(db: Any) -> None:
+    """FR-X-01, SEC-02."""
+    import psycopg
+
+    placements = PostgresPlacements(lambda: psycopg.connect(URL, autocommit=True))
+    mentor = replace(MENTOR, resource_link_id="link-1")
+    lesson = failed_lesson(db)
+    assert placements.get(mentor) is None
+    # Only a ready lesson can be saved, however the request is made.
+    for state in ("uploading", "queued", "processing", "failed"):
+        db.execute("UPDATE video.lesson SET state = %s", (state,))
+        assert not placements.set(mentor, lesson)
+    assert placements.get(mentor) is None
+    db.execute("UPDATE video.lesson SET state = 'ready'")
+    assert not placements.set(replace(OTHER, resource_link_id="link-1"), lesson)
+    assert placements.set(mentor, lesson) and placements.set(mentor, lesson)
+    assert placements.get(mentor) == lesson
+    assert placements.get(replace(mentor, resource_link_id="link-2")) is None
+    db.execute("UPDATE video.lesson SET removed_at = now()")
+    assert placements.get(mentor) is None
+    assert not placements.set(mentor, lesson)
+
+
+def test_progress_is_each_persons_own_and_can_be_removed(db: Any) -> None:
+    """FR-X-13, SEC-02."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    assert store.read(OTHER, lesson) is None
+    assert store.save(OTHER, lesson, Progress()) is None
+    assert store.read(MENTOR, lesson) == Progress()
+    store.save(MENTOR, lesson, Progress(segments=[(0, 10)], mode="pip"))
+    saved = store.save(MENTOR, lesson, Progress(segments=[(5, 20)], position_s=20))
+    assert saved == Progress(segments=[(0, 20)], position_s=20, mode="pip")
+    assert store.read(MENTOR, lesson) == saved
+    rows = ProgressRows(db)
+    assert rows.find(None, "nobody", MENTOR.iss).watched == 0
+    assert rows.find("courses/intro/01-basics/01-welcome", None, None).watched == 1
+    # The same sub at another platform is another person, and stays.
+    elsewhere = "https://other-moodle.invalid"
+    db.execute(
+        "INSERT INTO video.watch (lesson, iss, sub) VALUES (%s, %s, %s)",
+        (lesson, elsewhere, MENTOR.sub),
+    )
+    assert rows.remove(None, MENTOR.sub, MENTOR.iss).watched == 1
+    assert store.read(MENTOR, lesson) == Progress()
+    assert rows.find(None, MENTOR.sub, elsewhere).watched == 1
+
+
+def test_a_save_that_would_not_fit_changes_nothing(db: Any) -> None:
+    """FR-X-13: watched history is never cut off silently."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    full = Progress(segments=[(i * 2, i * 2 + 1) for i in range(MAX_RANGES)])
+    store.save(MENTOR, lesson, full)
+    with pytest.raises(TooManyRanges):
+        store.save(MENTOR, lesson, Progress(segments=[(9000, 9001)], position_s=9001))
+    assert store.read(MENTOR, lesson) == full
+    # A range that only joins stored ones still fits.
+    assert store.save(MENTOR, lesson, Progress(segments=[(1, 2)])) is not None

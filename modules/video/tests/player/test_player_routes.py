@@ -1,6 +1,8 @@
 """FR-X-02: who may read a lesson for the player, and when. Fake gateway and repository."""
 
+import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -140,3 +142,41 @@ def test_with_the_feature_off_the_route_does_not_exist(
     assert "/lessons/{lesson_id}/player" not in [
         getattr(route, "path", "") for route in app.routes
     ]
+
+
+def transcript(api: TestClient, lesson_id: str = LESSON_ID) -> Any:
+    return api.get(f"/lessons/{lesson_id}/player/transcript")
+
+
+# The contract's own example, so that the test follows B5.4.
+EXAMPLE = Path(__file__).resolve().parents[4] / "contracts/examples"
+SEGMENTS = json.loads(
+    (EXAMPLE / "model-interface.v1.transcript.json").read_text(encoding="utf-8")
+)
+
+
+def test_the_transcript_is_served_without_word_times(make_lesson: Make) -> None:
+    store = make_lesson(files={"transcript.en.json": json.dumps(SEGMENTS)})
+    answer = transcript(client(store))
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+    wanted = [
+        {key: s[key] for key in ("start", "end", "text")} for s in SEGMENTS["segments"]
+    ]
+    assert wanted and answer.json() == {"segments": wanted}
+
+
+@pytest.mark.parametrize("content", [None, "not json", '{"segments": "no"}'])
+def test_a_missing_or_bad_transcript_is_not_found(
+    make_lesson: Make, content: str | None
+) -> None:
+    store = make_lesson(files={"transcript.en.json": content})
+    answer = transcript(client(store))
+    assert (answer.status_code, answer.json()["error"]) == (404, "no_transcript")
+
+
+def test_the_transcript_is_refused_like_the_lesson(make_lesson: Make) -> None:
+    store = make_lesson(files={"transcript.en.json": json.dumps(SEGMENTS)})
+    assert transcript(client(store, cookie=False)).status_code == 401
+    learner = client(store, sessions=Sessions("learner"))
+    assert transcript(learner).status_code == 403
+    assert transcript(client(store), "nope").status_code == 404

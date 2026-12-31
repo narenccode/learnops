@@ -109,6 +109,16 @@ def _timezone(env: Mapping[str, str], name: str, default: str) -> str:
     return raw
 
 
+def _flag(env: Mapping[str, str], name: str) -> bool:
+    """`true` or `false` (any case); empty or missing is false. Anything else stops the service."""
+    raw = env.get(name, "").strip()
+    if not raw or raw.lower() == "false":
+        return False
+    if raw.lower() == "true":
+        return True
+    raise ConfigError(messages.CONFIG_BAD_FLAG.format(name=name, value=raw))
+
+
 def split_idnumbers(raw: str) -> tuple[str, ...]:
     """The idnumbers of a comma-separated list: spaces and empty parts dropped, the order kept."""
     return tuple(part.strip() for part in raw.split(",") if part.strip())
@@ -218,6 +228,9 @@ class Settings:
     protected_idnumbers: tuple[str, ...] = ()
     # The section number the template keeps for its protected items (PRD B1.4); no default.
     protected_section: int | None = None
+    # FR-S-12 (Release 5, design 15.5): off unless a site turns practice on. While it is off an `h5p`
+    # entry in a package is refused by name, as in Release 2.
+    practice_enabled: bool = False
 
     def validation_config(self) -> ValidationConfig:
         """The B1 checks as this site sets them."""
@@ -282,6 +295,7 @@ class Settings:
             ),
             protected_idnumbers=_protected_idnumbers(env, "STUDIO_PROTECTED_IDNUMBERS"),
             protected_section=_protected_section(env, "STUDIO_PROTECTED_SECTION"),
+            practice_enabled=_flag(env, "STUDIO_PRACTICE_ENABLED"),
         )
 
 

@@ -680,7 +680,8 @@ One reversible migration (OPS-07), table `studio.practice_draft` (**Proposal**):
 | Column | Meaning |
 |---|---|
 | `id`, `package_id`, `package_version_id` | The draft belongs to a package and records the version it was drafted from |
-| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching_scenario` |
+| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching` (the names of the tasks in 15.3) |
+| `max_items` | The most items the request asked for (1 to 10; a scenario needs 3 at least); the answer is checked against it |
 | `card` | The set's review cards as JSON: a list of items, each with its own id and keep state (validated against the task's output schema on write) |
 | `state` | The set's state: `queued` \| `drafting` \| `ready` \| `kept` \| `dropped` \| `approved` \| `failed`; `kept` means at least one item is kept (the choice per item is inside `card`); a set with no kept item is not packed |
 | `prompt_version`, `provider`, `model` | From the model call's metadata (B5), for the comparison with B8.6 |
@@ -722,8 +723,11 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
   content types need; each writer gets the same lab check before it is used.
 - **The `.mbz`.** The build writes an `h5pactivity` with no grade item and the right completion setting; reverse
   import reads it back instead of listing it as skipped. A package with an `h5p` entry stops failing the build with
-  "not supported until Release 5" (§12 item 28). **Not verified:** the exact backup structure Moodle 5.3 expects for
-  `h5pactivity`; a lab restore of a hand-made sample comes first, as for the first `.mbz` writer (decision 0017).
+  "not supported until Release 5" (§12 item 28) when `STUDIO_PRACTICE_ENABLED` is on. **Built in slice 6a (the writer,
+  following a test-data backup of an H5P activity from the lab) and slice 6b (reverse import: the activity comes back as an
+  `h5p` entry with its file, whatever the switch says).** **Not verified:** that
+  Moodle 5.3 restores a file written this way (in particular the empty folder entry, and `userid` and `author` left
+  empty); a lab restore of a built `.mbz` comes first, as for the first `.mbz` writer (decision 0017).
 - **The preview.** PRD FR-S-12 asks for an open-source H5P player. A player needs the content-type libraries, which
   the `.h5p` file does not carry, so Studio would have to ship its own copy of them. **Not verified:** the licence of
   each (C-11 forbids GPL and AGPL; some H5P parts have used GPL). **Proposal:** the first slice previews the review

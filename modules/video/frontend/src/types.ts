@@ -81,4 +81,51 @@ export interface PlayerData {
   approved: boolean;
   poster: string | null;
   tracks: PlayerTrack[];
+  urls_expire_at?: string | null;
+  cues?: PlayerCue[];
+  chapters?: PlayerChapter[];
+  slides?: PlayerSlide[];
+  captions?: PlayerCaption[];
 }
+
+export interface PlayerChapter {
+  start: number;
+  end: number;
+  title: string;
+}
+
+export interface PlayerSlide {
+  t: number;
+  url: string;
+  text: string | null;
+}
+
+export interface PlayerCaption {
+  lang: string;
+  url: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface PlayerCue {
+  t: number;
+  type: string;
+  ref: string;
+  label: string;
+  required: boolean;
+  url?: string | null;
+}
+
+export interface QuizQuestion {
+  question: string;
+  correct_answer: string;
+  distractors: string[];
+  explanation: string;
+}
+
+export type CueActivity =
+  { kind: "quiz"; questions: QuizQuestion[] } | { kind: "moodle"; url: string };
