@@ -438,10 +438,11 @@ With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /l
 signed-in person's watched time ranges. The player page saves them every 15 seconds and on pause, and starts where
 the person stopped. What is not yet saved is sent when the tab is closed, though a browser may still drop it. If the
 session has ended the page says to open the lecture again from Moodle, and keeps the place in the browser for that person only (issuer and subject, so two people on one browser never
-resume at each other's place). Each save carries an `order`, higher than the one before. One is on its way at a time, except the one sent as the
-tab is left, which cannot wait; so the server keeps the position and layout of the save with the highest `order`, and
-a save arriving late, or with the same `order` from another tab, only adds its ranges (a save with no `order` still
-overwrites). What is done before the first read is answered is kept and sent when the answer says progress is on;
+resume at each other's place). Each save carries an `order`, higher than the one before:
+the tabs of one browser share the count, and it starts from the stored one, so a device with a slow clock is not
+ignored. One save is on its way at a time, except the one sent as the tab is left, which cannot wait and also sends
+again what an unanswered save carried. The server keeps the position and layout of the save with the highest `order`;
+a save arriving late only adds its ranges (a save with no `order` still overwrites). What is done before the first read is answered is kept and sent when the answer says progress is on;
 a page being left sends at once. Leaving the tab saves also a seek
 made while paused. Learners cannot use it.
 Migration `0008` adds the tables and `0009` the `order` column (undo: its `.down.sql`).

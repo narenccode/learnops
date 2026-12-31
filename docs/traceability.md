@@ -4917,6 +4917,15 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 | Nothing is sent when progress is switched off | FR-X-13, C-09 | `when progress is switched off, nothing is sent` |
 | What is not yet saved is sent as the tab is left | FR-X-13 | `leaving the tab saves what is not yet saved, in a request that outlives the page` |
 | An ended session shows what to do and keeps the place in the browser (design 10) | FR-X-13, UI-05 | `when the session ends the page says what to do and keeps the place` |
+| A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
+| One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
+| Every save carries a higher order, also the one sent as the tab is left; the server keeps the newest position | FR-X-13 | `every save carries a higher order than the one before…`, `test_an_older_save_arriving_late_cannot_move_the_position_back` (database), `test_a_save_may_carry_an_order…` |
+| What is done before the first read is answered is kept and sent, or dropped when progress is off; leaving sends at once | FR-X-13 | `what is done before the first read is answered…`, `leaving before the first read…`, `when progress turns out to be off…` |
+| Two saves with the same order leave the stored position alone | FR-X-13 | `test_two_saves_with_the_same_order_leave_the_stored_position_alone` (database) |
+| Leaving the tab after a seek made while paused saves the position | FR-X-13 | `leaving the tab after a seek made while paused still saves the position` |
+| The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
+| A later save in another tab has a higher order, and saves go on from the stored one | FR-X-13 | `a later save in another tab has a higher order…`, `saves go on from the stored order…`, `test_the_stored_order_is_read_back…` |
+| Closing the tab while a save is unanswered sends what it carried again | FR-X-13 | `closing the tab while a save is unanswered sends what that save carried again` |
 
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 
@@ -4930,13 +4939,6 @@ none yet. Bloom level: Apply.
 | The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
 | Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
-| A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
-| One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
-| Every save carries a higher order, also the one sent as the tab is left; the server keeps the newest position | FR-X-13 | `every save carries a higher order than the one before…`, `test_an_older_save_arriving_late_cannot_move_the_position_back` (database), `test_a_save_may_carry_an_order…` |
-| What is done before the first read is answered is kept and sent, or dropped when progress is off; leaving sends at once | FR-X-13 | `what is done before the first read is answered…`, `leaving before the first read…`, `when progress turns out to be off…` |
-| Two saves with the same order leave the stored position alone | FR-X-13 | `test_two_saves_with_the_same_order_leave_the_stored_position_alone` (database) |
-| Leaving the tab after a seek made while paused saves the position | FR-X-13 | `leaving the tab after a seek made while paused still saves the position` |
-| The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
 
 
 ## Grading: cut output is marked, and a full work volume is `disk_limit` (FR-G-02 in part, SEC-04; design 9.2.3, T47, T50)

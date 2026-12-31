@@ -10,6 +10,7 @@ let stored: { status: number; position_s: number };
 let sent: { segments: number[][]; position_s: number; mode: string | null }[];
 // The order each save carried, apart from the rest so the other tests need not name it.
 let orders: number[];
+let storedOrder: number | undefined;
 // A test can keep the first read back too.
 let readHold: ((answer: () => void) => void) | null;
 let readWaiting: (() => void)[];
@@ -30,6 +31,7 @@ beforeEach(() => {
   hold = null;
   waiting = [];
   orders = [];
+  storedOrder = undefined;
   readHold = null;
   readWaiting = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -49,7 +51,10 @@ beforeEach(() => {
       if (path.endsWith("/progress")) {
         if (init?.method !== "PUT") {
           const answer = () =>
-            reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
+            reply(
+              { segments: [], position_s: stored.position_s, mode: null, order: storedOrder },
+              stored.status,
+            );
           return readHold
             ? new Promise((resolve) => readHold?.(() => resolve(answer())))
             : answer();
@@ -340,4 +345,47 @@ test("when progress turns out to be off, what was kept before the answer is drop
   readWaiting.shift()?.();
   await wait(15_000);
   expect(sent).toHaveLength(0);
+});
+
+test("a later save in another tab has a higher order, even in the same millisecond", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+  const random = vi.spyOn(Math, "random");
+  for (const value of [0.999, 0]) {
+    random.mockReturnValue(value); // a later tab must not depend on luck
+    forgetToken();
+    await open();
+    play();
+    at(1);
+    pause();
+    await wait(0);
+    cleanup(); // the next round is another tab of the same browser
+  }
+  expect(orders).toHaveLength(2);
+  expect(orders[1]).toBeGreaterThan(orders[0] as number);
+});
+
+test("saves go on from the stored order, so a device with a slow clock is not ignored", async () => {
+  storedOrder = 8_000_000_000_000_000;
+  await open();
+  play();
+  at(1);
+  pause();
+  await wait(0);
+  expect(orders[0]).toBeGreaterThan(8_000_000_000_000_000);
+});
+
+test("closing the tab while a save is unanswered sends what that save carried again", async () => {
+  hold = (answer) => waiting.push(answer);
+  await open();
+  play();
+  at(1);
+  at(2);
+  await wait(15_000);
+  expect(sent).toHaveLength(1);
+  fireEvent(window, new Event("pagehide"));
+  await wait(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual({ segments: [[0, 2]], position_s: 2, mode: null });
+  const puts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
+  expect(puts[1]?.[1]?.keepalive).toBe(true);
 });

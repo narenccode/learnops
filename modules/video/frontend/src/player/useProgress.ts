@@ -12,6 +12,26 @@ const END_S = 5;
 
 type Range = [number, number];
 
+// Shared by the tabs of this browser, so a later save in any of them has a higher number. Only a number.
+const ORDER_KEY = "learnops-video.order";
+
+/** Higher than `floor`, than what any tab here has used, and than the time of an earlier save. */
+function nextOrder(floor: number): number {
+  let shared = 0;
+  try {
+    shared = Number(window.localStorage.getItem(ORDER_KEY)) || 0;
+  } catch {
+    // storage switched off: the clock and this tab's own count still apply
+  }
+  const next = Math.max(floor + 1, shared + 1, Date.now() * 1000);
+  try {
+    window.localStorage.setItem(ORDER_KEY, String(next));
+  } catch {
+    // as above
+  }
+  return next;
+}
+
 function add(ranges: Range[], [start, end]: Range): void {
   const last = ranges[ranges.length - 1];
   if (last && last[1] === start) last[1] = end;
@@ -43,15 +63,12 @@ export function useProgress(
   // way could arrive in the wrong order. A save asked for meanwhile goes out when the answer is in.
   const inFlight = useRef(false);
   const again = useRef(false);
-  // Each save carries a higher number than the one before. The server keeps the position of the
-  // highest, so a save arriving late cannot move it back, also when the one sent as the tab is
-  // left overlaps an earlier one.
+  // Each save carries a higher number than the one before (see `nextOrder`). The server keeps the
+  // position of the highest, so a save arriving late cannot move it back, also when the one sent as
+  // the tab is left overlaps an earlier one. It starts from the stored number, for a slow clock.
   const last = useRef(0);
-  // A number below 1000 that differs between tabs, so two of them seldom make the same order.
-  const salt = useRef(0);
-  useEffect(() => {
-    salt.current = Math.floor(Math.random() * 1000);
-  }, []);
+  // What the unanswered save carried: a tab closing then sends it again, or it could be lost.
+  const pending = useRef<Range[]>([]);
   // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
   const previous = useRef(0);
   const layout = useRef(mode);
@@ -62,7 +79,9 @@ export function useProgress(
   const save = useCallback(
     function save(leaving = false): void {
       if (kept.current === "off") return;
-      if (unsent.current.length === 0 && position.current === sentPosition.current) return;
+      const unanswered = leaving && inFlight.current;
+      const clean = unsent.current.length === 0 && position.current === sentPosition.current;
+      if (clean && !unanswered) return;
       // The first read is not answered yet: wait for it, but a page being left cannot, so it
       // sends at once and the server refuses it when progress is off.
       if (kept.current === "unknown" && !leaving) {
@@ -74,9 +93,11 @@ export function useProgress(
         again.current = true;
         return;
       }
-      const segments = unsent.current;
+      // Sent twice does no harm: the server joins the ranges.
+      const segments = unanswered ? [...pending.current, ...unsent.current] : unsent.current;
       unsent.current = [];
-      last.current = Math.max(last.current + 1, Date.now() * 1000 + salt.current);
+      pending.current = segments;
+      last.current = nextOrder(last.current);
       const body = {
         segments,
         position_s: position.current,
@@ -107,10 +128,11 @@ export function useProgress(
 
   useEffect(() => {
     let live = true;
-    getJson<{ position_s?: number }>(`lessons/${id}/progress`)
+    getJson<{ position_s?: number; order?: number }>(`lessons/${id}/progress`)
       .then((found) => {
         if (!live) return;
         kept.current = "on";
+        last.current = Math.max(last.current, found.order ?? 0);
         const at = found.position_s ?? 0;
         sentPosition.current = at;
         if (at > 0 && at < duration - END_S) goTo.current(at);

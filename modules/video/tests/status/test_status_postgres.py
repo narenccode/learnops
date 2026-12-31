@@ -357,7 +357,11 @@ def test_an_older_save_arriving_late_cannot_move_the_position_back(db: Any) -> N
     )
     # The ranges are still joined, the position and layout stay those of the newer save.
     assert late == Progress(segments=[(0, 20)], position_s=10, mode="pip")
-    assert store.read(MENTOR, lesson) == late
+    kept = store.read(MENTOR, lesson)
+    assert (
+        kept is not None and kept.order == 200
+    )  # read back, so the page can count on from it
+    assert kept.model_dump() == late.model_dump()  # type: ignore[union-attr]
     newer = store.save(MENTOR, lesson, Progress(position_s=300, mode="side", order=300))
     assert newer == Progress(segments=[(0, 20)], position_s=300, mode="side")
     # A save without an order, from a page that sends none, still overwrites, as before.

@@ -134,3 +134,10 @@ def test_an_order_that_is_not_a_whole_number_in_range_is_refused(order: Any) -> 
 
 def post_put(body: Any, store: Store) -> Any:
     return put(client(store), body)
+
+
+def test_the_stored_order_is_read_back_so_the_page_can_count_on_from_it() -> None:
+    store = Store()
+    store.saved.append(("7", Progress(position_s=3, order=42)))
+    answer = client(store).get(f"/lessons/{LESSON}/progress")
+    assert answer.json()["order"] == 42

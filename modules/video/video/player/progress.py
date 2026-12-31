@@ -90,13 +90,13 @@ class PostgresProgress:
 
     def _row(self, db: Any, who: Principal, lesson_id: str, lock: str = "") -> Progress:
         row = db.execute(
-            "SELECT segments, position_s, mode FROM video.watch "  # noqa: S608
+            "SELECT segments, position_s, mode, position_order FROM video.watch "  # noqa: S608
             f"WHERE lesson = %s AND iss = %s AND sub = %s {lock}",
             (lesson_id, who.iss, who.sub),
         ).fetchone()
         if row is None:
             return Progress()
-        return Progress(segments=row[0], position_s=row[1], mode=row[2])
+        return Progress(segments=row[0], position_s=row[1], mode=row[2], order=row[3])
 
     def read(self, who: Principal, lesson_id: str) -> Progress | None:
         with self._connect() as db:
@@ -116,11 +116,7 @@ class PostgresProgress:
             )
             # Locked, so that two tabs saving at once do not lose each other's ranges.
             stored = self._row(db, who, lesson_id, "FOR UPDATE")
-            held = db.execute(
-                "SELECT position_order FROM video.watch WHERE lesson = %s AND iss = %s AND sub = %s",
-                key,
-            ).fetchone()
-            held_order = held[0] if held else None
+            held_order = stored.order
             # An equal order (two tabs) cannot be told apart, so the stored position stays.
             late = (
                 sent.order is not None
@@ -185,7 +181,13 @@ def add_progress_routes(
     def read(lesson_id: str, who: Principal = Depends(principal)) -> Any:
         if who.role not in ROLES:
             return _answer(403, "not_allowed", messages.NOT_ALLOWED)
-        return answer(parts.store.read(who, lesson_id) if known(lesson_id) else None)
+        found = parts.store.read(who, lesson_id) if known(lesson_id) else None
+        if found is None or found.order is None:
+            return answer(found)
+        # The page counts on from the stored order, so a device with a slow clock is not ignored.
+        return JSONResponse(
+            {**found.model_dump(mode="json"), "order": found.order}, headers=NO_STORE
+        )
 
     @router.put("/lessons/{lesson_id}/progress")
     async def save(
