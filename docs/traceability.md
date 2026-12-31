@@ -4017,8 +4017,9 @@ and the redirect worked with the nginx line removed. The lab's Grading project s
 ## FR-G-02 (part): sandbox clone helper (design 9.2.2 step 3, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_clone_helper.py` (fictional repositories served on 127.0.0.1).
-**FR-G-02 is not complete:** no image, worker or checks. Lab checks still to do: redirect
-and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
+**FR-G-02 is not complete.** The image, the worker and the checks came in later parts. Redirect and filter
+behaviour against the pinned Dulwich inside the image (design 9.2.2) was tried on the sandbox VM on 30 December
+2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8221135212): T44 passed, T48 partly).
 
 | Requirement | Tests |
 |---|---|
@@ -4167,8 +4168,9 @@ design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
 ## FR-G-02 (part): sandbox database functions, claim and extend (design 9.2.6, row 18)
 
 Tests in `modules/grading/tests/test_grading_sandbox_claim_postgres.py` (PostgreSQL 16, CI's `database`
-job). **FR-G-02 is not complete** and T54 is only partly covered: no submit function, worker or network
-route yet, and the independent review (Q30, Q64) has not happened.
+job). **FR-G-02 is not complete.** The submit function, the worker and the network route came in later parts.
+T54 passed on the lab on 30 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8246730736));
+part two of the independent review (Q30, Q64) is not finished.
 
 | Requirement | Tests |
 |---|---|
@@ -4212,7 +4214,8 @@ session with mentors; the review view's own timing (it records no "opened" event
 ## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
 
 Tests in `modules/grading/tests/test_grading_sandbox_submit_postgres.py` (PostgreSQL 16). **FR-G-02 is not
-complete** and T54 is only partly covered: no worker, network route or draft queuing yet.
+complete.** The worker, the network route and draft queuing came in later parts, and T54 passed on the lab on
+30 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8246730736)).
 
 | Requirement | Tests |
 |---|---|
