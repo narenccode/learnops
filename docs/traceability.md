@@ -4926,3 +4926,16 @@ uses the fake model.
 | The worker polls the practice queue after the other three | OPS-10 | `test_practice_worker.py` |
 | The worker's account has only the grants the README lists, and every listed grant is needed (each is taken away in turn and the flow then fails) | SEC-09 | `test_practice_grants_sql.py` |
 | Compose passes the retention setting to both services and the model settings to the worker only, all empty or defaulted | OPS-01 | `test_studio_compose.py`: `test_the_practice_retention_reaches_both_services_with_its_default`, `test_only_the_worker_gets_the_model_settings_and_none_has_a_value_written_in` |
+
+## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
+screen reader, so neither requirement is met. Demo step:
+none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each shown pane can be put on full screen; a cue leaves it | FR-X-10 | same file; `a cue leaves full screen, so that its pane can be seen` |
+| The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
+| Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
+| The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
