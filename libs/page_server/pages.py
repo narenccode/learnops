@@ -53,7 +53,12 @@ def frame_ancestors(sites: str) -> str:
     return " ".join(["'self'", *allowed])
 
 
-def content_security_policy(*, media_base_url: str = "", frame_sites: str = "") -> str:
+def content_security_policy(
+    *, media_base_url: str = "", frame_sites: str = "", framed_hosts: str = ""
+) -> str:
+    """`framed_hosts`: host names, separated by spaces, that a page may show in a frame. Without any,
+    there is no `frame-src` and `default-src` applies."""
+    framed = [o for h in framed_hosts.split() if (o := https_origin(f"https://{h}"))]
     media = https_origin(media_base_url)
     media_source = f" {media}" if media else ""
     return "; ".join(
@@ -64,6 +69,7 @@ def content_security_policy(*, media_base_url: str = "", frame_sites: str = "") 
             f"img-src 'self'{media_source}",
             f"media-src 'self'{media_source}",
             "connect-src 'self'",
+            *([f"frame-src {' '.join(framed)}"] if framed else []),
             "object-src 'none'",
             "base-uri 'none'",
             "form-action 'self'",

@@ -6,6 +6,7 @@ The element names and their order come from a real Moodle 5.3 backup. Moodle rea
 
 from __future__ import annotations
 
+import hashlib
 import xml.etree.ElementTree as ET
 
 from .course_model import Activity, Section
@@ -15,6 +16,10 @@ MODULE_VERSION = (
     2026100500  # the module-version attribute of the 5.3 backup in decision 0028
 )
 GRADE_CATEGORY_ID = 1
+FILE_ID_BASE = (
+    7000  # file ids of `h5pactivity` packages; Moodle renumbers them on restore
+)
+H5P_MIMETYPE = "application/zip.h5p"
 GRADE_ITEM_BASE = 500
 _PAGE_DISPLAY_OPTIONS = (
     'a:2:{s:10:"printintro";s:1:"0";s:17:"printlastmodified";s:1:"1";}'
@@ -62,7 +67,96 @@ def activity_files(activity: Activity, section: Section, now: int) -> dict[str, 
     }
     if is_assign:
         files[f"{base}/grading.xml"] = _grading(activity)
+    if activity.package is not None:
+        files[f"{base}/inforef.xml"] = _package_inforef(activity)
+        files[stored_path(activity)] = activity.package
     return files
+
+
+def file_ids(activity: Activity) -> tuple[int, int]:
+    """The ids of an `h5pactivity`'s two files: the package and the folder entry that holds it."""
+    first = FILE_ID_BASE + 2 * activity.instance
+    return first, first + 1
+
+
+def content_hash(activity: Activity) -> str:
+    assert activity.package is not None
+    return hashlib.sha1(
+        activity.package
+    ).hexdigest()  # Moodle's own name for a stored file
+
+
+def stored_path(activity: Activity) -> str:
+    """Where the package is kept inside the backup: `files/<first two characters>/<hash>`."""
+    digest = content_hash(activity)
+    return f"files/{digest[:2]}/{digest}"
+
+
+def _package_inforef(activity: Activity) -> bytes:
+    return to_bytes(
+        el(
+            "inforef",
+            container(
+                "fileref", *(el("file", el("id", text=i)) for i in file_ids(activity))
+            ),
+        )
+    )
+
+
+def package_entries(activity: Activity, now: int) -> list[ET.Element]:
+    """The two `files.xml` entries of an `h5pactivity`: its `.h5p` file and the folder it sits in.
+
+    A real backup lists the folder (a file named `.`, empty) before it lists the file, so both are
+    written. No user is named: `userid` and `author` are Moodle's NULL marker."""
+    assert activity.package is not None
+    package_id, folder_id = file_ids(activity)
+
+    def entry(
+        file_id: int,
+        digest: str,
+        name: str,
+        size: int,
+        mimetype: object,
+        source: object,
+    ) -> ET.Element:
+        return fields(
+            "file",
+            [
+                ("contenthash", digest),
+                ("contextid", activity.contextid),
+                ("component", "mod_h5pactivity"),
+                ("filearea", "package"),
+                ("itemid", 0),
+                ("filepath", "/"),
+                ("filename", name),
+                ("userid", None),
+                ("filesize", size),
+                ("mimetype", mimetype),
+                ("status", 0),
+                ("timecreated", now),
+                ("timemodified", now),
+                ("source", source),
+                ("author", None),
+                ("license", None),
+                ("sortorder", 0),
+                ("repositorytype", None),
+                ("repositoryid", None),
+                ("reference", None),
+            ],
+            id=file_id,
+        )
+
+    return [
+        entry(folder_id, hashlib.sha1(b"").hexdigest(), ".", 0, None, None),
+        entry(
+            package_id,
+            content_hash(activity),
+            activity.package_name,
+            len(activity.package),
+            H5P_MIMETYPE,
+            activity.package_name,
+        ),
+    ]
 
 
 def _module(activity: Activity, section: Section, now: int) -> bytes:
@@ -107,6 +201,8 @@ def _module(activity: Activity, section: Section, now: int) -> bytes:
 def _content(activity: Activity, now: int) -> bytes:
     if activity.kind == "assign":
         return _assign(activity, now)
+    if activity.kind == "h5pactivity":
+        return _h5pactivity(activity, now)
     if activity.kind == "page":
         inner = fields(
             "page",
@@ -136,6 +232,28 @@ def _content(activity: Activity, now: int) -> bytes:
             ],
             id=activity.instance,
         )
+    return to_bytes(_wrap(activity, inner))
+
+
+def _h5pactivity(activity: Activity, now: int) -> bytes:
+    """The activity itself: no grade (practice is never graded, B7), attempts kept for the mentor."""
+    inner = fields(
+        "h5pactivity",
+        [
+            ("name", activity.title),
+            ("timecreated", now),
+            ("timemodified", now),
+            ("intro", ""),
+            ("introformat", 1),
+            ("grade", 0),
+            ("displayoptions", 15),
+            ("enabletracking", 1),
+            ("grademethod", 1),
+            ("reviewmode", 1),
+        ],
+        id=activity.instance,
+    )
+    inner.append(container("attempts"))
     return to_bytes(_wrap(activity, inner))
 
 

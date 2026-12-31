@@ -131,6 +131,10 @@ def write_package(result: ImportResult, folder: Path, slug: str) -> str:
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="")
+    for name, data in result.binary_files.items():  # an .h5p is bytes, not text
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     return str(document["course"]["slug"])
 
 

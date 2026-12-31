@@ -232,12 +232,13 @@ p.summary {
   background: #000000;
 }
 
+/* The divider sets --player-split; without it each layout has its own start (PRD C6.4). */
 .player-stage[data-mode="dual"] {
-  grid-template-columns: 3fr 1fr;
+  grid-template-columns: var(--player-split, 75%) minmax(0, 1fr);
 }
 
 .player-stage[data-mode="side"] {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: var(--player-split, 50%) minmax(0, 1fr);
 }
 
 .player-stage[data-mode="pip"] video[data-role="camera"],
@@ -258,5 +259,147 @@ p.summary {
   .player-stage[data-mode="dual"],
   .player-stage[data-mode="side"] {
     grid-template-columns: 1fr;
+  }
+}
+
+/* The thumbnail strip scrolls sideways, so a phone never scrolls the whole page (FR-X-06). */
+.player-slides {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.player-slides img {
+  display: block;
+  width: 8rem;
+}
+
+.player-slides button[aria-current="true"],
+.player-chapters button[aria-current="true"] {
+  border: 3px solid #14213d;
+  font-weight: 700;
+}
+
+.player-chapters {
+  list-style: none;
+  padding: 0;
+}
+
+/* Videos loading new addresses are never seen (FR-X-11). */
+.player-stage video[data-next] {
+  display: none;
+}
+
+/* The transcript scrolls inside its own box, so the video stays in view (FR-X-15). */
+.player-transcript ol {
+  position: relative;
+  max-height: 16rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+}
+
+.player-transcript li button {
+  width: 100%;
+  text-align: left;
+}
+
+.player-transcript button[aria-current="true"] {
+  border: 3px solid #14213d;
+  font-weight: 700;
+}
+
+/* A cue covers the teaching pane until it is done (FR-X-12). */
+.player-screen {
+  position: relative;
+}
+
+.player-screen[data-cue="open"] {
+  min-height: 20rem;
+}
+
+.player-cue {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: auto;
+  padding: 1rem;
+  background: #ffffff;
+}
+
+.player-cue label {
+  display: block;
+}
+
+.player-cue img {
+  max-width: 100%;
+}
+
+.player-cue iframe {
+  width: 100%;
+  min-height: 14rem;
+}
+
+.player-controls button[aria-pressed="true"] {
+  font-weight: 700;
+  border: 3px solid #14213d;
+}
+
+/* At phone width the controls are large enough to touch (FR-X-10, FR-X-14). */
+@media (max-width: 40rem) {
+  .player-modes button,
+  .player-controls button,
+  .player-controls select,
+  .player-chapters button,
+  .player-transcript li button {
+    min-height: 2.75rem;
+  }
+
+  .player-controls input[type="range"] {
+    flex-basis: 100%;
+  }
+}
+
+/* The divider sits over the gap between the panes and follows the same variable. */
+.player-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--player-split, 75%);
+  width: 0.75rem;
+  cursor: col-resize;
+  touch-action: none;
+  background: #14213d;
+  opacity: 0.35;
+}
+
+.player-stage[data-mode="side"] ~ .player-divider {
+  left: var(--player-split, 50%);
+}
+
+.player-divider:hover,
+.player-divider:focus-visible {
+  opacity: 1;
+}
+
+@media (max-width: 40rem) {
+  .player-divider {
+    display: none;
+  }
+}
+
+/* Chapters and transcript beside the panes where there is room, under them where there is not. */
+.player-main {
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .player-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    gap: 1rem;
+    align-items: start;
   }
 }

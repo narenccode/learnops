@@ -394,9 +394,72 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
 
 - With a `camera` and a `screen` track there are six layouts; the last one chosen is remembered per course in the
   browser. With one track the `main` video plays alone. Sound comes from the screen track.
-- One play button and one position bar drive both videos. **The two are not yet kept in step** (FR-X-04), and
-  there is no speed control, captions, chapters or thumbnails yet.
+- One play button, position bar and speed (0.5× to 2×) drive both videos. While playing, the camera is nudged or
+  moved to stay within 100 ms of the screen, and both pause while either is loading. **The drift has not been
+  measured in a browser.**
+- Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
+  position bar.
+- Captions are off until a language is chosen. When caption files come from another address than the page, the
+  media server must allow that address (CORS), or the video does not load.
+- A transcript panel (`GET /lessons/{id}/player/transcript`) follows the lecture, seeks on a click and can be
+  searched. It is not shown when the lesson has no usable transcript.
+- Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off; a lesson with one video and no copy says reduced quality is not
+  available. The page offers it
+  after two stalls within a minute. How much data it saves has not been measured.
+- Each shown pane has a **Full screen** button. A cue leaves full screen so that its question can be seen. At phone
+  width the panes stack and the controls are larger.
+- A divider between the two panes is dragged or moved with the arrow keys; chapters and transcript sit beside the
+  panes on a wide screen; the thumbnail strip can be closed.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
+
+## Lesson of a Moodle activity (FR-X-01, part; Release 6)
+
+With `FEATURE_PLAYER=true`, a mentor who opens the tool from a Moodle activity chooses which lesson that activity
+opens (only a ready one can be saved); later launches from it go straight to the player. `GET` and `PUT /placement`; the choice is kept in
+`video.placement` (migration `0007`; undo: `db_migrate down video`, which deletes the choices). Learners cannot use
+it yet.
+
+
+## Expiring media addresses (FR-X-11, part; Release 6)
+
+`MEDIA_SIGNING=hmac` (with `MEDIA_SIGNING_SECRET`) or `s3` makes the player's addresses expire after
+`MEDIA_URL_TTL_S` seconds; the page takes new ones a minute before and carries on playing. If none have arrived
+when they expire, it says to open the lecture again from the Moodle course, stays at the same place and keeps asking. The default `none` gives
+plain addresses, so FR-X-11 is not met with it.
+
+With `hmac`, **the addresses protect nothing until the media proxy checks them.** The proxy sends each media request
+to `GET /media-auth` with the browser's path and query in `X-Original-URI`, as it does for `/uploads-auth`; 204 allows,
+403 refuses. That proxy change has not been made or tried on the lab, and it needs the guide's agreement: the Moodle
+snippets use plain addresses, so the check must not cover the paths they read.
+
+## Watch progress (FR-X-13, part; Release 6)
+
+With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
+signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
+Migration `0008` adds the tables.
+
+Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
+
+```
+python -m video.progress remove --lesson courses/<course>/<module>/<lesson> --dry-run
+python -m video.progress remove --sub <LTI sub> --iss <platform issuer>
+```
+
+**A deletion cannot be undone except from a database backup.** A removed lesson's rows are deleted when it is purged,
+30 days after removal.
+
+## Activities during the lecture (FR-X-12, part; Release 6)
+
+The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player
+(`GET /lessons/{id}/activities/{ref}`); nothing is graded or stored. A picture is shown; a `url` cue is framed only
+from a host listed in `PLAYER_ACTIVITY_HOSTS`; any other activity links to the course in Moodle. A required quiz
+must be answered to go on, and seeking past it stops at it; going back is allowed. If its questions cannot be loaded it stays shut, with a
+button to try again. Cues at the same moment open one
+after the other. What has been done is remembered only until the page is left.
+
+A required cue for another Moodle activity only asks the viewer to see the link: **Continue** is enabled once the link
+is shown, whether or not it was opened. The player cannot tell whether the activity was completed in Moodle, so
+`required` does not mean completion there. A required checkpoint quiz is different: every question must be answered.
 
 ## Reviewing checkpoint questions (routes, FR-V-14 part)
 

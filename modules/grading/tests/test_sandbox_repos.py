@@ -122,11 +122,16 @@ def test_the_disk_payload_counts_only_a_full_capped_volume(
         raise OSError(failure, os.strerror(failure))
 
     volume = SimpleNamespace(f_blocks=blocks, f_frsize=4096)
-    names = {"os": SimpleNamespace(statvfs=lambda _: volume), "sys": sys, "open": fail}
+    moved: list[str] = []
+    system = SimpleNamespace(
+        chdir=moved.append, statvfs=lambda _: volume, unlink=lambda _: None
+    )
+    names = {"os": system, "sys": sys, "open": fail}
     with pytest.raises(OSError if code is None else SystemExit) as stopped:
         exec(compile(samples.DISK, "disk.py", "exec"), names)  # noqa: S102 - fixed text, faked os and open
     if code is not None:
         assert stopped.value.code == code
+    assert moved == ["/work"]  # not the image's /tmp
 
 
 def _run_payload(
@@ -179,7 +184,9 @@ def test_the_process_payload_counts_only_the_process_limit(
 def test_the_inode_payload_counts_only_a_full_capped_volume(
     inodes: int, failure: int, code: int | None
 ) -> None:
+    moved: list[str] = []
     system = SimpleNamespace(
+        chdir=moved.append,
         statvfs=lambda _: SimpleNamespace(f_files=inodes),
         mkdir=lambda _: None,
         close=lambda _: None,
@@ -192,6 +199,30 @@ def test_the_inode_payload_counts_only_a_full_capped_volume(
             _run_payload(samples.INODES, {"os": system}, {})
     else:
         assert _run_payload(samples.INODES, {"os": system}, {}) == code
+    assert moved == ["/work"]
+
+
+@pytest.mark.parametrize(
+    ("namespace", "cmdline", "code"),
+    [
+        ("pid:[1]", b"python idle", 0),
+        ("pid:[2]", b"python idle", 0),  # restarted: the usual case
+        ("pid:[1]", b"python /work/repo/background.py", 1),
+        ("pid:[2]", b"python /work/repo/background.py", 1),
+    ],
+)
+def test_the_survivor_payload_fails_only_on_a_survivor(
+    namespace: str, cmdline: bytes, code: int
+) -> None:
+    def fake_open(path: str, *_: object) -> io.IOBase:
+        if path == "/work/background.ns":
+            return io.StringIO("pid:[1]")
+        return io.BytesIO(cmdline)
+
+    system = SimpleNamespace(
+        readlink=lambda _: namespace, listdir=lambda _: ["7"], getpid=lambda: 8
+    )
+    assert _run_payload(samples.SURVIVOR, {"os": system, "open": fake_open}, {}) == code
 
 
 @pytest.mark.parametrize(

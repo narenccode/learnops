@@ -42,14 +42,15 @@ def revert(area: str) -> None:
 
 def test_the_runner_finds_the_studio_migration_after_the_shared_ones() -> None:
     labels = [f"{m.area}/{m.name}" for m in migrations()]
-    assert labels[-5:] == [
+    assert labels[-6:] == [
         "studio/0001_packages_and_builds",
         "studio/0002_build_lease",
         "studio/0003_version_validation",
         "studio/0004_cli_build_access",
         "studio/0005_import_queue",
+        "studio/0006_practice_draft",
     ]
-    assert [m.area for m in migrations()][:-5] == ["shared"] * (len(labels) - 5)
+    assert [m.area for m in migrations()][:-6] == ["shared"] * (len(labels) - 6)
 
 
 @pytest.fixture
@@ -153,7 +154,7 @@ def test_up_down_up_and_down_removes_only_the_studio_schema(empty: Any) -> None:
     assert one(empty, schemas, "shared") == 1
     assert one(empty, "SELECT count(*) FROM shared.course_link") == 0
     with open_store(URL, write=True) as store:
-        assert [m.area for m in pending(store, migrations())] == ["studio"] * 5
+        assert [m.area for m in pending(store, migrations())] == ["studio"] * 6
         up(store, migrations())
     assert one(empty, schemas, "studio") == 1
 
@@ -360,6 +361,7 @@ def test_the_lease_migration_goes_down_and_up_and_keeps_the_builds(db: Any) -> N
     added = ["claimed_by", "lease_expires_at", "heartbeat_at", "attempts", "mbz_sha256"]
     assert one(db, columns, added) == 5
     with open_store(URL, write=True) as store:
+        down(store, migrations(), "studio")  # 0006
         down(store, migrations(), "studio")  # 0005
         down(store, migrations(), "studio")  # 0004
         down(store, migrations(), "studio")  # 0003
@@ -373,6 +375,7 @@ def test_the_lease_migration_goes_down_and_up_and_keeps_the_builds(db: Any) -> N
             "0003_version_validation",
             "0004_cli_build_access",
             "0005_import_queue",
+            "0006_practice_draft",
         ]
         up(store, migrations())
     assert one(db, columns, added) == 5
@@ -396,6 +399,7 @@ def test_a_rollback_with_generated_and_running_builds_can_go_up_again(db: Any) -
         lease_expires_at=_after(1),
     )
     with open_store(URL, write=True) as store:
+        down(store, migrations(), "studio")  # 0006
         down(store, migrations(), "studio")  # 0005
         down(store, migrations(), "studio")  # 0004
         down(store, migrations(), "studio")  # 0003
@@ -444,6 +448,7 @@ def test_after_a_rollback_an_old_running_row_is_failed_by_hand_and_a_generated_o
         lease_expires_at=_after(-5),  # a lease that had run out before the rollback
     )
     with open_store(URL, write=True) as store:
+        down(store, migrations(), "studio")  # 0006
         down(store, migrations(), "studio")  # 0005
         down(store, migrations(), "studio")  # 0004
         down(store, migrations(), "studio")  # 0003
