@@ -739,6 +739,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
 | `STUDIO_PRACTICE_ENABLED` | `true` or `false`. FR-S-12 (Release 5, design 15.5). While `false`, a build refuses a package that has an `h5p` entry, naming it. While `true`, the build writes an `h5pactivity` for it. Any other value stops the service with a message naming the variable | `false` |
+| `STUDIO_PRACTICE_QUESTIONS` | Questions, exercises or scenes a practice draft asks the model for when the request gives no `count` (FR-S-12, slice 3b). A whole number from 1 to 10; anything else stops the service. A scenario always asks for at least 3 | `3` |
 | `STUDIO_PRACTICE_RETENTION_DAYS` | Days after which a dropped or failed practice draft is deleted (FR-S-12, slice 3b). A whole number from 1 to 365; anything else stops the service | `30` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
@@ -879,9 +880,8 @@ package. `studio/practice/card.py` turns a model answer into the review card, a 
 drafts after a number of days. A step works only from the state before it, and the answer is checked against the draft's
 own kind and `max_items` before it is saved.
 
-**What is not built yet:** a page for the cards, the routes that ask for and read drafts (slice 3b-i, second part), the review
-routes (edit, keep, drop, regenerate), approving a set into a package version, the preview, and the writers for
-drag-and-drop and branching scenarios. The worker step that makes a draft is below.
+**What is not built yet:** a page for the cards, the review routes (edit, keep, drop, regenerate), approving a set into a package version, the preview, and the writers for
+drag-and-drop and branching scenarios. The worker step that makes a draft and the routes that ask for and read drafts are below.
 
 **Try it** (the card tests need no database; the SQL tests need an empty PostgreSQL 16 database):
 
@@ -892,11 +892,10 @@ TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_pra
 
 **Undo.** `down studio` drops the table and nothing else (see Database below). Revert the pull request for the code.
 
-## The practice queue (FR-S-12, slice 3b-i, worker side, Release 5 stretch)
+## The practice queue (FR-S-12, slice 3b-i, Release 5 stretch)
 
 Part of FR-S-12, not all of it. Everything here is off unless `STUDIO_PRACTICE_ENABLED=true` (the default is `false`): with
-it off the worker takes no draft and a site behaves as in Release 2. Nothing makes a draft yet: the routes that queue one
-are the next pull request (slice 3b-i, second part), so on a site with practice on the queue stays empty until then.
+it off the worker takes no draft and a site behaves as in Release 2. The routes that queue a draft are in the next section.
 
 **The worker.** `studio.practice.queue` is polled after the other queues. It takes the oldest `queued` draft with a lease
 that a long step keeps renewing, so one that stopped is taken again after the lease runs out and failed after 3 takes (as
@@ -920,16 +919,21 @@ keeps its lease and a later poll takes it again.
 - **Retention.** Drafts that were dropped, or failed, are deleted `STUDIO_PRACTICE_RETENTION_DAYS` days after they were
   made (checked once an hour).
 
-**Settings.** `STUDIO_PRACTICE_RETENTION_DAYS` (default 30, 1 to 365): a value outside the range stops the service and the
-sentence names the variable. It is in `.env.example` and `compose.yaml`.
+**Settings.** `STUDIO_PRACTICE_QUESTIONS` (default 3, 1 to 10): items a draft asks for when the request gives no `count`.
+`STUDIO_PRACTICE_RETENTION_DAYS` (default 30, 1 to 365). A value outside its range stops the service and the sentence names
+the variable. Both are in `.env.example` and `compose.yaml`.
 
 **The database.** Migration `0007_practice_draft_queue` adds `claimed_by`, `attempts`, `lease_expires_at` and `failure` to
-the table. The worker's account takes, saves, deletes old drafts and logs the model call. This is the least it needs;
+the table. The web account asks and reads; the worker's account takes, saves, deletes old drafts and logs the model call.
+This is the least each needs;
 `test_every_documented_practice_grant_is_needed` takes each line away in turn and checks that the flow then fails. These
 lines are in addition to the two lists above:
 
 ```sql
 -- Run once, as the database owner, after the lists above.
+GRANT SELECT ON studio.practice_draft TO studio_app;
+GRANT INSERT (package_id, package_version_id, week_slug, kind, max_items, requested_by_iss, requested_by_sub)
+    ON studio.practice_draft TO studio_app;
 GRANT SELECT ON studio.practice_draft TO studio_worker;
 GRANT DELETE ON studio.practice_draft TO studio_worker;
 GRANT UPDATE (state, card, prompt_version, provider, model, claimed_by, attempts, lease_expires_at, failure)
@@ -939,7 +943,7 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO studio_worker;
 ```
 
 The worker's account gets `shared.model_calls` only for the call log; it still has no other access to `shared`. The web
-account's lines come with the routes.
+account's two lines are for the routes below.
 
 **Try it** (the settings and week tests need no database; the queue and grant tests need an empty PostgreSQL 16 database):
 
@@ -953,6 +957,34 @@ set: every test uses the fake model. Applying a migration to a lab database need
 
 **Undo.** `down studio` removes the queue columns first (the drafts stay), then the table (see Database below). Take the
 grant lines above back with `REVOKE`. Revert the pull request for the code, or leave `STUDIO_PRACTICE_ENABLED` unset.
+
+## The practice routes (FR-S-12, slice 3b-i, Release 5 stretch)
+
+Part of FR-S-12, not all of it. Off unless `STUDIO_PRACTICE_ENABLED=true`: with it off every route here answers 404, as if
+the feature did not exist (EXT-05). The worker step that makes the draft is in the section above.
+
+**Asking.** `POST /api/packages/{id}/practice-drafts` with a JSON body `{"week": "wk-01", "kind": "question_set"}` (and
+optionally `"count": 3`) queues a draft of the package's **current** version and answers 202 with `{"id": ..., "state":
+"queued"}`. `week` is the `idnumber` of a section of the package (the week slug, EXT-06); `kind` is `question_set`,
+`drag_and_drop` or `branching`; `count` is 1 to 10, and 3 to 10 for `branching`. It needs a session, the mentor or
+administrator role, the CSRF token and the Origin of the page (a learner is refused, EXT-07), and a package of the
+launch course. The request is recorded in the audit log in the same transaction (`practice.request`, OPS-06), and if that
+entry cannot be written nothing is queued. The week is not looked up in the request: if the package has no such week, the
+draft is `failed` with a sentence that names it.
+
+**Reading.** `GET /api/packages/{id}/practice-drafts` lists a package's drafts (id, week, kind, state, count, number of
+items, failure, time); `GET .../{draft_id}` adds the card (one entry per question, exercise or scenario, exactly as
+`studio/practice/card.py` makes them, for a mentor to read as text) and which prompt, provider and model made it. A
+failed draft carries `failure`: what happened and what to do, never model text. A draft of another package is a 404.
+
+**Try it** (no database needed; the request tests need an empty PostgreSQL 16 database):
+
+```
+pytest modules/studio/tests/practice/test_practice_web.py
+TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_requests_sql.py
+```
+
+**Undo.** Revert the pull request, or leave `STUDIO_PRACTICE_ENABLED` unset; no draft is made and nothing else changes.
 
 ## Run
 

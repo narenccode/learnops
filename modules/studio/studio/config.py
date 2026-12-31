@@ -38,6 +38,7 @@ DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
 _MB = 1024 * 1024
 DEFAULT_MAX_UPLOAD_MB = Limits().max_upload_bytes // _MB
 DEFAULT_MAX_UNZIPPED_MB = Limits().max_unzipped_bytes // _MB
+DEFAULT_PRACTICE_QUESTIONS = 3
 DEFAULT_PRACTICE_RETENTION_DAYS = 30
 DEFAULT_MAX_ZIP_ENTRIES = Limits().max_entries
 _MAX_LIMIT = (
@@ -250,7 +251,9 @@ class Settings:
     # FR-S-12 (Release 5, design 15.5): off unless a site turns practice on. While it is off an `h5p`
     # entry in a package is refused by name, as in Release 2.
     practice_enabled: bool = False
-    # How many days a draft that was not approved is kept before it is deleted (design 15.7).
+    # Questions, exercises or scenes a draft asks the model for (design 15.5, question A5), and how many
+    # days a draft that was not approved is kept before it is deleted (design 15.7).
+    practice_questions: int = DEFAULT_PRACTICE_QUESTIONS
     practice_retention_days: int = DEFAULT_PRACTICE_RETENTION_DAYS
 
     def validation_config(self) -> ValidationConfig:
@@ -317,6 +320,9 @@ class Settings:
             protected_idnumbers=_protected_idnumbers(env, "STUDIO_PROTECTED_IDNUMBERS"),
             protected_section=_protected_section(env, "STUDIO_PROTECTED_SECTION"),
             practice_enabled=_flag(env, "STUDIO_PRACTICE_ENABLED"),
+            practice_questions=_bounded(
+                env, "STUDIO_PRACTICE_QUESTIONS", DEFAULT_PRACTICE_QUESTIONS, 1, 10
+            ),
             practice_retention_days=_bounded(
                 env,
                 "STUDIO_PRACTICE_RETENTION_DAYS",

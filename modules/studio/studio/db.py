@@ -44,6 +44,8 @@ from studio.package_store import (
     save_version,
 )
 from studio.package_zip import Limits
+from studio.practice import store as practice_store
+from studio.practice.store import Draft
 from studio.validations import read_validation
 
 # Parameters only: the issuer and the context id come from a session, but never go into the text.
@@ -301,6 +303,65 @@ class PostgresPackages:
     def find_import(self, import_id: uuid.UUID) -> ImportJob | None:
         with self._open() as connection:
             return find_import(connection, import_id)
+
+    def request_practice_draft(
+        self,
+        package: Package,
+        week: str,
+        kind: str,
+        count: int,
+        author: Author,
+        *,
+        context_id: str,
+    ) -> uuid.UUID:
+        """Queue a draft of the package's current version for the worker, with its audit entry
+        (`practice.request`, PRD OPS-06) in the same transaction: if the entry cannot be written, nothing
+        is queued. The week is not looked up here; the worker says in a sentence if the package has no such
+        week (heavy work stays out of the web request, OPS-10)."""
+        if self._connect_write is None or package.current is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+        with self._open(self._connect_write) as connection:
+            with connection.transaction():
+                draft_id = practice_store.create_draft(
+                    connection,
+                    package_id=package.id,
+                    package_version_id=package.current.id,
+                    week_slug=week,
+                    kind=kind,
+                    max_items=count,
+                    requested_by=author,
+                )
+                entry = AuditEntry(
+                    module="studio",
+                    actor=author.sub,
+                    action="practice.request",
+                    iss=author.iss,
+                    lti_context_id=context_id,
+                    object_ids={
+                        "package_id": str(package.id),
+                        "version": package.current.number,
+                        "draft_id": str(draft_id),
+                        "week": week,
+                        "kind": kind,
+                    },
+                )
+                try:
+                    record(connection, entry)
+                except AuditError:
+                    raise PackageStoreError(
+                        "audit_failed", messages.PRACTICE_REQUEST_AUDIT_FAILED
+                    ) from None
+        return draft_id
+
+    def list_practice_drafts(self, package_id: uuid.UUID) -> list[Draft]:
+        with self._open() as connection:
+            return practice_store.list_drafts(connection, package_id)
+
+    def find_practice_draft(self, draft_id: uuid.UUID) -> Draft | None:
+        with self._open() as connection:
+            return practice_store.get_draft(connection, draft_id)
 
     def find_build(self, build_id: uuid.UUID) -> Build | None:
         with self._open() as connection:

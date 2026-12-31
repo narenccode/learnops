@@ -14,7 +14,8 @@ x-studio-environment: &studio-environment
   STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
   STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
   STUDIO_PRACTICE_ENABLED: ${STUDIO_PRACTICE_ENABLED:-false}
-  # FR-S-12 (slice 3b): days an unapproved practice draft is kept before it is deleted.
+  # FR-S-12 (slice 3b): items a draft asks the model for, and days an unapproved draft is kept.
+  STUDIO_PRACTICE_QUESTIONS: ${STUDIO_PRACTICE_QUESTIONS:-3}
   STUDIO_PRACTICE_RETENTION_DAYS: ${STUDIO_PRACTICE_RETENTION_DAYS:-30}
 
 services:
