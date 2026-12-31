@@ -15,6 +15,7 @@ from typing import Protocol
 class ExecResult:
     exit_code: int
     output: str = ""  # already capped at the output limit
+    truncated: bool = False  # output passed the limit and its start was dropped
     timed_out: bool = False
     out_of_memory: bool = (
         False  # these three are read from the host, not from the program
@@ -62,6 +63,10 @@ class Backend(Protocol):
 
     def kill_processes(self, job_id: str) -> bool:
         """Kill all but the init process from the host; True only when the host sees it alone."""
+        ...
+
+    def volume_full(self, job_id: str) -> bool | None:
+        """Whether the work volume has no space or no inode left; None where that cannot be read."""
         ...
 
     def destroy(self, job_id: str) -> bool:

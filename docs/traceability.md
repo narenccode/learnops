@@ -4933,3 +4933,13 @@ none yet. Bloom level: Apply.
 | A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
 | One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
 | The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
+
+
+## Grading: cut output is marked, and a full work volume is `disk_limit` (FR-G-02 in part, SEC-04; design 9.2.3, T47, T50)
+
+Built and tested with fakes only; **not run on the sandbox VM**. The worker changes, so the independent reviewer looks again.
+
+| Requirement | Tests in `modules/grading/tests` |
+|---|---|
+| Output past `GRADING_SANDBOX_OUTPUT_KB` is marked `output_truncated`; the result is unchanged | `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_cut_output_is_marked_and_the_result_is_unchanged` |
+| A volume with no space or inode left at the end of a command makes it `error` / `disk_limit`; unknown is `limits_unknown` | `test_a_full_volume_is_read_in_the_container_and_unknown_is_not_no`, `test_a_volume_left_full_voids_a_pass_and_a_fail` |
