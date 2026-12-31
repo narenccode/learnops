@@ -4942,6 +4942,16 @@ none yet. Bloom level: Apply.
 | Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
 
+## Grading: the sandbox role file takes TEMPORARY away (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+The right is taken from `PUBLIC` on the database the file is run on (guide, 30 December 2026,
+[#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8228859867)); the undo file grants it back.
+
+| Requirement | Tests in `modules/grading/tests/test_grading_sandbox_claim_postgres.py` |
+|---|---|
+| After the role file, the sandbox role cannot create a temporary table | `test_the_role_file_takes_the_right_to_create_temporary_objects_away` |
+| The undo file gives the right back to `PUBLIC` only if the role file took it away, also after a second run | `test_the_undo_restores_what_public_had_before_the_role_file` |
+| The `search_path` attack still runs, with the right given to the test role only | `test_temporary_objects_never_run_inside_a_function` |
 
 ## Grading: cut output is marked, and a full work volume is `disk_limit` (FR-G-02 in part, SEC-04; design 9.2.3, T47, T50)
 
