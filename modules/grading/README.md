@@ -1195,6 +1195,9 @@ the independent review allows it.
 
 - Stopping processes kills the execution container and starts it again, then repeats the isolation and
   settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
+- After each command check the worker asks whether `/work` still has space and inodes; a volume left full makes the
+  check `error` / `disk_limit`. The volume is kept for the whole job, so later command checks of the same submission
+  then normally end `disk_limit` too: read the first one as the cause.
 - **It must not be enabled without the size-capped work volume** (Q59). `sandbox/volumes.py` supplies it
   (see "The work volume helper" below); `--run` refuses to start without it.
 - The process and memory limits are read from the host's cgroup counters, before any restart. Where they
