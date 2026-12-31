@@ -22,6 +22,7 @@ export class ApiError extends Error {
 export interface Session {
   csrf: string;
   role: string;
+  course: string; // the LTI course id of the launch; "" when the answer has none
 }
 
 let session: Promise<Session> | null = null;
@@ -31,12 +32,16 @@ export function readSession(): Promise<Session> {
   session ??= fetch(SESSION_URL, { credentials: "same-origin" })
     .then(async (answer) => {
       if (!answer.ok) throw new ApiError(answer.status, "session", strings.sessionEnded);
-      const body = (await answer.json()) as { csrf_token?: unknown; launch?: { role?: unknown } };
+      const body = (await answer.json()) as {
+        csrf_token?: unknown;
+        launch?: { role?: unknown; context?: { id?: unknown } };
+      };
       if (typeof body.csrf_token !== "string") {
         throw new ApiError(answer.status, "session", strings.sessionEnded);
       }
       const role = typeof body.launch?.role === "string" ? body.launch.role : "";
-      return { csrf: body.csrf_token, role };
+      const id = body.launch?.context?.id;
+      return { csrf: body.csrf_token, role, course: typeof id === "string" ? id : "" };
     })
     .catch((error: unknown) => {
       session = null;
@@ -76,6 +81,10 @@ export async function getJson<T>(path: string): Promise<T> {
 
 export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   return send<T>("POST", path, body);
+}
+
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  return send<T>("PUT", path, body);
 }
 
 export async function patchJson<T>(path: string, body: unknown): Promise<T> {

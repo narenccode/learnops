@@ -27,8 +27,12 @@ from video.logs import LOGGER_NAME, configure_logging
 if TYPE_CHECKING:
     from gateway_session import SessionSource
 
+    from media_paths.signing import HmacSigner
     from video.checkpoints.routes import Checkpoints
     from video.lessons.routes import LessonForm
+    from video.player.placement import PlacementParts
+    from video.player.progress import ProgressParts
+    from video.player.routes import PlayerParts
     from video.review.routes import Review
     from video.status.repository import Lessons
     from video.uploads.checks import UploadLimits
@@ -132,6 +136,74 @@ def _postgres_checkpoints(env: Mapping[str, str]) -> "Checkpoints":
     )
 
 
+def _player_on(env: Mapping[str, str]) -> bool:
+    """FEATURE_PLAYER (EXT-05): only "true" turns the player on."""
+    return env.get("FEATURE_PLAYER", "").strip().lower() == "true"
+
+
+def _placement_parts(env: Mapping[str, str]) -> "PlacementParts":
+    import psycopg
+
+    from video.player.placement import PlacementParts, PostgresPlacements
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PlacementParts(
+        PostgresPlacements(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        )
+    )
+
+
+def _progress_on(env: Mapping[str, str]) -> bool:
+    return _player_on(env) and env.get("FEATURE_PLAYER_PROGRESS", "") == "true"
+
+
+def _progress_parts(env: Mapping[str, str]) -> "ProgressParts":
+    import psycopg
+
+    from video.player.progress import PostgresProgress, ProgressParts
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return ProgressParts(
+        PostgresProgress(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        )
+    )
+
+
+def _media_auth_signer(env: Mapping[str, str]) -> "HmacSigner | None":
+    """The signer whose addresses the proxy asks about; None unless MEDIA_SIGNING=hmac."""
+    from media_paths.signing import HmacSigner, create_media_signer
+
+    if env.get("MEDIA_SIGNING") != "hmac":
+        return None
+    signer = create_media_signer(env)
+    assert isinstance(signer, HmacSigner)
+    return signer
+
+
+def _player_parts(env: Mapping[str, str]) -> "PlayerParts":
+    import psycopg
+
+    from media_paths.signing import create_media_signer
+    from media_storage.config import StorageSettings, create_store
+    from video.player.media_auth import url_ttl
+    from video.player.core import activity_hosts
+    from video.player.repository import PostgresPlayer
+    from video.player.routes import PlayerParts
+
+    database = env.get("VIDEO_DATABASE_URL", "").strip()
+    return PlayerParts(
+        PostgresPlayer(
+            lambda: psycopg.connect(database, autocommit=True, connect_timeout=10)
+        ),
+        lambda: create_store(StorageSettings.from_env(env)),
+        lambda: create_media_signer(env),
+        url_ttl(env),
+        activity_hosts(env),
+    )
+
+
 def _postgres_form(env: Mapping[str, str]) -> "LessonForm":
     import psycopg
 
@@ -151,9 +223,13 @@ def create_app(
     form: "LessonForm | None" = None,
     review: "Review | None" = None,
     checkpoints: "Checkpoints | None" = None,
+    player: "PlayerParts | None" = None,
+    placement: "PlacementParts | None" = None,
+    media_auth: "HmacSigner | None" = None,
+    progress: "ProgressParts | None" = None,
     upload_limits: "UploadLimits | None" = None,
 ) -> FastAPI:
-    """`status`, `uploads`, `form`, `review`, `checkpoints` and `upload_limits` are for tests; the service builds them from the environment."""
+    """`status`, `uploads`, `form`, `review`, `checkpoints`, `player` and `upload_limits` are for tests; the service builds them from the environment."""
     settings = settings or load_or_exit(os.environ)
     # Under uvicorn nothing has set up logging yet, so do it here; a caller that already did (the
     # tests do) keeps its own handler.
@@ -235,6 +311,32 @@ def create_app(
             from video.checkpoints.routes import add_checkpoint_routes
 
             add_checkpoint_routes(app, parts[0], checkpoints, parts[2])
+        # The lecture player (FR-X-02): off unless FEATURE_PLAYER=true or parts are given (tests).
+        if player is None and _player_on(os.environ):
+            player = _player_parts(os.environ)
+        if player is not None:
+            from video.player.routes import add_player_routes
+
+            add_player_routes(app, parts[0], player)
+        if placement is None and _player_on(os.environ):
+            placement = _placement_parts(os.environ)
+        if placement is not None:
+            from video.player.placement import add_placement_routes
+
+            add_placement_routes(app, parts[0], placement, base_url=parts[2])
+        if media_auth is None and _player_on(os.environ):
+            media_auth = _media_auth_signer(os.environ)
+        if media_auth is not None:
+            from video.player.media_auth import add_media_auth
+
+            add_media_auth(app, media_auth)
+        # Watch progress is personal data: its own switch, on top of the player's (FR-X-13).
+        if progress is None and _progress_on(os.environ):
+            progress = _progress_parts(os.environ)
+        if progress is not None:
+            from video.player.progress import add_progress_routes
+
+            add_progress_routes(app, parts[0], progress, base_url=parts[2])
         add_upload_settings_route(
             app, parts[0], upload_limits or UploadLimits.from_env(os.environ)
         )

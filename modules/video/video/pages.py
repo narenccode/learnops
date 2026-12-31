@@ -13,13 +13,18 @@ from collections.abc import Mapping
 
 import page_server
 
+from video.player.core import activity_hosts
+
 
 def frame_ancestors(env: Mapping[str, str]) -> str:
     return page_server.frame_ancestors(env.get("VIDEO_FRAME_ANCESTORS", ""))
 
 
 def content_security_policy(env: Mapping[str, str]) -> str:
+    # The player's `url` cues (FR-X-12): only with the player on, only the listed hosts.
+    on = env.get("FEATURE_PLAYER", "") == "true"
     return page_server.content_security_policy(
+        framed_hosts=" ".join(sorted(activity_hosts(env))) if on else "",
         media_base_url=env.get("MEDIA_BASE_URL", ""),
         frame_sites=env.get("VIDEO_FRAME_ANCESTORS", ""),
     )

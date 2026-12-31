@@ -914,6 +914,18 @@ SANDBOX_BAD_SETTING = (
 SANDBOX_NO_DOCKER = (
     "Docker cannot be reached. Start it, or run this on the sandbox host."
 )
+SANDBOX_ALREADY_RUNNING = "Another sandbox worker is running on this host. Stop it first, or let it do the work."
+SANDBOX_NOT_CLEAN = (
+    "Something left from before could not be removed, so no job was taken. Run "
+    "`python -m grading.sandbox` to see it, remove it and start again."
+)
+SANDBOX_NO_RULES = (
+    "The firewall rules could not be read. Pass the output of `sudo iptables -S`."
+)
+SANDBOX_STILL_NOT_CHECKED = (
+    "not checked: that DNS queries are dropped on the host and that the reaper is running. "
+    "Check these on the sandbox host."
+)
 SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
 SANDBOX_REMOVED = "removed {kind} {name}"
 SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"

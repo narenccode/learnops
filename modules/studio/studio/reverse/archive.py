@@ -1,7 +1,9 @@
 """Reading the XML files of a Moodle backup (`.mbz`) safely (FR-S-08; PRD C1.7; design section 8).
 
 A `.mbz` is a gzip-compressed tar. A backup can come from anyone, so it is read as data: only its
-`.xml` files are kept, in memory, and nothing is written to disk. The limits count what comes out
+`.xml` files are kept, in memory, and nothing is written to disk. A second pass (`read_stored_files`,
+FR-S-12 slice 6b) keeps the few stored files the first pass found a practice item to need, each no
+larger than one `.h5p` may be. The limits count what comes out
 of the compression, not the size of the file, so a few kilobytes that unpack to gigabytes are
 stopped while they are read. An entry that could leave the folder, a link, a device and the same
 entry twice refuse the whole backup (module rule: an unsafe archive is never read in part).
@@ -13,11 +15,13 @@ import gzip
 import re
 import tarfile
 import zlib
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from .. import messages
+from ..backup.course_model import MAX_H5P_BYTES
 
 DEFAULT_MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 DEFAULT_MAX_ENTRIES = 5000
@@ -71,20 +75,41 @@ def read_backup(path: Path, limits: Limits) -> dict[str, bytes]:
     """The `.xml` files of the backup at `path`, keyed by their path inside it.
 
     Raises `ReverseRefused` for a file that cannot be opened or read, an unsafe entry, or a limit."""
+    return _open(path, limits, None)
+
+
+def read_stored_files(
+    path: Path, limits: Limits, wanted: Collection[str]
+) -> dict[str, bytes]:
+    """The stored files of the backup named in `wanted` (`files/<first two characters>/<hash>`).
+
+    A second pass over the same archive, with the same limits and the same refusals for an unsafe
+    entry. A file larger than one `.h5p` may be is left out, not read, and so is one that is not there:
+    the caller says which item is missing its file."""
+    if not wanted:
+        return {}
+    return _open(path, limits, frozenset(wanted))
+
+
+def _open(
+    path: Path, limits: Limits, wanted: frozenset[str] | None
+) -> dict[str, bytes]:
     name = Path(path).name
     try:
         source = open(path, "rb")  # noqa: SIM115 - closed in the finally below
     except OSError:
         raise ReverseRefused(messages.REVERSE_NOT_OPENABLE.format(name=name)) from None
     try:
-        return _read(source, name, limits)
+        return _read(source, name, limits, wanted)
     except (gzip.BadGzipFile, zlib.error, EOFError, tarfile.TarError, OSError):
         raise ReverseRefused(messages.REVERSE_NOT_A_BACKUP.format(name=name)) from None
     finally:
         source.close()
 
 
-def _read(source: BinaryIO, name: str, limits: Limits) -> dict[str, bytes]:
+def _read(
+    source: BinaryIO, name: str, limits: Limits, wanted: frozenset[str] | None
+) -> dict[str, bytes]:
     allowed = limits.max_unpacked_bytes + limits.max_entries * _TAR_OVERHEAD
     counted = _Counting(
         gzip.GzipFile(fileobj=source),
@@ -110,9 +135,17 @@ def _read(source: BinaryIO, name: str, limits: Limits) -> dict[str, bytes]:
                     )
                 )
             seen.add(member.name)
-            if not member.isreg() or not member.name.endswith(".xml"):
+            if wanted is not None:
+                # The second pass: only the stored files asked for, and none above the size of an `.h5p`.
+                if (
+                    not member.isreg()
+                    or member.name not in wanted
+                    or member.size > MAX_H5P_BYTES
+                ):
+                    continue
+            elif not member.isreg() or not member.name.endswith(".xml"):
                 continue  # pictures, downloads and the archive index are never read
-            if member.size > MAX_XML_BYTES:
+            elif member.size > MAX_XML_BYTES:
                 raise ReverseRefused(
                     messages.REVERSE_XML_TOO_LARGE.format(
                         name=name, entry=member.name, limit=MAX_XML_BYTES // _MEGABYTE

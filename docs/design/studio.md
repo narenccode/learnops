@@ -4,7 +4,7 @@
 **Owner:** @Akshita21-09 · **Peer reviewer:** @shraddha0103
 **Release(s):** Release 2 (core), Release 5 (stretch)
 **Status:** Approved
-**Addendum:** §15 (FR-S-12, Release 5) is **Draft, not approved**; no FR-S-12 code starts until the guide says go on it.
+**Addendum:** §15 (FR-S-12, Release 5) is **Approved** by the guide on 30 December 2026 ([comment on #112](https://github.com/narenccode/learnops/issues/112#issuecomment-8213962379)); the code in §15.9 may start, each pull request with its peer approval, behind `STUDIO_PRACTICE_ENABLED` (off by default).
 
 `Status` values: `Draft` → `In review` (peer reviewing) → `Approved`. **Only the guide sets
 `Approved`**, in a pull request the guide merges. Feature code for this module starts only when the
@@ -39,7 +39,7 @@ Requirement wording is copied from PRD §C1.3. The "approach" and "components" c
 | FR-S-09: Keep every generated `.mbz` with a version number and the package hash; allow download of any previous version. | R2 | `studio.build` rows link a package version (with its hash) to a stored `.mbz`; download route serves any build. A failed build, including one that fails the harness restore (module rule 1, §5), never replaces the last good one. | Data model, storage adapter, web API |
 | FR-S-10: Mentor sees and edits only packages linked to courses where they are Instructor (A5). | R2 | Every route checks the LTI session role and context against `shared.course_link`; administrators may access all courses. | Auth middleware, web API |
 | FR-S-11: CLI: `studio validate`, `studio build --mode full\|sections-only`, `studio import-mbz`, each with `--dry-run`/`--check`. | R2 | Thin CLI over the same library the web service uses; exit codes 0/1/2 (OPS-05). | CLI |
-| FR-S-12: *(Stretch)* Practice step: AI drafts (via B5) of checkpoint questions, drag-and-drop/ordering and one branching scenario; review cards (question, correct answer, distractors, explanation; keep / edit / regenerate / drop); preview with an open-source H5P player; approved items packed as ungraded H5P (B7). | R5 | **Not designed in detail now.** May start at any time, after the guide's go (PRD §C5, `modules/studio/CLAUDE.md`). Behind the `STUDIO_PRACTICE_ENABLED` feature flag (EXT-05, default off). Direction only: AI calls through `libs/model_interface`, review cards in the editor, output as ungraded `.h5p` plus a `course.yaml` entry. A separate design addendum is required before any code: **drafted in §15 (Draft, not approved).** | Future: practice drafter, review UI, H5P packer |
+| FR-S-12: *(Stretch)* Practice step: AI drafts (via B5) of checkpoint questions, drag-and-drop/ordering and one branching scenario; review cards (question, correct answer, distractors, explanation; keep / edit / regenerate / drop); preview with an open-source H5P player; approved items packed as ungraded H5P (B7). | R5 | **Not designed in detail now.** May start at any time, after the guide's go (PRD §C5, `modules/studio/CLAUDE.md`). Behind the `STUDIO_PRACTICE_ENABLED` feature flag (EXT-05, default off). Direction only: AI calls through `libs/model_interface`, review cards in the editor, output as ungraded `.h5p` plus a `course.yaml` entry. A separate design addendum is required before any code: **written in §15, approved by the guide on 30 December 2026.** | Future: practice drafter, review UI, H5P packer |
 
 Deferrals: none inside Release 2. FR-S-12 is deferred to Release 5 by the PRD, not by me.
 
@@ -563,7 +563,7 @@ Items marked **Needs guide** need the guide's decision. "Needs the lab" refers t
 | 20 | CLI "documented undo" form (§6 is a Proposal). | No | **Needs guide**. |
 | 21 | Package of record: Studio's database vs Git (A15 says Moodle becomes master after the first run). | No | Confirm with the guide. |
 | 22 | Library versions and licences in §8 come from registry metadata only (read 2026-10-25). Not checked: licence files, transitive dependencies, vulnerability scan, Python 3.12 compatibility (Pydantic and lxml requirements could not be read), and the **Verify** items in §8. | No | Re-check each library, and run the dependency scan (SEC-08), in the PR that adds it. |
-| 23 | FR-S-12 detail (H5P player for preview, content types) is intentionally not designed now. | Partly | Separate addendum before R5, after the guide's go. **Addendum drafted in §15 (Draft, not approved).** |
+| 23 | FR-S-12 detail (H5P player for preview, content types) is intentionally not designed now. | Partly | Separate addendum before R5, after the guide's go. **Addendum in §15, approved by the guide on 30 December 2026.** |
 | 24 | Contract concern: none proposed. If B1 needs a field (for example, an "unsupported item" marker), it goes through `/contract-change`, not this document. | No | Owner, only if needed. |
 | 25 | **Protected completion criteria and badge in `full` mode.** B1.4 and root rule 8 say they are never generated, yet `full` mode is meant to produce a whole test course. Does a `full` build simply omit completion criteria and badge, or is something else intended? Sections-only is clear: none are written. | No | **Decided by owner and peer** (§12 note). A `full` build omits the course completion criteria, the badge and the protected activities. **Confirmed on #112, 10 December** ([guide's answer](https://github.com/narenccode/learnops/issues/112#issuecomment-7592249317)). On a `full` build Studio passes no reference model: CK-07 then says "not checked" when no protected item is present, and CK-08 does not report the omitted completion or badge (Module 2, describing #339, not merged yet). With a reference model CK-07 would report the missing protected items. |
 | 26 | **B1.2 rules 1–2** (one guide Page and one task Assignment per week; week N unlocks when week N−1's task is submitted) have no rule in the checker catalogue CK-01…CK-13. Which module implements them, so that Studio does not re-implement rules (module rule 5)? | No | **Decided by owner and peer** (§12 note). Rules 1 and 2 belong in the B1 validator in `libs/contracts`, so Studio does not re-implement them. Both are built there: rule 2 (`check_unlock_rules`) and rule 1 (`check_week_structure`, written by Student 1 as agreed with Student 2). |
@@ -618,8 +618,8 @@ One requirement (or one tightly related group) per pull request. Feature work st
 
 ## 15. Addendum: FR-S-12 practice step (Release 5, stretch)
 
-**Status: Draft, not approved.** The approval in section 14 covers sections 1 to 13 (Release 2) and not
-this addendum. The guide said go on 29 December for the lab check of 15.6 and the shared `libs/h5p` (merged, #655); the rest of the FR-S-12 code starts when the guide approves this addendum. It closes open item 23 (§12).
+**Status: Approved** by the guide on 30 December 2026 ([comment on #112](https://github.com/narenccode/learnops/issues/112#issuecomment-8213962379)).
+The approval in section 14 covers sections 1 to 13 (Release 2); this addendum has its own approval. The guide said go on 29 December for the lab check of 15.6 and the shared `libs/h5p` (merged, #655); the rest of the FR-S-12 code may now start, each pull request with its peer approval, behind `STUDIO_PRACTICE_ENABLED` (off by default). It closes open item 23 (§12).
 Release 5 may start at any time, in parallel with the other releases (guide, 28 December 2026), and is
 frozen only after Releases 2 and 3 are frozen (PRD §D1).
 
@@ -680,7 +680,8 @@ One reversible migration (OPS-07), table `studio.practice_draft` (**Proposal**):
 | Column | Meaning |
 |---|---|
 | `id`, `package_id`, `package_version_id` | The draft belongs to a package and records the version it was drafted from |
-| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching_scenario` |
+| `week_slug`, `kind` | `question_set` \| `drag_and_drop` \| `branching` (the names of the tasks in 15.3) |
+| `max_items` | The most items the request asked for (1 to 10; a scenario needs 3 at least); the answer is checked against it |
 | `card` | The set's review cards as JSON: a list of items, each with its own id and keep state (validated against the task's output schema on write) |
 | `state` | The set's state: `queued` \| `drafting` \| `ready` \| `kept` \| `dropped` \| `approved` \| `failed`; `kept` means at least one item is kept (the choice per item is inside `card`); a set with no kept item is not packed |
 | `prompt_version`, `provider`, `model` | From the model call's metadata (B5), for the comparison with B8.6 |
@@ -688,8 +689,8 @@ One reversible migration (OPS-07), table `studio.practice_draft` (**Proposal**):
 | `created_at`, `reviewed_at` | Timestamps |
 
 `down` drops only this table. The `.h5p` files live in the package version's storage under relative paths (C-08);
-none is committed to the repository (B7 R5). Dropped and failed drafts are deleted after a retention period set by
-configuration (**Proposal**: 30 days). Backup and restore (OPS-08) cover the table with the rest of the `studio`
+none is committed to the repository (B7 R5). Drafts that are not approved (dropped or failed) are deleted after the number of
+days in `STUDIO_PRACTICE_RETENTION_DAYS` (default 30). Backup and restore (OPS-08) cover the table with the rest of the `studio`
 schema. State-changing calls write `shared.audit_log` (OPS-06).
 
 ### 15.5 Interfaces
@@ -722,14 +723,17 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
   content types need; each writer gets the same lab check before it is used.
 - **The `.mbz`.** The build writes an `h5pactivity` with no grade item and the right completion setting; reverse
   import reads it back instead of listing it as skipped. A package with an `h5p` entry stops failing the build with
-  "not supported until Release 5" (§12 item 28). **Not verified:** the exact backup structure Moodle 5.3 expects for
-  `h5pactivity`; a lab restore of a hand-made sample comes first, as for the first `.mbz` writer (decision 0017).
+  "not supported until Release 5" (§12 item 28) when `STUDIO_PRACTICE_ENABLED` is on. **Built in slice 6a (the writer,
+  following a test-data backup of an H5P activity from the lab) and slice 6b (reverse import: the activity comes back as an
+  `h5p` entry with its file, whatever the switch says).** **Not verified:** that
+  Moodle 5.3 restores a file written this way (in particular the empty folder entry, and `userid` and `author` left
+  empty); a lab restore of a built `.mbz` comes first, as for the first `.mbz` writer (decision 0017).
 - **The preview.** PRD FR-S-12 asks for an open-source H5P player. A player needs the content-type libraries, which
   the `.h5p` file does not carry, so Studio would have to ship its own copy of them. **Not verified:** the licence of
   each (C-11 forbids GPL and AGPL; some H5P parts have used GPL). **Proposal:** the first slice previews the review
   card as plain text, with no player; a player is added only after its licence and size are checked (question A3).
   Until a player is added, **that part of FR-S-12 is not met**: the Release 5 notes list it as an open requirement
-  at the release gate, and it is closed by a later pull request or waived in writing by the guide (PRD §D2); it is
+  at the release gate, and it is closed by a later pull request or waived in writing by the guide; it is
   never counted as passed.
 
 ### 15.7 Security and privacy
@@ -772,7 +776,7 @@ no effect before Release 5), `STUDIO_PRACTICE_QUESTIONS` (questions per set, def
 | 8 | Preview with a player (only if question A3 allows) | licence check |
 | 9 | Docs: traceability, `docs/data-map.md`, `.env.example`, README | each slice |
 
-Each slice starts from `main`; none changes a contract. Slices 3 to 8 (including 3b) stay behind the flag. Slices 2 to 9 start when the guide approves this addendum.
+Each slice starts from `main`; none changes a contract. Slices 3 to 8 (including 3b) stay behind the flag. Slices 2 to 9 may start now that the guide has approved this addendum (30 December 2026), each with its peer approval.
 
 ### 15.10 Open questions
 

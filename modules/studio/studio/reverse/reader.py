@@ -1,8 +1,10 @@
 """The course in a Moodle backup, read from its XML files (FR-S-08; PRD C1.7; decision 0028).
 
 Only the files that describe the course are read: the backup's table of contents, the course, each
-section, and each activity's `module.xml` with the content file of the three kinds Studio makes
-(page, assignment, label). Learner data (`users.xml`, enrolments, grades of people) is never opened.
+section, and each activity's `module.xml` with the content file of the kinds Studio makes (page,
+assignment, label and, for a practice item, `h5pactivity`). For an `h5pactivity` the files listing
+(`files.xml`) is read for the one entry that is its package: name, hash and size, nothing else. Learner
+data (`users.xml`, enrolments, grades of people) is never opened.
 Moodle writes the text `$@NULL@$` for an empty value; it is read as "none".
 """
 
@@ -16,7 +18,12 @@ from .. import messages
 from .archive import ReverseRefused
 
 NULL = "$@NULL@$"
-KINDS = ("page", "assign", "label")  # the modules Studio makes and reads back
+KINDS = (
+    "page",
+    "assign",
+    "label",
+    "h5pactivity",
+)  # the modules Studio makes and reads back
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,16 @@ class BackupSection:
     visible: bool
     availability: str | None  # Moodle's availability JSON, as written
     sequence: tuple[str, ...]  # the cmids of its activities, in order
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """The `.h5p` package of a practice item, as the backup lists it. The bytes are read in a second
+    pass (`archive.read_stored_files`) and only when the file passes the checks of the importer."""
+
+    name: str
+    content_hash: str  # the sha1 Moodle names a stored file by
+    size: int  # as listed, which the importer checks before it reads anything
 
 
 @dataclass(frozen=True)
@@ -40,6 +57,9 @@ class BackupActivity:
     grade: str | None  # an assignment's maximum grade, as written
     completes_on_submit: bool
     submission: tuple[str, ...]  # "onlinetext" and "file", the ones switched on
+    h5p_file: StoredFile | None = (
+        None  # an h5pactivity's package, when the listing names one
+    )
 
 
 @dataclass(frozen=True)
@@ -55,6 +75,7 @@ class _Files:
     def __init__(self, files: Mapping[str, bytes], name: str) -> None:
         self._files = files
         self._name = name
+        self._listing: ET.Element | None = None
 
     def xml(self, entry: str) -> ET.Element:
         if entry not in self._files:
@@ -75,6 +96,12 @@ class _Files:
 
     def has(self, entry: str) -> bool:
         return entry in self._files
+
+    def listing(self) -> ET.Element | None:
+        """`files.xml`, read once, or None when the backup has none."""
+        if self._listing is None and self.has("files.xml"):
+            self._listing = self.xml("files.xml")
+        return self._listing
 
     def need(self, root: ET.Element, path: str, entry: str) -> str:
         """A value that must be there and not blank, or the backup is refused naming it."""
@@ -151,11 +178,14 @@ def _activity(reader: _Files, entry: ET.Element) -> tuple[str, BackupActivity]:
     grade: str | None = None
     on_submit = False
     submission: tuple[str, ...] = ()
+    package: StoredFile | None = None
     if kind in KINDS:
         path = f"{directory}/{kind}.xml"
         content = reader.xml(path)
         title = text(content, f"{kind}/name") or title
-        if kind == "page":
+        if kind == "h5pactivity":
+            package = _package_file(reader, directory)
+        elif kind == "page":
             html = text(content, "page/content") or ""
         elif kind == "label":
             html = text(content, "label/intro") or ""
@@ -175,7 +205,38 @@ def _activity(reader: _Files, entry: ET.Element) -> tuple[str, BackupActivity]:
         grade=grade,
         completes_on_submit=on_submit,
         submission=submission,
+        h5p_file=package,
     )
+
+
+def _package_file(reader: _Files, directory: str) -> StoredFile | None:
+    """The `.h5p` package an `h5pactivity` lists in its `inforef.xml`, found in `files.xml`.
+
+    The listing holds the course's other files too (and a folder entry named `.`); only the entry
+    that belongs to this activity, is in the package area of the H5P module and has a name counts."""
+    listing = reader.listing()
+    if listing is None or not reader.has(f"{directory}/inforef.xml"):
+        return None
+    ids = {
+        found.findtext("id")
+        for found in reader.xml(f"{directory}/inforef.xml").iter("file")
+    }
+    for item in listing.findall("file"):
+        name = item.findtext("filename")
+        if (
+            item.get("id") in ids
+            and item.findtext("component") == "mod_h5pactivity"
+            and item.findtext("filearea") == "package"
+            and name
+            and name != "."
+        ):
+            digest = text(item, "contenthash")
+            size = text(item, "filesize")
+            if digest and size and size.isdigit():
+                return StoredFile(
+                    name=name, content_hash=digest.lower(), size=int(size)
+                )
+    return None
 
 
 def _idnumber(value: str | None) -> str | None:

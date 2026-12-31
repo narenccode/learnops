@@ -4418,6 +4418,18 @@ The repositories are inputs for the security tests. **None of those tests has be
 | The image installs the requirements and holds every shared library the gateway imports | OPS-01 | `test_the_image_holds_what_the_gateway_imports` |
 | Settings and the CA certificate come from outside the repository | A7 rule 3, OPS-02 | `test_compose_takes_the_settings_and_the_ca_from_outside_the_repository` |
 
+## The lecture player page (FR-X-02 and FR-X-03, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player.test.tsx`, against made-up answers of the player route. Not run in
+a real browser or on the lab, so FR-X-02 and FR-X-03 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Two tracks offer six layouts and only the screen has sound; one track plays `main` alone | FR-X-02, FR-X-03 | `two tracks offer six layouts, start in dual, and only the screen has sound`, `one track plays main alone with no layout buttons` |
+| The layout is remembered per course | FR-X-03 | `the chosen layout is kept for this course only` |
+| Play, pause and seek reach both videos; a failed track leaves the other playing | FR-X-02, C6.8 | `play, pause and seek reach both videos`, `a failed camera leaves the slides playing and says so`, `a failed screen track falls back to the main video` |
+| A draft is labelled, errors are shown, and the link appears only when the route answers | C-09, UI-05 | `an unapproved lesson is labelled a draft`, `the server's message is shown when the lesson cannot be played`, `the lesson page links to the player only when the route answers` |
+
 ## `libs/h5p` question-set writer (FR-V-14, part), Release 5
 
 Tests in `libs/h5p/tests/test_question_set.py`. No module calls the library yet, so FR-V-14 itself is
@@ -4641,6 +4653,27 @@ Bloom level: Apply.
 | Saving, approving one chapter or all, and drafting all or one chapter call the right route with the CSRF header and then load again; a refusal is shown in words | C-09, UI-05, SEC-09 | `saving sends the edited questions...`, `approving one chapter names it...`, `drafting all chapters, or one again, queues the job...`, `a refusal is shown in words and the cards stay` |
 | The download link points at the lesson's download; the page shows the section only for a ready, approved lesson | design 15.5 | `the download link points at the lesson's download...`, `the lesson page shows the section...`, `the lesson page does not ask for checkpoints before...` |
 
+## FR-G-02 (part): the sandbox worker's service file (design 6.4, 9.2.1)
+
+A systemd unit for the sandbox host. Not installed or run there.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The unit runs `--run` as its own user, waits for a running job on stop, and sets no option that would hide the volume helper's mounts or block `sudo` | FR-G-02, SEC-04 | `modules/grading/tests/test_sandbox_unit_file.py` |
+## Grading: sandbox clean start and firewall check (FR-G-02 in part, SEC-04; design 9.2.4, 9.2.7)
+
+Faked runtime and fictional rules; not run on the sandbox host.
+
+| Requirement | Tests |
+|---|---|
+| Starting the worker removes what is left; no job is taken beside another worker or over leftovers | `modules/grading/tests/test_sandbox_service.py`: `test_the_start_removes_what_is_left_whatever_its_age`, `test_no_job_is_taken_beside_another_worker_or_over_leftovers`, `test_only_one_worker_can_hold_the_host_lock` |
+| `--check` finds an outbound DNS rule, an allowed address that is not the configured one, and a missing drop | `modules/grading/tests/test_sandbox_firewall.py` |
+## Grading: check-job settings in Compose (FR-G-02 in part; design 5.3)
+
+| Requirement | Tests in `modules/grading/tests/test_grading_compose.py` |
+|---|---|
+| Check jobs are off unless set; the check configs are mounted read-only by an add-on file | `test_check_jobs_are_off_unless_set_and_the_wait_has_the_code_default`, `test_the_check_configs_are_mounted_read_only` |
+
 ## FR-G-04 (part): a fingerprint from the sandbox worker to a code flag (design 3.1, 9.2.2, 9.2.6)
 
 Test only; no code changed. `modules/grading/tests/test_sandbox_worker_to_flag_postgres.py` joins two tests that each stopped
@@ -4664,3 +4697,222 @@ Faked runtime; not run on the sandbox host.
 | The fetch step's check job carries what the worker reads; commands that cannot run are stored as `error` | `modules/grading/tests/test_check_jobs_postgres.py` |
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
+
+## FR-S-12 practice tasks (part): the three model tasks, their prompts and the checks on their answers, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 2 of design 15.9: no model is called, nothing is stored
+and there is no route, so FR-S-12 itself is not met. Demo step: a later slice (the review page); here the
+fake model answers and the tests read the result. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The three task names are the ones the design names and cannot clash with `video_*` | B5, FR-S-12 | `test_practice_tasks.py`: `test_the_task_names_are_the_three_the_design_names`, `test_no_task_name_can_clash_with_the_video_tasks` |
+| A task is registered once however often it is asked for; an unknown kind is refused with the kinds that exist | B5.1 | `test_a_task_is_registered_once_however_often_it_is_asked_for`, `test_an_unknown_kind_is_refused_with_the_kinds_that_exist` |
+| Each prompt is version 1 of its own task, says the week text is data, asks for plain text and tells the model a mentor reviews it | B5.3, C-09, root rule 5 | `test_the_prompt_is_version_one_of_its_own_task`, `test_the_prompt_says_the_week_text_is_data_and_asks_for_plain_text`, `test_the_branching_prompt_says_every_node_id_must_differ` |
+| Good output of each kind is accepted; input with an extra field or a bad item count is refused before the model | B5.1 | `test_good_output_is_accepted`, `test_input_with_an_extra_field_is_refused_before_the_model`, `test_the_item_count_must_be_a_whole_number_from_1_to_10` |
+| Output that breaks the schema is retried once, then fails; links, blank text, one distractor, extra fields, too few pairs or steps and a bad kind are refused | B5.2, design 15.3 | `test_output_that_breaks_the_schema_is_retried_once`, `test_output_that_stays_wrong_after_the_one_retry_fails` |
+| HTML and code in a question stay as text; a node id is lower case words joined by hyphens | design 15.7 | `test_html_and_code_in_a_question_stay_as_text`, `test_a_node_id_is_lower_case_words_joined_by_hyphens` |
+| Importing the tasks loads no provider SDK | root rule 6 | `test_importing_the_practice_tasks_loads_no_provider_sdk` |
+| Repeated answers, items, targets and steps are refused by item number, without quoting the model's text | design 15.7 | `test_practice_checks.py`: `test_a_question_whose_answers_repeat_is_refused_by_number`, `test_matching_with_a_repeated_item_or_target_is_refused`, `test_ordering_with_a_repeated_step_is_refused`, `test_a_message_never_quotes_the_models_text` |
+| A branching scenario must be playable: a start, no missing or repeated ids, endings without choices, two or more choices elsewhere, every node reachable, an ending reachable (loops are allowed) | design 15.3 | `test_a_choice_to_a_node_that_does_not_exist_is_refused`, `test_a_start_that_is_not_a_node_is_refused`, `test_two_nodes_with_the_same_id_are_refused`, `test_an_ending_with_choices_is_refused`, `test_a_node_that_is_not_an_ending_needs_two_or_more_choices`, `test_a_scenario_with_no_reachable_ending_is_refused`, `test_a_node_nobody_can_reach_is_refused_by_number`, `test_a_loop_back_is_allowed_while_an_ending_can_still_be_reached` |
+| More questions, exercises or scenes than the request asked for are refused with both numbers, and the count is checked before the items are read; as many as asked, or fewer, are accepted | B5, FR-S-12, design 15.3 | `test_practice_checks.py`: `test_more_items_than_were_asked_for_are_refused_with_both_numbers`, `test_as_many_items_as_were_asked_for_or_fewer_are_accepted`, `test_the_count_is_checked_before_the_items_are_read` |
+| A scenario needs three scenes, so a request for one or two is refused before the model is called; the other kinds still accept 1 or 2 | B5.1 | `test_practice_tasks.py`: `test_a_scenario_needs_three_scenes_so_a_request_for_fewer_is_refused_before_the_model`, `test_one_or_two_items_can_still_be_asked_of_the_other_kinds`, `test_a_scenario_of_three_scenes_can_be_asked_for` |
+| The Studio image holds the model interface and its prompts | OPS-01 | `test_studio_dockerfile.py`: `test_the_image_copies_the_model_interface_and_its_prompts` |
+
+## FR-V-14: checkpoint questions per chapter, Release 5 (closing entry)
+
+This closes the "FR-V-14 is not met" notes in the part sections above: every part is now on `main`, and the lab run of
+30 December 2026 used them together (details in `docs/releases/r5.md`). Off unless `FEATURE_CHECKPOINTS=true`. Demo step: E5
+step 5 (the Video part: AI-drafted checkpoint questions reviewed and restored ungraded). Bloom level: Create.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| Questions are drafted per chapter from the transcript text, through the model interface, one chapter's failure leaves the others | FR-V-14, A7 rules 5 and 6 | `modules/video/tests/checkpoints/test_checkpoint_drafting.py`, `test_checkpoint_step.py`; lab: 25 chapters, 3 questions each |
+| The mentor edits, drops and approves; nothing is approved with unsaved edits; approve is idempotent | FR-V-14, A7 rule 5 | `modules/video/tests/checkpoint_review/`, `modules/video/frontend/src/pages/checkpointsSection.test.tsx`; lab: approving twice left `cues.json` unchanged |
+| `cues.json` holds one `h5p` cue per approved chapter, never required, and no cue for a draft | B6.2, FR-V-14 | `modules/video/tests/checkpoint_cues/`; lab: 5 cues, 4 after one chapter returned to draft |
+| The zip holds approved chapters only, with relative paths and no URL; it plays in Moodle and adds no grade item | B7, C-08, FR-V-14 | `modules/video/tests/checkpoint_download/`; lab: one `.h5p` played as teacher and learner, no gradebook item with grade type None |
+| Another course's lesson is "not found"; a learner is refused; the routes are absent when the feature is off | EXT-07, SEC-02 | `test_checkpoint_routes.py`, `test_checkpoint_service_postgres.py`; lab: a mentor of another course got 404 |
+| A link in a question is refused or dropped; model text is written as text | A13, design 15.7 | `test_checkpoint_questions.py`, `test_checkpoint_step.py`, `libs/h5p/tests/test_question_set.py`; lab: 0 questions with a web address |
+| Review time for one week's practice is 5 minutes or less (G-9) | G-9 | **Partly shown:** 4 min 55 s for Video's part alone (25 made-up chapters, developer reviewer); the combined week with FR-S-12 and a second reviewer are open |
+| Re-processing a lesson makes approved questions stale until approved again | FR-V-14, design 15.4 | Postgres tests only (`modules/video/tests/approval/`); **not run on the lab** |
+
+## The lecture player's lesson route (FR-X-02, part), Release 6
+
+`GET /lessons/{id}/player` (design `docs/design/player.md`, 3.1). The page is in the next section; until it is checked in a browser, FR-X-02 is not
+met. Not run on the lab. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test or evidence |
+|---|---|---|
+| `camera` with `screen` gives `dual`; anything less gives `single`; a track without its file is left out | FR-X-02 | `modules/video/tests/player/test_player_core.py` |
+| Unknown roles, fields and cue types are ignored; an invalid optional file is left out; no usable manifest or main video is refused | B6.2, B6.3, FR-X-02 | `test_player_core.py` |
+| Addresses are made from relative paths | C-08 | `test_player_core.py` |
+| Only a mentor or administrator of the lesson's course; a learner is refused; the route is absent when the feature is off | SEC-02, EXT-05, EXT-07 | `test_player_routes.py`; the SQL in `tests/status/test_status_postgres.py` |
+
+## Grading: temporary objects and the SECURITY DEFINER functions (FR-G-02 in part, SEC-04; design 9.2.6, T54)
+
+| What is checked | Test |
+|---|---|
+| Every `SECURITY DEFINER` function of every module searches the temporary schema last, so a later one cannot repeat the gap | `libs/db_migrate/tests/test_definer_functions_postgres.py`: `test_every_definer_function_searches_the_temporary_schema_last` |
+| A temporary type runs no code inside any of them; a function without `pg_temp` is shown to be caught | same file: `test_temporary_types_never_run_inside_a_function`, `test_the_probe_catches_a_function_without_pg_temp`, `test_every_definer_function_is_tried` |
+| The three sandbox functions on their successful path | `modules/grading/tests/test_grading_sandbox_claim_postgres.py`: `test_temporary_objects_never_run_inside_a_function` |
+| `PUBLIC` cannot execute the three; a same-named object in another schema is not used | same file: `test_public_cannot_execute_the_functions`, `test_objects_of_the_same_name_in_another_schema_are_not_used` |
+
+## Player placement choice (FR-X-01, part), Release 6
+
+Fake gateway and made-up lessons; the table and its queries need a database and are tested in CI. Learner launch waits
+for gate 1, and nothing was launched from a real Moodle, so FR-X-01 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Only a ready lesson can be saved, also when the API is called directly | FR-X-01 | `test_a_placement_keeps_one_lesson_of_its_own_course` (needs a database) |
+| Only a mentor chooses, only from the course of the launch, only from our own page | FR-X-01, SEC-02, SEC-09 | `modules/video/tests/player/test_placement_routes.py` |
+| The resource link id is passed on, and its absence changes nothing for other tools | design 3.7 | `libs/gateway_session/tests/test_resource_link.py` |
+| The mentor chooses a ready lesson; a launch opens it | FR-X-01 | `modules/video/frontend/src/pages/placement.test.tsx` |
+
+## Player captions and transcript (FR-X-08 and FR-X-15, part), Release 6
+
+Tests with made-up lessons. Not seen in a real browser, so FR-X-08 and FR-X-15 are not met. Demo step: none yet.
+
+## Player slide strip and chapters (FR-X-06 and FR-X-07, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-navigation.test.tsx`, with a made-up lesson. Not seen in a real
+browser, so FR-X-06 and FR-X-07 are not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A thumbnail per slide; choosing one moves both videos; the present one is marked; arrow keys move between them | FR-X-06 | `each slide has a thumbnail, and choosing one moves both videos`, `the slide and chapter at the present time are marked`, `arrow keys move between slides` |
+| Chapters are listed as plain text, seek when chosen and are marked on the position bar; nothing is shown without them | FR-X-07 | `choosing a chapter seeks, and titles stay plain text`, `the seek bar has a mark at each chapter start`, `a lesson without slides or chapters shows neither list` |
+
+## Player sync and speed (FR-X-04 and FR-X-05, part), Release 6
+
+Tests in `modules/video/frontend/src/player/sync.test.ts` and `src/pages/player-sync.test.tsx`, with made-up videos.
+The drift over a 60-minute lecture has not been measured, so FR-X-04 and FR-X-05 are not met. Demo step: none yet.
+
+## `libs/media_paths` expiring signers (FR-X-11, part), Release 6
+
+The `hmac` and `s3` signers of PRD B6.4. No proxy checks an `hmac` address yet, the page does not renew
+addresses and nothing was run against a real store or the lab, so FR-X-11 is not met. Demo step: none yet.
+Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Captions are off until a language is chosen; CORS is asked only for captions from another address | FR-X-08 | `modules/video/frontend/src/pages/player-captions.test.tsx` |
+| The transcript marks the present line, seeks, searches, shows plain text and is absent without a file | FR-X-15 | same file |
+| The route serves segments without word times, refuses as the player route does, and answers 404 for a missing or invalid file | FR-X-15, B5.4, SEC-02 | `modules/video/tests/player/test_player_routes.py` |
+
+| The second video is nudged above 60 ms and moved above 100 ms, only while playing, and again when the tab is shown | FR-X-04 | `sync.test.ts`; `while playing, a drifting camera is nudged, then moved`, `nothing is corrected while paused`, `a tab shown again is re-aligned at once` |
+| Both pause while either loads and go on together; Pause or a failed camera ends the wait | FR-X-04, C6.8 | `when one video waits for data both pause, and both go on together`, `Pause during a wait stays paused`, `a camera that fails during a wait lets the slides go on` |
+| Speeds 0.5 to 2 in steps of 0.25, on both videos and on one loaded later | FR-X-05 | `the speeds are 0.5 to 2 in steps of 0.25`, `a chosen speed is set on both videos and on one loaded later` |
+
+| An `hmac` address carries an expiry and a signature; expired, altered, wrong-path, other-key and junk ones are refused | B6.4, FR-X-11 | `libs/media_paths/tests/test_signing_expiring.py` |
+| Parameter names are configuration; a missing, placeholder or short secret is refused and never shown | B6.4, A7 | same file |
+| `s3` gives a SigV4 pre-signed address of 7 days at most, only with the S3 store | B6.4, FR-X-11 | same file |
+
+## Player cues and checkpoint quiz (FR-X-12, part), Release 6
+
+Made-up cues and questions. Not seen in a real browser and no answer is recorded yet, so FR-X-12 is not met. Demo
+step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Pauses at a cue; a required quiz must be answered and cannot be passed by seeking; optional ones can be skipped; cues at one moment, at zero or passed by a late update all open | FR-X-12 | `modules/video/frontend/src/pages/player-cues.test.tsx` |
+| Only approved questions of this course; other activities link to Moodle | FR-X-12, C-09, SEC-02 | `modules/video/tests/player/test_activities.py` |
+| Only listed https hosts are framed, in the response and in the pages' policy | FR-X-12, SEC-05 | same file |
+
+## Player watch progress (FR-X-13, part), Release 6
+
+Routes, tables and the removal command. The player page does not save progress yet, completion is not reported
+(gate 2) so FR-X-13 is not met. Retention: as long as the lesson exists (issue #112). A save with more
+than 2000 separate ranges is refused whole, and a person is removed by issuer and `sub` together. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each person saves and reads only their own ranges, from this course, from our own page; bad bodies are refused | FR-X-13, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`; the queries in `tests/status/test_status_postgres.py` |
+| Removal of one lesson or person counts first, asks for yes and deletes | C-05 | `test_progress_cli.py`; the same database test |
+
+## Player low-data mode (FR-X-09, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-lowdata.test.tsx`. The data saved (G-12: at least 60 %) was not
+measured and nothing was seen in a browser, so FR-X-09 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The `360p` copy plays alone at the same place, and the mode can be left | FR-X-09 | `low data plays the 360p copy alone, at the same place, and goes back` |
+| Without a copy only the camera is off, or a one-video lesson says reduced quality is not available | FR-X-09 | `without a 360p copy only the camera is turned off, and the page says so`, `a single-track lesson without a 360p copy says reduced quality is not available` |
+| Offered after two stalls within 60 s, never for seeking; the viewer chooses | FR-X-09 | `two stalls within a minute offer it, and the viewer chooses`, `stalls more than a minute apart, or from seeking, offer nothing` |
+
+## Player expiring addresses (FR-X-11, part), Release 6
+
+No proxy checks the addresses yet and playback across a renewal was not seen in a browser, so FR-X-11 is not met.
+Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The proxy's check accepts a signed address and refuses others; the route is absent unless `hmac` is on | FR-X-11, B6.4 | `modules/video/tests/player/test_media_auth.py` |
+| The player route says when addresses expire; the lifetime is a setting | FR-X-11 | same file |
+| New addresses are loaded aside and swapped in at the same time; a failed one changes nothing | FR-X-11 | `modules/video/frontend/src/pages/player-renew.test.tsx` |
+| Renewal failing past expiry shows what to do, keeps the place and recovers (design 10) | FR-X-11, UI-05 | same file |
+
+## FR-S-12 practice items in the build (part): `h5pactivity` in the `.mbz`, Release 5
+
+Tests in `modules/studio/tests/test_backup_h5pactivity.py`. Slice 6a of design 15.9: the build writes an `h5pactivity` for an
+`h5p` entry when `STUDIO_PRACTICE_ENABLED` is on. FR-S-12 itself is not met. **NOT VERIFIED:** a Moodle 5.3 restore of the file
+(lab step, design 15.6); reverse import is slice 6b (next section). Demo step: a later slice; here the tests read the built file. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| While the switch is off an `h5p` entry is refused by name and the message names the variable; a package without `h5p` builds the same either way | B1, B7, FR-S-12 | `test_without_the_switch_an_h5p_entry_is_still_refused_by_name`, `test_with_the_switch_the_same_package_builds`, `test_a_package_without_h5p_builds_the_same_with_or_without_the_switch` |
+| The activity holds its six files and no grading file; `module.xml` keeps Moodle's order, names `h5pactivity`, the idnumber and completion 0 | C1.5, decision 0028 | `test_the_activity_holds_its_six_files_and_no_grading_file`, `test_module_xml_names_the_module_and_keeps_the_order_moodle_reads` |
+| `h5pactivity.xml` has grade 0 and attempts tracked; no grade item anywhere | B7 (never graded) | `test_h5pactivity_xml_has_no_grade_and_tracks_attempts`, `test_the_activity_has_no_grade_item_anywhere` |
+| The file is stored under its sha1 and is the same bytes; `files.xml` describes it and the folder entry; `inforef.xml` lists both; ids are unique and two equal files share one stored copy | C1.5 | `test_the_h5p_file_is_stored_under_its_hash_and_is_the_same_bytes`, `test_files_xml_describes_the_package_the_way_moodle_does`, `test_files_xml_also_holds_the_folder_entry_a_real_backup_has`, `test_inforef_lists_exactly_the_two_files_of_the_activity`, `test_file_ids_are_unique_and_the_two_activities_share_one_stored_copy` |
+| The index lists the activity and its two settings; the section lists it in package order; the same package and time give the same bytes | C1.5, FR-S-06 | `test_the_backup_index_lists_the_activity_and_its_two_settings`, `test_the_section_lists_the_activity_in_the_order_of_the_package`, `test_the_same_package_and_time_give_the_same_bytes` |
+| A file that is not a zip, a zip without `h5p.json` and a file over the limit are each refused by name, and do not hide other problems | C1.8, C-06 | `test_a_file_that_is_not_a_zip_is_refused_by_name`, `test_a_zip_without_h5p_json_is_refused_by_name`, `test_a_file_over_the_limit_is_refused_with_the_limit_in_the_message`, `test_a_refused_h5p_does_not_hide_other_problems` |
+| The switch is off unless set; reads `true` and `false` only; any other value stops the service naming the variable | OPS-02, EXT-05 | `test_the_switch_is_off_unless_a_site_turns_it_on`, `test_the_switch_reads_true_and_false_only`, `test_any_other_value_stops_the_service_with_a_message_naming_the_variable`; `test_studio_compose.py`: `test_the_practice_switch_reaches_both_services_and_is_off_unless_set` |
+
+## FR-S-12 practice drafts (part): the table and the store, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 3 of design 15.9: the table `studio.practice_draft`, the review card and the
+store. Nothing calls them yet, so FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply.
+The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
+
+| What is checked | PRD | Test |
+|---|---|---|
+| `down` drops only the practice table and `up` brings it back; the list of Studio migrations has the sixth | OPS-07 | `test_practice_draft_sql.py`: `test_down_removes_only_the_practice_table_and_up_brings_it_back`; `test_studio_migration.py`: `test_the_runner_finds_the_studio_migration_after_the_shared_ones` and the three rollback tests |
+| The table refuses a wrong state, kind, slug, count, empty requester, a card that is not a list, a version of another package, a drafted set with no card or source, and a half-named review; a package with drafts cannot be deleted | design 15.4, EXT-06 | `test_a_draft_with_a_wrong_value_is_refused`, `test_the_version_must_belong_to_the_package`, `test_a_package_that_has_drafts_cannot_be_deleted`, `test_a_drafted_set_needs_its_card_and_where_it_came_from`, `test_the_table_refuses_an_empty_or_blank_prompt_provider_or_model`, `test_a_review_names_the_reviewer_and_the_time_together_or_not_at_all`, `test_a_scenario_of_three_scenes_is_accepted` |
+| A model answer becomes a card of pending items, one per question or exercise and one for a scenario; an answer that does not fit, is too long or repeats an answer is refused without its text | B5, design 15.4 | `test_practice_card.py`: `test_a_question_set_gives_one_pending_item_per_question`, `test_drag_and_drop_gives_one_item_per_exercise`, `test_a_scenario_is_one_item_because_it_is_kept_or_dropped_whole`, `test_the_card_is_a_copy_so_a_later_change_to_the_answer_does_not_reach_it`, `test_an_answer_that_does_not_fit_the_schema_is_refused_without_its_text`, `test_an_answer_with_more_items_than_asked_for_is_refused`, `test_an_answer_with_a_repeated_answer_is_refused_by_number`, `test_an_unknown_kind_is_refused` |
+| A mentor keeps, drops or changes their mind on one item; the set is kept when one item is kept and dropped when all are; the kept items are the ones a build would pack | G-9, design 15.4 | `test_marking_an_item_changes_only_that_item_and_leaves_the_old_card_alone`, `test_a_mentor_may_change_their_mind`, `test_an_item_that_is_not_in_the_card_is_refused`, `test_a_state_that_an_item_cannot_have_is_refused`, `test_a_set_is_kept_when_one_item_is_kept_and_dropped_only_when_all_are`, `test_the_kept_items_are_the_ones_a_build_would_pack` |
+| A draft goes queued, drafting, ready with its card and where it came from; each step works only from the state before it; an unknown draft is reported; the request is checked before anything is written | design 15.4 | `test_a_draft_goes_from_queued_to_ready_with_its_card_and_metadata`, `test_an_answer_that_does_not_fit_is_refused_and_the_draft_stays_as_it_was`, `test_each_step_works_only_from_the_state_before_it`, `test_saving_an_answer_with_an_empty_source_is_refused_and_changes_nothing`, `test_a_draft_that_cannot_be_made_is_marked_failed`, `test_an_unknown_draft_is_reported_not_guessed`, `test_the_request_is_checked_before_anything_is_written` |
+| A review records who and when; two choices in a row both stay; a draft that is approved cannot be reviewed; a scenario is kept whole | SEC-02, design 15.4 | `test_keeping_an_item_marks_the_set_kept_and_names_the_reviewer`, `test_two_choices_in_a_row_both_stay`, `test_dropping_every_item_drops_the_set_and_a_change_of_mind_brings_it_back`, `test_a_choice_on_an_item_that_is_not_there_changes_nothing`, `test_an_approved_or_failed_draft_cannot_be_reviewed`, `test_a_scenario_is_kept_whole` |
+| Drafts are listed oldest first and only for their package; only old dropped and failed drafts are deleted, counted from the review when there is one; the number of days is 1 to 365 | design 15.4 | `test_the_drafts_of_a_package_come_oldest_first_and_only_that_package`, `test_only_old_dropped_and_failed_drafts_are_deleted`, `test_a_dropped_draft_counts_from_the_day_it_was_reviewed`, `test_the_number_of_days_must_be_from_1_to_365` |
+
+## FR-S-12 practice items in reverse import (part): an `h5pactivity` comes back as an `h5p` entry, Release 5
+
+Tests in `modules/studio/tests/test_reverse_h5pactivity.py`. Slice 6b of design 15.9: the library `import_mbz` reads the activity
+the build writes (slice 6a) back as an `h5p` entry with its file, whatever `STUDIO_PRACTICE_ENABLED` says. FR-S-12 itself is not
+met. **NOT VERIFIED:** that a real Moodle 5.3 export of an H5P activity reads the same way (the layout is that of a test-data
+backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 6a). Demo step: a later slice. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The activity comes back as `type: h5p`, `graded: false`, with its file at `practice/<idnumber>.h5p`, byte for byte, and `files` stays text only; a backup with no practice item has no binary files | B1, B7, FR-S-08, FR-S-12 | `test_an_h5pactivity_comes_back_as_an_h5p_entry_that_is_never_graded`, `test_its_file_comes_back_byte_for_byte_and_is_not_text`, `test_a_backup_with_no_practice_item_has_no_binary_files` |
+| Two activities that share one stored copy both come back; the imported package builds again with the same `.h5p` bytes and reads back the same (module rule 8, in the library) | module rule 8, FR-S-08 | `test_two_activities_that_share_one_stored_copy_both_come_back`, `test_the_imported_package_builds_again_with_the_same_h5p_bytes` |
+| An activity with no idnumber is left out and its file is not kept; a protected idnumber is left out and named | B1.4, FR-S-08 | `test_an_activity_without_an_idnumber_is_not_imported_and_its_file_is_not_kept`, `test_a_protected_h5p_activity_is_left_out_and_named` |
+| A file missing from the archive, not matching its hash, not a zip, a zip without `h5p.json`, over 20 MB, with no entry in the listing or no listing at all: the activity is left out and named in the report, and nothing wrong is kept | SEC-05, FR-S-08 | `test_a_file_that_is_not_in_the_archive_is_reported_by_item`, `test_a_stored_file_that_does_not_match_its_hash_is_not_kept`, `test_a_file_that_is_not_an_h5p_package_is_not_kept`, `test_a_zip_without_h5p_json_is_not_kept`, `test_a_file_over_the_limit_is_refused_by_the_size_the_listing_gives`, `test_an_activity_with_no_file_in_the_listing_is_not_imported`, `test_a_backup_with_no_files_xml_leaves_the_activity_out` |
+| The zip is only listed, never unpacked | SEC-05 | `test_nothing_from_the_zip_is_ever_unpacked` |
+| The second archive pass reads only the files asked for, keeps the first pass's limits and unsafe-entry refusals, leaves out a member over the size of an `.h5p`, and runs only when the backup has a practice item | SEC-05, FR-S-08 | `test_only_the_wanted_stored_files_are_read`, `test_the_stored_file_pass_keeps_the_limits_of_the_first_pass`, `test_a_member_over_the_limit_is_left_out_not_read`, `test_the_stored_file_pass_runs_only_when_there_is_an_h5p_activity` |
+| The practice files of the whole package are added up and the backup is refused when they are more than a backup may unpack to, so one stored file named by many activities cannot be written out many times; the limit is on the total, the refusal names the backup, the size and the limit and holds no item's name, and the command line and the queue write nothing | SEC-05, OPS-10, FR-S-08 | `test_activities_that_share_a_stored_file_cannot_make_a_package_over_the_limit`, `test_the_limit_is_on_the_total_not_on_one_file`, `test_the_refusal_says_the_size_the_limit_and_what_to_do`, `test_the_command_line_refuses_it_and_writes_no_folder`, `test_studio_import_queue_sql.py::test_activities_sharing_one_h5p_cannot_fill_the_package_folder` |
+| A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
+| `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
+
+## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
+screen reader, so neither requirement is met. Demo step:
+none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each shown pane can be put on full screen; a cue leaves it | FR-X-10 | same file; `a cue leaves full screen, so that its pane can be seen` |
+| The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
+| Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
+| The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
