@@ -1170,3 +1170,21 @@ With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exis
 - A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
   invalid optional file is left out.
 - **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.
+
+## Two-recording lab trial (Release 6, 31 December 2026)
+
+A short trial on made-up content, to try the recording set-up and the `360p` copy. **It does not pass gate 3 and
+closes no design risk.** Nobody has made the 60-minute recording yet.
+
+| What | Result | Limit of the trial |
+|---|---|---|
+| Two recordings with the same microphone (two OBS windows, one for the screen and one for the camera), a clap at the start and at the end | The sound of one file started 5.807 s after the other at the start and 70 s later, within 0.02 ms of each other | 73 s only. Measured on the laptop with clap onsets, not on the lab server. Drift over an hour is untested (gate 3) |
+| `360p` copy against both `720p` files together (design risk 6) | 1.8 MB against 19.2 MB: 91 % smaller, where 60 % is needed | The screen was nearly still and most of the 360p file is its sound. Moving slides give a larger file |
+| Picture at 360p | Large slide text is clear; small interface text (taskbar, tooltip) is hard to read | One slide with large text. A slide with lecture-sized text and code has not been tried |
+| Transcode time (design risk 7) | 7.5 s for 74 s of screen, 11.1 s for 81 s of camera, 4.5 s for the `360p` copy, on the lab tools server | Short, still clip. Not a basis for an hour |
+
+Settings were those of `video/transcode/ffmpeg.py` (OpenH264, 720p at 1500k, 360p at 600k, AAC 128k). The tools
+server has no ffmpeg of its own, so the commands ran in the `learnops-video` image.
+
+**To close these risks:** make the 60-minute recording (gate 3) and measure the start and end sound on the lab
+server, then repeat the size and time checks on that lesson and on a slide with lecture-sized text.
