@@ -4,6 +4,18 @@
 
 BEGIN;
 
+-- TEMPORARY goes back to PUBLIC only if the role file took it away (read before the role is dropped).
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_db_role_setting s
+               WHERE s.setrole = to_regrole('grading_sandbox_fn')
+                 AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
+                 AND 'learnops.revoked_temporary=on' = ANY (s.setconfig)) THEN
+        EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database());
+    END IF;
+END
+$$;
+
 ALTER FUNCTION grading.sandbox_claim() OWNER TO CURRENT_USER;
 ALTER FUNCTION grading.sandbox_extend(uuid, uuid) OWNER TO CURRENT_USER;
 ALTER FUNCTION grading.sandbox_submit(uuid, uuid, jsonb, text, jsonb, jsonb) OWNER TO CURRENT_USER;
@@ -16,11 +28,5 @@ REVOKE ALL ON SCHEMA grading FROM grading_sandbox, grading_sandbox_fn;
 REVOKE ALL ON SCHEMA shared FROM grading_sandbox, grading_sandbox_fn;
 DROP ROLE grading_sandbox;
 DROP ROLE grading_sandbox_fn;
--- PostgreSQL's default, which the role file takes away.
-DO $$
-BEGIN
-    EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database());
-END
-$$;
 
 COMMIT;

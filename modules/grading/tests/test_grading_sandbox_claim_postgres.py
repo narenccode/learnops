@@ -294,6 +294,27 @@ def test_the_role_file_takes_the_right_to_create_temporary_objects_away(
         sandbox.execute("CREATE TEMPORARY TABLE probe (x int)")
 
 
+@pytest.mark.parametrize("public_had_it", [True, False])
+def test_the_undo_restores_what_public_had_before_the_role_file(
+    db: Any, public_had_it: bool
+) -> None:
+    name = db.execute("SELECT quote_ident(current_database())").fetchone()[0]
+    db.execute(_sql("grading_sandbox_role_undo.sql"))
+    try:
+        if not public_had_it:
+            db.execute(f"REVOKE TEMPORARY ON DATABASE {name} FROM PUBLIC")
+        db.execute(_sql("grading_sandbox_role.sql"))
+        db.execute(_sql("grading_sandbox_role.sql"))  # a second run keeps the note
+        assert not _public_may_create_temporary(db)
+
+        db.execute(_sql("grading_sandbox_role_undo.sql"))
+
+        assert _public_may_create_temporary(db) is public_had_it
+    finally:
+        db.execute(f"GRANT TEMPORARY ON DATABASE {name} TO PUBLIC")
+        db.execute(_sql("grading_sandbox_role.sql"))
+
+
 @pytest.fixture
 def may_create_temporary(db: Any) -> Iterator[None]:
     """The role file takes the right away; the search_path attack needs it back to test the functions."""
