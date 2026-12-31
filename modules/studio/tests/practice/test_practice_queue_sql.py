@@ -301,3 +301,127 @@ def test_the_purge_runs_at_most_once_in_the_wait(world: World) -> None:
         )
         == 1
     )
+
+
+def _claim(world: World, worker: str) -> Any:
+    claimed = queue.claim_next(world.db, worker, lease_seconds=600)
+    assert claimed is not None
+    return claimed
+
+
+def test_a_worker_that_lost_its_claim_cannot_save_an_answer(world: World) -> None:
+    draft_id = world.request()
+    first = _claim(world, "worker-a")
+    world.lease_ran_out(draft_id)
+    second = _claim(world, "worker-b")
+    assert (first.attempt, second.attempt) == (1, 2)
+    with pytest.raises(store.ClaimLost):
+        store.save_answer(
+            world.db,
+            draft_id,
+            THREE,
+            prompt_version="p1",
+            provider="fake",
+            model="fake-model",
+            claim=("worker-a", first.attempt),
+        )
+    held = world.row(draft_id)
+    assert (held["state"], held["claimed_by"], held["items"]) == (
+        "drafting",
+        "worker-b",
+        0,
+    )
+    store.save_answer(  # the worker that holds the claim still can
+        world.db,
+        draft_id,
+        THREE,
+        prompt_version="p1",
+        provider="fake",
+        model="fake-model",
+        claim=("worker-b", second.attempt),
+    )
+    assert world.row(draft_id)["state"] == "ready"
+
+
+def test_a_worker_that_lost_its_claim_cannot_fail_the_draft(world: World) -> None:
+    draft_id = world.request()
+    first = _claim(world, "worker-a")
+    world.lease_ran_out(draft_id)
+    second = _claim(world, "worker-b")
+    with pytest.raises(store.ClaimLost):
+        store.fail_draft(
+            world.db, draft_id, "It did not work. Ask again.", claim=("worker-a", 1)
+        )
+    held = world.row(draft_id)
+    assert (held["state"], held["claimed_by"], held["failure"]) == (
+        "drafting",
+        "worker-b",
+        None,
+    )
+    store.fail_draft(
+        world.db,
+        draft_id,
+        "It did not work. Ask again.",
+        claim=("worker-b", second.attempt),
+    )
+    assert first.attempt == 1 and world.row(draft_id)["state"] == "failed"
+
+
+def test_the_same_worker_taking_a_draft_again_is_a_new_claim(world: World) -> None:
+    draft_id = world.request()
+    first = _claim(world, "worker-a")
+    world.lease_ran_out(draft_id)
+    second = _claim(world, "worker-a")  # the same name, a later take
+    with pytest.raises(store.ClaimLost):
+        store.fail_draft(
+            world.db,
+            draft_id,
+            "It did not work. Ask again.",
+            claim=("worker-a", first.attempt),
+        )
+    assert world.row(draft_id)["state"] == "drafting"
+    assert second.attempt == 2
+
+
+def test_a_worker_whose_claim_was_taken_while_it_asked_the_model_saves_nothing(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft_id = world.request()
+    world.answer(THREE)
+    real_run = queue.model.run
+
+    def run_then_lose_the_claim(*args: Any, **kwargs: Any) -> Any:
+        result = real_run(*args, **kwargs)
+        world.lease_ran_out(draft_id)
+        _claim(world, "worker-b")
+        return result
+
+    monkeypatch.setattr(queue.model, "run", run_then_lose_the_claim)
+    assert world.run("worker-a") is True
+    held = world.row(draft_id)
+    assert (held["state"], held["claimed_by"], held["attempts"], held["items"]) == (
+        "drafting",
+        "worker-b",
+        2,
+        0,
+    )
+
+
+def test_a_worker_whose_claim_was_taken_cannot_fail_the_new_holders_draft(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft_id = world.request()
+
+    def fail_after_the_claim_moved(*args: Any, **kwargs: Any) -> Any:
+        world.lease_ran_out(draft_id)
+        _claim(world, "worker-b")
+        raise model.ProviderUnavailable("the model is down")
+
+    monkeypatch.setattr(queue.model, "run", fail_after_the_claim_moved)
+    assert world.run("worker-a") is True
+    held = world.row(draft_id)
+    assert (held["state"], held["claimed_by"], held["failure"]) == (
+        "drafting",
+        "worker-b",
+        None,
+    )

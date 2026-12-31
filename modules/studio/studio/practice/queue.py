@@ -56,7 +56,7 @@ UPDATE studio.practice_draft d
        lease_expires_at = now() + make_interval(secs => %s)
   FROM next
  WHERE d.id = next.id
-RETURNING d.id, d.package_id, d.package_version_id, d.week_slug, d.kind, d.max_items
+RETURNING d.id, d.package_id, d.package_version_id, d.week_slug, d.kind, d.max_items, d.attempts
 """
 
 _GIVE_UP = """
@@ -83,6 +83,9 @@ class Claimed:
     week_slug: str
     kind: str
     max_items: int
+    attempt: (
+        int  # which take of the draft this is; with the worker's name it is the claim
+    )
 
 
 def claim_next(
@@ -134,7 +137,9 @@ def run_draft(
     claimed: Claimed,
     worker_id: str,
 ) -> str:
-    """Draft one claimed set: `ready` or `failed`. A failure here is final and says why."""
+    """Draft one claimed set: `ready`, `failed`, or `lost` when the worker's lease ran out and another worker
+    took the draft (the claim is the worker's name and the take; a worker that lost it writes nothing)."""
+    claim = (worker_id, claimed.attempt)
     try:
         with lease.kept(
             connection,
@@ -165,20 +170,26 @@ def run_draft(
                 prompt_version=str(result.meta["prompt_version"]),
                 provider=str(result.meta["provider"]),
                 model=str(result.meta["model"]),
+                claim=claim,
             )
         return "ready"
+    except store.ClaimLost:
+        return "lost"
     except week.WeekError as error:
-        return _fail(connection, claimed, str(error))
+        return _fail(connection, claimed, claim, str(error))
     except _LabModelOnly:
-        return _fail(connection, claimed, messages.PRACTICE_LAB_MODEL_ONLY)
+        return _fail(connection, claimed, claim, messages.PRACTICE_LAB_MODEL_ONLY)
     except _CallLogDown:
-        return _fail(connection, claimed, messages.PRACTICE_CALL_LOG_DOWN)
+        return _fail(connection, claimed, claim, messages.PRACTICE_CALL_LOG_DOWN)
     except model.ModelError:
-        return _fail(connection, claimed, messages.PRACTICE_MODEL_FAILED)
+        return _fail(connection, claimed, claim, messages.PRACTICE_MODEL_FAILED)
     except PracticeError as error:
         # The checks say what was wrong with the answer in words of our own, with no model text in them.
         return _fail(
-            connection, claimed, messages.PRACTICE_ANSWER_REFUSED.format(reason=error)
+            connection,
+            claimed,
+            claim,
+            messages.PRACTICE_ANSWER_REFUSED.format(reason=error),
         )
 
 
@@ -244,8 +255,17 @@ def _week_of(
         return week.week_of(archive, claimed.week_slug, limits=settings.limits())
 
 
-def _fail(connection: psycopg.Connection[Any], claimed: Claimed, reason: str) -> str:
-    store.fail_draft(connection, claimed.id, reason)
+def _fail(
+    connection: psycopg.Connection[Any],
+    claimed: Claimed,
+    claim: store.Claim,
+    reason: str,
+) -> str:
+    """Fail the draft, but only while this worker still holds it: a draft another worker took is left alone."""
+    try:
+        store.fail_draft(connection, claimed.id, reason, claim=claim)
+    except store.ClaimLost:
+        return "lost"
     return "failed"
 
 

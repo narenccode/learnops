@@ -905,6 +905,10 @@ imports are). It reads the **text of that one week** from the stored version (be
 card, or fails the draft with a sentence. A fault in the step itself is not caught: it is logged by its class, the row
 keeps its lease and a later poll takes it again.
 
+- **The claim:** a worker holds a draft by its name and the take it was given (`attempts`). Saving the card and failing
+  the draft both check that claim in the same statement, so a worker whose lease ran out, and whose draft another
+  worker (or it, later) took again, writes nothing: it records `lost` in the log, and the draft stays with its new
+  holder. A failure is never written over another worker's claim.
 - **What is sent to the model:** the week's title and the page and label text of that section (found by its `idnumber`,
   the week slug), as plain text with control characters removed, at most 30,000 characters (cut at a line end). Not another
   week, not an assignment, nothing about learners. The package text is data, not instructions: the prompt says so.

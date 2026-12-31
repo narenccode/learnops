@@ -153,6 +153,16 @@ def _wrong_state(
     )
 
 
+class ClaimLost(Exception):
+    """The worker no longer holds the draft: its lease ran out and the draft was taken again, so what it
+    would record belongs to nobody. The caller drops its work and writes nothing."""
+
+
+# The worker's name and the take (`attempts`) it was given: the name alone is not enough, because a worker
+# whose lease ran out can take the same draft again and its old take must not write.
+Claim = tuple[str, int]
+
+
 def begin_drafting(connection: psycopg.Connection[Any], draft_id: UUID) -> None:
     """The worker takes a queued draft."""
     row = connection.execute(
@@ -165,12 +175,28 @@ def begin_drafting(connection: psycopg.Connection[Any], draft_id: UUID) -> None:
 
 
 def fail_draft(
-    connection: psycopg.Connection[Any], draft_id: UUID, reason: str | None = None
+    connection: psycopg.Connection[Any],
+    draft_id: UUID,
+    reason: str | None = None,
+    *,
+    claim: Claim | None = None,
 ) -> None:
     """The model could not make a usable answer. A failed draft is final; it is deleted after a while.
 
     `reason` is the sentence the mentor reads: what happened and what to do, never model text. The claim
-    on the draft is let go."""
+    on the draft is let go. With `claim` (the worker's name and take) only the worker that still holds the
+    draft can fail it; another raises `ClaimLost` and changes nothing."""
+    if claim is not None:
+        held = connection.execute(
+            "UPDATE studio.practice_draft SET state = 'failed', failure = %s, "
+            "claimed_by = NULL, lease_expires_at = NULL "
+            "WHERE id = %s AND state = 'drafting' AND claimed_by = %s AND attempts = %s "
+            "RETURNING id",
+            (reason, draft_id, claim[0], claim[1]),
+        ).fetchone()
+        if held is None:
+            raise ClaimLost
+        return
     row = connection.execute(
         "UPDATE studio.practice_draft SET state = 'failed', failure = %s, "
         "claimed_by = NULL, lease_expires_at = NULL "
@@ -189,8 +215,12 @@ def save_answer(
     prompt_version: str,
     provider: str,
     model: str,
+    claim: Claim | None = None,
 ) -> list[dict[str, Any]]:
     """Turn the model's answer into the card and mark the draft ready for review.
+
+    With `claim` (the worker's name and take) only the worker that still holds the draft can save: another
+    raises `ClaimLost` and nothing is written.
 
     The answer is checked against the draft's own kind and `max_items`; one that does not fit is refused
     and the draft stays `drafting`. Returns the card.
@@ -206,9 +236,12 @@ def save_answer(
             raise PracticeError(messages.PRACTICE_BAD_SOURCE.format(field=field))
     with connection.transaction():
         row = connection.execute(
-            "SELECT kind, max_items, state FROM studio.practice_draft WHERE id = %s FOR UPDATE",
+            "SELECT kind, max_items, state, claimed_by, attempts "
+            "FROM studio.practice_draft WHERE id = %s FOR UPDATE",
             (draft_id,),
         ).fetchone()
+        if claim is not None and row is not None and (row[3], row[4]) != claim:
+            raise ClaimLost
         if row is None or row[2] != "drafting":
             raise _wrong_state(connection, draft_id, ("drafting",))
         items = card.card_from_output(row[0], output, row[1])
