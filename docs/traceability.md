@@ -4917,3 +4917,16 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 | Nothing is sent when progress is switched off | FR-X-13, C-09 | `when progress is switched off, nothing is sent` |
 | What is not yet saved is sent as the tab is left | FR-X-13 | `leaving the tab saves what is not yet saved, in a request that outlives the page` |
 | An ended session shows what to do and keeps the place in the browser (design 10) | FR-X-13, UI-05 | `when the session ends the page says what to do and keeps the place` |
+
+## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
+screen reader, so neither requirement is met. Demo step:
+none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Each shown pane can be put on full screen; a cue leaves it | FR-X-10 | same file; `a cue leaves full screen, so that its pane can be seen` |
+| The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
+| Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
+| The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
