@@ -14,6 +14,7 @@ let storedOrder: number | undefined;
 let writers: string[];
 let answeredOrder: number | undefined;
 let answeredPosition: number | undefined;
+let answeredMode: string | undefined;
 let roles: string[];
 // A test can keep the first read back too.
 let readHold: ((answer: () => void) => void) | null;
@@ -39,6 +40,7 @@ beforeEach(() => {
   writers = [];
   answeredOrder = undefined;
   answeredPosition = undefined;
+  answeredMode = undefined;
   roles = ["main"];
   readHold = null;
   readWaiting = [];
@@ -80,7 +82,7 @@ beforeEach(() => {
         sent.push(rest);
         // A test can keep the answer back, to see what the page does in the meantime.
         if (hold) return new Promise((resolve) => hold?.(() => resolve(new Response("{}"))));
-        return reply({ order: answeredOrder, position_s: answeredPosition });
+        return reply({ order: answeredOrder, position_s: answeredPosition, mode: answeredMode });
       }
       return reply({
         title: "Intro",
@@ -459,4 +461,17 @@ test("a layout changed while paused is saved as the tab is left", async () => {
   fireEvent(window, new Event("pagehide"));
   await wait(0);
   expect(sent).toEqual([{ segments: [], position_s: 0, mode: "side" }]);
+});
+
+test("a paused page whose layout change lost sends it again, though the position matches", async () => {
+  roles = ["main", "camera", "screen"];
+  answeredPosition = 0;
+  answeredMode = "pip"; // another tab's layout stayed
+  await open();
+  play();
+  fireEvent.click(screen.getByRole("button", { name: strings.playerModes.side }));
+  pause();
+  await wait(0);
+  await wait(30_000);
+  expect(sent.map((s) => s.mode)).toEqual(["side", "side"]);
 });

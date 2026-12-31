@@ -120,13 +120,20 @@ export function useProgress(
       sentPosition.current = position.current;
       sentMode.current = layout.current;
       inFlight.current = true;
-      putJson<{ order?: number; position_s?: number }>(`lessons/${id}/progress`, body, leaving)
+      putJson<{ order?: number; position_s?: number; mode?: string | null }>(
+        `lessons/${id}/progress`,
+        body,
+        leaving,
+      )
         .then((stored) => {
           // Higher than ours when another device saved with a faster clock: go on from it.
           last.current = Math.max(last.current, stored.order ?? 0);
-          // Another position than the one sent: this save lost, to a tie between tabs or to a
+          // Another position or layout than the one sent: this save lost, to a tie between tabs or to a
           // device with a faster clock. Send what this page has now once more, with a higher order.
-          const lost = stored.position_s !== undefined && stored.position_s !== body.position_s;
+          // A save without a layout leaves the stored one, so only a layout that was sent counts.
+          const lost =
+            (stored.position_s !== undefined && stored.position_s !== body.position_s) ||
+            (body.mode !== null && stored.mode !== undefined && stored.mode !== body.mode);
           if (lost && !retried.current) {
             sentPosition.current = -1;
             again.current = true;

@@ -4926,7 +4926,7 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 | The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
 | A later save in another tab has a higher order, and saves go on from the stored one | FR-X-13 | `a later save in another tab has a higher order…`, `saves go on from the stored order…`, `test_the_stored_order_is_read_back…` |
 | Equal orders from two tabs end the same whichever arrives first; a stored higher order is counted on from | FR-X-13 | `test_equal_orders_from_two_tabs…` (database), `two tabs that read the same count…`, `a save answered with a higher stored order…` |
-| A save that lost is sent again once; a layout changed while paused is saved on leaving | FR-X-13 | `a paused page whose save lost…`, `a layout changed while paused is saved as the tab is left` |
+| A save that lost is sent again once; a layout changed while paused is saved on leaving | FR-X-13 | `a paused page whose save lost…`, `a paused page whose layout change lost…`, `a layout changed while paused is saved as the tab is left` |
 | Closing the tab while a save is unanswered sends what it carried again | FR-X-13 | `closing the tab while a save is unanswered sends what that save carried again` |
 
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
