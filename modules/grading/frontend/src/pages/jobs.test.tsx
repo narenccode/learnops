@@ -53,6 +53,13 @@ describe("the status page", () => {
     expect(screen.getByText(strings.attemptsOf(5, 5))).toBeTruthy();
   });
 
+  it("says what each spend reason means and what to do, and shows an unknown code alone", () => {
+    for (const code of ["budget_exceeded", "spend_unreconciled", "cost_ceiling_unknown"]) {
+      expect(strings.jobErrorCode(code)).toContain(`Reason: ${code}. `);
+    }
+    expect(strings.jobErrorCode("something_new")).toBe("Reason: something_new");
+  });
+
   it("links a job to its submission", async () => {
     await open();
     const links = screen.getAllByRole("link", { name: strings.openJobSubmission });
