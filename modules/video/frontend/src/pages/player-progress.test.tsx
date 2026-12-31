@@ -8,6 +8,8 @@ import { PlayerPage } from "./PlayerPage";
 const ID = "0b9f6f0e-3b0a-4c1e-9d7e-2f4b6a1c8d55";
 let stored: { status: number; position_s: number };
 let sent: { segments: number[][]; position_s: number; mode: string | null }[];
+// The order each save carried, apart from the rest so the other tests need not name it.
+let orders: number[];
 let refuse: boolean;
 let ended: boolean;
 let who: { iss: string; sub: string };
@@ -24,6 +26,7 @@ beforeEach(() => {
   who = { iss: "https://moodle.example.test", sub: "7" };
   hold = null;
   waiting = [];
+  orders = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -43,7 +46,11 @@ beforeEach(() => {
           return reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
         if (refuse) return reply({}, 503);
         if (ended) return reply({ error: "session_ended", message: "Session ended." }, 401);
-        sent.push(JSON.parse(String(init.body)) as (typeof sent)[number]);
+        const { order, ...rest } = JSON.parse(String(init.body)) as (typeof sent)[number] & {
+          order: number;
+        };
+        orders.push(order);
+        sent.push(rest);
         // A test can keep the answer back, to see what the page does in the meantime.
         if (hold) return new Promise((resolve) => hold?.(() => resolve(new Response("{}"))));
         return reply({});
@@ -252,4 +259,34 @@ test("the kept place belongs to the person, not to the browser", async () => {
   await open();
   await wait(10);
   expect(video().currentTime).toBe(42);
+});
+
+test("leaving the tab after a seek made while paused still saves the position", async () => {
+  await open();
+  fireEvent.change(screen.getByRole("slider", { name: strings.playerSeek }), {
+    target: { value: "100" },
+  });
+  fireEvent(window, new Event("pagehide"));
+  await wait(0);
+  expect(sent).toEqual([{ segments: [], position_s: 100, mode: null }]);
+});
+
+test("every save carries a higher order than the one before, also the one sent as the tab is left", async () => {
+  hold = (answer) => waiting.push(answer);
+  await open();
+  play();
+  at(1);
+  at(2);
+  await wait(15_000); // on its way, not answered
+  at(3);
+  fireEvent(window, new Event("pagehide")); // sent at once, while the first is still pending
+  await wait(0);
+  expect(sent).toHaveLength(2);
+  const [first, second] = orders;
+  expect(first).toBeGreaterThan(0);
+  expect(second).toBeGreaterThan(first as number);
+  // The server holds the position of the higher order, so the late first one cannot undo it.
+  waiting.splice(0).forEach((answer) => answer());
+  await wait(0);
+  expect(sent).toHaveLength(2);
 });

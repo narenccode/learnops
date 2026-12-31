@@ -337,3 +337,28 @@ def test_a_save_that_would_not_fit_changes_nothing(db: Any) -> None:
     assert store.read(MENTOR, lesson) == full
     # A range that only joins stored ones still fits.
     assert store.save(MENTOR, lesson, Progress(segments=[(1, 2)])) is not None
+
+
+def test_an_older_save_arriving_late_cannot_move_the_position_back(db: Any) -> None:
+    """FR-X-13: the page sends the save as the tab is left while an earlier one may still be on its way."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    store.save(
+        MENTOR,
+        lesson,
+        Progress(segments=[(0, 10)], position_s=10, mode="pip", order=200),
+    )
+    late = store.save(
+        MENTOR,
+        lesson,
+        Progress(segments=[(10, 20)], position_s=20, mode="side", order=100),
+    )
+    # The ranges are still joined, the position and layout stay those of the newer save.
+    assert late == Progress(segments=[(0, 20)], position_s=10, mode="pip")
+    assert store.read(MENTOR, lesson) == late
+    newer = store.save(MENTOR, lesson, Progress(position_s=300, mode="side", order=300))
+    assert newer == Progress(segments=[(0, 20)], position_s=300, mode="side")
+    # A save without an order, from a page that sends none, still overwrites, as before.
+    assert store.save(MENTOR, lesson, Progress(position_s=5)).position_s == 5  # type: ignore[union-attr]

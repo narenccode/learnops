@@ -108,7 +108,16 @@ COLUMNS: dict[str, set[str]] = {
         "set_at",
     },
     # Release 6, FR-X-13: docs/design/player.md section 5.
-    "watch": {"lesson", "iss", "sub", "segments", "position_s", "mode", "updated_at"},
+    "watch": {
+        "lesson",
+        "iss",
+        "sub",
+        "segments",
+        "position_s",
+        "mode",
+        "updated_at",
+        "position_order",  # 0009: the order of the save that set the position
+    },
     "cue_response": {"lesson", "iss", "sub", "cue_ref", "result", "answered_at"},
 }
 
@@ -172,6 +181,11 @@ def _table_bodies() -> dict[str, str]:
         r"CREATE TABLE video\.(\w+)\s*\((.*?)\n\);", _all_up_sql(), re.DOTALL
     ):
         bodies[match[1]] = match[2]
+    # A column added later (`ALTER TABLE ... ADD COLUMN`) is one more line of its table.
+    for match in re.finditer(
+        r"ALTER TABLE video\.(\w+) ADD COLUMN ([^;]+);", _all_up_sql()
+    ):
+        bodies[match[1]] += f"\n    {match[2]},"
     return bodies
 
 
@@ -196,6 +210,10 @@ def _created(sql: str) -> set[str]:
         f"index:video.{i}" for i in re.findall(r"CREATE (?:UNIQUE )?INDEX (\w+)", sql)
     }
     found |= {f"function:{f}" for f in re.findall(r"CREATE FUNCTION ([\w.]+)", sql)}
+    found |= {
+        f"column:{t}.{c}"
+        for t, c in re.findall(r"ALTER TABLE ([\w.]+) ADD COLUMN (\w+)", sql)
+    }
     return found
 
 
@@ -205,6 +223,10 @@ def _dropped(sql: str) -> set[str]:
     found |= {f"table:{t}" for t in re.findall(r"DROP TABLE ([\w.]+)", sql)}
     found |= {f"index:{i}" for i in re.findall(r"DROP INDEX ([\w.]+)", sql)}
     found |= {f"function:{f}" for f in re.findall(r"DROP FUNCTION ([\w.]+)", sql)}
+    found |= {
+        f"column:{t}.{c}"
+        for t, c in re.findall(r"ALTER TABLE ([\w.]+) DROP COLUMN (\w+)", sql)
+    }
     return found
 
 

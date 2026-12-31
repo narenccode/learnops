@@ -24,6 +24,7 @@ NO_STORE = {"Cache-Control": "no-store"}
 ROLES = frozenset({"mentor", "administrator"})
 MAX_SECONDS = 24 * 3600
 MAX_RANGES = 2000
+MAX_ORDER = 2**53  # what a browser number holds exactly
 
 Range = tuple[float, float]
 
@@ -51,6 +52,11 @@ class Progress(BaseModel):
     segments: list[Range] = Field(default_factory=list, max_length=MAX_RANGES)
     position_s: float = Field(default=0, ge=0, le=MAX_SECONDS)
     mode: Literal["dual", "side", "pip", "pipSwapped", "camera", "slides"] | None = None
+    # The page's own count of its saves, higher for a later one. A save with a lower order than the
+    # stored one is a late arrival and leaves the position and layout alone. Not sent back.
+    order: int | None = Field(
+        default=None, ge=0, le=MAX_ORDER, strict=True, exclude=True
+    )
 
     @model_validator(mode="after")
     def _ranges_make_sense(self) -> Progress:
@@ -110,18 +116,31 @@ class PostgresProgress:
             )
             # Locked, so that two tabs saving at once do not lose each other's ranges.
             stored = self._row(db, who, lesson_id, "FOR UPDATE")
+            held = db.execute(
+                "SELECT position_order FROM video.watch WHERE lesson = %s AND iss = %s AND sub = %s",
+                key,
+            ).fetchone()
+            held_order = held[0] if held else None
+            late = (
+                sent.order is not None
+                and held_order is not None
+                and sent.order < held_order
+            )
             union = merge(stored.segments, sent.segments)
             if len(union) > MAX_RANGES:
                 raise TooManyRanges  # leaves the transaction, so nothing changes
+            # The ranges are always joined; the position and layout only by the newest save.
             saved = Progress(
                 segments=union,
-                position_s=sent.position_s,
-                mode=sent.mode or stored.mode,
+                position_s=stored.position_s if late else sent.position_s,
+                mode=stored.mode if late else (sent.mode or stored.mode),
             )
+            order = held_order if late or sent.order is None else sent.order
             db.execute(
                 "UPDATE video.watch SET segments = %s::jsonb, position_s = %s, mode = %s, "
-                "updated_at = now() WHERE lesson = %s AND iss = %s AND sub = %s",
-                (json.dumps(saved.segments), saved.position_s, saved.mode, *key),
+                "position_order = %s, updated_at = now() "
+                "WHERE lesson = %s AND iss = %s AND sub = %s",
+                (json.dumps(saved.segments), saved.position_s, saved.mode, order, *key),
             )
             return saved
 

@@ -4932,6 +4932,8 @@ none yet. Bloom level: Apply.
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
 | A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
 | One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
+| Every save carries a higher order, also the one sent as the tab is left; the server keeps the newest position | FR-X-13 | `every save carries a higher order than the one before…`, `test_an_older_save_arriving_late_cannot_move_the_position_back` (database), `test_a_save_may_carry_an_order…` |
+| Leaving the tab after a seek made while paused saves the position | FR-X-13 | `leaving the tab after a seek made while paused still saves the position` |
 | The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
 
 

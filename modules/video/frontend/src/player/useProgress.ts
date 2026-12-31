@@ -40,6 +40,10 @@ export function useProgress(
   // way could arrive in the wrong order. A save asked for meanwhile goes out when the answer is in.
   const inFlight = useRef(false);
   const again = useRef(false);
+  // Each save carries a higher number than the one before. The server keeps the position of the
+  // highest, so a save arriving late cannot move it back, also when the one sent as the tab is
+  // left overlaps an earlier one.
+  const last = useRef(0);
   // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
   const previous = useRef(0);
   const layout = useRef(mode);
@@ -74,7 +78,13 @@ export function useProgress(
       }
       const segments = unsent.current;
       unsent.current = [];
-      const body = { segments, position_s: position.current, mode: layout.current };
+      last.current = Math.max(last.current + 1, Date.now() * 1000);
+      const body = {
+        segments,
+        position_s: position.current,
+        mode: layout.current,
+        order: last.current,
+      };
       sentPosition.current = position.current;
       inFlight.current = true;
       putJson(`lessons/${id}/progress`, body, leaving)
@@ -100,14 +110,18 @@ export function useProgress(
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => save(), EVERY_MS);
-    const leave = () => save(true); // the tab is being closed or left
-    window.addEventListener("pagehide", leave);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pagehide", leave);
       save(); // paused, or the player is being closed
     };
   }, [playing, save]);
+
+  // Whether or not it is playing: a seek made while paused is still worth keeping.
+  useEffect(() => {
+    const leave = () => save(true); // the tab is being closed or left
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [save]);
 
   return {
     /** A save was refused because the session is over. */
