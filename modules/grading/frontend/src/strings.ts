@@ -5,7 +5,7 @@
 const jobErrorReasons: Record<string, string> = {
   budget_exceeded: "The AI budget is used up. Grade this by hand, or ask your administrator.",
   spend_unreconciled:
-    "An earlier AI call has an unknown cost that is not checked yet. Ask your administrator to check it, then try again.",
+    "An earlier AI call has an unknown cost that is not checked yet. Ask your administrator to check it and to put this job back in the queue.",
   cost_ceiling_unknown: "The AI prices are not set, so nothing was sent. Ask your administrator.",
   model_log_unavailable:
     "The AI call record could not be read or written, so nothing was used. Try again later.",
