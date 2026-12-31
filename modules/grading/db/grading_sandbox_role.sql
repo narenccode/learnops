@@ -79,4 +79,12 @@ GRANT EXECUTE ON FUNCTION grading.sandbox_claim() TO grading_sandbox;
 GRANT EXECUTE ON FUNCTION grading.sandbox_extend(uuid, uuid) TO grading_sandbox;
 GRANT EXECUTE ON FUNCTION grading.sandbox_submit(uuid, uuid, jsonb, text, jsonb, jsonb) TO grading_sandbox;
 
+-- A login that can create temporary objects must not be able to put them where a definer function looks.
+-- Every role has the right through PUBLIC, so it is taken from PUBLIC, for this database (guide, #112 8228859867).
+DO $$
+BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END
+$$;
+
 COMMIT;

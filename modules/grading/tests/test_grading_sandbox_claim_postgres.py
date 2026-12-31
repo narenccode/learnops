@@ -77,6 +77,9 @@ def database() -> Iterator[Any]:
             conn.execute("DELETE FROM grading.job")
             conn.execute("DELETE FROM shared.audit_log")
             conn.execute(_sql("grading_sandbox_role_undo.sql"))
+            assert _public_may_create_temporary(
+                conn
+            ), "the undo did not give TEMPORARY back"
             for migration in reversed(_migrations()):
                 with conn.transaction():
                     conn.execute(migration.down_sql)
@@ -91,6 +94,16 @@ def db(database: Any) -> Any:
         "UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120"
     )
     return database
+
+
+def _public_may_create_temporary(conn: Any) -> bool:
+    row = conn.execute(
+        "SELECT EXISTS (SELECT FROM pg_database d, "
+        "LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a "
+        "WHERE d.datname = current_database() AND a.grantee = 0 "
+        "AND a.privilege_type = 'TEMPORARY')"
+    ).fetchone()
+    return bool(row[0])
 
 
 def _as_sandbox() -> Any:
@@ -273,6 +286,25 @@ def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
         assert config == ["search_path=pg_catalog, grading, pg_temp"]
 
 
+def test_the_role_file_takes_the_right_to_create_temporary_objects_away(
+    db: Any, sandbox: Any
+) -> None:
+    assert not _public_may_create_temporary(db)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        sandbox.execute("CREATE TEMPORARY TABLE probe (x int)")
+
+
+@pytest.fixture
+def may_create_temporary(db: Any) -> Iterator[None]:
+    """The role file takes the right away; the search_path attack needs it back to test the functions."""
+    name = db.execute("SELECT quote_ident(current_database())").fetchone()[0]
+    db.execute(f'GRANT TEMPORARY ON DATABASE {name} TO "{ROLE}"')
+    try:
+        yield
+    finally:
+        db.execute(f'REVOKE TEMPORARY ON DATABASE {name} FROM "{ROLE}"')
+
+
 def test_the_role_file_runs_again(db: Any) -> None:
     db.execute(_sql("grading_sandbox_role.sql"))
 
@@ -353,7 +385,7 @@ def test_public_cannot_execute_the_functions(db: Any) -> None:
 
 @pytest.mark.parametrize("function", FUNCTIONS)
 def test_temporary_objects_never_run_inside_a_function(
-    db: Any, sandbox: Any, function: str
+    db: Any, may_create_temporary: None, sandbox: Any, function: str
 ) -> None:
     """A temporary domain named like a type would run its check with the function owner's rights.
     Each function runs its successful path, in a session of its own (a session keeps what it compiled).

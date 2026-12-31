@@ -1322,6 +1322,9 @@ Set up, as a database superuser after the migrations, then set the password at t
 psql "<owner connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_sandbox_role.sql
 ```
 
+The role file also revokes `TEMPORARY` on the database from `PUBLIC`, and the undo file grants it back. A module
+that later needs temporary tables asks the guide first, because the right is now off for every role of this database.
+
 The cap (`GRADING_SANDBOX_MAX_CONCURRENT` in the design, default 2) and the lease length (120 s) are
 kept in the database, not in the environment. The owner changes them with
 `UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120;`. A cap of 0 stops all claims.

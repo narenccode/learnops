@@ -16,5 +16,11 @@ REVOKE ALL ON SCHEMA grading FROM grading_sandbox, grading_sandbox_fn;
 REVOKE ALL ON SCHEMA shared FROM grading_sandbox, grading_sandbox_fn;
 DROP ROLE grading_sandbox;
 DROP ROLE grading_sandbox_fn;
+-- PostgreSQL's default, which the role file takes away.
+DO $$
+BEGIN
+    EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database());
+END
+$$;
 
 COMMIT;
