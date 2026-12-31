@@ -14,6 +14,8 @@ x-studio-environment: &studio-environment
   STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
   STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
   STUDIO_PRACTICE_ENABLED: ${STUDIO_PRACTICE_ENABLED:-false}
+  # FR-S-12 (slice 3b): days an unapproved practice draft is kept before it is deleted.
+  STUDIO_PRACTICE_RETENTION_DAYS: ${STUDIO_PRACTICE_RETENTION_DAYS:-30}
 
 services:
   studio-web:
@@ -50,6 +52,13 @@ services:
       STUDIO_BUILD_TIMEZONE: ${STUDIO_BUILD_TIMEZONE:-UTC}
       STUDIO_WORKER_POLL_SECONDS: ${STUDIO_WORKER_POLL_SECONDS:-5}
       STUDIO_WORKER_HEALTH_PORT: ${STUDIO_WORKER_HEALTH_PORT:-8001}
+      # Practice drafts (FR-S-12) call the lab model through libs/model_interface, as Video does. Empty means
+      # not set: a draft is then failed with a sentence. Drafts never use a hosted model (design 15.7), so
+      # MODEL_PROVIDER must be local here; with the model profile on: MODEL_LOCAL_URL=http://video-model:8080.
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}
+      MODEL_TIMEOUT_S: ${MODEL_TIMEOUT_S:-}
     volumes:
       - studio-packages:/srv/learnops-studio
     # No ports: the worker's /health is for this container's own health check only.

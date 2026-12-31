@@ -310,6 +310,10 @@ CONFIG_BAD_LIMIT = (
     "{name} is '{value}', which is not a whole number above zero. Set it to a number such as "
     "{default}, or remove it to use {default}."
 )
+CONFIG_BAD_PRACTICE_NUMBER = (
+    "{name} is '{value}', which is not a whole number from {low} to {high}. Set it to a number such as "
+    "{default}, or remove it to use {default}."
+)
 
 
 # --- the command line (cli.py, FR-S-11, OPS-05) ---------------------------------------------------
@@ -795,6 +799,35 @@ PRACTICE_BAD_ITEM_COUNT = "Ask for {low} to {high} items, not {value}."
 PRACTICE_BAD_SOURCE = (
     "The {field} of the model call is empty, so the draft was not saved. Say which prompt, provider "
     "and model made it."
+)
+PRACTICE_GAVE_UP = (
+    "The draft was started {attempts} times and the worker stopped each time, so it was given up. Ask "
+    "again; if it keeps failing, tell the LearnOps administrator."
+)
+PRACTICE_MODEL_FAILED = (
+    "The model could not make a usable draft, so none was saved. Ask again; if it keeps failing, tell "
+    "the LearnOps administrator."
+)
+PRACTICE_ANSWER_REFUSED = "The model's answer did not pass the checks, so none of it was saved: {reason} Ask again."
+PRACTICE_LAB_MODEL_ONLY = (
+    "Practice drafts are made by the lab model only, and this site is set to use a hosted model, so no "
+    "draft was made. Ask the LearnOps administrator to set MODEL_PROVIDER to local for the worker."
+)
+PRACTICE_CALL_LOG_DOWN = (
+    "The log of model calls could not be opened, so no draft was made. Ask again; if it keeps failing, "
+    "tell the LearnOps administrator."
+)
+PRACTICE_NO_WEEK = (
+    "The package has no week with the idnumber {week}, so no draft was made. Ask for a week that is in "
+    "the package."
+)
+PRACTICE_NO_TEXT = (
+    "The week {week} has no page or label text to draft from, so no draft was made. Add a page to the "
+    "week, save the package, and ask again."
+)
+PRACTICE_VERSION_UNREADABLE = (
+    "The stored version of the package could not be read, so no draft was made. Save the package again "
+    "and ask again."
 )
 PRACTICE_BAD_DAYS = "Keep drafts for 1 to 365 days, not {value}."
 PRACTICE_TOO_MANY = (

@@ -34,7 +34,7 @@ MAX_DAYS = 365
 _COLUMNS = (
     "id, package_id, package_version_id, week_slug, kind, max_items, card, state, "
     "prompt_version, provider, model, requested_by_iss, requested_by_sub, "
-    "reviewed_by_iss, reviewed_by_sub, created_at, reviewed_at"
+    "reviewed_by_iss, reviewed_by_sub, created_at, reviewed_at, failure"
 )
 
 
@@ -55,6 +55,8 @@ class Draft:
     reviewed_by: Author | None
     created_at: datetime
     reviewed_at: datetime | None
+    # What a failed draft says to the mentor (what happened, what to do); None for any other state.
+    failure: str | None = None
 
 
 def _draft(row: tuple[Any, ...]) -> Draft:
@@ -75,6 +77,7 @@ def _draft(row: tuple[Any, ...]) -> Draft:
         reviewed_by=reviewer,
         created_at=row[15],
         reviewed_at=row[16],
+        failure=row[17],
     )
 
 
@@ -161,12 +164,18 @@ def begin_drafting(connection: psycopg.Connection[Any], draft_id: UUID) -> None:
         raise _wrong_state(connection, draft_id, ("queued",))
 
 
-def fail_draft(connection: psycopg.Connection[Any], draft_id: UUID) -> None:
-    """The model could not make a usable answer. A failed draft is final; it is deleted after a while."""
+def fail_draft(
+    connection: psycopg.Connection[Any], draft_id: UUID, reason: str | None = None
+) -> None:
+    """The model could not make a usable answer. A failed draft is final; it is deleted after a while.
+
+    `reason` is the sentence the mentor reads: what happened and what to do, never model text. The claim
+    on the draft is let go."""
     row = connection.execute(
-        "UPDATE studio.practice_draft SET state = 'failed' "
+        "UPDATE studio.practice_draft SET state = 'failed', failure = %s, "
+        "claimed_by = NULL, lease_expires_at = NULL "
         "WHERE id = %s AND state IN ('queued', 'drafting') RETURNING id",
-        (draft_id,),
+        (reason, draft_id),
     ).fetchone()
     if row is None:
         raise _wrong_state(connection, draft_id, ("queued", "drafting"))
@@ -205,7 +214,8 @@ def save_answer(
         items = card.card_from_output(row[0], output, row[1])
         connection.execute(
             "UPDATE studio.practice_draft SET card = %s, state = 'ready', "
-            "prompt_version = %s, provider = %s, model = %s WHERE id = %s",
+            "prompt_version = %s, provider = %s, model = %s, "
+            "claimed_by = NULL, lease_expires_at = NULL WHERE id = %s",
             (Jsonb(items), prompt_version, provider, model, draft_id),
         )
     return items

@@ -739,6 +739,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
 | `STUDIO_PRACTICE_ENABLED` | `true` or `false`. FR-S-12 (Release 5, design 15.5). While `false`, a build refuses a package that has an `h5p` entry, naming it. While `true`, the build writes an `h5pactivity` for it. Any other value stops the service with a message naming the variable | `false` |
+| `STUDIO_PRACTICE_RETENTION_DAYS` | Days after which a dropped or failed practice draft is deleted (FR-S-12, slice 3b). A whole number from 1 to 365; anything else stops the service | `30` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -878,10 +879,9 @@ package. `studio/practice/card.py` turns a model answer into the review card, a 
 drafts after a number of days. A step works only from the state before it, and the answer is checked against the draft's
 own kind and `max_items` before it is saved.
 
-**What is not built yet:** nothing calls the store. There is no queue step, route or page, no model call, and no setting
-(`STUDIO_PRACTICE_RETENTION_DAYS`, `STUDIO_PRACTICE_QUESTIONS` and the audit entries of OPS-06 arrive with slice 3b). The
-web and worker accounts have no rights on the table yet; the slice that first uses it grants what it needs. The table is
-empty on every site, and the migration changes nothing that exists.
+**What is not built yet:** a page for the cards, the routes that ask for and read drafts (slice 3b-i, second part), the review
+routes (edit, keep, drop, regenerate), approving a set into a package version, the preview, and the writers for
+drag-and-drop and branching scenarios. The worker step that makes a draft is below.
 
 **Try it** (the card tests need no database; the SQL tests need an empty PostgreSQL 16 database):
 
@@ -891,6 +891,64 @@ TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_pra
 ```
 
 **Undo.** `down studio` drops the table and nothing else (see Database below). Revert the pull request for the code.
+
+## The practice queue (FR-S-12, slice 3b-i, worker side, Release 5 stretch)
+
+Part of FR-S-12, not all of it. Everything here is off unless `STUDIO_PRACTICE_ENABLED=true` (the default is `false`): with
+it off the worker takes no draft and a site behaves as in Release 2. Nothing makes a draft yet: the routes that queue one
+are the next pull request (slice 3b-i, second part), so on a site with practice on the queue stays empty until then.
+
+**The worker.** `studio.practice.queue` is polled after the other queues. It takes the oldest `queued` draft with a lease
+that a long step keeps renewing, so one that stopped is taken again after the lease runs out and failed after 3 takes (as
+imports are). It reads the **text of that one week** from the stored version (below), asks the model through
+`libs/model_interface` with the task of the draft's kind (slice 2), checks the answer (`checks.py`) and saves it as the
+card, or fails the draft with a sentence. A fault in the step itself is not caught: it is logged by its class, the row
+keeps its lease and a later poll takes it again.
+
+- **What is sent to the model:** the week's title and the page and label text of that section (found by its `idnumber`,
+  the week slug), as plain text with control characters removed, at most 30,000 characters (cut at a line end). Not another
+  week, not an assignment, nothing about learners. The package text is data, not instructions: the prompt says so.
+- **Lab model only.** Practice drafts never add hosted-model spending: if the worker is set to a hosted provider the draft
+  is failed with a sentence before any call. Set `MODEL_PROVIDER=local` (and `MODEL_LOCAL_URL`, `MODEL_NAME`) on the
+  worker, as for Video. `compose.yaml` passes the four `MODEL_*` variables to the worker only; the web service calls no model.
+- **Call log.** Every model call is logged to `shared.model_calls` (provider, model, time, tokens, cost; never the prompt or
+  the answer), on a connection of its own, as Video does. Nothing a model wrote goes into any other log.
+- **Retention.** Drafts that were dropped, or failed, are deleted `STUDIO_PRACTICE_RETENTION_DAYS` days after they were
+  made (checked once an hour).
+
+**Settings.** `STUDIO_PRACTICE_RETENTION_DAYS` (default 30, 1 to 365): a value outside the range stops the service and the
+sentence names the variable. It is in `.env.example` and `compose.yaml`.
+
+**The database.** Migration `0007_practice_draft_queue` adds `claimed_by`, `attempts`, `lease_expires_at` and `failure` to
+the table. The worker's account takes, saves, deletes old drafts and logs the model call. This is the least it needs;
+`test_every_documented_practice_grant_is_needed` takes each line away in turn and checks that the flow then fails. These
+lines are in addition to the two lists above:
+
+```sql
+-- Run once, as the database owner, after the lists above.
+GRANT SELECT ON studio.practice_draft TO studio_worker;
+GRANT DELETE ON studio.practice_draft TO studio_worker;
+GRANT UPDATE (state, card, prompt_version, provider, model, claimed_by, attempts, lease_expires_at, failure)
+    ON studio.practice_draft TO studio_worker;
+GRANT USAGE ON SCHEMA shared TO studio_worker;
+GRANT INSERT, SELECT (id) ON shared.model_calls TO studio_worker;
+```
+
+The worker's account gets `shared.model_calls` only for the call log; it still has no other access to `shared`. The web
+account's lines come with the routes.
+
+**Try it** (the settings and week tests need no database; the queue and grant tests need an empty PostgreSQL 16 database):
+
+```
+pytest modules/studio/tests/practice/test_practice_settings.py modules/studio/tests/practice/test_practice_week.py modules/studio/tests/practice/test_practice_worker.py
+TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_queue_sql.py modules/studio/tests/practice/test_practice_grants_sql.py
+```
+
+**Not done on a lab.** Migration `0007` (and `0006`) is not applied to any lab database, and no real model has drafted a
+set: every test uses the fake model. Applying a migration to a lab database needs the guide's yes first.
+
+**Undo.** `down studio` removes the queue columns first (the drafts stay), then the table (see Database below). Take the
+grant lines above back with `REVOKE`. Revert the pull request for the code, or leave `STUDIO_PRACTICE_ENABLED` unset.
 
 ## Run
 
