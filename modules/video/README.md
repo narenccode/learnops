@@ -437,7 +437,9 @@ snippets use plain addresses, so the check must not cover the paths they read.
 With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
 signed-in person's watched time ranges. The player page saves them every 15 seconds and on pause, and starts where
 the person stopped. What is not yet saved is sent when the tab is closed, though a browser may still drop it. If the
-session has ended the page says to open the lecture again from Moodle, and keeps the place in the browser. Learners
+session has ended the page says to open the lecture again from Moodle, and keeps the place in the browser for that person only (issuer and subject, so two people on one browser never
+resume at each other's place). One save is on its way at a time, so the server's last position is always the newest;
+a save sent as the tab is left is the one exception. Learners
 cannot use it.
 Migration `0008` adds the tables.
 

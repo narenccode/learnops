@@ -23,6 +23,7 @@ export interface Session {
   csrf: string;
   role: string;
   course: string; // the LTI course id of the launch; "" when the answer has none
+  person: string; // issuer and subject of the launch, to tell people on one browser apart; "" when absent
 }
 
 let session: Promise<Session> | null = null;
@@ -34,14 +35,16 @@ export function readSession(): Promise<Session> {
       if (!answer.ok) throw new ApiError(answer.status, "session", strings.sessionEnded);
       const body = (await answer.json()) as {
         csrf_token?: unknown;
-        launch?: { role?: unknown; context?: { id?: unknown } };
+        launch?: { role?: unknown; iss?: unknown; sub?: unknown; context?: { id?: unknown } };
       };
       if (typeof body.csrf_token !== "string") {
         throw new ApiError(answer.status, "session", strings.sessionEnded);
       }
       const role = typeof body.launch?.role === "string" ? body.launch.role : "";
       const id = body.launch?.context?.id;
-      return { csrf: body.csrf_token, role, course: typeof id === "string" ? id : "" };
+      const { iss, sub } = body.launch ?? {};
+      const person = typeof iss === "string" && typeof sub === "string" ? `${iss}|${sub}` : "";
+      return { csrf: body.csrf_token, role, course: typeof id === "string" ? id : "", person };
     })
     .catch((error: unknown) => {
       session = null;

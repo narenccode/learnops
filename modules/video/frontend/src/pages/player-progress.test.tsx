@@ -10,6 +10,9 @@ let stored: { status: number; position_s: number };
 let sent: { segments: number[][]; position_s: number; mode: string | null }[];
 let refuse: boolean;
 let ended: boolean;
+let who: { iss: string; sub: string };
+let hold: ((answer: () => void) => void) | null;
+let waiting: (() => void)[];
 
 beforeEach(() => {
   forgetToken();
@@ -18,6 +21,9 @@ beforeEach(() => {
   sent = [];
   refuse = false;
   ended = false;
+  who = { iss: "https://moodle.example.test", sub: "7" };
+  hold = null;
+  waiting = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -28,13 +34,18 @@ beforeEach(() => {
       const reply = (body: unknown, status = 200) =>
         Promise.resolve(new Response(JSON.stringify(body), { status }));
       if (path.includes("lti/session"))
-        return reply({ csrf_token: "tok", launch: { role: "mentor", context: { id: "42" } } });
+        return reply({
+          csrf_token: "tok",
+          launch: { role: "mentor", context: { id: "42" }, ...who },
+        });
       if (path.endsWith("/progress")) {
         if (init?.method !== "PUT")
           return reply({ segments: [], position_s: stored.position_s, mode: null }, stored.status);
         if (refuse) return reply({}, 503);
         if (ended) return reply({ error: "session_ended", message: "Session ended." }, 401);
         sent.push(JSON.parse(String(init.body)) as (typeof sent)[number]);
+        // A test can keep the answer back, to see what the page does in the meantime.
+        if (hold) return new Promise((resolve) => hold?.(() => resolve(new Response("{}"))));
         return reply({});
       }
       return reply({
@@ -179,4 +190,66 @@ test("the first moments are counted: the first update records from where playbac
   pause();
   await wait(0);
   expect(sent[0]?.segments).toEqual([[0, 0.5]]);
+});
+
+test("a seek followed by a pause saves the new position, with no new ranges", async () => {
+  await open();
+  play();
+  at(1);
+  at(2);
+  pause();
+  await wait(0);
+  expect(sent).toHaveLength(1);
+  play();
+  fireEvent.change(screen.getByRole("slider", { name: strings.playerSeek }), {
+    target: { value: "300" },
+  });
+  pause();
+  await wait(0);
+  expect(sent[1]).toEqual({ segments: [], position_s: 300, mode: null });
+});
+
+test("one save is on its way at a time, so an older one cannot arrive after a newer one", async () => {
+  hold = (answer) => waiting.push(answer);
+  await open();
+  play();
+  at(1);
+  at(2);
+  await wait(15_000);
+  expect(sent).toHaveLength(1);
+  at(3);
+  at(4);
+  pause();
+  fireEvent.change(screen.getByRole("slider", { name: strings.playerSeek }), {
+    target: { value: "300" },
+  });
+  await wait(15_000);
+  expect(sent).toHaveLength(1); // the first one has not been answered
+  waiting.shift()?.();
+  await wait(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual({ segments: [[2, 4]], position_s: 300, mode: null });
+});
+
+test("the kept place belongs to the person, not to the browser", async () => {
+  await open();
+  play();
+  at(41);
+  at(42);
+  ended = true;
+  await wait(15_000);
+  cleanup();
+  ended = false;
+  stored.status = 404;
+  forgetToken();
+  who = { iss: "https://moodle.example.test", sub: "8" }; // someone else, same browser
+  await open();
+  await wait(10);
+  expect(video().currentTime).toBe(0);
+  cleanup();
+  forgetToken();
+  who = { iss: "https://moodle.example.test", sub: "7" };
+  await open();
+  await wait(10);
+  expect(video().currentTime).toBe(42);
 });

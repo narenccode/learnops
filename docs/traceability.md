@@ -4930,3 +4930,6 @@ none yet. Bloom level: Apply.
 | The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
 | Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
+| A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
+| One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
+| The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |

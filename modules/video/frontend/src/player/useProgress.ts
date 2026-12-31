@@ -34,6 +34,12 @@ export function useProgress(
   const [ended, setEnded] = useState(false);
   const unsent = useRef<Range[]>([]);
   const position = useRef(0);
+  // The position the server holds as far as this page knows, so a seek alone is still worth saving.
+  const sentPosition = useRef(0);
+  // One save is on its way at a time: the server keeps the last position it receives, so two on the
+  // way could arrive in the wrong order. A save asked for meanwhile goes out when the answer is in.
+  const inFlight = useRef(false);
+  const again = useRef(false);
   // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
   const previous = useRef(0);
   const layout = useRef(mode);
@@ -48,6 +54,7 @@ export function useProgress(
         if (!live) return;
         on.current = true;
         const at = found.position_s ?? 0;
+        sentPosition.current = at;
         if (at > 0 && at < duration - END_S) goTo.current(at);
       })
       .catch(() => undefined);
@@ -57,18 +64,35 @@ export function useProgress(
   }, [id, duration]);
 
   const save = useCallback(
-    (leaving = false) => {
-      if (!on.current || unsent.current.length === 0) return;
+    function save(leaving = false): void {
+      if (!on.current) return;
+      if (unsent.current.length === 0 && position.current === sentPosition.current) return;
+      // A page being left cannot wait for the answer; the one before it was sent earlier.
+      if (inFlight.current && !leaving) {
+        again.current = true;
+        return;
+      }
       const segments = unsent.current;
       unsent.current = [];
       const body = { segments, position_s: position.current, mode: layout.current };
-      putJson(`lessons/${id}/progress`, body, leaving).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) setEnded(true);
-        // Kept for the next save; the server joins overlapping ranges.
-        const later = unsent.current;
-        unsent.current = segments;
-        later.forEach((range) => add(unsent.current, range));
-      });
+      sentPosition.current = position.current;
+      inFlight.current = true;
+      putJson(`lessons/${id}/progress`, body, leaving)
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 401) setEnded(true);
+          // Kept for the next save; the server joins overlapping ranges.
+          const later = unsent.current;
+          unsent.current = segments;
+          later.forEach((range) => add(unsent.current, range));
+          sentPosition.current = -1;
+        })
+        .finally(() => {
+          inFlight.current = false;
+          if (again.current) {
+            again.current = false;
+            save();
+          }
+        });
     },
     [id],
   );

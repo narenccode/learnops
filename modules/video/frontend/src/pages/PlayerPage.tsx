@@ -48,8 +48,8 @@ export function PlayerPage({ id }: { id: string }) {
       Promise.all([
         load(id),
         readSession().then(
-          (session) => session.course,
-          () => "",
+          (session) => ({ course: session.course, person: session.person }),
+          () => ({ course: "", person: "" }),
         ),
       ]),
     () => null,
@@ -61,14 +61,31 @@ export function PlayerPage({ id }: { id: string }) {
       </p>
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <p role="alert">{state.message}</p>}
-      {state.status === "ready" && <Player id={id} data={state.data[0]} course={state.data[1]} />}
+      {state.status === "ready" && (
+        <Player
+          id={id}
+          data={state.data[0]}
+          course={state.data[1].course}
+          person={state.data[1].person}
+        />
+      )}
     </section>
   );
 }
 
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
  * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
-function Player({ id, data: first, course }: { id: string; data: PlayerData; course: string }) {
+function Player({
+  id,
+  data: first,
+  course,
+  person,
+}: {
+  id: string;
+  data: PlayerData;
+  course: string;
+  person: string;
+}) {
   const renewal = useRenewal(id, first);
   const { data, next, ready, take, drop } = renewal;
   // Where playback was when new addresses were taken, to carry on from there.
@@ -211,18 +228,18 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   });
   const ended = renewal.ended || progress.ended;
   useEffect(() => {
-    if (ended) keepPlace(id, now);
-  }, [ended, id, now]);
+    if (ended) keepPlace(person, id, now);
+  }, [ended, person, id, now]);
   // Back to the place kept when an earlier session ended, through `seek` like any other move.
   useEffect(() => {
-    const kept = keptPlace(id);
+    const kept = keptPlace(person, id);
     if (kept === null) return;
     const timer = window.setTimeout(() => {
-      forgetPlace(id);
+      forgetPlace(person, id);
       goBack.current(kept);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [id]);
+  }, [id, person]);
   const choose = (next: Mode) => {
     setPicked(next);
     rememberMode(course, next);
