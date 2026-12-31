@@ -864,6 +864,9 @@ CALIBRATE_TEST_ONE_METHOD: Final = (
 
 # The evidence of a sandbox check result (design §9.2.2 step 5): fixed wording, with only the check's own
 # argument from the marking table. Never text from the repository or from a helper's answer.
+CHECK_OUTPUT_TRUNCATED: Final = (
+    "[output_truncated] Output was cut; only the last part is shown. "
+)
 CHECK_FILE_FOUND: Final = "The file {path} is in the repository."
 CHECK_FILE_MISSING: Final = "The file {path} is not in the repository."
 CHECK_SECTIONS_FOUND: Final = "Every listed section is in the README."
