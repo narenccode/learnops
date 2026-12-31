@@ -2,8 +2,12 @@
 import { fill, strings } from "../strings";
 import type { PlayerTrack } from "../types";
 
-// iPhones offer full screen on a video only through this older name.
-type Video = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+// iPhones offer full screen on a video only through these older names, to enter and to leave it.
+type Video = HTMLVideoElement & {
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
 
 function enlarge(video: Video | null | undefined): void {
   if (!video) return;
@@ -16,6 +20,10 @@ function enlarge(video: Video | null | undefined): void {
 /** A question drawn over the page cannot be seen while a video fills the screen. */
 export function leaveFullScreen(): void {
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  // The iPhone's own player does not show up in `fullscreenElement`.
+  document.querySelectorAll<Video>("video").forEach((video) => {
+    if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
+  });
 }
 
 interface Props {

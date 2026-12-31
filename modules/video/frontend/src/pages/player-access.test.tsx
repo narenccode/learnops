@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { forgetToken } from "../api";
 import { fill, strings } from "../strings";
+import { leaveFullScreen } from "../player/FullScreen";
 import { PlayerPage } from "./PlayerPage";
 
 const ID = "0b9f6f0e-3b0a-4c1e-9d7e-2f4b6a1c8d55";
@@ -98,4 +99,27 @@ test("nothing moves on its own, so reduced motion has nothing to stop", () => {
   // Any animation added later must be written inside a prefers-reduced-motion query.
   const css = readFileSync("src/styles.css", "utf8");
   expect(css).not.toMatch(/animation|transition|scroll-behavior:\s*smooth|@keyframes/);
+});
+
+// iPhones have no standard full screen on a video: entering and leaving both use the WebKit names.
+test("the older iPhone full screen is left as well, so a question is not hidden", async () => {
+  await open();
+  const video = document.querySelector("video") as HTMLVideoElement & {
+    webkitDisplayingFullscreen?: boolean;
+    webkitEnterFullscreen?: () => void;
+    webkitExitFullscreen?: () => void;
+  };
+  const left = vi.fn();
+  Object.defineProperty(video, "requestFullscreen", { value: undefined, configurable: true });
+  video.webkitEnterFullscreen = () => (video.webkitDisplayingFullscreen = true);
+  video.webkitExitFullscreen = () => {
+    video.webkitDisplayingFullscreen = false;
+    left();
+  };
+  leaveFullScreen();
+  expect(left).not.toHaveBeenCalled();
+  video.webkitEnterFullscreen();
+  leaveFullScreen();
+  expect(left).toHaveBeenCalledOnce();
+  expect(video.webkitDisplayingFullscreen).toBe(false);
 });
