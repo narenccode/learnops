@@ -59,6 +59,9 @@ export function useProgress(
   const position = useRef(0);
   // The position the server holds as far as this page knows, so a seek alone is still worth saving.
   const sentPosition = useRef(0);
+  const sentMode = useRef(mode);
+  // True after a save that lost was sent again, so that it is not sent for ever.
+  const retried = useRef(false);
   // One save is on its way at a time: the server keeps the last position it receives, so two on the
   // way could arrive in the wrong order. A save asked for meanwhile goes out when the answer is in.
   const inFlight = useRef(false);
@@ -86,7 +89,10 @@ export function useProgress(
     function save(leaving = false): void {
       if (kept.current === "off") return;
       const unanswered = leaving && inFlight.current;
-      const clean = unsent.current.length === 0 && position.current === sentPosition.current;
+      const clean =
+        unsent.current.length === 0 &&
+        position.current === sentPosition.current &&
+        layout.current === sentMode.current;
       if (clean && !unanswered) return;
       // The first read is not answered yet: wait for it, but a page being left cannot, so it
       // sends at once and the server refuses it when progress is off.
@@ -112,11 +118,20 @@ export function useProgress(
         writer: writer.current,
       };
       sentPosition.current = position.current;
+      sentMode.current = layout.current;
       inFlight.current = true;
-      putJson<{ order?: number }>(`lessons/${id}/progress`, body, leaving)
+      putJson<{ order?: number; position_s?: number }>(`lessons/${id}/progress`, body, leaving)
         .then((stored) => {
           // Higher than ours when another device saved with a faster clock: go on from it.
           last.current = Math.max(last.current, stored.order ?? 0);
+          // Another position than the one sent: this save lost, to a tie between tabs or to a
+          // device with a faster clock. Send what this page has now once more, with a higher order.
+          const lost = stored.position_s !== undefined && stored.position_s !== body.position_s;
+          if (lost && !retried.current) {
+            sentPosition.current = -1;
+            again.current = true;
+          }
+          retried.current = lost && !retried.current;
         })
         .catch((error: unknown) => {
           if (error instanceof ApiError && error.status === 401) setEnded(true);

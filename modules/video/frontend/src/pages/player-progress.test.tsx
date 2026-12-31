@@ -13,6 +13,8 @@ let orders: number[];
 let storedOrder: number | undefined;
 let writers: string[];
 let answeredOrder: number | undefined;
+let answeredPosition: number | undefined;
+let roles: string[];
 // A test can keep the first read back too.
 let readHold: ((answer: () => void) => void) | null;
 let readWaiting: (() => void)[];
@@ -36,6 +38,8 @@ beforeEach(() => {
   storedOrder = undefined;
   writers = [];
   answeredOrder = undefined;
+  answeredPosition = undefined;
+  roles = ["main"];
   readHold = null;
   readWaiting = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -76,15 +80,19 @@ beforeEach(() => {
         sent.push(rest);
         // A test can keep the answer back, to see what the page does in the meantime.
         if (hold) return new Promise((resolve) => hold?.(() => resolve(new Response("{}"))));
-        return reply({ order: answeredOrder });
+        return reply({ order: answeredOrder, position_s: answeredPosition });
       }
       return reply({
         title: "Intro",
         duration_s: 600,
-        mode: "single",
+        mode: roles.length > 1 ? "dual" : "single",
         approved: true,
         poster: null,
-        tracks: [{ role: "main", url: "https://media.example.test/a.mp4", height: null }],
+        tracks: roles.map((role) => ({
+          role,
+          url: `https://media.example.test/${role}.mp4`,
+          height: null,
+        })),
       });
     }),
   );
@@ -427,4 +435,28 @@ test("a save answered with a higher stored order is counted on from", async () =
   pause();
   await wait(0);
   expect(orders[1]).toBeGreaterThan(8_000_000_000_000_000);
+});
+
+// The server answers with another position: this save lost to a tie or to a faster clock.
+test("a paused page whose save lost sends its position again, once, with a higher order", async () => {
+  answeredOrder = 8_000_000_000_000_000;
+  answeredPosition = 500;
+  await open();
+  play();
+  at(1);
+  pause();
+  await wait(0);
+  await wait(30_000);
+  expect(sent).toHaveLength(2); // once more, not for ever
+  expect(sent[1]).toEqual({ segments: [], position_s: 1, mode: null });
+  expect(orders[1]).toBeGreaterThan(8_000_000_000_000_000);
+});
+
+test("a layout changed while paused is saved as the tab is left", async () => {
+  roles = ["main", "camera", "screen"];
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: strings.playerModes.side }));
+  fireEvent(window, new Event("pagehide"));
+  await wait(0);
+  expect(sent).toEqual([{ segments: [], position_s: 0, mode: "side" }]);
 });

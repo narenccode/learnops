@@ -443,7 +443,8 @@ the tabs of one browser share the count, and it starts from the stored one, so a
 ignored. One save is on its way at a time, except the one sent as the tab is left, which cannot wait and also sends
 again what an unanswered save carried. The server keeps the position and layout of the save with the highest `order`;
 a save arriving late only adds its ranges (a save with no `order` still overwrites). Two tabs that count the same
-at once are settled by a random name each page sends (`writer`), whichever arrives first. What is done before the first read is answered is kept and sent when the answer says progress is on;
+at once are settled by a random name each page sends (`writer`), whichever arrives first. A page whose save lost
+sends its position once more with a higher `order`, so the page that saved something last holds the position. What is done before the first read is answered is kept and sent when the answer says progress is on;
 a page being left sends at once. Leaving the tab saves also a seek
 made while paused. Learners cannot use it.
 Migration `0008` adds the tables and `0009` the `order` column (undo: its `.down.sql`).
