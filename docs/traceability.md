@@ -2372,7 +2372,7 @@ was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then un
 
 Files: `modules/grading/grading/fetch.py`, `cli.py`, `config.py`, `__main__.py`; tests in
 `modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 was not
-complete at this step; it is complete since the lab run of 28 December 2026** (section "FR-G-01 on the Moodle 5.3 lab, full fetch"). The command reads Moodle and lists what a fetch would take, with each assignment's marking
+complete at this step; it is complete since the lab run of 28 December 2026** (the owner's statement; the guide decides at the gate; section "FR-G-01 on the Moodle 5.3 lab, full fetch"). The command reads Moodle and lists what a fetch would take, with each assignment's marking
 table; `--dry-run` downloads report files, in memory only; it stores nothing. Run only against a fake
 Moodle.
 
