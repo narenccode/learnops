@@ -31,6 +31,13 @@ FILE_SIZE_SIGNAL = 128 + 25  # SIGXFSZ: a file passed the size limit
 KILLED = 128 + 9
 # A helper's answer (a code fingerprint can be 256 KiB) must not be cut like a command's log.
 DATA_BYTES = FixedSettings.max_output_bytes
+# A writer that hit the cap can leave a few blocks over, so "full" is under 1 MiB free, or no inode.
+FULL_BYTES = 1 << 20
+FREE_PROBE = (
+    "import os,sys\n"
+    "s = os.statvfs('/work')\n"
+    "print(int(s.f_bavail * s.f_frsize < int(sys.argv[1]) or s.f_favail == 0))\n"
+)
 PROBE = (
     "import socket,sys\n"
     "try:\n socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)\n"
@@ -275,6 +282,14 @@ class DockerBackend:
     def kill_processes(self, job_id: str) -> bool:
         return self._restart(f"sbx-exec-{job_id}")
 
+    def volume_full(self, job_id: str) -> bool | None:
+        argv = ["python", "-I", "-c", FREE_PROBE, str(FULL_BYTES)]
+        done = self._exec(f"sbx-exec-{job_id}", argv, 15, data=True)
+        answer = done.output.strip()
+        if done.timed_out or done.exit_code != 0 or answer not in ("0", "1"):
+            return None
+        return answer == "1"
+
     def destroy(self, job_id: str) -> bool:
         gone = self.remove_preparation(job_id)
         gone = self._remove(f"sbx-exec-{job_id}") and gone
@@ -333,11 +348,14 @@ class DockerBackend:
         cap = DATA_BYTES + 1 if data else self.settings.output_kb * 1024
         output = bytearray()
         errors: list[Exception] = []
+        dropped = threading.Event()
 
         def read() -> None:
             try:
                 for chunk in api.exec_start(exec_id, stream=True):
                     output.extend(chunk)
+                    if len(output) > cap:
+                        dropped.set()
                     del output[:-cap]  # the end says why it failed
             except Exception as error:  # reported to the caller's thread below
                 errors.append(error)
@@ -369,6 +387,7 @@ class DockerBackend:
         return ExecResult(
             exit_code=code,
             output=bytes(output).decode("utf-8", "replace"),
+            truncated=dropped.is_set(),
             timed_out=timed_out,
             # A SIGKILL we did not send is most likely the kernel's out-of-memory kill.
             out_of_memory=oom_flag or hits[1] or (code == KILLED and not timed_out),

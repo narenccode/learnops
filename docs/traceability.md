@@ -4916,3 +4916,12 @@ none yet. Bloom level: Apply.
 | The divider moves by drag and arrow keys; side panel; the strip closes | PRD C6.4, FR-X-14 | `player-layout.test.tsx` |
 | Every control has an accessible name | FR-X-14 | `every control has a name a screen reader can say` |
 | The styles hold no animation or transition | FR-X-14 | `nothing moves on its own, so reduced motion has nothing to stop` |
+
+## Grading: cut output is marked, and a full work volume is `disk_limit` (FR-G-02 in part, SEC-04; design 9.2.3, T47, T50)
+
+Built and tested with fakes only; **not run on the sandbox VM**. The worker changes, so the independent reviewer looks again.
+
+| Requirement | Tests in `modules/grading/tests` |
+|---|---|
+| Output past `GRADING_SANDBOX_OUTPUT_KB` is marked `output_truncated`; the result is unchanged | `test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk`, `test_cut_output_is_marked_and_the_result_is_unchanged` |
+| A volume with no space or inode left at the end of a command makes it `error` / `disk_limit`; unknown is `limits_unknown` | `test_a_full_volume_is_read_in_the_container_and_unknown_is_not_no`, `test_a_volume_left_full_voids_a_pass_and_a_fail` |

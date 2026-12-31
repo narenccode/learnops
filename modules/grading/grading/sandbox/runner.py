@@ -15,10 +15,11 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from grading.excerpts import scrub
+from grading import messages
 from grading.sandbox import fixed_helpers
 from grading.sandbox.backend import Backend, ExecResult
 from grading.sandbox.database import Claim, SandboxDatabase
@@ -69,11 +70,13 @@ def _result(
     reason: str | None,
     evidence: str = "",
     ms: int = 0,
+    mark: str = "",  # fixed wording in front of the evidence, never cut off
 ) -> dict[str, Any]:
     row: dict[str, Any] = {
         "key": check["key"],
         "result": result,
-        "evidence": scrub(evidence.replace("\x00", ""))[-EVIDENCE_CHARS:],
+        "evidence": mark
+        + scrub(evidence.replace("\x00", ""))[len(mark) - EVIDENCE_CHARS :],
         "duration_ms": min(max(ms, 0), 9_999_999),
     }
     if result != "pass":
@@ -292,6 +295,24 @@ class _Job:
                 return
             if not self.still_isolated():
                 return
+            self.disk_limit(check, done, took)
+
+    def disk_limit(
+        self, check: Mapping[str, Any], done: ExecResult, took: float
+    ) -> None:
+        """A volume left full voids a pass or a fail (design 9.2.3). Read after the processes are
+        killed, so nothing is still writing."""
+        if self.results[check["key"]]["result"] == "error":
+            return  # the reason already found stands
+        full = self.backend.volume_full(self.claim.job_id)
+        if full is False:
+            return
+        self.results[check["key"]] = self._command_result(
+            check,
+            replace(done, disk_full=bool(full), limits_unknown=full is None),
+            "check_timeout",  # unused: a command that timed out is already an error
+            took,
+        )
 
     def still_isolated(self) -> bool:
         """The container may have been restarted (design 9.2.2 step 6), so look again from the host."""
@@ -309,9 +330,17 @@ class _Job:
         if reached is None and done.limits_unknown:
             reached = "limits_unknown"
         if reached is not None:
-            return _result(check, "error", reached, done.output, int(took * 1000))
-        result = "pass" if done.exit_code == 0 else "fail"
-        return _result(check, result, "exit_nonzero", done.output, int(took * 1000))
+            result = "error"
+        else:
+            result = "pass" if done.exit_code == 0 else "fail"
+        return _result(
+            check,
+            result,
+            reached or "exit_nonzero",
+            done.output,
+            int(took * 1000),
+            mark=messages.CHECK_OUTPUT_TRUNCATED if done.truncated else "",
+        )
 
     def execute(self, lost: threading.Event) -> None:
         job = self.claim.job_id
