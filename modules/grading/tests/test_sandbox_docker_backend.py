@@ -185,7 +185,23 @@ def test_output_keeps_only_the_end_and_a_size_signal_is_a_full_disk() -> None:
     engine.chunks, engine.exit_code = [b"x" * 3000, b"END"], 153
     done = runner.run("j", ["true"], timeout_s=5)
     assert len(done.output) == 1024 and done.output.endswith("END")
-    assert done.disk_full and not done.timed_out
+    assert done.disk_full and done.truncated and not done.timed_out
+    engine.chunks = [b"y" * 1024]  # exactly the limit: nothing was dropped
+    assert not runner.run("j", ["true"], timeout_s=5).truncated
+
+
+@pytest.mark.parametrize(
+    ("chunks", "code", "full"),
+    [([b"0\n"], 0, False), ([b"1\n"], 0, True), ([b"1\n"], 1, None), ([b"?"], 0, None)],
+)
+def test_a_full_volume_is_read_in_the_container_and_unknown_is_not_no(
+    chunks: list[bytes], code: int, full: bool | None
+) -> None:
+    runner, engine, _ = _runner()
+    runner.create_execution("j", IMAGE)
+    engine.chunks, engine.exit_code = chunks, code
+    assert runner.volume_full("j") is full
+    assert engine.argv[-1][:3] == ["python", "-I", "-c"]
 
 
 def test_a_timeout_stops_the_container_and_reports_it() -> None:
