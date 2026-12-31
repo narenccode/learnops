@@ -67,6 +67,12 @@ export function useProgress(
   // position of the highest, so a save arriving late cannot move it back, also when the one sent as
   // the tab is left overlaps an earlier one. It starts from the stored number, for a slow clock.
   const last = useRef(0);
+  // A random name for this page, to settle two tabs that counted the same at the same moment.
+  const writer = useRef("");
+  useEffect(() => {
+    const random = crypto.getRandomValues(new Uint32Array(2));
+    writer.current = Array.from(random, (n) => n.toString(36)).join("-");
+  }, []);
   // What the unanswered save carried: a tab closing then sends it again, or it could be lost.
   const pending = useRef<Range[]>([]);
   // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
@@ -103,10 +109,15 @@ export function useProgress(
         position_s: position.current,
         mode: layout.current,
         order: last.current,
+        writer: writer.current,
       };
       sentPosition.current = position.current;
       inFlight.current = true;
-      putJson(`lessons/${id}/progress`, body, leaving)
+      putJson<{ order?: number }>(`lessons/${id}/progress`, body, leaving)
+        .then((stored) => {
+          // Higher than ours when another device saved with a faster clock: go on from it.
+          last.current = Math.max(last.current, stored.order ?? 0);
+        })
         .catch((error: unknown) => {
           if (error instanceof ApiError && error.status === 401) setEnded(true);
           // Kept for the next save; the server joins overlapping ranges.

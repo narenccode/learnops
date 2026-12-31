@@ -117,11 +117,12 @@ def test_too_many_ranges_are_refused_not_dropped() -> None:
     assert (answer.status_code, answer.json()["error"]) == (409, "too_many_ranges")
 
 
-def test_a_save_may_carry_an_order_and_it_is_checked_but_never_sent_back() -> None:
+def test_a_save_may_carry_an_order_and_it_is_answered_back_without_the_writer() -> None:
     store = Store()
-    sent = post_put({**BODY, "order": 1_700_000_000_000_001}, store)
+    sent = post_put({**BODY, "order": 1_700_000_000_000_001, "writer": "a1-b2"}, store)
     assert sent.status_code == 200
-    assert "order" not in sent.json()
+    assert sent.json()["order"] == 1_700_000_000_000_001
+    assert "writer" not in sent.json()
     assert store.saved[0][1].order == 1_700_000_000_000_001
 
 

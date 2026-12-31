@@ -117,6 +117,7 @@ COLUMNS: dict[str, set[str]] = {
         "mode",
         "updated_at",
         "position_order",  # 0009: the order of the save that set the position
+        "position_writer",  # 0009: the random name of the page that sent it
     },
     "cue_response": {"lesson", "iss", "sub", "cue_ref", "result", "answered_at"},
 }

@@ -11,6 +11,8 @@ let sent: { segments: number[][]; position_s: number; mode: string | null }[];
 // The order each save carried, apart from the rest so the other tests need not name it.
 let orders: number[];
 let storedOrder: number | undefined;
+let writers: string[];
+let answeredOrder: number | undefined;
 // A test can keep the first read back too.
 let readHold: ((answer: () => void) => void) | null;
 let readWaiting: (() => void)[];
@@ -32,6 +34,8 @@ beforeEach(() => {
   waiting = [];
   orders = [];
   storedOrder = undefined;
+  writers = [];
+  answeredOrder = undefined;
   readHold = null;
   readWaiting = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -61,14 +65,18 @@ beforeEach(() => {
         }
         if (refuse) return reply({}, 503);
         if (ended) return reply({ error: "session_ended", message: "Session ended." }, 401);
-        const { order, ...rest } = JSON.parse(String(init.body)) as (typeof sent)[number] & {
+        const { order, writer, ...rest } = JSON.parse(
+          String(init.body),
+        ) as (typeof sent)[number] & {
           order: number;
+          writer: string;
         };
         orders.push(order);
+        writers.push(writer);
         sent.push(rest);
         // A test can keep the answer back, to see what the page does in the meantime.
         if (hold) return new Promise((resolve) => hold?.(() => resolve(new Response("{}"))));
-        return reply({});
+        return reply({ order: answeredOrder });
       }
       return reply({
         title: "Intro",
@@ -388,4 +396,35 @@ test("closing the tab while a save is unanswered sends what that save carried ag
   expect(sent[1]).toEqual({ segments: [[0, 2]], position_s: 2, mode: null });
   const puts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
   expect(puts[1]?.[1]?.keepalive).toBe(true);
+});
+
+test("two tabs that read the same count are still told apart by who wrote", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+  for (let tab = 0; tab < 2; tab += 1) {
+    localStorage.clear(); // both read the count before either has written it
+    forgetToken();
+    await open();
+    play();
+    at(1);
+    pause();
+    await wait(0);
+    cleanup();
+  }
+  expect(orders[0]).toBe(orders[1]);
+  expect(writers[0]).toMatch(/^[a-z0-9-]{1,36}$/);
+  expect(writers[0]).not.toBe(writers[1]);
+});
+
+test("a save answered with a higher stored order is counted on from", async () => {
+  answeredOrder = 8_000_000_000_000_000; // another device, with a faster clock, saved meanwhile
+  await open();
+  play();
+  at(1);
+  pause();
+  await wait(0);
+  play();
+  at(2);
+  pause();
+  await wait(0);
+  expect(orders[1]).toBeGreaterThan(8_000_000_000_000_000);
 });
