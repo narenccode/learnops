@@ -73,6 +73,8 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO video;
 \password video
 ```
 
+`ON ALL TABLES` covers only the tables that exist when it runs. After a migration that adds a Video table, give the account the same rights on it, for example `GRANT SELECT, INSERT, UPDATE, DELETE ON video.checkpoint TO video;` (migration `0006`); without it the service fails on that table with a permission error. Found on the lab on 30 December 2026.
+
 ### 4. Settings
 
 `cp .env.example .env`, then set at least these (never commit `.env`):
@@ -352,17 +354,128 @@ Not measured: real recordings.
 ## Checkpoint questions (FR-V-14, part)
 
 `video/checkpoints/step.py` drafts the questions of one chapter with the model task
-`video_checkpoints` (design 15.3). It is not yet wired to a command, a job or a page, and it stores
-nothing. Every answer is a draft for a mentor (C-09). Questions with repeated answers or a link are
-left out. A link is a web address, a name ending `.com`, `.org`, `.net` or `.edu`, or a Markdown
-link; other bare names are not detected. HTML or code from the lecture is kept as plain text.
+`video_checkpoints` (design 15.3). Every answer is a draft for a mentor (C-09). Questions with
+repeated answers or a link are left out. A link is a web address, a name ending `.com`, `.org`,
+`.net` or `.edu`, or a Markdown link; other bare names are not detected. HTML or code from the
+lecture is kept as plain text.
+
+```
+python -m video.checkpoints courses/<course>/<module>/<lesson> [--chapter N] [--dry-run | --check | --remove] [--config FILE]
+```
+
+- **Needs** `FEATURE_CHECKPOINTS=true` (default `false`), an approved lesson, its `chapters.json` and
+  `transcript.en.json`, and `VIDEO_DATABASE_URL`. It makes one model request per chapter and saves each
+  result in `video.checkpoint` as a `draft`. It never approves.
+- **Revisions.** The first drafting is revision 1, and drafting a chapter again replaces its draft. When a
+  lesson's rows are all `stale`, the next drafting starts the next revision, so an activity `idnumber` is
+  never reused. An approved chapter is kept as it is; drafting one again is refused until the approval routes
+  exist.
+- **`--dry-run`** shows the plan and calls no model. **`--check`** says which chapters have no questions or
+  are stale (exit 1), and changes nothing. **`--remove`** is the undo: it deletes the lesson's checkpoint rows
+  (with `--dry-run` it only counts them); it needs only that the lesson exists, so it still works after the lesson stopped being approved, and it does not read the media store; activities already added to Moodle are removed there by hand.
+- **The worker job (OPS-10):** drafting for a whole lesson runs in the worker, not in a web request. `video.checkpoints.jobs.queue_drafting(db, lesson_id, chapter, by_sub)` adds one job of kind `checkpoints` for a ready, approved lesson (a second press of the same scope, all chapters or the same chapter, while one is queued or running returns the same job; another scope gets its own job). The worker takes it after the pipeline jobs, makes one model request per chapter as the command does, and records the job and one `checkpoints` step. There are no retries (`max_attempts` 1): a chapter that fails is named by its number in the job's error ("Chapters 2, 3 were not drafted. Draft them again.") and the mentor presses the button again. The chapter, if only one, is kept in `pipeline_version` as `checkpoints:<n>`. A job whose worker stopped is failed after the step time limit plus 10 minutes. Compose passes `FEATURE_CHECKPOINTS`, `VIDEO_CHECKPOINT_QUESTIONS` and `VIDEO_CHECKPOINT_INPUT_BUDGET` to `video-worker`. No route queues it yet (the next pull request), so only code and tests call `queue_drafting` for now.
+- **`--config FILE`:** a YAML file with the keys `lesson`, `chapter`, `dry-run`, `check` and `remove`. The command line wins, also when it turns an option off: `--no-dry-run`, `--no-check` and `--no-remove` override a `true` in the file.
+- **Errors:** every message says what happened and what to do and holds no lesson text, chapter title, folder name or raw error text; a model failure shows only its type. `--dry-run` names the revision it would use.
+- **Exit codes:** 0 done or OK, 1 a chapter was not drafted or `--check` found a problem, 2 error. A model or provider failure on one chapter is recorded for that chapter (its type only) and the other chapters are still tried.
+- Every draft and every removal writes an audit entry without lesson text (OPS-06); model calls are logged to
+  `shared.model_calls`.
 
 | Variable | Used for | Default |
 |---|---|---|
-| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (provisional until the G-9 lab run) |
+| `VIDEO_CHECKPOINT_QUESTIONS` | Most questions per chapter, 1 to 10 | 3 (G-9 lab run, Video's part alone: 4 min 55 s, a partial result; `docs/releases/r5.md`) |
 | `VIDEO_CHECKPOINT_INPUT_BUDGET` | Most estimated tokens of a chapter's transcript per call | 4000 |
 
-Compose does not pass these two yet; the pull request that adds the job does.
+Compose does not pass these two, or `FEATURE_CHECKPOINTS`, to the worker yet; the pull request that adds the worker job does.
+
+## Lecture player page (FR-X-02 and FR-X-03, part; Release 6)
+
+The page `#/play/{id}` plays a ready lesson from `GET /lessons/{id}/player`; the lesson page links to it only when
+that route answers (it exists only with `FEATURE_PLAYER=true`).
+
+- With a `camera` and a `screen` track there are six layouts; the last one chosen is remembered per course in the
+  browser. With one track the `main` video plays alone. Sound comes from the screen track.
+- One play button, position bar and speed (0.5× to 2×) drive both videos. While playing, the camera is nudged or
+  moved to stay within 100 ms of the screen, and both pause while either is loading. **The drift has not been
+  measured in a browser.**
+- Slide thumbnails and a chapter list move both videos; the present one is marked, and chapters have marks on the
+  position bar.
+- Captions are off until a language is chosen. When caption files come from another address than the page, the
+  media server must allow that address (CORS), or the video does not load.
+- A transcript panel (`GET /lessons/{id}/player/transcript`) follows the lecture, seeks on a click and can be
+  searched. It is not shown when the lesson has no usable transcript.
+- Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off; a lesson with one video and no copy says reduced quality is not
+  available. The page offers it
+  after two stalls within a minute. How much data it saves has not been measured.
+- Each shown pane has a **Full screen** button. A cue leaves full screen so that its question can be seen. At phone
+  width the panes stack and the controls are larger.
+- A divider between the two panes is dragged or moved with the arrow keys; chapters and transcript sit beside the
+  panes on a wide screen; the thumbnail strip can be closed.
+- If the camera fails the slides play on; if the screen track fails the `main` video is shown.
+
+## Lesson of a Moodle activity (FR-X-01, part; Release 6)
+
+With `FEATURE_PLAYER=true`, a mentor who opens the tool from a Moodle activity chooses which lesson that activity
+opens (only a ready one can be saved); later launches from it go straight to the player. `GET` and `PUT /placement`; the choice is kept in
+`video.placement` (migration `0007`; undo: `db_migrate down video`, which deletes the choices). Learners cannot use
+it yet.
+
+
+## Expiring media addresses (FR-X-11, part; Release 6)
+
+`MEDIA_SIGNING=hmac` (with `MEDIA_SIGNING_SECRET`) or `s3` makes the player's addresses expire after
+`MEDIA_URL_TTL_S` seconds; the page takes new ones a minute before and carries on playing. If none have arrived
+when they expire, it says to open the lecture again from the Moodle course, stays at the same place and keeps asking. The default `none` gives
+plain addresses, so FR-X-11 is not met with it.
+
+With `hmac`, **the addresses protect nothing until the media proxy checks them.** The proxy sends each media request
+to `GET /media-auth` with the browser's path and query in `X-Original-URI`, as it does for `/uploads-auth`; 204 allows,
+403 refuses. That proxy change has not been made or tried on the lab, and it needs the guide's agreement: the Moodle
+snippets use plain addresses, so the check must not cover the paths they read.
+
+## Watch progress (FR-X-13, part; Release 6)
+
+With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
+signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
+Migration `0008` adds the tables.
+
+Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
+
+```
+python -m video.progress remove --lesson courses/<course>/<module>/<lesson> --dry-run
+python -m video.progress remove --sub <LTI sub> --iss <platform issuer>
+```
+
+**A deletion cannot be undone except from a database backup.** A removed lesson's rows are deleted when it is purged,
+30 days after removal.
+
+## Activities during the lecture (FR-X-12, part; Release 6)
+
+The player pauses at each moment of `cues.json`. Approved checkpoint questions are drawn by the player
+(`GET /lessons/{id}/activities/{ref}`); nothing is graded or stored. A picture is shown; a `url` cue is framed only
+from a host listed in `PLAYER_ACTIVITY_HOSTS`; any other activity links to the course in Moodle. A required quiz
+must be answered to go on, and seeking past it stops at it; going back is allowed. If its questions cannot be loaded it stays shut, with a
+button to try again. Cues at the same moment open one
+after the other. What has been done is remembered only until the page is left.
+
+A required cue for another Moodle activity only asks the viewer to see the link: **Continue** is enabled once the link
+is shown, whether or not it was opened. The player cannot tell whether the activity was completed in Moodle, so
+`required` does not mean completion there. A required checkpoint quiz is different: every question must be answered.
+
+## Reviewing checkpoint questions (routes, FR-V-14 part)
+
+With `FEATURE_CHECKPOINTS=true` (Compose passes it to `video-web`, default `false`; with it off the routes do not exist) the web service has these routes for a mentor or administrator of the lesson's course (a lesson of another course is "not found"; every change needs the CSRF header):
+
+| Route | Does |
+|---|---|
+| `GET /lessons/{id}/checkpoints` | The cards of the current revision (chapter, title, times, state, questions) and whether a download is possible |
+| `PATCH /lessons/{id}/checkpoints/{chapter}` | Saves the edited questions of a chapter. Each question is checked (no link, answers differ, limits as the model's answer). An empty list drops the chapter. Editing an approved chapter makes it a draft again and takes its cue away. |
+| `POST /lessons/{id}/checkpoints/approve` | Approves one chapter (`{"chapter": N}`) or every drafted chapter (no body), then rewrites `cues.json` from the approved chapters only, in one step. Pressing it twice changes nothing the second time. |
+| `GET /lessons/{id}/checkpoints/download` | The zip of the **approved** chapters only: one `.h5p` file per chapter and a `course.yaml` fragment, built at download time and never kept, so a draft, edited, dropped or stale chapter is never in it. Titles are the ones in `chapters.json` now. Refused in words ("No chapter is approved yet…") when nothing is approved. A read, so no CSRF header; sent as a `no-store` attachment (`checkpoints.zip`). After adding each file to the course, set the activity's grade type to **None**. |
+| `POST /lessons/{id}/checkpoints/draft` | Queues the drafting of every chapter (no body) or one (`{"chapter": N}`) and returns `{"queued": true, "job": id}`; the worker does the model calls. Pressing it twice returns the job already waiting. A lesson that is not ready and approved is refused (409). |
+
+Approving a re-processed version of a lesson makes its checkpoints `stale` ("made for an earlier version") and leaves `cues.json` empty; nothing is drafted or published by itself. Every approve and edit writes an audit entry without lesson text. If the commit fails after `cues.json` was written, the old file is put back, and every approve and edit rebuilds the file from the approved rows, so it heals itself. The draft route queues the drafting job; the worker makes the questions.
+
+**The lesson page (FR-V-14 part).** For a lesson that is ready and approved, `LessonDetailPage` shows a "Checkpoint questions (AI draft)" section (`pages/CheckpointsSection.tsx` with the cards of `CheckpointCards.tsx`). It loads `GET lessons/<id>/checkpoints`; when the service has `FEATURE_CHECKPOINTS` off that route is a 404 and the section is not shown at all, and an answer that is not a list of cards is ignored. A mentor can draft all chapters or one again (`POST .../draft`, which queues the job: the page says it can take a few minutes and has a Refresh button), edit and save a chapter (`PATCH .../<chapter>`), approve one chapter or all drafts (`POST .../approve`) and download the zip (`GET .../download`). Every question is shown as plain text and written by React as text, never as markup.
 
 ## Manifest step (FR-V-08)
 
@@ -1043,3 +1156,17 @@ One JSON object per line on stdout: time, level, event, request id, action, stat
 `user` (LTI `sub`) and `course` (LTI context id) are filled on the lesson status routes and empty elsewhere. Only
 fields on an allow-list are written, so no header, query string, media path, secret or file content
 reaches the log; an exception is logged by its class name only.
+
+## Lecture player (FR-X-02, part; Release 6)
+
+With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exist) `video-web` has one route,
+`GET /lessons/{id}/player`, for a mentor or administrator of the lesson's course. The page that uses it is described under "Lecture player page".
+
+- It reads the lesson's served folder (never `.pending/`) and answers with the title, duration, mode, tracks,
+  captions, chapters, slides and cues. The mode is `dual` when the lesson has both a `camera` and a `screen`
+  file, otherwise `single`. `approved` is `false` for a draft.
+- Media addresses are `MEDIA_BASE_URL` plus the relative path (`MEDIA_SIGNING=none`). They do not expire;
+  time-limited addresses (FR-X-11) are not built.
+- A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
+  invalid optional file is left out.
+- **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.

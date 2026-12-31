@@ -1,4 +1,8 @@
+import { useEffect } from "react";
+
 import { LessonDetailPage } from "./pages/LessonDetailPage";
+import { openPlacement, Placement } from "./pages/Placement";
+import { PlayerPage } from "./pages/PlayerPage";
 import { StatusList } from "./pages/StatusList";
 import { UploadPage } from "./pages/UploadPage";
 import { useRoute } from "./router";
@@ -6,6 +10,7 @@ import { strings } from "./strings";
 
 export function App() {
   const route = useRoute();
+  useEffect(() => void openPlacement(), []);
   return (
     <>
       <a className="skip-link" href="#content">
@@ -23,9 +28,15 @@ export function App() {
         </nav>
       </header>
       <main id="content" className="page-main">
-        {route.page === "lessons" && <StatusList />}
+        {route.page === "lessons" && (
+          <>
+            <Placement />
+            <StatusList />
+          </>
+        )}
         {route.page === "upload" && <UploadPage />}
         {route.page === "lesson" && <LessonDetailPage id={route.id} />}
+        {route.page === "play" && <PlayerPage key={route.id} id={route.id} />}
         {route.page === "missing" && <p>{strings.notFound}</p>}
       </main>
     </>

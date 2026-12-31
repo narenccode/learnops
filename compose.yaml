@@ -13,6 +13,7 @@ x-studio-environment: &studio-environment
   STUDIO_PROTECTED_SECTION: ${STUDIO_PROTECTED_SECTION:-}
   STUDIO_MAX_UNZIPPED_MB: ${STUDIO_MAX_UNZIPPED_MB:-200}
   STUDIO_MAX_ZIP_ENTRIES: ${STUDIO_MAX_ZIP_ENTRIES:-5000}
+  STUDIO_PRACTICE_ENABLED: ${STUDIO_PRACTICE_ENABLED:-false}
 
 services:
   studio-web:
@@ -80,6 +81,19 @@ services:
       # The address put in front of a lesson's relative media path for the Moodle snippet and the page's
       # media source (https only; empty = the snippet step says it is not set). Read at start: restart after a change.
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-}
+      # Checkpoint questions (FR-V-14): the review routes exist only when this is true (EXT-05).
+      FEATURE_CHECKPOINTS: ${FEATURE_CHECKPOINTS:-false}
+      # The lecture player (FR-X-02): its route exists only when this is true. Its media addresses come from
+      # MEDIA_BASE_URL through the signer MEDIA_SIGNING names (only none is built).
+      FEATURE_PLAYER: ${FEATURE_PLAYER:-false}
+      FEATURE_PLAYER_PROGRESS: ${FEATURE_PLAYER_PROGRESS:-false}
+      PLAYER_ACTIVITY_HOSTS: ${PLAYER_ACTIVITY_HOSTS:-}
+      MEDIA_SIGNING: ${MEDIA_SIGNING:-none}
+      # hmac only: the key and query names of the player's expiring addresses, and how long they last.
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-}
+      MEDIA_SIGNING_EXPIRES_PARAM: ${MEDIA_SIGNING_EXPIRES_PARAM:-expires}
+      MEDIA_SIGNING_SIGNATURE_PARAM: ${MEDIA_SIGNING_SIGNATURE_PARAM:-signature}
+      MEDIA_URL_TTL_S: ${MEDIA_URL_TTL_S:-3600}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -186,6 +200,11 @@ services:
       VIDEO_CHAPTERS_INPUT_BUDGET: ${VIDEO_CHAPTERS_INPUT_BUDGET:-}
       # The same for the summary call (only used when FEATURE_SUMMARIES is on).
       VIDEO_SUMMARY_INPUT_BUDGET: ${VIDEO_SUMMARY_INPUT_BUDGET:-}
+      # Drafting checkpoint questions (FR-V-14): off unless FEATURE_CHECKPOINTS is true. Questions per chapter (empty means 3)
+      # and the most estimated tokens of one chapter's speech per call (empty means 4000).
+      FEATURE_CHECKPOINTS: ${FEATURE_CHECKPOINTS:-false}
+      VIDEO_CHECKPOINT_QUESTIONS: ${VIDEO_CHECKPOINT_QUESTIONS:-}
+      VIDEO_CHECKPOINT_INPUT_BUDGET: ${VIDEO_CHECKPOINT_INPUT_BUDGET:-}
     user: "${VIDEO_UID:-1000}:${VIDEO_GID:-1000}"
     volumes:
       - "${VIDEO_MEDIA_DIR:-./media}:/srv/learnops-media"
@@ -402,6 +421,8 @@ services:
       # fetch's fingerprints out as another method.
       GRADING_SIMILARITY_K: ${GRADING_SIMILARITY_K:-7}
       GRADING_SIMILARITY_WINDOW: ${GRADING_SIMILARITY_WINDOW:-4}
+      # Sandbox check jobs: leave off until both review sign-offs and the guide's gate (design 5.3).
+      GRADING_SANDBOX_CHECKS_ENABLED: ${GRADING_SANDBOX_CHECKS_ENABLED:-}
       MOODLE53_URL: ${MOODLE53_URL:-}
       MOODLE53_WS_TOKEN: ${MOODLE53_WS_TOKEN:-}
       MOODLE_WS_TIMEOUT_S: ${MOODLE_WS_TIMEOUT_S:-}
@@ -494,6 +515,7 @@ services:
       GRADING_DATABASE_URL: ${GRADING_DATABASE_URL:-}
       GRADING_JOB_LEASE_S: ${GRADING_JOB_LEASE_S:-120}
       GRADING_JOB_MAX_ATTEMPTS: ${GRADING_JOB_MAX_ATTEMPTS:-5}
+      GRADING_SANDBOX_WAIT_S: ${GRADING_SANDBOX_WAIT_S:-3600}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_LOCAL_URL: ${MODEL_LOCAL_URL:-}

@@ -457,15 +457,30 @@ course made from the template. The file holds only the sections the package list
   a small follow-up, after the harness has shown that a file of this mode merges into the B8.1 template with its protected
   items, badge and completion criteria unchanged (design test row 500). Until then this mode is **built, not proved**.
 
+### Practice items in a build (`h5p` entries, FR-S-12, slice 6a, Release 5 stretch)
+
+- **Switch.** `STUDIO_PRACTICE_ENABLED` (default `false`; `compose.yaml` passes it to both Studio services, so a value in `.env` reaches the worker that builds). While it is off, a package with an `h5p` entry is refused by name,
+  as in Release 2. While it is on, `build_mbz(..., practice_enabled=True)` writes an `h5pactivity` for the entry.
+- **What is written.** The activity's own files (`module.xml`, `h5pactivity.xml`, `roles.xml`, `grades.xml`,
+  `grade_history.xml`, `inforef.xml`), the `.h5p` file under `files/<first two characters of its sha1>/<sha1>`, its entry (and the
+  folder entry that holds it) in `files.xml`, and the activity in `moodle_backup.xml` and the section's sequence. The activity
+  has no grade item, no completion rule, and no user is named in `files.xml` (B7: practice is never graded).
+- **What is refused.** A file that is not a zip holding `h5p.json`, and a file over 20 MB, each by activity and file name. The
+  zip is listed, never unpacked. The file is copied as it is: Studio does not read or change what is inside it.
+- **Not verified.** That Moodle 5.3 restores such a file. The writer follows a test-data backup of an H5P activity from the
+  lab; a lab restore of a built `.mbz` comes first and is recorded in design 15.6. Reverse import reads the activity back
+  (slice 6b, below).
+
 ## Reading a `.mbz` back into a package (FR-S-08, library only)
 
 `studio.reverse.import_mbz(path, timezone="UTC", config=None, limits=None)` reads a Moodle backup and returns an
-`ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`) and a
+`ImportResult`: `files` (the package as `{path: text}`, `course.yaml` first, then `weeks/NN-<idnumber>.md`), `binary_files`
+(the files that are not text, `{path: bytes}`: the `.h5p` of a practice item, empty for a backup with none) and a
 `report`. It is a library call that **writes nothing**. `POST /api/imports` (below) queues a backup for the worker, which stores what it makes; the command `studio import-mbz` (above) writes it to
 a folder. The library reads no environment variable itself (`Limits` carries the two limits; the defaults are 200 MB
 unpacked and 5,000 entries).
 
-- **What is brought in.** Pages, assignments and labels, with an `idnumber` a package accepts. Points come from the
+- **What is brought in.** Pages, assignments, labels and practice items (below), with an `idnumber` a package accepts. Points come from the
   assignment's grade, `completion` is `submit`, the submission types are the ones switched on. A section keeps its number
   and title; its `idnumber` is left out (B1.2).
 - **What is never dropped silently.** The report lists, each with the place and what to do: an item of another kind
@@ -474,6 +489,21 @@ unpacked and 5,000 entries).
   are not imported, so their links break); what the build's cleaning would take out of a page; a start time that is not
   midnight; an unlock rule a package cannot say (the section is imported open and the rule is quoted); the slug, which
   Moodle does not store and is made from the short name.
+- **Practice items (FR-S-12, slice 6b).** An `h5pactivity` comes back as an `h5p` entry with `graded: false` and its `.h5p`
+  file in `binary_files` at `practice/<idnumber>.h5p`, byte for byte (the path is made from the idnumber, never from a name
+  in the backup). It is read whatever `STUDIO_PRACTICE_ENABLED` says: that setting only decides whether such an entry can be
+  built. The first pass keeps only `.xml` files; when the backup has such an activity, a second pass over the same archive
+  keeps only the stored files they name, with the same limits and refusals. The file is kept only when the backup names it,
+  the listed size is at most 20 MB, the bytes match the sha1 the backup lists, and it is a zip that holds `h5p.json` (listed,
+  never unpacked; nothing inside it is read). Otherwise the activity is left out and named in the report, with what to do.
+  The listed size must also be the file's real size. `studio import-mbz` and the import queue write the bytes into the
+  package folder. A file made by someone else is kept as it is: its content type and libraries are not checked here.
+- **One stored file, many activities.** Several activities can name the same stored file, and each gets its own path in
+  the package, so a small backup could be written out many times over. `import_mbz` therefore adds up the practice files of
+  the whole package and refuses the backup when they are more than a backup may unpack to (`Limits.max_unpacked_bytes`;
+  `STUDIO_MAX_UNZIPPED_MB` for the command line and the queue, 200 MB by default). It does so before it returns, so
+  `studio import-mbz` and the worker write nothing and the job fails with a sentence that names the backup, the size and the
+  limit.
 - **An activity's own access rule is not imported.** B1 has `unlock` on a section only, so a package cannot hold it. The
   report names the activity and shows the rule, so that it can be set on the section or again in Moodle.
 - **Protected items** (`final-project`, `course-feedback` and the idnumbers a site adds) are left out and named (B1.4). The points of a left-out
@@ -490,13 +520,15 @@ unpacked and 5,000 entries).
   20 MB, a missing or broken `moodle_backup.xml`, `course/course.xml`, section or activity file, an unknown time zone, or
   a backup with nothing in it Studio can bring in.
 - **Learner data is never opened.** Only the files that describe the course are read; `users.xml`, enrolments and grades
-  of people are not looked at, and only `.xml` entries are kept in memory.
+  of people are not looked at. The first pass keeps only `.xml` entries in memory; the second keeps only the `.h5p` files of
+  practice items, each at most 20 MB.
 
 **Duplication, on purpose.** The checker has its own reader of backups. Studio does not import another module (module rule
 5), so this one is separate and smaller. Both belong in `libs/` after Release 2; that needs the checker's owner.
 
 **Not verified by an automated check:** the round trip of module rule 8 (package, build, restore, back up, import,
-compare). The tests build their backups with the Studio writer and change them by hand. A real export of Moodle 5.3+
+compare). The practice item's round trip (package, build, import, build again, same `.h5p` bytes) is a test of the library;
+that Moodle 5.3 restores a built `.h5p` and writes one the same way when it is backed up is shown only in the lab. The tests build their backups with the Studio writer and change them by hand. A real export of Moodle 5.3+
 (Build 20261030) was read back by hand on the lab on 19 and 21 December with the same structure, page and task text and
 marking tables (`docs/releases/r2.md`); the guide has not accepted that. Only the harness in the lab can show the rest.
 
@@ -573,7 +605,7 @@ python -m studio record-restore restore-<build id>-5.3.json --mbz <the file that
 
 The harness (`checker integration --build-id`) writes the report. The command records `passed` or `failed` for the
 build, with an audit entry. It refuses (exit 1) an unknown build, one without a file, a file whose SHA-256 is not the
-build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing. **Undo:**
+build's, and an outcome that differs from one already recorded. `--dry-run` and `--check` write nothing (use one of them, not both: the command refuses both). **Undo:**
 `python -m studio record-restore --undo --build-id <build id>` sets the build back to not yet restore-tested; the report
 is not needed. Run it with `STUDIO_DATABASE_URL` set
 to an account with these grants:
@@ -647,7 +679,7 @@ and 36: validation is queued, not run in the request).
   the new `UPDATE` grant listed above.
 - **Not done.** A problem is not linked to the activity's edit form. FR-S-03 has not been accepted.
 
-**Undo.** `down studio` undoes `0005_import_queue` first (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
+**Undo.** `down studio` undoes `0006_practice_draft` first (nothing else refers to it), then `0005_import_queue` (imports made stay as packages), then `0004_cli_build_access` (no row changes), then `0003_version_validation`: versions stay,
 their results are lost. Stop the worker before it, and go back to the earlier code.
 
 ## Session and course access (FR-S-10)
@@ -706,6 +738,7 @@ Only environment variables are read (PRD OPS-02). They are listed in `.env.examp
 | `STUDIO_BUILD_TIMEZONE` | The time zone in which a section's `start_date` is a midnight (an IANA name such as `Asia/Kolkata`) | `UTC` |
 | `STUDIO_PROTECTED_IDNUMBERS` | Comma-separated idnumbers a site adds to `final-project` and `course-feedback` (PRD B1.4); used by `studio validate` and by builds | empty |
 | `STUDIO_PROTECTED_SECTION` | The section number (1 or more) the template keeps for its protected items (PRD B1.4); a `sections-only` build refuses a package section with this number | empty: a `sections-only` build is refused |
+| `STUDIO_PRACTICE_ENABLED` | `true` or `false`. FR-S-12 (Release 5, design 15.5). While `false`, a build refuses a package that has an `h5p` entry, naming it. While `true`, the build writes an `h5pactivity` for it. Any other value stops the service with a message naming the variable | `false` |
 | `STUDIO_WORKER_HEALTH_PORT` | The worker's `/health` port, inside its container only | `8001` |
 | `STUDIO_LTI_GATEWAY_URL` | Address of the LTI gateway, `http` or `https`, no user name, query or fragment. Empty: every route that needs a session answers 503 | empty |
 | `STUDIO_LTI_GATEWAY_TIMEOUT_SECONDS` | How long Studio waits for the gateway | `5` |
@@ -806,6 +839,59 @@ npm run lint; npm run typecheck; npm run format:check; npm test; npm run build
 - **NOT VERIFIED:** a browser at the UI-02 sizes (375x812; 1366x768 at 100, 125 and 150 %; 683x768), keyboard use and a screen
   reader (UI-03), and the load time of the pages other than the package list.
 
+## The practice tasks (FR-S-12, slice 2, Release 5 stretch)
+
+Part of FR-S-12, not all of it. `studio/practice/tasks.py` registers three model tasks through the
+model interface, one per kind of practice item: `studio_practice_question_set`,
+`studio_practice_drag_and_drop` and `studio_practice_branching`. Their prompts are
+`libs/model_interface/prompts/studio_practice_<kind>/v1.md`. `studio/practice/checks.py` refuses an answer
+a schema cannot catch: repeated answers, items, targets or steps, and a branching scenario that cannot be
+played (a missing start or target, an ending with choices, a node nobody can reach, no reachable ending).
+A refusal names the item by its number and never repeats the model's text.
+
+`max_items` is the most questions, exercises or scenes (nodes) a draft may hold. A schema cannot know the
+request, so `checks.check(kind, output, max_items)` refuses a longer answer first, saying how many came
+back and how many were asked for. A scenario needs three scenes at least, so a request for one or two
+is refused before the model is called; the other kinds accept 1 to 10.
+
+**What is not built yet:** nothing calls these tasks, nothing is stored, and there is no route, page or
+setting. So there is nothing to switch on: `STUDIO_PRACTICE_ENABLED` and the other variables of design
+15.7 arrive with the slice that first needs them (3b). AI output is a draft: a mentor approves each
+item before anything reaches learners (C-09). No `.h5p` file is written here (slice 5).
+
+**Try it** (no model is called; the fake provider answers):
+
+```
+pytest modules/studio/tests/practice
+```
+
+The Studio image now copies `libs/model_interface` (which holds the prompts). That is the only change
+to the image. Undo: revert the pull request; no data, table or setting was added.
+
+## The practice drafts (FR-S-12, slice 3, Release 5 stretch)
+
+Part of FR-S-12, not all of it. Migration `0006_practice_draft` adds the table `studio.practice_draft` (design 15.4):
+one row is one set of practice items of one kind (`question_set`, `drag_and_drop` or `branching`) for one week of a
+package. `studio/practice/card.py` turns a model answer into the review card, a list of items a mentor keeps or drops
+(a branching scenario is one item, kept or dropped whole). `studio/practice/store.py` creates a draft, moves it from
+`queued` to `drafting` to `ready` (or `failed`), records a mentor's choice on one item, and deletes dropped and failed
+drafts after a number of days. A step works only from the state before it, and the answer is checked against the draft's
+own kind and `max_items` before it is saved.
+
+**What is not built yet:** nothing calls the store. There is no queue step, route or page, no model call, and no setting
+(`STUDIO_PRACTICE_RETENTION_DAYS`, `STUDIO_PRACTICE_QUESTIONS` and the audit entries of OPS-06 arrive with slice 3b). The
+web and worker accounts have no rights on the table yet; the slice that first uses it grants what it needs. The table is
+empty on every site, and the migration changes nothing that exists.
+
+**Try it** (the card tests need no database; the SQL tests need an empty PostgreSQL 16 database):
+
+```
+pytest modules/studio/tests/practice/test_practice_card.py
+TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_draft_sql.py
+```
+
+**Undo.** `down studio` drops the table and nothing else (see Database below). Revert the pull request for the code.
+
 ## Run
 
 ```bash
@@ -849,8 +935,8 @@ exception text are never logged.
 
 ## Database
 
-Studio's tables are `studio.package`, `studio.package_version` and `studio.build`
-(`modules/studio/migrations/`). The shared runner applies them, after the shared tables, with the account in
+Studio's tables are `studio.package`, `studio.package_version`, `studio.build`, `studio.import_job` and
+`studio.practice_draft` (`modules/studio/migrations/`). The shared runner applies them, after the shared tables, with the account in
 `DATABASE_URL` ([libs/db_migrate](../../libs/db_migrate/README.md)):
 
 ```bash
@@ -860,9 +946,12 @@ PYTHONPATH=libs python -m db_migrate up --check
 ```
 
 The SQL tests run only when `TEST_DATABASE_URL` names an empty PostgreSQL 16 database. They are skipped
-otherwise, and CI has no database yet.
+otherwise. CI's `database` job runs them against PostgreSQL 16 and fails if one is skipped, so a change to a
+migration is proved there; run them yourself against a throwaway database before you push.
 
-**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0005_import_queue`: it drops the
+**Undo.** Each `down studio` undoes the newest Studio migration. The first one undoes `0006_practice_draft`: it drops the
+table of practice drafts and nothing else (the drafts in it are lost; the `.h5p` files of approved items live in the package
+versions' storage and stay). The next one undoes `0005_import_queue`: it drops the
 import jobs and `studio.complete_import`; packages that imports made stay, and a waiting upload stays under `imports/` in
 the storage folder. The next one undoes `0004_cli_build_access`: it removes the
 view and function `studio build` uses. The next one undoes `0003_version_validation`: it removes the

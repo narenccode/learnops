@@ -864,6 +864,9 @@ CALIBRATE_TEST_ONE_METHOD: Final = (
 
 # The evidence of a sandbox check result (design §9.2.2 step 5): fixed wording, with only the check's own
 # argument from the marking table. Never text from the repository or from a helper's answer.
+CHECK_OUTPUT_TRUNCATED: Final = (
+    "[output_truncated] Output was cut; only the last part is shown. "
+)
 CHECK_FILE_FOUND: Final = "The file {path} is in the repository."
 CHECK_FILE_MISSING: Final = "The file {path} is not in the repository."
 CHECK_SECTIONS_FOUND: Final = "Every listed section is in the README."
@@ -889,8 +892,61 @@ CHECK_UNKNOWN: Final = "The check {name} is not one this step knows, so it was n
 CHECK_NO_REPO_EVIDENCE: Final = "No usable repository link was found in the submission ({reason}), so this check was not run."
 CHECK_URL_NOT_ALLOWED: Final = "The repository link is not a plain https link, so it was not cloned and this check was not run."
 CHECK_COURSE_CHECKS_MISSING: Final = (
-    "This course has no check configuration, so this check was not run."
+    "This course has no usable check configuration, so this check was not run. "
+    "Ask the operator to add or fix the course's check file."
+)
+CHECK_CONFIG_NOT_A_FILE: Final = (
+    "it is not a plain file (a link or a folder is not read); put the file itself there"
+)
+CHECK_CONFIG_UNREADABLE: Final = (
+    "the file cannot be read; check that the user running Grading may read it"
 )
 CHECK_COMMAND_NOT_CONFIGURED: Final = (
     "The command {name} is not in this course's check configuration, so it was not run."
+)
+
+# -- python -m grading.sandbox --
+
+SANDBOX_HELP = (
+    "Remove what finished or dead sandbox jobs left behind, or check the sandbox host."
+)
+SANDBOX_BOTH_MODES = "Use --dry-run or --check, not both."
+SANDBOX_BAD_SETTING = (
+    "{name} is missing or wrong. Set it as in .env.example and run again."
+)
+SANDBOX_NO_DOCKER = (
+    "Docker cannot be reached. Start it, or run this on the sandbox host."
+)
+SANDBOX_ALREADY_RUNNING = "Another sandbox worker is running on this host. Stop it first, or let it do the work."
+SANDBOX_NOT_CLEAN = (
+    "Something left from before could not be removed, so no job was taken. Run "
+    "`python -m grading.sandbox` to see it, remove it and start again."
+)
+SANDBOX_NO_RULES = (
+    "The firewall rules could not be read. Pass the output of `sudo iptables -S`."
+)
+SANDBOX_STILL_NOT_CHECKED = (
+    "not checked: that DNS queries are dropped on the host and that the reaper is running. "
+    "Check these on the sandbox host."
+)
+SANDBOX_WOULD_REMOVE = "would remove {kind} {name}"
+SANDBOX_REMOVED = "removed {kind} {name}"
+SANDBOX_NOT_REMOVED = "could not remove {kind} {name}: run again, or remove it by hand"
+SANDBOX_WOULD_RUN = (
+    "would take check jobs and run them with check images [{images}] and {hosts} clone host(s). "
+    "Nothing is claimed in a dry run."
+)
+SANDBOX_NOTHING = "Nothing to remove."
+SANDBOX_FOLDERS_NOT_CHECKED = (
+    "work folders not checked: set GRADING_SANDBOX_VOLUME_HELPER and run again"
+)
+SANDBOX_PRUNE_FAILED = (
+    "could not remove every old work folder: run again, or check the volume helper"
+)
+SANDBOX_PASS = "pass  {what}"
+SANDBOX_FAIL = "FAIL  {what}"
+SANDBOX_NOT_CHECKED = (
+    "not checked: DNS queries dropped on the host, firewall rules, that the approved "
+    "addresses match them, outbound DNS rules and whether the reaper is running. "
+    "Check these on the sandbox host."
 )

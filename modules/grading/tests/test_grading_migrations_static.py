@@ -303,6 +303,13 @@ def _dropped(sql: str) -> set[str]:
     return found
 
 
+def _altered(sql: str) -> set[str]:
+    """Functions whose settings a script changes: a down must set back every one its up changed."""
+    return set(
+        re.findall(r"ALTER FUNCTION ([\w.]+\([^)]*\)) SET", _strip_comments(sql))
+    )
+
+
 def _pairs() -> dict[str, dict[str, Path]]:
     pairs: dict[str, dict[str, Path]] = {}
     for path in _files():
@@ -342,9 +349,11 @@ def test_the_first_migration_creates_the_grading_schema() -> None:
 @pytest.mark.parametrize("stem", sorted(_pairs()) or ["none"])
 def test_each_down_drops_exactly_what_its_up_creates(stem: str) -> None:
     pair = _pairs()[stem]
-    created = _created(pair["up"].read_text(encoding="utf-8"))
-    assert created, f"{stem} creates nothing"
-    assert _dropped(pair["down"].read_text(encoding="utf-8")) == created
+    up, down = (pair[d].read_text(encoding="utf-8") for d in ("up", "down"))
+    created, altered = _created(up), _altered(up)
+    assert created or altered, f"{stem} creates and changes nothing"
+    assert _dropped(down) == created
+    assert _altered(down) == altered
 
 
 def test_down_scripts_never_cascade() -> None:

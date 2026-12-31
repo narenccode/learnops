@@ -258,6 +258,9 @@ PYTHONPATH=../../libs python -m grading.worker similarity --check     # settings
   written with the lease checked. A pair already flagged keeps its row and the mentor's acknowledgement. A
   version with no usable fingerprint is left out and shows "not checked", never "no similarity".
 - **Wording:** a flag is "similar to", an indicator for the mentor; never a finding (PRD §C3.11).
+- **What a mentor can rely on** (guide, #112 8184273991): a flag is a hint, and a missing flag is not proof. A copy of
+  only part of a repository can score under the code threshold (0.30) and not be flagged; on the one-time test pairs
+  one of ten partial copies scored 0.276. "Not checked" is also never "no similarity".
 - **Never:** reaches Moodle, a model or a sandbox; reads learner text (only hashes); logs anything but counts.
 - **Undo** (a test or lab database only): flags are only shown to mentors, so stopping the worker is enough; to
   remove one course's flags, `DELETE FROM grading.similarity_flag WHERE version_a IN (SELECT id FROM
@@ -1150,8 +1153,8 @@ rm -rf <folder>                                                    # undo
 and redirects (URL and server cases), `ptrace` of another user's process (T46), T52, T54 and T57.
 ## Check job payload and the fixed-helpers step (FR-G-02, FR-G-04 in part; design 5.3, 9.2.2)
 
-Two pieces of the sandbox check job that need no Docker. Nothing calls them yet: there is no worker, no
-image, and `fetch_job` does not queue a `check` job.
+Two pieces of the sandbox check job that need no Docker. With check jobs on (below), `fetch_job` plans
+the job with the first; the sandbox worker runs the second.
 
 - `grading/jobs/check_job.py` plans the job. `sandbox_checks(table)` lists the checks the sandbox answers
   (`repo_file`, `readme_sections`, `word_count`, `command`, keyed `<criterion>.<check>` like `http_ok`).
@@ -1159,8 +1162,8 @@ image, and `fetch_job` does not queue a `check` job.
   and returns the payload (`check_run`, `repo_url`, `image`, `checks` with resolved `argv`, `timeout_s` and
   `requires` for each `command`, `limits`, `starter_hashes`, `word_count`) and the checks that cannot run.
   Those are stored at once by `store_not_run` as `fail` (no link, or two) or `error` (an unreadable link,
-  a link that is not plain `https`, no check config for the course, a command the config does not name),
-  never as a pass. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
+  a link that is not plain `https`), never as a pass. A `command` is also `error` when the course has no
+  usable check config or the config does not name it; the other checks still run. `check_request` makes the queue request with the key `check:<version>:<check_run>`.
 - `grading/sandbox/fixed_helpers.py` runs on the sandbox worker. `run_fixed_helpers(run, ...)` asks the
   file-check helper and the fingerprint helper (through the worker's `docker exec`, passed in as `run`) and
   returns what `grading.sandbox_submit` takes: the result of each fixed check, the README excerpt (scrubbed
@@ -1192,15 +1195,114 @@ the independent review allows it.
 
 - Stopping processes kills the execution container and starts it again, then repeats the isolation and
   settings inspection (design 9.2.2 step 6, agreed by the guide on 29 December 2026).
-- **It is not complete and must not be enabled without the size-capped work volume** (Q59). The backend
-  takes a `Volumes` implementation and ships none. The volume helper is a separate pull request, which
-  must merge before the `grading sandbox` command that would start the worker.
+- **It must not be enabled without the size-capped work volume** (Q59). `sandbox/volumes.py` supplies it
+  (see "The work volume helper" below); `--run` refuses to start without it.
 - The process and memory limits are read from the host's cgroup counters, before any restart. Where they
   cannot be read, a command ends `error` / `limits_unknown` and never passes (`require_counters=False`
   is for a development machine without them). A program that ignores the file-size signal (Python does)
   ends with a normal failure, not `disk_limit`.
 - A fixed helper whose run reached a limit is not believed: its checks are errors, and its README excerpt
   or fingerprint is dropped.
+
+### Running jobs
+
+```bash
+python -m grading.sandbox --run --dry-run   # the settings only; claims nothing
+python -m grading.sandbox --run --check     # the database, the images and the network probes
+python -m grading.sandbox --run --once      # at most one job
+python -m grading.sandbox --run             # until SIGTERM or Ctrl+C; the current job finishes
+```
+
+`--dry-run` and `--check` work with jobs off. It claims nothing unless `GRADING_SANDBOX_ENABLED=true`, **which must stay off until the independent
+review and the guide's gate**. It also refuses to start without the volume helper, a listed clone and
+check image, fixed git host addresses and a database address with `sslmode=verify-full`. A git server
+cloned by its address is listed as the address alone, and then no `--add-host` is used. One process runs
+one job at a time. A job that is interrupted runs again when its lease ends; there is no other undo.
+
+For a git server with its own certificate authority, set `GRADING_SANDBOX_CLONE_CA_FILE` to its
+certificate (file mode 644): only the preparation container gets it, read-only.
+
+On the sandbox host, `sandbox-host/learnops-sandbox-worker.service` (systemd) runs it; the file's comments give
+install and undo. It is not installed until both review sign-offs and the guide's gate.
+
+Not built: the worker heartbeat.
+
+### The work volume helper
+
+`sandbox-host/workvolume.py` is the one part of the sandbox that runs as root. It makes one ext4 image
+per job (fixed size, capped file count, `nosuid,nodev`, owner-only) and takes nothing but a job id and a
+size. `sandbox/volumes.py` gives that folder to Docker as a volume. `delete` and `prune` keep a volume that
+is still mounted anywhere else, as it is while a container uses it.
+
+**Not installed on any host.** Installing it needs the lab administrator, after the independent review:
+copy it to `/usr/local/sbin/learnops-workvolume` (root-owned, mode 755), let the worker's account run
+exactly that file with `sudo -n`, and with user-namespace remapping write `owner=<host uid of 10001>` to
+`/etc/learnops-sandbox/workvolume.conf`. To undo, delete those three.
+
+```bash
+sudo learnops-workvolume --check
+sudo learnops-workvolume --dry-run prune --older-than 720   # folders no job can still be using
+sudo learnops-workvolume delete <job-id>                    # undo of create
+```
+
+### The reaper and `--check`
+
+Run on the sandbox host, with the settings in `.env.example`:
+
+```bash
+python -m grading.sandbox --dry-run   # list what would be removed
+python -m grading.sandbox             # remove expired sandbox containers and volumes, once
+python -m grading.sandbox --check     # image digests and network probes; runs no learner code
+```
+
+With `GRADING_SANDBOX_VOLUME_HELPER` set, a job volume is deleted through the helper, so its capped
+folder goes too, and the helper's `prune` then removes old folders Docker no longer knows (a failed
+delete, or a crash). Without the helper setting the reaper still removes containers and volumes, then
+says the work folders were not checked and exits 1. There is nothing to undo: only expired sandbox containers and volumes are removed, and an interrupted
+check job runs again when its lease ends. Nothing runs the reaper periodically yet.
+
+When `--run` starts, it first removes **every** labelled container and volume, whatever its age (design
+9.2.7), and takes no job if one cannot be removed. So that this never hits a live job, only one worker
+may run on a host: it holds a lock on `GRADING_SANDBOX_LOCK_FILE` (default
+`/run/lock/learnops-sandbox-worker.lock`). A folder younger than 10 minutes that Docker no longer knows
+is left for the reaper.
+
+`--check` cannot read the firewall itself. To compare it with the configured git host addresses and to
+look for an outbound DNS rule, pass the rules in:
+
+```bash
+sudo iptables -S | python -m grading.sandbox --check --firewall-rules -
+```
+
+It still cannot see that DNS queries are dropped: check that on the host.
+
+### Check jobs (tools host)
+
+With `GRADING_SANDBOX_CHECKS_ENABLED=true` a fetch gives each new version's check run a `check` job for
+`repo_clone`, `repo_file`, `readme_sections`, `command:` and `word_count`, with the commands read from
+`GRADING_CHECKS_DIR/<site>/<shortname>.yaml`. The draft worker queues the draft once that job and the
+run's `http_check` job have ended. Without a repository link nothing is cloned: the results are stored
+at once, and only `word_count` can pass. To undo, set it back to `false`.
+
+The file is read as a plain file only: a link or a folder in its place is refused, a file over 64 KiB is refused
+without being opened, and text that is not UTF-8 is refused. No file is normal (a course need not have one); any other
+refusal, and a file the parser rejects, is logged as `check_config_unusable` with what to fix (the field and what is
+allowed, never a value from the file). In every case the course's `command:` checks are stored as not run, and the
+mentor is told the course has no *usable* check configuration and to ask the operator to add or fix the file.
+
+The flag is off by default: no `check` job is queued, as before. **Turn it on only after both independent
+review sign-offs and the guide's final gate decision** (design 5.3).
+
+An unavailable sandbox never blocks a draft. A check job that has waited `GRADING_SANDBOX_WAIT_S`
+(default one hour) while no sandbox worker held or ended any check job is ended with
+`sandbox_unavailable`: its checks are stored as `error`, never a pass, and the draft is queued. A busy
+sandbox working through a backlog is not affected. This needs a draft worker to be running. Fetching
+again does not rerun the checks of a version already stored.
+
+A command whose `requires` names a package the check image lacks is `error` / `dependency_missing` and
+is not run. A course's `limits` can only lower memory, CPUs and the total time. With Compose, set the flag and
+`GRADING_SANDBOX_WAIT_S` in `.env`; for `command:` checks also set `GRADING_CHECKS_HOST_DIR` and add
+`-f modules/grading/compose.checks.yaml`.
 
 ## Sandbox database functions (FR-G-02 in part; design 9.2.6)
 
@@ -1219,6 +1321,11 @@ Set up, as a database superuser after the migrations, then set the password at t
 ```
 psql "<owner connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_sandbox_role.sql
 ```
+
+The role file also revokes `TEMPORARY` on the database from `PUBLIC`. The undo file grants it back only if the role
+file took it away; a revoke made by hand before the first run stays. A module that later needs temporary tables asks
+the guide first: every role that had the right only through `PUBLIC` has lost it (the owner, superusers and roles
+granted it directly keep it).
 
 The cap (`GRADING_SANDBOX_MAX_CONCURRENT` in the design, default 2) and the lease length (120 s) are
 kept in the database, not in the environment. The owner changes them with

@@ -136,8 +136,8 @@ def part_c(lesson_folder: str) -> None:
     )
     print(f"  MEDIA_SIGNING=hmac -> {hmac}")
     expect(
-        "hmac is not implemented; asking for it is a configuration error",
-        hmac is not None and "not implemented" in hmac,
+        "hmac without its secret is a configuration error",
+        hmac is not None and "MEDIA_SIGNING_SECRET" in hmac,
     )
 
 

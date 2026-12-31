@@ -24,6 +24,7 @@ VERSION = uuid.UUID(int=7)
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 psycopg = pytest.importorskip("psycopg") if URL else None
+Jsonb = pytest.importorskip("psycopg.types.json").Jsonb if URL else None
 
 
 def _sql(name: str) -> str:
@@ -76,6 +77,9 @@ def database() -> Iterator[Any]:
             conn.execute("DELETE FROM grading.job")
             conn.execute("DELETE FROM shared.audit_log")
             conn.execute(_sql("grading_sandbox_role_undo.sql"))
+            assert _public_may_create_temporary(
+                conn
+            ), "the undo did not give TEMPORARY back"
             for migration in reversed(_migrations()):
                 with conn.transaction():
                     conn.execute(migration.down_sql)
@@ -90,6 +94,16 @@ def db(database: Any) -> Any:
         "UPDATE grading.sandbox_limit SET max_concurrent = 2, lease_s = 120"
     )
     return database
+
+
+def _public_may_create_temporary(conn: Any) -> bool:
+    row = conn.execute(
+        "SELECT EXISTS (SELECT FROM pg_database d, "
+        "LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a "
+        "WHERE d.datname = current_database() AND a.grantee = 0 "
+        "AND a.privilege_type = 'TEMPORARY')"
+    ).fetchone()
+    return bool(row[0])
 
 
 def _as_sandbox() -> Any:
@@ -269,7 +283,47 @@ def test_the_functions_are_owned_by_the_role_without_login_and_pin_the_path(
     assert len(rows) == 3
     for owner, login, definer, config in rows:
         assert (owner, login, definer) == (f"{ROLE}_fn", False, True)
-        assert config == ["search_path=pg_catalog, grading"]
+        assert config == ["search_path=pg_catalog, grading, pg_temp"]
+
+
+def test_the_role_file_takes_the_right_to_create_temporary_objects_away(
+    db: Any, sandbox: Any
+) -> None:
+    assert not _public_may_create_temporary(db)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        sandbox.execute("CREATE TEMPORARY TABLE probe (x int)")
+
+
+@pytest.mark.parametrize("public_had_it", [True, False])
+def test_the_undo_restores_what_public_had_before_the_role_file(
+    db: Any, public_had_it: bool
+) -> None:
+    name = db.execute("SELECT quote_ident(current_database())").fetchone()[0]
+    db.execute(_sql("grading_sandbox_role_undo.sql"))
+    try:
+        if not public_had_it:
+            db.execute(f"REVOKE TEMPORARY ON DATABASE {name} FROM PUBLIC")
+        db.execute(_sql("grading_sandbox_role.sql"))
+        db.execute(_sql("grading_sandbox_role.sql"))  # a second run keeps the note
+        assert not _public_may_create_temporary(db)
+
+        db.execute(_sql("grading_sandbox_role_undo.sql"))
+
+        assert _public_may_create_temporary(db) is public_had_it
+    finally:
+        db.execute(f"GRANT TEMPORARY ON DATABASE {name} TO PUBLIC")
+        db.execute(_sql("grading_sandbox_role.sql"))
+
+
+@pytest.fixture
+def may_create_temporary(db: Any) -> Iterator[None]:
+    """The role file takes the right away; the search_path attack needs it back to test the functions."""
+    name = db.execute("SELECT quote_ident(current_database())").fetchone()[0]
+    db.execute(f'GRANT TEMPORARY ON DATABASE {name} TO "{ROLE}"')
+    try:
+        yield
+    finally:
+        db.execute(f'REVOKE TEMPORARY ON DATABASE {name} FROM "{ROLE}"')
 
 
 def test_the_role_file_runs_again(db: Any) -> None:
@@ -324,3 +378,127 @@ def test_the_role_file_refuses_an_owner_role_that_owns_something_else(
     finally:
         db.execute(f'ALTER ROLE "{ROLE}" NOCREATEDB')
         db.execute(drop.format(name=name))
+
+
+# -- search_path (design §9.2.6, T54) ---------------------------------------------------------------
+
+FUNCTIONS = ("sandbox_claim", "sandbox_extend", "sandbox_submit")
+
+
+def test_every_function_searches_the_temporary_schema_last(db: Any) -> None:
+    rows = db.execute(
+        "SELECT p.proname, p.proconfig FROM pg_proc p "
+        "JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = 'grading' AND p.prosecdef ORDER BY 1"
+    ).fetchall()
+    assert [r[0] for r in rows] == list(FUNCTIONS)
+    assert all(r[1] == ["search_path=pg_catalog, grading, pg_temp"] for r in rows)
+
+
+def test_public_cannot_execute_the_functions(db: Any) -> None:
+    granted = db.execute(
+        "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, "
+        "LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
+        "WHERE n.nspname = 'grading' AND p.prosecdef AND a.grantee = 0"
+    ).fetchall()
+    assert granted == []
+
+
+@pytest.mark.parametrize("function", FUNCTIONS)
+def test_temporary_objects_never_run_inside_a_function(
+    db: Any, may_create_temporary: None, sandbox: Any, function: str
+) -> None:
+    """A temporary domain named like a type would run its check with the function owner's rights.
+    Each function runs its successful path, in a session of its own (a session keeps what it compiled).
+    """
+    run = db.execute(
+        "INSERT INTO grading.check_run (version_id) VALUES (%s) RETURNING id", [VERSION]
+    ).fetchone()[0]
+    job = _job(db)
+    db.execute(
+        "UPDATE grading.job SET payload = jsonb_build_object('check_run', %s::text, "
+        "'repo_url', 'https://git.example.test/t/t.git', "
+        """'checks', '[{"key":"1.1","name":"repo_clone","arg":null}]'::jsonb) WHERE id = %s""",
+        [str(run), job],
+    )
+    token = uuid.uuid4()
+    if function != "sandbox_claim":
+        db.execute(
+            "UPDATE grading.job SET status = 'running', attempts = 1, lease_owner = %s, "
+            "lease_expires_at = now() + interval '1 minute' WHERE id = %s",
+            [f"sandbox:{token}", job],
+        )
+    # A sequence keeps its value when an error rolls the call back, so a hit is never lost.
+    sandbox.execute("CREATE TEMPORARY SEQUENCE hits")
+    sandbox.execute("GRANT USAGE ON SEQUENCE pg_temp.hits TO PUBLIC")
+    sandbox.execute(
+        "CREATE FUNCTION pg_temp.seen() RETURNS pg_catalog.bool LANGUAGE plpgsql AS "
+        f"$$ BEGIN IF current_user <> '{ROLE}' THEN PERFORM pg_catalog.nextval('pg_temp.hits'); "
+        "END IF; RETURN true; END $$"
+    )
+    for name in ("uuid", "text", "jsonb", "timestamptz", "int4", "bool"):
+        sandbox.execute(
+            f"CREATE DOMAIN pg_temp.{name} AS pg_catalog.{name} CHECK (pg_temp.seen())"
+        )
+
+    failure = None
+    try:
+        if function == "sandbox_claim":
+            assert _claim(sandbox)[0] == job
+        elif function == "sandbox_extend":
+            assert _extend(sandbox, job, token) is True
+        else:
+            answer = sandbox.execute(
+                "SELECT grading.sandbox_submit(%s, %s, %s, 'ok', %s, %s)",
+                [
+                    job,
+                    token,
+                    Jsonb(
+                        [
+                            {
+                                "key": "1.1",
+                                "result": "pass",
+                                "evidence": "found",
+                                "duration_ms": 5,
+                            }
+                        ]
+                    ),
+                    Jsonb({"text": "made up", "truncated": False}),
+                    Jsonb(
+                        {"method_version": "t54", "status": "not_checked", "value": {}}
+                    ),
+                ],
+            ).fetchone()[0]
+            assert answer == "ok"
+    except (AssertionError, psycopg.Error) as error:
+        failure = error
+
+    assert _trap_ran(sandbox) is False, "temporary code ran inside the function"
+    assert failure is None
+
+
+def _trap_ran(conn: Any) -> bool:
+    return bool(conn.execute("SELECT is_called FROM pg_temp.hits").fetchone()[0])
+
+
+def test_objects_of_the_same_name_in_another_schema_are_not_used(
+    db: Any, sandbox: Any
+) -> None:
+    job = _job(db)
+    shadow = f"shadow_{secrets.token_hex(4)}"
+    db.execute(f"CREATE SCHEMA {shadow}")
+    try:
+        db.execute(f"CREATE TABLE {shadow}.job (LIKE grading.job)")
+        db.execute(f"CREATE TABLE {shadow}.sandbox_limit (LIKE grading.sandbox_limit)")
+        db.execute(
+            f"CREATE FUNCTION {shadow}.now() RETURNS timestamptz LANGUAGE sql "
+            "AS $$ SELECT '1970-01-01'::timestamptz $$"
+        )
+        db.execute(f'GRANT USAGE ON SCHEMA {shadow} TO "{ROLE}"')
+        sandbox.execute(f"SET search_path = {shadow}, pg_catalog")
+        assert sandbox.execute("SELECT now()").fetchone()[0].year == 1970
+        row = _claim(sandbox)
+        assert row[0] == job
+        assert _extend(sandbox, job, row[1]) is True
+    finally:
+        db.execute(f"DROP SCHEMA {shadow} CASCADE")
