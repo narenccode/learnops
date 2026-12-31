@@ -83,7 +83,7 @@ test("watched ranges are saved every 15 seconds and on pause", async () => {
   at(1);
   at(2);
   await wait(15_000);
-  expect(sent).toEqual([{ segments: [[0.5, 2]], position_s: 2, mode: null }]);
+  expect(sent).toEqual([{ segments: [[0, 2]], position_s: 2, mode: null }]);
   at(2.5);
   pause();
   await wait(0);
@@ -106,7 +106,7 @@ test("what was jumped over is not counted as watched", async () => {
   pause();
   await wait(0);
   expect(sent[0]?.segments).toEqual([
-    [1, 2],
+    [0, 2],
     [100, 100.5],
     [400, 401],
   ]);
@@ -122,7 +122,7 @@ test("a save that fails is sent again with the next one", async () => {
   refuse = false;
   at(3);
   await wait(15_000);
-  expect(sent).toEqual([{ segments: [[1, 3]], position_s: 3, mode: null }]);
+  expect(sent).toEqual([{ segments: [[0, 3]], position_s: 3, mode: null }]);
 });
 
 test("the lecture starts where this person stopped", async () => {
@@ -151,7 +151,7 @@ test("leaving the tab saves what is not yet saved, in a request that outlives th
   at(2);
   fireEvent(window, new Event("pagehide"));
   await wait(0);
-  expect(sent).toEqual([{ segments: [[1, 2]], position_s: 2, mode: null }]);
+  expect(sent).toEqual([{ segments: [[0, 2]], position_s: 2, mode: null }]);
   const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
   expect(put?.[1]?.keepalive).toBe(true);
 });
@@ -170,4 +170,13 @@ test("when the session ends the page says what to do and keeps the place", async
   await open();
   await wait(10);
   expect(video().currentTime).toBe(42);
+});
+
+test("the first moments are counted: the first update records from where playback began", async () => {
+  await open();
+  play();
+  at(0.5);
+  pause();
+  await wait(0);
+  expect(sent[0]?.segments).toEqual([[0, 0.5]]);
 });

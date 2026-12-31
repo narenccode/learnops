@@ -34,7 +34,8 @@ export function useProgress(
   const [ended, setEnded] = useState(false);
   const unsent = useRef<Range[]>([]);
   const position = useRef(0);
-  const previous = useRef<number | null>(null);
+  // Where playback was at the last update. A video starts at 0; every other start is a seek (`jumped`).
+  const previous = useRef(0);
   const layout = useRef(mode);
   useEffect(() => {
     layout.current = mode;
@@ -92,8 +93,7 @@ export function useProgress(
       const from = previous.current;
       previous.current = now;
       position.current = now;
-      if (from !== null && now > from && now - from <= LARGEST_STEP_S)
-        add(unsent.current, [from, now]);
+      if (now > from && now - from <= LARGEST_STEP_S) add(unsent.current, [from, now]);
     },
     /** A seek: what lies between was not watched. */
     jumped: (to: number) => {
