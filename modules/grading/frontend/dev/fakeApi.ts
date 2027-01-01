@@ -140,8 +140,8 @@ const REFUSALS: Record<string, [number, string, string]> = {
   ],
   job_not_cancellable: [
     409,
-    "This job is no longer waiting, so it could not be cancelled.",
-    "Only a queued job can be cancelled here. Refresh its status.",
+    "This job has already started or ended, so it could not be cancelled.",
+    "Only a waiting job or a running check can be cancelled. Refresh its status.",
   ],
 };
 
@@ -594,7 +594,9 @@ export class FakeService {
     if (method === "POST" && cancel !== null) {
       const job = this.jobs.find((j) => j.job === cancel[1]);
       if (job === undefined) return refused("job_not_found");
-      if (job.status !== "queued") return refused("job_not_cancellable");
+      if (job.status !== "queued" && !(job.status === "running" && job.type === "check")) {
+        return refused("job_not_cancellable");
+      }
       job.status = "cancelled";
       job.finished_at = "2026-12-19T10:00:00Z";
       return { status: 200, body: { job: job.job, status: "cancelled" } };

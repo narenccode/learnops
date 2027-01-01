@@ -67,7 +67,7 @@ class Jobs:
             raise JobsDown()
         return ([] if self.job is None else [self.job]), self.more
 
-    def cancel_queued(self, access: CourseAccess, job_id: uuid.UUID) -> str:
+    def cancel(self, access: CourseAccess, job_id: uuid.UUID) -> str:
         self.cancelled.append((access, job_id))
         if self.down:
             raise JobsDown()
@@ -184,9 +184,9 @@ def test_cancel_requires_csrf() -> None:
     assert jobs.cancelled == []
 
 
-def test_only_queued_jobs_can_be_cancelled() -> None:
+def test_a_job_that_cannot_be_cancelled_is_refused() -> None:
     jobs = Jobs()
-    jobs.cancel_result = "not_queued"
+    jobs.cancel_result = "not_cancellable"
     response = client(jobs).post(
         f"/api/courses/6/jobs/{JOB_ID}/cancel", headers=change_headers()
     )

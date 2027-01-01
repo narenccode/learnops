@@ -261,3 +261,65 @@ def test_the_job_list_shows_the_version_and_the_workers_heartbeat(db: Any) -> No
     assert by_id[str(job_id)]["worker_last_seen"] is not None
     assert by_id[str(job_id)]["version"] is None
     assert by_id[str(about.id)]["version"] == str(v)
+
+
+def _running(db: Any, type_: str) -> tuple[uuid.UUID, uuid.UUID]:
+    """A job of this course that a worker holds, and its lease token."""
+    token, version = uuid.uuid4(), None
+    if type_ == "check":
+        snapshot = db.execute(
+            "INSERT INTO grading.marking_table_snapshot (site_id, moodle_course_id, "
+            "assignment_idnumber, table_hash, parsed) VALUES ('moodle53', 6, 'week-2', %s, "
+            "'{}'::jsonb) ON CONFLICT (site_id, moodle_course_id, assignment_idnumber, table_hash) "
+            "DO UPDATE SET parsed = excluded.parsed RETURNING id",
+            ("a" * 64,),
+        ).fetchone()[0]
+        version = db.execute(
+            "INSERT INTO grading.submission_version (site_id, moodle_course_id, "
+            "assignment_idnumber, learner_ref, version_key, moodle_snapshot, "
+            "marking_table_snapshot_id) VALUES ('moodle53', 6, 'week-2', %s, '0:1', "
+            "'{}'::jsonb, %s) RETURNING id",
+            (token.int % 1_000_000 + 1, snapshot),
+        ).fetchone()[0]
+    job_id = db.execute(
+        "INSERT INTO grading.job (run_id, type, site_id, moodle_course_id, version_id, status, "
+        "max_attempts, lease_owner, lease_expires_at, idempotency_key) VALUES (%s, %s, "
+        "'moodle53', 6, %s, 'running', 3, %s, now() + interval '2 minutes', %s) RETURNING id",
+        (uuid.uuid4(), type_, version, f"sandbox:{token}", f"{type_}:{uuid.uuid4()}"),
+    ).fetchone()[0]
+    return uuid.UUID(str(job_id)), token
+
+
+def _cancel(job_id: uuid.UUID) -> Any:
+    return client(PostgresJobs(URL, 5.0)).post(
+        f"/api/courses/6/jobs/{job_id}/cancel", headers=change_headers()
+    )
+
+
+def test_a_running_check_job_is_cancelled_and_its_lease_ends(db: Any) -> None:
+    job_id, token = _running(db, "check")
+    assert _cancel(job_id).status_code == 200
+    assert db.execute(
+        "SELECT status, lease_owner, lease_expires_at, finished_at IS NOT NULL "
+        "FROM grading.job WHERE id = %s",
+        (job_id,),
+    ).fetchone() == ("cancelled", None, None, True)
+    # What the sandbox worker's next heartbeat asks: the job is no longer its own.
+    assert db.execute(
+        "SELECT grading.sandbox_extend(%s, %s)", (job_id, token)
+    ).fetchone() == (False,)
+    assert db.execute("SELECT action FROM shared.audit_log").fetchall() == [
+        ("job.cancel",)
+    ]
+
+
+@pytest.mark.parametrize("type_", ["fetch", "similarity"])
+def test_another_running_job_is_left_alone(db: Any, type_: str) -> None:
+    job_id, _ = _running(db, type_)
+    response = _cancel(job_id)
+    assert response.status_code == 409
+    assert response.json()["code"] == "job_not_cancellable"
+    assert db.execute(
+        "SELECT status FROM grading.job WHERE id = %s", (job_id,)
+    ).fetchone() == ("running",)
+    assert db.execute("SELECT count(*) FROM shared.audit_log").fetchone()[0] == 0

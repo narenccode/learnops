@@ -17,7 +17,7 @@ function failureOf(error: unknown): Failure {
 }
 
 /** The status page (PRD UI-04; design §6.1): start a fetch, see the course's jobs with their attempts
- * and the worker's heartbeat, and cancel a job that is still waiting. Everything shown comes from the
+ * and the worker's heartbeat, and cancel a waiting job or a running check. Everything shown comes from the
  * service, so the page can be left and opened again later. */
 export function Jobs({ course }: { course: string }) {
   const [round, setRound] = useState(0);
@@ -165,7 +165,7 @@ function JobRow({ job, base, onCancelled }: { job: Job; base: string; onCancelle
         {job.worker_last_seen === null ? strings.noWorker : when(job.worker_last_seen)}
       </td>
       <td data-label={strings.columnJobAction}>
-        {job.status === "queued" && (
+        {(job.status === "queued" || (job.status === "running" && job.type === "check")) && (
           <button
             type="button"
             ref={button}
