@@ -14,9 +14,9 @@ from h5p.package import (
 )
 
 
-def write_question_set(question_set: QuestionSet) -> bytes:
-    """Return the bytes of a ``.h5p`` file. Nothing is graded here: see B7 rule R1."""
-    content: dict[str, Any] = {
+def question_set_content(questions: list[dict[str, Any]]) -> dict[str, Any]:
+    """The content of a question set around already-built questions, one shape for every kind of question."""
+    return {
         "progressType": "dots",
         "passPercentage": 50,
         "disableBackwardsNavigation": False,
@@ -26,11 +26,18 @@ def write_question_set(question_set: QuestionSet) -> bytes:
             "showSolutionButton": True,
             "showRetryButton": True,
         },
-        "questions": [
+        "questions": questions,
+    }
+
+
+def write_question_set(question_set: QuestionSet) -> bytes:
+    """Return the bytes of a ``.h5p`` file. Nothing is graded here: see B7 rule R1."""
+    content = question_set_content(
+        [
             _multiple_choice(question_set.title, position, question)
             for position, question in enumerate(question_set.questions)
-        ],
-    }
+        ]
+    )
     return build_package(question_set.title, [QUESTION_SET, MULTI_CHOICE], content)
 
 
