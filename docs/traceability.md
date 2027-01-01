@@ -4449,6 +4449,23 @@ Bloom level: Create.
 | The explanation is shown with the correct answer only | FR-S-12 review card | `test_the_explanation_is_shown_with_the_correct_answer_only` |
 | Same input, same bytes; question ids differ | — | `test_the_same_input_gives_the_same_bytes_and_distinct_ids` |
 
+## `libs/h5p` drag-and-drop writer (FR-S-12, slice 5), Release 5
+
+Tests in `libs/h5p/tests/test_drag_and_drop.py` and `test_drag_and_drop_models.py`. No module calls the writer yet (the
+approve route is slice 3b-iii), and a file it wrote has not been tried on a Moodle site, so FR-S-12 is not met. Demo step:
+upload a written file to an H5P activity on the lab Moodle 5.3 and drag the items. Bloom level: Create.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The input models: two to eight pairs, three to eight steps, no repeated item, target or step, the model task's text limits | B7, design 15.3 | `test_drag_and_drop_models.py` |
+| The file holds `h5p.json` and `content/content.json` and no library folder; it is a question set that lists the DragQuestion libraries | B7, decision 0008 | `test_the_file_holds_only_the_two_documents_and_no_library_folder`, `test_the_set_is_a_question_set_and_lists_the_drag_question_libraries` |
+| Each question, element and drop zone has the fields of the lab Moodle's hand-made file | B7, design 15.6 | `test_each_question_has_the_fields_the_lab_file_has` |
+| Every item is marked correct on its own target; steps go on zones Step 1 to n in order | B7, FR-S-12 | `test_every_item_is_marked_correct_on_its_own_target`, `test_steps_go_on_zones_named_step_1_to_n_in_their_right_order` |
+| Items are never laid out in answer order; the bytes and ids are the same for the same input | FR-S-12 | `test_the_items_are_not_laid_out_in_their_answer_order`, `test_two_items_are_swapped_not_left_in_place`, `test_the_same_input_gives_the_same_bytes_and_ids`, `test_ids_differ_between_exercises_and_inside_one` |
+| Text is written as text, never as markup; titles lose `<` and `>` | A13, design 15.7 | `test_text_is_written_as_text_never_as_markup` |
+| Boxes stay inside the canvas and do not overlap; the canvas grows with the rows | design 15.6 | `test_the_boxes_stay_inside_the_canvas_and_do_not_overlap`, `test_a_taller_set_gets_a_taller_canvas` |
+| Nothing is written to disk | B7 R5 | `test_nothing_is_graded_or_written_to_disk` |
+
 ## FR-V-14 checkpoint cues (part): the activity idnumber and the `cues.json` builder, Release 5
 
 Pure code in `modules/video/video/checkpoints/cues.py` (design 15.3). No command, job or page calls it yet, so

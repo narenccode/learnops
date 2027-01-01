@@ -7,6 +7,7 @@ other's code (EXT-09).
 ## Requirements
 
 - FR-V-14 (part): the question-set writer. No module calls it yet.
+- FR-S-12 (part, slice 5): the drag-and-drop writer. No module calls it yet, and **no file it wrote has been loaded on a Moodle site** (see "What was checked in the lab").
 - B7 (`contracts/h5p-practice.v1.md`): pinned library versions; practice is never graded.
 - Guide's yes and go: issue #112, comment 8173691427 (29 December 2026).
 
@@ -24,8 +25,13 @@ data = write_question_set(
 ```
 
 All input is plain text. The library escapes it, so model text is never read as HTML. In titles the
-characters `<` and `>` are removed, and a title or question with nothing else in it is refused. Studio adds its drag-and-drop and branching writers beside
-`question_set.py`, using `package.py` for the versions, the escaping and the zip layout.
+characters `<` and `>` are removed, and a title or question with nothing else in it is refused. Studio adds its writers beside `question_set.py`, using `package.py` for the versions, the escaping and the zip layout.
+
+**Drag and drop (FR-S-12, slice 5).** `write_drag_and_drop(DragAndDropSet(...))` returns the bytes of one `.h5p` file: an
+`H5P.QuestionSet` whose questions are `H5P.DragQuestion` exercises. An exercise is a `Matching` (two to eight `Pair`s of
+item and target) or an `Ordering` (three to eight steps; there is no ordering type in H5P, so the steps go on drop zones
+labelled Step 1 to Step n). Text limits are the model task's (120, 160 and 300 characters). The items are laid out in a
+fixed shuffled order, never the answer order; the same input gives the same bytes. Branching scenarios are a later slice.
 
 ## Moodle site prerequisite
 
@@ -35,6 +41,8 @@ A file written here carries no H5P libraries, so the Moodle site must have them 
 |---|---|---|
 | `H5P.QuestionSet` | 1.21 | Pinned by B7 (1.21.14) |
 | `H5P.MultiChoice` | 1.16 | **Not in B7.** It is the library a question set holds its questions in. A prerequisite of this library, checked in the lab on 29 December 2026 |
+| `H5P.DragQuestion` | 1.15 | Pinned by B7 (1.15.37). For the drag-and-drop writer only |
+| `H5P.AdvancedText` 1.1, `FontAwesome` 4.5, `H5P.JoubelUI` 1.3, `H5P.FontIcons` 1.0, `H5P.Transition` 1.0, `H5P.Components` 1.0, `jQuery.ui` 1.10, `H5P.Question` 1.5 | as listed | **Not in B7.** What a DragQuestion file made on the lab Moodle 5.3 lists as its own dependencies (downloaded versions 1.1.14, 4.5.4, 1.3.45, 1.0.6, 1.0.4, 1.0.102, 1.10.22 and 1.5.57). For the drag-and-drop writer only |
 
 **Check a site**, before first use and again after its H5P content types are updated:
 
@@ -69,3 +77,11 @@ activity, both questions loaded, and the correct answer scored 1/1 in the studen
 release of Moodle was not recorded. The same day a file written by this library was accepted too: tags typed as
 text (`<b>`, `<p> & <u>`) were shown as written and not as formatting, the explanation appeared
 under the correct answer, and it scored 1/1.
+
+**Drag and drop, 2027 (FR-S-12 slice 5), from files made by hand.** Nagashree made a matching and an ordering `H5P.DragQuestion`
+(1.15.37) on the lab Moodle 5.3 with made-up content, and a file with both inside an `H5P.QuestionSet` played. The writer
+copies those files' structure: a test checks that every key of an exercise, an element and a drop zone is the one of the lab
+files. **Not verified:** that a file written by `write_drag_and_drop` is accepted, that matching and ordering exercises load
+and score, that tags typed as text are shown as written, that the layout (an estimate of how text wraps, in em) fits the
+canvas, and that the instruction shown as the exercise's title reads well. Do these on the site before anything hands the
+files out (design 15.6); steps 1 and 2 above apply.

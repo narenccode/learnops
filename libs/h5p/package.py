@@ -14,6 +14,21 @@ from typing import Any
 # question set embeds; B7 does not pin it. It is a Moodle site prerequisite (README).
 QUESTION_SET = ("H5P.QuestionSet", 1, 21)
 MULTI_CHOICE = ("H5P.MultiChoice", 1, 16)
+# B7 section 3 pins DragQuestion 1.15.37. The others are what a DragQuestion lists as its own
+# dependencies in a file made on the lab Moodle 5.3 (29 December 2026, FR-S-12 slice 5): the same
+# versions are installed on the site when it lists DragQuestion. Major.minor only, as for the others.
+DRAG_QUESTION = ("H5P.DragQuestion", 1, 15)
+DRAG_QUESTION_DEPENDENCIES = [
+    DRAG_QUESTION,
+    ("H5P.AdvancedText", 1, 1),
+    ("FontAwesome", 4, 5),
+    ("H5P.JoubelUI", 1, 3),
+    ("H5P.FontIcons", 1, 0),
+    ("H5P.Transition", 1, 0),
+    ("H5P.Components", 1, 0),
+    ("jQuery.ui", 1, 10),
+    ("H5P.Question", 1, 5),
+]
 
 _ZIP_DATE = (1980, 1, 1, 0, 0, 0)  # fixed, so the same input gives the same bytes
 
