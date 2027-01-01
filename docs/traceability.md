@@ -2371,8 +2371,8 @@ was run on the 5.3 lab on 8 Dec 2026: VERIFIED, hidden from the learner, then un
 ## Grading: `grading fetch`, read-only (`modules/grading`), Release 4
 
 Files: `modules/grading/grading/fetch.py`, `cli.py`, `config.py`, `__main__.py`; tests in
-`modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 is not
-complete.** The command reads Moodle and lists what a fetch would take, with each assignment's marking
+`modules/grading/tests/test_fetch.py` and `test_fetch_cli.py`. Part of FR-G-01: **FR-G-01 was not
+complete at this step; it is complete since the lab run of 28 December 2026** (the owner's statement; the guide decides at the gate; section "FR-G-01 on the Moodle 5.3 lab, full fetch"). The command reads Moodle and lists what a fetch would take, with each assignment's marking
 table; `--dry-run` downloads report files, in memory only; it stores nothing. Run only against a fake
 Moodle.
 
@@ -4017,8 +4017,9 @@ and the redirect worked with the nginx line removed. The lab's Grading project s
 ## FR-G-02 (part): sandbox clone helper (design 9.2.2 step 3, row 17)
 
 Tests in `modules/grading/tests/test_sandbox_clone_helper.py` (fictional repositories served on 127.0.0.1).
-**FR-G-02 is not complete:** no image, worker or checks. Lab checks still to do: redirect
-and filter behaviour against the pinned Dulwich inside the image (design 9.2.2).
+**FR-G-02 is not complete.** The image, the worker and the checks came in later parts. Redirect and filter
+behaviour against the pinned Dulwich inside the image (design 9.2.2) was tried on the sandbox VM on 30 December
+2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8221135212): T44 passed, T48 partly).
 
 | Requirement | Tests |
 |---|---|
@@ -4167,8 +4168,9 @@ design's list yet; PRD B1.3 leaves a README that is not UTF-8 undefined.
 ## FR-G-02 (part): sandbox database functions, claim and extend (design 9.2.6, row 18)
 
 Tests in `modules/grading/tests/test_grading_sandbox_claim_postgres.py` (PostgreSQL 16, CI's `database`
-job). **FR-G-02 is not complete** and T54 is only partly covered: no submit function, worker or network
-route yet, and the independent review (Q30, Q64) has not happened.
+job). **FR-G-02 is not complete.** The submit function, the worker and the network route came in later parts.
+T54 passed on the lab on 30 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8246730736));
+part two of the independent review (Q30, Q64) is not finished.
 
 | Requirement | Tests |
 |---|---|
@@ -4212,7 +4214,8 @@ session with mentors; the review view's own timing (it records no "opened" event
 ## FR-G-02 (part): sandbox submit function (design 9.2.6, row 18)
 
 Tests in `modules/grading/tests/test_grading_sandbox_submit_postgres.py` (PostgreSQL 16). **FR-G-02 is not
-complete** and T54 is only partly covered: no worker, network route or draft queuing yet.
+complete.** The worker, the network route and draft queuing came in later parts, and T54 passed on the lab on
+30 December 2026 ([#112](https://github.com/narenccode/learnops/issues/112#issuecomment-8246730736)).
 
 | Requirement | Tests |
 |---|---|
@@ -4361,8 +4364,9 @@ above (the full grading fetch workflow, including the persisted worker path).
 **Seen the same day, belongs to other requirements:** the similarity job ran and finished (FR-G-04; with no report text the fingerprint is
 `not_checked`). The drafts, the review and the write-back are in the next section.
 
-**NOT VERIFIED (FR-G-01):** repository and demo parts found on Week 3 data (the Week 3 task has no check that reads them, so the texts
-carried only a `Report:` section; the parts were found on Week 1 and Week 2 submissions in the dry run).
+**FR-G-01 is complete** (owner's statement, 30 December 2026; the guide decides at the gate). Not seen on Week 3 data: the repository and demo
+parts (the Week 3 task has no check that reads them, so the texts carried only a `Report:` section); they were found on Week 1 and Week 2
+submissions in the dry run.
 
 ## Grading: Week 3 drafts, review and write-back on the Moodle 5.3 lab, 28 December 2026 (FR-G-03, FR-G-05, FR-G-06, Release 4)
 
@@ -4698,6 +4702,20 @@ Faked runtime; not run on the sandbox host.
 | A `requires` entry the image lacks is `dependency_missing`, not `fail`; an unanswered pre-check is `error` | `modules/grading/tests/test_sandbox_runner.py`: `test_a_missing_package_is_an_error_and_its_command_is_not_run`, `test_an_unanswered_requires_check_is_never_a_fail`, `test_the_requires_probe_finds_what_is_there` |
 | Course limits only lower memory and CPUs, and isolation expects the lowered values | `test_sandbox_runner.py`: `test_a_course_memory_and_cpu_limit_reach_the_container`; `test_sandbox_docker_backend.py`: `test_a_course_can_only_lower_memory_and_cpus`, `test_the_lowered_limits_are_what_isolation_expects` |
 
+## Grading: the draft job names each spend guard refusal (FR-G-03, design 10; Release 4)
+
+The draft job used to report every spend guard refusal as `model_log_unavailable`, which points at the call record and not at the
+budget (lab runs of 23 and 28 December). It now fails with `budget_exceeded`, retries with `spend_unreconciled` and fails with
+`cost_ceiling_unknown`; an unreadable spend figure and a call record that cannot be written keep `model_log_unavailable`. No model is
+called in any of them and nothing is stored. The two new reason names are in design section 10 and the Grading README. A provider
+rejection such as an invalid key already ends as `model_unavailable`, because the transport turns every provider failure into
+`ProviderUnavailable`; no separate reason exists for it. Not run on the lab.
+
+| Requirement | Tests |
+|---|---|
+| Each guard refusal has its own reason and stores nothing; the unreadable spend keeps the log reason | `modules/grading/tests/test_draft_job_postgres.py`: `test_a_spend_guard_refusal_has_its_own_reason_and_stores_nothing` (five cases) |
+| The page says what each reason means and what to do, and shows an unknown code alone (UI-05) | `modules/grading/frontend/src/pages/jobs.test.tsx`: "says what each spend reason means and what to do" |
+
 ## FR-S-12 practice tasks (part): the three model tasks, their prompts and the checks on their answers, Release 5
 
 Tests in `modules/studio/tests/practice/`. Slice 2 of design 15.9: no model is called, nothing is stored
@@ -4928,6 +4946,29 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 | Equal orders from two tabs end the same whichever arrives first; a stored higher order is counted on from | FR-X-13 | `test_equal_orders_from_two_tabs…` (database), `two tabs that read the same count…`, `a save answered with a higher stored order…` |
 | A save that lost is sent again once; a layout changed while paused is saved on leaving | FR-X-13 | `a paused page whose save lost…`, `a paused page whose layout change lost…`, `a layout changed while paused is saved as the tab is left` |
 | Closing the tab while a save is unanswered sends what it carried again | FR-X-13 | `closing the tab while a save is unanswered sends what that save carried again` |
+
+## FR-S-12 practice drafts (part): the queue step and the retention setting, Release 5
+
+Tests in `modules/studio/tests/practice/` (and `test_studio_compose.py`, `test_studio_migration.py`). Slice 3b-i of design 15.9,
+worker side: a step that drafts one set from one week's text and one setting. The routes that queue and read drafts are the next
+pull request, and editing, keeping, dropping and approving are slices 3b-ii and 3b-iii, so FR-S-12 itself is not met. Demo step: a later slice (the review
+page). Bloom level: Apply. The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
+**NOT VERIFIED:** migrations `0006` and `0007` are not applied to any lab database and no real model has drafted a set; every test
+uses the fake model.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The retention setting defaults to 30 days, reads an empty value as the default, and stops the service outside 1 to 365, naming the variable | OPS-02, design 15.7 | `test_practice_settings.py` |
+| The week is found by its `idnumber`; only page and label text is read; an assignment, a missing file and a path that leaves the package read nothing; control characters go; a long week is cut at a line end; an unknown week and an unreadable version are refused with a sentence | design 15.7, SEC-05, EXT-06 | `test_practice_week.py`: `test_the_week_is_found_by_its_idnumber_and_gives_its_title_and_page_and_label_text`, `test_an_assignment_is_not_sent`, `test_a_body_path_that_leaves_the_package_reads_nothing`, `test_a_long_week_is_cut_at_a_line_end_inside_the_limit` and the rest of the file |
+| The worker takes the oldest queued draft, asks the model with that week's title and text and the number asked for, and saves the card with its prompt, provider and model | B5, OPS-10, design 15.3 | `test_practice_queue_sql.py`: `test_the_worker_drafts_the_oldest_queued_set_and_keeps_where_it_came_from`, `test_the_model_is_asked_with_the_weeks_title_and_text_and_the_number_asked_for` |
+| A draft another worker holds is left alone; one whose worker stopped is taken again; one that stops its worker three times is failed with a sentence | OPS-10 | `test_a_draft_that_another_worker_holds_is_not_taken`, `test_a_draft_whose_worker_stopped_is_taken_again`, `test_a_draft_that_stops_its_worker_three_times_is_failed_with_a_sentence` |
+| A worker whose lease ran out and whose draft was taken again can neither save a card nor fail the draft: saving and failing check the worker's name and take (`attempts`) in the same statement, a stale worker records `lost` and the new holder's draft is untouched | OPS-10, design 15.2 | `test_a_worker_that_lost_its_claim_cannot_save_an_answer`, `test_a_worker_that_lost_its_claim_cannot_fail_the_draft`, `test_the_same_worker_taking_a_draft_again_is_a_new_claim`, `test_a_worker_whose_claim_was_taken_while_it_asked_the_model_saves_nothing`, `test_a_worker_whose_claim_was_taken_cannot_fail_the_new_holders_draft` |
+| An unknown week, an unreachable model and an answer that breaks the checks each fail the draft with a sentence and store no card; a hosted provider is refused before any call; a fault in the step is not caught and the lease stays | C-06, design 15.7 | `test_a_week_that_is_not_in_the_package_fails_the_draft_and_asks_no_model`, `test_a_model_that_cannot_be_reached_fails_the_draft_with_a_sentence`, `test_an_answer_that_breaks_the_checks_fails_the_draft_and_stores_nothing`, `test_a_hosted_model_is_refused_before_any_call`, `test_a_fault_in_the_step_is_not_caught_and_the_lease_stays` |
+| With practice off nothing is taken; old dropped and failed drafts are deleted at most once an hour | EXT-05, design 15.4 | `test_with_practice_off_nothing_is_taken`, `test_drafts_that_were_dropped_or_failed_long_ago_are_deleted_now_and_then`, `test_the_purge_runs_at_most_once_in_the_wait` |
+| Migration `0007` adds the queue columns and the failure sentence and refuses a failure on a draft that has not failed; `down` removes them and keeps the drafts; a saved or failed draft gives up its claim | OPS-07 | `test_practice_draft_sql.py` (the `0007` tests) and `test_studio_migration.py` (seven migrations) |
+| The worker polls the practice queue after the other three | OPS-10 | `test_practice_worker.py` |
+| The worker's account has only the grants the README lists, and every listed grant is needed (each is taken away in turn and the flow then fails) | SEC-09 | `test_practice_grants_sql.py` |
+| Compose passes the retention setting to both services and the model settings to the worker only, all empty or defaulted | OPS-01 | `test_studio_compose.py`: `test_the_practice_retention_reaches_both_services_with_its_default`, `test_only_the_worker_gets_the_model_settings_and_none_has_a_value_written_in` |
 
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 
