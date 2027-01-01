@@ -4922,6 +4922,29 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
 
+## FR-S-12 practice drafts (part): the queue step and the retention setting, Release 5
+
+Tests in `modules/studio/tests/practice/` (and `test_studio_compose.py`, `test_studio_migration.py`). Slice 3b-i of design 15.9,
+worker side: a step that drafts one set from one week's text and one setting. The routes that queue and read drafts are the next
+pull request, and editing, keeping, dropping and approving are slices 3b-ii and 3b-iii, so FR-S-12 itself is not met. Demo step: a later slice (the review
+page). Bloom level: Apply. The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
+**NOT VERIFIED:** migrations `0006` and `0007` are not applied to any lab database and no real model has drafted a set; every test
+uses the fake model.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| The retention setting defaults to 30 days, reads an empty value as the default, and stops the service outside 1 to 365, naming the variable | OPS-02, design 15.7 | `test_practice_settings.py` |
+| The week is found by its `idnumber`; only page and label text is read; an assignment, a missing file and a path that leaves the package read nothing; control characters go; a long week is cut at a line end; an unknown week and an unreadable version are refused with a sentence | design 15.7, SEC-05, EXT-06 | `test_practice_week.py`: `test_the_week_is_found_by_its_idnumber_and_gives_its_title_and_page_and_label_text`, `test_an_assignment_is_not_sent`, `test_a_body_path_that_leaves_the_package_reads_nothing`, `test_a_long_week_is_cut_at_a_line_end_inside_the_limit` and the rest of the file |
+| The worker takes the oldest queued draft, asks the model with that week's title and text and the number asked for, and saves the card with its prompt, provider and model | B5, OPS-10, design 15.3 | `test_practice_queue_sql.py`: `test_the_worker_drafts_the_oldest_queued_set_and_keeps_where_it_came_from`, `test_the_model_is_asked_with_the_weeks_title_and_text_and_the_number_asked_for` |
+| A draft another worker holds is left alone; one whose worker stopped is taken again; one that stops its worker three times is failed with a sentence | OPS-10 | `test_a_draft_that_another_worker_holds_is_not_taken`, `test_a_draft_whose_worker_stopped_is_taken_again`, `test_a_draft_that_stops_its_worker_three_times_is_failed_with_a_sentence` |
+| A worker whose lease ran out and whose draft was taken again can neither save a card nor fail the draft: saving and failing check the worker's name and take (`attempts`) in the same statement, a stale worker records `lost` and the new holder's draft is untouched | OPS-10, design 15.2 | `test_a_worker_that_lost_its_claim_cannot_save_an_answer`, `test_a_worker_that_lost_its_claim_cannot_fail_the_draft`, `test_the_same_worker_taking_a_draft_again_is_a_new_claim`, `test_a_worker_whose_claim_was_taken_while_it_asked_the_model_saves_nothing`, `test_a_worker_whose_claim_was_taken_cannot_fail_the_new_holders_draft` |
+| An unknown week, an unreachable model and an answer that breaks the checks each fail the draft with a sentence and store no card; a hosted provider is refused before any call; a fault in the step is not caught and the lease stays | C-06, design 15.7 | `test_a_week_that_is_not_in_the_package_fails_the_draft_and_asks_no_model`, `test_a_model_that_cannot_be_reached_fails_the_draft_with_a_sentence`, `test_an_answer_that_breaks_the_checks_fails_the_draft_and_stores_nothing`, `test_a_hosted_model_is_refused_before_any_call`, `test_a_fault_in_the_step_is_not_caught_and_the_lease_stays` |
+| With practice off nothing is taken; old dropped and failed drafts are deleted at most once an hour | EXT-05, design 15.4 | `test_with_practice_off_nothing_is_taken`, `test_drafts_that_were_dropped_or_failed_long_ago_are_deleted_now_and_then`, `test_the_purge_runs_at_most_once_in_the_wait` |
+| Migration `0007` adds the queue columns and the failure sentence and refuses a failure on a draft that has not failed; `down` removes them and keeps the drafts; a saved or failed draft gives up its claim | OPS-07 | `test_practice_draft_sql.py` (the `0007` tests) and `test_studio_migration.py` (seven migrations) |
+| The worker polls the practice queue after the other three | OPS-10 | `test_practice_worker.py` |
+| The worker's account has only the grants the README lists, and every listed grant is needed (each is taken away in turn and the flow then fails) | SEC-09 | `test_practice_grants_sql.py` |
+| Compose passes the retention setting to both services and the model settings to the worker only, all empty or defaulted | OPS-01 | `test_studio_compose.py`: `test_the_practice_retention_reaches_both_services_with_its_default`, `test_only_the_worker_gets_the_model_settings_and_none_has_a_value_written_in` |
+
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a

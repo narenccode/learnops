@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from studio import builds, import_queue, messages, validations
+from studio.practice import queue as practice_queue
 from studio.config import Settings, load_or_exit
 from studio.db import writable_connection
 from studio.health import health_payload
@@ -84,7 +85,12 @@ def make_work(settings: Settings) -> Callable[[], bool] | None:
             imported = import_queue.process_one(
                 connection, store, settings, worker_id=worker_id
             )
-            return checked or built or imported
+            # After the imports: a draft waits on a model, and nothing else waits on it. With practice off
+            # (the default) this does nothing and takes nothing.
+            drafted = practice_queue.process_one(
+                connection, store, settings, worker_id=worker_id
+            )
+            return checked or built or imported or drafted
 
     return work
 
