@@ -115,3 +115,30 @@ class Full(Store):
 def test_too_many_ranges_are_refused_not_dropped() -> None:
     answer = put(client(Full()), BODY)
     assert (answer.status_code, answer.json()["error"]) == (409, "too_many_ranges")
+
+
+def test_a_save_may_carry_an_order_and_it_is_answered_back_without_the_writer() -> None:
+    store = Store()
+    sent = post_put({**BODY, "order": 1_700_000_000_000_001, "writer": "a1-b2"}, store)
+    assert sent.status_code == 200
+    assert sent.json()["order"] == 1_700_000_000_000_001
+    assert "writer" not in sent.json()
+    assert store.saved[0][1].order == 1_700_000_000_000_001
+
+
+@pytest.mark.parametrize("order", [-1, 1.5, "1", 2**60, True])
+def test_an_order_that_is_not_a_whole_number_in_range_is_refused(order: Any) -> None:
+    store = Store()
+    assert post_put({**BODY, "order": order}, store).status_code == 422
+    assert store.saved == []
+
+
+def post_put(body: Any, store: Store) -> Any:
+    return put(client(store), body)
+
+
+def test_the_stored_order_is_read_back_so_the_page_can_count_on_from_it() -> None:
+    store = Store()
+    store.saved.append(("7", Progress(position_s=3, order=42)))
+    answer = client(store).get(f"/lessons/{LESSON}/progress")
+    assert answer.json()["order"] == 42

@@ -4939,6 +4939,31 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
 
+## Player page saves watch progress (FR-X-13, part), Release 6
+
+Tests in `modules/video/frontend/src/pages/player-progress.test.tsx`. Not seen in a browser, and completion is not
+reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| Ranges are saved every 15 s and on pause; a failed save is sent again | FR-X-13 | `watched ranges are saved every 15 seconds and on pause`, `a save that fails is sent again with the next one` |
+| What was jumped over is not counted | FR-X-13 | `what was jumped over is not counted as watched` |
+| The lecture starts where this person stopped | FR-X-13 | `the lecture starts where this person stopped` |
+| Nothing is sent when progress is switched off | FR-X-13, C-09 | `when progress is switched off, nothing is sent` |
+| What is not yet saved is sent as the tab is left | FR-X-13 | `leaving the tab saves what is not yet saved, in a request that outlives the page` |
+| An ended session shows what to do and keeps the place in the browser (design 10) | FR-X-13, UI-05 | `when the session ends the page says what to do and keeps the place` |
+| A seek then pause saves the new position with no new ranges | FR-X-13 | `a seek followed by a pause saves the new position, with no new ranges` |
+| One save on its way at a time, so an older one cannot overwrite a newer position | FR-X-13 | `one save is on its way at a time, so an older one cannot arrive after a newer one` |
+| Every save carries a higher order, also the one sent as the tab is left; the server keeps the newest position | FR-X-13 | `every save carries a higher order than the one before…`, `test_an_older_save_arriving_late_cannot_move_the_position_back` (database), `test_a_save_may_carry_an_order…` |
+| What is done before the first read is answered is kept and sent, or dropped when progress is off; leaving sends at once | FR-X-13 | `what is done before the first read is answered…`, `leaving before the first read…`, `when progress turns out to be off…` |
+| Two saves with the same order leave the stored position alone | FR-X-13 | `test_two_saves_with_the_same_order_leave_the_stored_position_alone` (database) |
+| Leaving the tab after a seek made while paused saves the position | FR-X-13 | `leaving the tab after a seek made while paused still saves the position` |
+| The place kept in the browser belongs to one person (issuer and subject) | FR-X-13, SEC-06 | `the kept place belongs to the person, not to the browser` |
+| A later save in another tab has a higher order, and saves go on from the stored one | FR-X-13 | `a later save in another tab has a higher order…`, `saves go on from the stored order…`, `test_the_stored_order_is_read_back…` |
+| Equal orders from two tabs end the same whichever arrives first; a stored higher order is counted on from | FR-X-13 | `test_equal_orders_from_two_tabs…` (database), `two tabs that read the same count…`, `a save answered with a higher stored order…` |
+| A save that lost is sent again once; a layout changed while paused is saved on leaving | FR-X-13 | `a paused page whose save lost…`, `a paused page whose layout change lost…`, `a layout changed while paused is saved as the tab is left` |
+| Closing the tab while a save is unanswered sends what it carried again | FR-X-13 | `closing the tab while a save is unanswered sends what that save carried again` |
+
 ## FR-S-12 practice drafts (part): the queue step and the retention setting, Release 5
 
 Tests in `modules/studio/tests/practice/` (and `test_studio_compose.py`, `test_studio_migration.py`). Slice 3b-i of design 15.9,

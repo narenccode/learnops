@@ -337,3 +337,70 @@ def test_a_save_that_would_not_fit_changes_nothing(db: Any) -> None:
     assert store.read(MENTOR, lesson) == full
     # A range that only joins stored ones still fits.
     assert store.save(MENTOR, lesson, Progress(segments=[(1, 2)])) is not None
+
+
+def test_an_older_save_arriving_late_cannot_move_the_position_back(db: Any) -> None:
+    """FR-X-13: the page sends the save as the tab is left while an earlier one may still be on its way."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    store.save(
+        MENTOR,
+        lesson,
+        Progress(segments=[(0, 10)], position_s=10, mode="pip", order=200),
+    )
+    late = store.save(
+        MENTOR,
+        lesson,
+        Progress(segments=[(10, 20)], position_s=20, mode="side", order=100),
+    )
+    # The ranges are still joined, the position and layout stay those of the newer save.
+    assert (
+        late.model_dump()
+        == Progress(segments=[(0, 20)], position_s=10, mode="pip").model_dump()
+    )  # type: ignore[union-attr]
+    kept = store.read(MENTOR, lesson)
+    assert (
+        kept is not None and kept.order == 200
+    )  # read back, so the page can count on from it
+    assert kept.model_dump() == late.model_dump()  # type: ignore[union-attr]
+    newer = store.save(MENTOR, lesson, Progress(position_s=300, mode="side", order=300))
+    expected = Progress(segments=[(0, 20)], position_s=300, mode="side")
+    assert newer.model_dump() == expected.model_dump()  # type: ignore[union-attr]
+    # A save without an order, from a page that sends none, still overwrites, as before.
+    assert store.save(MENTOR, lesson, Progress(position_s=5)).position_s == 5  # type: ignore[union-attr]
+
+
+def test_two_saves_with_the_same_order_leave_the_stored_position_alone(db: Any) -> None:
+    """Two tabs can make the same order; neither can be told to be the newer, so the stored one stays."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    store.save(MENTOR, lesson, Progress(position_s=10, mode="pip", order=500))
+    tied = store.save(
+        MENTOR, lesson, Progress(segments=[(1, 2)], position_s=99, order=500)
+    )
+    expected = Progress(segments=[(1, 2)], position_s=10, mode="pip")
+    assert tied.model_dump() == expected.model_dump()  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("first", ["tab-a", "tab-b"])
+def test_equal_orders_from_two_tabs_end_the_same_whichever_arrives_first(
+    db: Any, first: str
+) -> None:
+    """FR-X-13: two tabs can read the same count at once; the writer then decides, not arrival."""
+    import psycopg
+
+    store = PostgresProgress(lambda: psycopg.connect(URL, autocommit=True))
+    lesson = failed_lesson(db)
+    sends = {
+        "tab-a": Progress(segments=[(0, 1)], position_s=10, order=500, writer="tab-a"),
+        "tab-b": Progress(segments=[(1, 2)], position_s=20, order=500, writer="tab-b"),
+    }
+    for name in sorted(sends, key=lambda n: n != first):
+        store.save(MENTOR, lesson, sends[name])
+    kept = store.read(MENTOR, lesson)
+    assert kept is not None
+    assert (kept.position_s, kept.segments) == (20, [(0, 2)])

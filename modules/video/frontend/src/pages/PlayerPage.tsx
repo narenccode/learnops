@@ -8,10 +8,12 @@ import { FullScreen, leaveFullScreen } from "../player/FullScreen";
 import { ChapterList, SlideStrip } from "../player/LessonNavigation";
 import { useLowData } from "../player/lowData";
 import { MODES, rememberedMode, rememberMode, type Mode } from "../player/modes";
+import { forgetPlace, keepPlace, keptPlace } from "../player/place";
 import { useRenewal } from "../player/renew";
 import { CHECK_MS, correction, SPEEDS } from "../player/sync";
 import { Transcript } from "../player/Transcript";
 import { useCues } from "../player/useCues";
+import { useProgress } from "../player/useProgress";
 import { fill, strings } from "../strings";
 import type { PlayerData, PlayerTrack } from "../types";
 import { time as clock } from "./Chapters";
@@ -46,8 +48,8 @@ export function PlayerPage({ id }: { id: string }) {
       Promise.all([
         load(id),
         readSession().then(
-          (session) => session.course,
-          () => "",
+          (session) => ({ course: session.course, person: session.person }),
+          () => ({ course: "", person: "" }),
         ),
       ]),
     () => null,
@@ -59,14 +61,31 @@ export function PlayerPage({ id }: { id: string }) {
       </p>
       {state.status === "loading" && <p>{strings.loading}</p>}
       {state.status === "failed" && <p role="alert">{state.message}</p>}
-      {state.status === "ready" && <Player id={id} data={state.data[0]} course={state.data[1]} />}
+      {state.status === "ready" && (
+        <Player
+          id={id}
+          data={state.data[0]}
+          course={state.data[1].course}
+          person={state.data[1].person}
+        />
+      )}
     </section>
   );
 }
 
 /** Both videos stay in the page in every layout, so changing it never stops playback. The first one is
  * the master: it has the sound and gives the time; the other one is kept with it (FR-X-04). */
-function Player({ id, data: first, course }: { id: string; data: PlayerData; course: string }) {
+function Player({
+  id,
+  data: first,
+  course,
+  person,
+}: {
+  id: string;
+  data: PlayerData;
+  course: string;
+  person: string;
+}) {
   const renewal = useRenewal(id, first);
   const { data, next, ready, take, drop } = renewal;
   // Where playback was when new addresses were taken, to carry on from there.
@@ -103,6 +122,16 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     : cameraTrack
       ? (picked ?? rememberedMode(course))
       : "slides";
+
+  // Set below, once `seek` exists.
+  const goBack = useRef<(seconds: number) => void>(() => undefined);
+  const progress = useProgress(
+    id,
+    playing,
+    data.duration_s,
+    mode === "single" ? null : mode,
+    (at) => goBack.current(at),
+  );
 
   useEffect(() => {
     if (!dual || !playing) return;
@@ -159,6 +188,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
   };
   const tick = (seconds: number) => {
     setNow(seconds);
+    if (playing) progress.watched(seconds);
     const at = playing ? cue.reached(seconds) : null;
     if (at !== null) {
       leaveFullScreen();
@@ -168,6 +198,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
       // A late update is already past the cue: go back, so nothing of the lesson is skipped.
       videos().forEach((v) => (v.currentTime = at));
       setNow(at);
+      progress.jumped(at);
     }
   };
   const goPast = () => {
@@ -186,7 +217,29 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     }
     videos().forEach((v) => (v.currentTime = seconds));
     setNow(seconds);
+    progress.jumped(seconds);
   };
+  // Back to where this person stopped, unless they have already begun. It goes through `seek`, so a
+  // required cue before that point is still asked.
+  useEffect(() => {
+    goBack.current = (at) => {
+      if (!playing && now === 0) seek(at);
+    };
+  });
+  const ended = renewal.ended || progress.ended;
+  useEffect(() => {
+    if (ended) keepPlace(person, id, now);
+  }, [ended, person, id, now]);
+  // Back to the place kept when an earlier session ended, through `seek` like any other move.
+  useEffect(() => {
+    const kept = keptPlace(person, id);
+    if (kept === null) return;
+    const timer = window.setTimeout(() => {
+      forgetPlace(person, id);
+      goBack.current(kept);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [id, person]);
   const choose = (next: Mode) => {
     setPicked(next);
     rememberMode(course, next);
@@ -249,7 +302,7 @@ function Player({ id, data: first, course }: { id: string; data: PlayerData; cou
     <>
       <h2 id="player-title">{data.title}</h2>
       {!data.approved && <p className="player-draft">{strings.playerDraft}</p>}
-      {renewal.lost && <p role="alert">{strings.playerExpired}</p>}
+      {(renewal.lost || ended) && <p role="alert">{strings.playerExpired}</p>}
       {failed.includes("camera") && <p role="alert">{strings.playerNoCamera}</p>}
       {failed.includes("screen") && <p role="alert">{strings.playerNoSlides}</p>}
       {shown.length === 0 && <p role="alert">{strings.playerNoVideo}</p>}
