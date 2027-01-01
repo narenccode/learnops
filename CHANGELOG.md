@@ -22,7 +22,7 @@ guide freezes and tags (PRD D2). The Studio part (FR-S-12) is in the Studio owne
 See `docs/releases/r5.md`. The main ones: the 5-minute review target (G-9) was met for Video alone (4 min 55 s for 25 chapters,
 made-up short chapters, the developer as reviewer), not for the combined week with Studio's items, and with a second reviewer;
 the lesson page has no "Edit again" for an approved chapter (the service has it); a lecture-length real chapter and the step
-"re-process, then approve" were not run on the lab; the harness extension for Release 5 is not confirmed.
+"re-process, then approve" were not run on the lab; the restore and role tests passed on Moodle 5.3 on 31 December (25 of 25) on a hand-made backup, but the harness does not read that backup in its check stage and no check yet compares a cue ref with an activity idnumber.
 
 ### Upgrade steps
 
