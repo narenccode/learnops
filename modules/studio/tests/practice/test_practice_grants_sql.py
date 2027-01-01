@@ -1,9 +1,9 @@
-"""FR-S-12 (slice 3b, PRD OPS-10): the worker's database account has only the grants the README lists for the practice queue.
+"""FR-S-12 (slice 3b, PRD OPS-10): the database accounts of the practice queue have only the grants the README lists.
 
-As in test_studio_build_grants_sql.py, the README block is the source: a role is made with the earlier list of
+As in test_studio_build_grants_sql.py, the README block is the source: a role is made with the earlier lists of
 the README for that account plus the practice lines, the flow runs as that role, and then each practice line is
-taken away in turn and the flow must fail. The worker's account takes a draft, asks the model (the fake one),
-saves the answer, deletes an old draft and logs the call. The web account's lines come with the routes.
+taken away in turn and the flow must fail. The web account asks for drafts and reads them; the worker's account
+takes a draft, asks the model (the fake one), saves the answer, deletes an old draft and logs the call.
 
 These run only when TEST_DATABASE_URL names an empty PostgreSQL 16 database (see test_studio_migration.py);
 without it the flow tests are skipped and show nothing about the SQL.
@@ -26,10 +26,13 @@ from test_practice_queue_sql import THREE, World
 from test_studio_migration import URL, needs_database, one
 
 from studio.config import Settings
+from studio.db import PostgresPackages
+from studio.package_store import Author, find_package
 from studio.practice import queue
 
 README = Path(__file__).resolve().parents[2] / "README.md"
-WORKER = "studio_worker"
+WEB, WORKER = "studio_app", "studio_worker"
+AUTHOR = Author(iss="https://moodle.invalid", sub="user-7")
 
 
 def _blocks() -> list[str]:
@@ -83,6 +86,29 @@ class Account:
         return urlunsplit(parts._replace(netloc=f"{self.name}:{self.password}@{host}"))
 
 
+def web_flow(account: Account, world: World) -> str:
+    """Ask for a draft, list the package's drafts, read one: as the web service does."""
+
+    def connect() -> Any:
+        return psycopg.connect(account.url, autocommit=True)
+
+    package = find_package(world.db, world.package_id)
+    assert package is not None
+    packages = PostgresPackages(connect, world.media, connect)
+    draft_id = packages.request_practice_draft(
+        package, "wk-01", "question_set", 3, AUTHOR, context_id="42"
+    )
+    listed = packages.list_practice_drafts(package.id)
+    found = packages.find_practice_draft(draft_id)
+    if found is None or [d.id for d in listed] != [draft_id]:
+        return "the draft was not read back"
+    audit = one(
+        world.db,
+        "SELECT count(*) FROM shared.audit_log WHERE action = 'practice.request'",
+    )
+    return "ok" if audit == 1 else "no audit entry"
+
+
 @contextmanager
 def logging_for_real(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Outside a test run the worker logs its model calls to `shared.model_calls`; this makes it do so."""
@@ -117,10 +143,14 @@ def worker_flow(account: Account, world: World, monkeypatch: pytest.MonkeyPatch)
     return f"state {state}, old drafts left {gone}, calls logged {logged}"
 
 
-def run(world: World, grants: list[str], monkeypatch: pytest.MonkeyPatch) -> str:
-    """The flow as the worker with `grants`: `ok`, or what went wrong."""
-    with Account(world.db, WORKER, grants) as account:
+def run(
+    role: str, world: World, grants: list[str], monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """The flow as `role` with `grants`: `ok`, or what went wrong."""
+    with Account(world.db, role, grants) as account:
         try:
+            if role == WEB:
+                return web_flow(account, world)
             return worker_flow(account, world, monkeypatch)
         except Exception as error:  # noqa: BLE001 - a missing grant may fail anywhere in the flow
             return type(error).__name__
@@ -131,17 +161,25 @@ def world(db: Any, course: Any, tmp_path: Path) -> World:
     return World(db, course, tmp_path)
 
 
-def test_the_readme_has_practice_grants_for_the_worker() -> None:
-    worker = practice(WORKER)
-    assert len(worker) >= 5
-    assert all(g.upper().startswith("GRANT") for g in worker)
+def test_the_readme_has_practice_grants_for_both_accounts() -> None:
+    web, worker = practice(WEB), practice(WORKER)
+    assert len(web) >= 2 and len(worker) >= 5
+    every = web + worker
+    assert all(g.upper().startswith("GRANT") for g in every)
     assert not any(
-        "ALL PRIVILEGES" in g.upper() or "SUPERUSER" in g.upper() for g in worker
+        "ALL PRIVILEGES" in g.upper() or "SUPERUSER" in g.upper() for g in every
     )
 
 
-def test_the_worker_never_inserts_a_draft() -> None:
-    drafts = [g for g in practice(WORKER) if "studio.practice_draft" in g]
+def test_the_web_account_can_insert_only_named_columns_and_the_worker_never_inserts_a_draft() -> (
+    None
+):
+    web, worker = practice(WEB), practice(WORKER)
+    inserts = [g for g in web if "INSERT" in g.upper()]
+    assert (
+        len(inserts) == 1 and "INSERT (" in inserts[0]
+    ), "a table-wide INSERT is too much"
+    drafts = [g for g in worker if "studio.practice_draft" in g]
     assert not any(
         "INSERT" in g.upper() for g in drafts
     ), "the worker never makes a draft"
@@ -155,17 +193,23 @@ def test_the_worker_reaches_the_shared_schema_only_for_the_call_log() -> None:
 
 
 @needs_database
+@pytest.mark.parametrize("role", [WEB, WORKER])
 def test_the_flow_works_with_only_the_documented_grants(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, role: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert run(world, earlier(WORKER) + practice(WORKER), monkeypatch) == "ok"
+    assert run(role, world, earlier(role) + practice(role), monkeypatch) == "ok"
+
+
+CASES = [(WEB, g) for g in practice(WEB)] + [(WORKER, g) for g in practice(WORKER)]
 
 
 @needs_database
-@pytest.mark.parametrize("removed", practice(WORKER), ids=lambda g: g[6:70])
+@pytest.mark.parametrize(
+    ("role", "removed"), CASES, ids=[f"{r}: {g[6:70]}" for r, g in CASES]
+)
 def test_every_documented_practice_grant_is_needed(
-    world: World, removed: str, monkeypatch: pytest.MonkeyPatch
+    world: World, role: str, removed: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    grants = earlier(WORKER) + [g for g in practice(WORKER) if g != removed]
-    outcome = run(world, grants, monkeypatch)
+    grants = earlier(role) + [g for g in practice(role) if g != removed]
+    outcome = run(role, world, grants, monkeypatch)
     assert outcome != "ok", f"the flow still works without: {removed}"

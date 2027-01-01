@@ -800,6 +800,30 @@ PRACTICE_BAD_SOURCE = (
     "The {field} of the model call is empty, so the draft was not saved. Say which prompt, provider "
     "and model made it."
 )
+PRACTICE_NOT_CONFIGURED = (
+    "Practice drafts are not available on this site yet because the packages database is not set up for "
+    "them. Tell the LearnOps administrator."
+)
+PRACTICE_BAD_BODY = (
+    'The request is not a JSON object like {{"week": "wk-01", "kind": "question_set"}}. Send '
+    "the week's idnumber and one kind, and optionally a count."
+)
+PRACTICE_BODY_TOO_LARGE = (
+    "The request is larger than {limit} bytes, which is far more than a draft request needs. Send only "
+    "the week, the kind and the count."
+)
+PRACTICE_BAD_WEEK = (
+    "The week must be the idnumber of a section of the package, such as wk-01: lower case letters and "
+    "digits, separated by single hyphens. Send the section's idnumber."
+)
+PRACTICE_NO_VERSION = (
+    "This package has no saved version yet, so there is no week to draft from. Save the package first, "
+    "then ask again."
+)
+PRACTICE_REQUEST_AUDIT_FAILED = (
+    "The request was not queued because it could not be recorded in the audit log. Ask again; if it "
+    "keeps failing, tell the LearnOps administrator."
+)
 PRACTICE_GAVE_UP = (
     "The draft was started {attempts} times and the worker stopped each time, so it was given up. Ask "
     "again; if it keeps failing, tell the LearnOps administrator."

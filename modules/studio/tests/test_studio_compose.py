@@ -51,10 +51,14 @@ def test_the_practice_switch_reaches_both_services_and_is_off_unless_set() -> No
         )
 
 
-def test_the_practice_retention_reaches_both_services_with_its_default() -> None:
-    """FR-S-12 (slice 3b): both services read the setting, so a value in `.env` must reach both."""
+def test_the_practice_settings_reach_both_services_with_their_defaults() -> None:
+    """FR-S-12 (slice 3b): both services read the settings, so a value in `.env` must reach both."""
     for name in ("studio-web", "studio-worker"):
         environment = service(name)["environment"]
+        assert (
+            environment["STUDIO_PRACTICE_QUESTIONS"]
+            == "${STUDIO_PRACTICE_QUESTIONS:-3}"
+        )
         assert (
             environment["STUDIO_PRACTICE_RETENTION_DAYS"]
             == "${STUDIO_PRACTICE_RETENTION_DAYS:-30}"

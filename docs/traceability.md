@@ -4962,6 +4962,23 @@ uses the fake model.
 | The worker's account has only the grants the README lists, and every listed grant is needed (each is taken away in turn and the flow then fails) | SEC-09 | `test_practice_grants_sql.py` |
 | Compose passes the retention setting to both services and the model settings to the worker only, all empty or defaulted | OPS-01 | `test_studio_compose.py`: `test_the_practice_retention_reaches_both_services_with_its_default`, `test_only_the_worker_gets_the_model_settings_and_none_has_a_value_written_in` |
 
+## FR-S-12 practice drafts (part): the routes that ask for and read drafts, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 3b-i of design 15.9, routes side, on top of the worker step of the previous
+section. A mentor queues a draft and reads drafts; editing, keeping, dropping and approving are slices 3b-ii and 3b-iii, so
+FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply. The SQL tests run only with
+`TEST_DATABASE_URL`. **NOT VERIFIED:** nothing here has run on a lab; every test uses fakes or a throwaway database.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A mentor queues a draft and gets its id at once (202); the count defaults to the setting, a scenario asks for at least 3, and a request that makes no sense, is not JSON or is too large is refused with a sentence and queues nothing | OPS-10, design 15.5 | `test_practice_web.py`: `test_a_mentor_queues_a_draft_and_gets_its_id_at_once`, `test_the_number_asked_for_defaults_to_the_setting`, `test_a_scenario_asks_for_at_least_three_scenes_whatever_the_setting`, `test_a_request_that_makes_no_sense_is_refused_and_nothing_is_queued`, `test_a_body_that_is_too_large_is_refused` |
+| A learner, a missing CSRF token, a wrong Origin, a mentor of another course and no session are refused; another course's package is 403 and an unknown one 404; a package with no saved version is 409 | SEC-02, EXT-07 | `test_who_may_not_ask`, `test_without_a_session_nothing_is_queued_or_read`, `test_another_courses_package_is_403_and_an_unknown_one_is_404`, `test_a_package_with_no_saved_version_cannot_be_drafted_from` |
+| With practice off every route is 404 | EXT-05 | `test_with_practice_off_every_route_is_404` |
+| The list gives each draft without its card; one draft gives its card and where it came from, with no identity; a failed draft says why; another package's draft is 404; no card text is logged | design 15.5, SEC-09 | `test_the_list_gives_each_draft_without_its_card`, `test_one_draft_gives_its_card_and_where_it_came_from`, `test_a_failed_draft_says_why`, `test_a_draft_of_another_package_or_an_unknown_one_is_404`, `test_a_draft_read_logs_no_card_text` |
+| A request is queued with its audit entry in one transaction, and if the entry cannot be written nothing is queued | OPS-06 | `test_practice_requests_sql.py`: `test_the_audit_entry_is_written_with_the_draft`, `test_an_audit_entry_that_cannot_be_written_queues_nothing` |
+| The question-count setting defaults to 3 and stops the service outside 1 to 10, naming the variable; compose passes it to both services | OPS-02, OPS-01 | `test_practice_settings.py`; `test_studio_compose.py`: `test_the_practice_settings_reach_both_services_with_their_defaults` |
+| The web account asks and reads with the two grants the README lists, and each is needed | SEC-09 | `test_practice_grants_sql.py` (the web cases) |
+
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-access.test.tsx`. Nothing was seen on a phone, in a browser or with a
