@@ -934,6 +934,8 @@ lines are in addition to the two lists above:
 GRANT SELECT ON studio.practice_draft TO studio_app;
 GRANT INSERT (package_id, package_version_id, week_slug, kind, max_items, requested_by_iss, requested_by_sub)
     ON studio.practice_draft TO studio_app;
+GRANT UPDATE (card, state, reviewed_by_iss, reviewed_by_sub, reviewed_at)
+    ON studio.practice_draft TO studio_app;
 GRANT SELECT ON studio.practice_draft TO studio_worker;
 GRANT DELETE ON studio.practice_draft TO studio_worker;
 GRANT UPDATE (state, card, prompt_version, provider, model, claimed_by, attempts, lease_expires_at, failure)
@@ -943,7 +945,9 @@ GRANT INSERT, SELECT (id) ON shared.model_calls TO studio_worker;
 ```
 
 The worker's account gets `shared.model_calls` only for the call log; it still has no other access to `shared`. The web
-account's two lines are for the routes below.
+account's three lines are for the routes below: the `INSERT` asks for a draft, the `UPDATE` (five columns, none of the queue's
+or the model's) is the mentor's review. With it the web account can change a draft's card and state; it still cannot
+touch who asked, what was asked, or where the draft came from.
 
 **Try it** (the settings and week tests need no database; the queue and grant tests need an empty PostgreSQL 16 database):
 
@@ -977,14 +981,41 @@ items, failure, time); `GET .../{draft_id}` adds the card (one entry per questio
 `studio/practice/card.py` makes them, for a mentor to read as text) and which prompt, provider and model made it. A
 failed draft carries `failure`: what happened and what to do, never model text. A draft of another package is a 404.
 
-**Try it** (no database needed; the request tests need an empty PostgreSQL 16 database):
+**Reviewing** (slice 3b-ii). A mentor goes through a `ready`, `kept` or `dropped` draft one item at a time, and may change her
+mind. The body names the item by the id in the card (`i1` and so on), never by position:
+
+| Route | Body | What it does |
+|---|---|---|
+| `POST .../practice-drafts/{draft_id}/keep` | `{"item_id": "i1"}` | Marks the item `kept` |
+| `POST .../practice-drafts/{draft_id}/drop` | `{"item_id": "i1"}` | Marks the item `dropped` |
+| `PATCH .../practice-drafts/{draft_id}` | `{"item_id": "i1", "content": {...}}` | Replaces the item with the whole new `content`; the item goes back to `pending`, so she must keep it again |
+
+Each answers 200 with the draft as `GET` gives it. The set's own state follows from its items (`kept` when one is kept, `dropped`
+when all are, else `ready`), and the mentor and the time are recorded. An edit is checked exactly as a model answer is: the
+schema of the kind, then the checks for repeated answers and (for a scenario) reachable scenes, and no more items than were asked
+for. One that does not fit is refused with 400, saves nothing, and names the **field** that does not fit, never its text. A draft
+or item that is not there is 404; a draft that is queued, drafting, failed or approved is 409, with a sentence that says which
+state it needs. The body is at most 4,096 bytes for `keep` and `drop`, and 32,768 for an edit (413 above that).
+
+The same checks as the other write routes apply: practice on, a session, the mentor or administrator role, the CSRF token and
+the Origin, a package of the launch course, and a draft of that package (another package's draft is a 404). **The reviewer is the
+session's user, never a name in the body.** Each choice is recorded in the audit log in the same transaction (`practice.keep`,
+`practice.drop`, `practice.edit`, OPS-06) with the package, draft, item id, kind and week; never any text of the item. If the entry
+cannot be written, the choice is not saved (503).
+
+**Not done.** Regenerate and approve are later slices; nothing here packs an item into a course. No page shows these routes
+yet (the review cards come in a later slice), and nothing has been tried on a lab.
+
+**Try it** (no database needed; the request and review tests need an empty PostgreSQL 16 database):
 
 ```
-pytest modules/studio/tests/practice/test_practice_web.py
-TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_requests_sql.py
+pytest modules/studio/tests/practice/test_practice_web.py modules/studio/tests/practice/test_practice_card.py
+TEST_DATABASE_URL=postgresql://... pytest modules/studio/tests/practice/test_practice_requests_sql.py modules/studio/tests/practice/test_practice_review_sql.py modules/studio/tests/practice/test_practice_draft_sql.py modules/studio/tests/practice/test_practice_grants_sql.py
 ```
 
-**Undo.** Revert the pull request, or leave `STUDIO_PRACTICE_ENABLED` unset; no draft is made and nothing else changes.
+**Undo.** Revert the pull request, or leave `STUDIO_PRACTICE_ENABLED` unset; no draft is made and nothing else changes. Take the
+web account's `UPDATE` line back with `REVOKE UPDATE (card, state, reviewed_by_iss, reviewed_by_sub, reviewed_at) ON
+studio.practice_draft FROM studio_app;`. No migration changes, so there is nothing to run down.
 
 ## Run
 

@@ -33,6 +33,7 @@ from test_studio_packages_web import (
 
 from studio.package_store import Author, Package, PackageStoreError
 from studio.practice.store import Draft
+from studio.practice.tasks import PracticeConflict, PracticeError, PracticeNotFound
 
 ON = {**SETTINGS_ENV, "STUDIO_PRACTICE_ENABLED": "true"}
 DRAFT = UUID("0d0d0d0d-0000-4000-8000-000000000001")
@@ -78,6 +79,11 @@ class DraftingPackages(WritingPackages):
         self.asked: list[dict[str, Any]] = []
         self.drafts: dict[UUID, Draft] = {DRAFT: draft()}
         self.error: PackageStoreError | None = None
+        self.refusal: PracticeError | None = None
+        self.review_error: PackageStoreError | None = (
+            None  # the store fails as the review is saved
+        )
+        self.reviewed: list[dict[str, Any]] = []
 
     def request_practice_draft(
         self,
@@ -104,6 +110,34 @@ class DraftingPackages(WritingPackages):
             }
         )
         return OTHER_DRAFT
+
+    def review_practice_item(
+        self,
+        package: Package,
+        draft_id: UUID,
+        item_id: str,
+        action: str,
+        reviewer: Author,
+        *,
+        context_id: str,
+        content: Any = None,
+    ) -> Draft:
+        if self.review_error:
+            raise self.review_error
+        if self.refusal:
+            raise self.refusal
+        self.reviewed.append(
+            {
+                "package": package.id,
+                "draft": draft_id,
+                "item": item_id,
+                "action": action,
+                "sub": reviewer.sub,
+                "context": context_id,
+                "content": content,
+            }
+        )
+        return self.drafts[draft_id]
 
     def list_practice_drafts(self, package_id: UUID) -> list[Draft]:
         if self.error:
@@ -435,3 +469,265 @@ def test_a_draft_read_logs_no_card_text(
     assert (
         "Why?" not in log_stream.getvalue() and "Because" not in log_stream.getvalue()
     )
+
+
+# --- reviewing an item: keep, drop, edit (slice 3b-ii) ------------------------------------------
+
+ONE = f"{URL}/{DRAFT}"
+NEW = {
+    "question": "A better question?",
+    "correct_answer": "An answer",
+    "distractors": ["One", "Two"],
+    "explanation": "Because.",
+}
+
+
+def review(
+    client: TestClient,
+    action: str,
+    body: Any = None,
+    who: str = "mentor-a",
+    url: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> Any:
+    """`keep` and `drop` are POSTs to their own address; `edit` is a PATCH of the draft."""
+    as_user(client, who)
+    default = {"item_id": "i1", **({"content": NEW} if action == "edit" else {})}
+    content = (
+        body
+        if isinstance(body, bytes)
+        else json.dumps(default if body is None else body)
+    )
+    send = client.patch if action == "edit" else client.post
+    address = url or (ONE if action == "edit" else f"{ONE}/{action}")
+    return send(
+        address,
+        content=content,
+        headers={
+            "Content-Type": "application/json",
+            **(HEADERS if headers is None else headers),
+        },
+    )
+
+
+ACTIONS = ["keep", "drop", "edit"]
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_a_mentor_reviews_an_item_and_gets_the_draft_back(
+    client: TestClient, packages: DraftingPackages, action: str
+) -> None:
+    response = review(client, action)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["card"] == [ITEM] and response.json()["id"] == str(DRAFT)
+    (done,) = packages.reviewed
+    assert (done["package"], done["draft"], done["item"], done["action"]) == (
+        PACKAGE_A,
+        DRAFT,
+        "i1",
+        action,
+    )
+    assert (done["sub"], done["context"]) == (
+        "user-7",
+        "42",
+    )  # the session's, not the body's
+    assert done["content"] == (NEW if action == "edit" else None)
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_the_reviewer_is_the_session_never_the_body(
+    client: TestClient, packages: DraftingPackages, action: str
+) -> None:
+    body = {"item_id": "i1", "content": NEW, "reviewer": "someone-else", "sub": "x"}
+    assert review(client, action, body=body).status_code == 200
+    assert packages.reviewed[0]["sub"] == "user-7"
+
+
+def test_an_administrator_may_review_in_any_course(
+    client: TestClient, packages: DraftingPackages
+) -> None:
+    packages.drafts[OTHER_DRAFT] = draft(OTHER_DRAFT, package_id=PACKAGE_B)
+    url = f"/api/packages/{PACKAGE_B}/practice-drafts/{OTHER_DRAFT}/keep"
+    assert review(client, "keep", who="admin", url=url).status_code == 200
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+@pytest.mark.parametrize(
+    ("who", "headers", "status"),
+    [
+        ("learner", None, 403),
+        ("mentor-a", {"Origin": HEADERS["Origin"]}, 403),  # no CSRF token
+        ("mentor-a", {**HEADERS, "Origin": "https://elsewhere.invalid"}, 403),
+        ("mentor-b", None, 403),  # a mentor of another course
+        ("mentor-unlinked", None, 403),
+    ],
+)
+def test_who_may_not_review(
+    client: TestClient,
+    packages: DraftingPackages,
+    action: str,
+    who: str,
+    headers: dict[str, str] | None,
+    status: int,
+) -> None:
+    assert review(client, action, who=who, headers=headers).status_code == status
+    assert packages.reviewed == []
+
+
+def test_without_a_session_nothing_is_reviewed(
+    client: TestClient, packages: DraftingPackages
+) -> None:
+    body = {"item_id": "i1"}
+    assert client.post(f"{ONE}/keep", json=body, headers=HEADERS).status_code == 401
+    assert client.post(f"{ONE}/drop", json=body, headers=HEADERS).status_code == 401
+    assert client.patch(ONE, json=body, headers=HEADERS).status_code == 401
+    assert packages.reviewed == []
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_with_practice_off_a_review_is_404(
+    packages: DraftingPackages,
+    log_stream: io.StringIO,  # noqa: F811
+    action: str,
+) -> None:
+    client = make_client(packages, FakeLinks(), SETTINGS_ENV)
+    assert review(client, action).status_code == 404
+    assert packages.reviewed == []
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_a_draft_of_another_package_or_an_unknown_one_cannot_be_reviewed(
+    client: TestClient, packages: DraftingPackages, action: str
+) -> None:
+    packages.drafts[OTHER_DRAFT] = draft(OTHER_DRAFT, package_id=EMPTY_PACKAGE)
+    suffix = "" if action == "edit" else f"/{action}"
+    for draft_id in (
+        OTHER_DRAFT,
+        "0d0d0d0d-0000-4000-8000-0000000000ff",
+        "not-an-id",
+        str(DRAFT).upper(),
+    ):
+        response = review(client, action, url=f"{URL}/{draft_id}{suffix}")
+        assert response.status_code == 404, draft_id
+    assert packages.reviewed == []
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"item_id": 1},
+        {"item_id": None},
+        {"item_id": ""},
+        {"item_id": "I1"},
+        {"item_id": "i1; drop table"},
+        {"item_id": "i" + "1" * 40},
+        {"item_id": "item-1"},
+        {"id": "i1"},
+        ["i1"],
+        "i1",
+    ],
+)
+def test_a_review_that_names_no_item_is_refused_in_words(
+    client: TestClient, packages: DraftingPackages, action: str, body: Any
+) -> None:
+    body = (
+        body
+        if not isinstance(body, dict) or action != "edit"
+        else {**body, "content": NEW}
+    )
+    response = review(client, action, body=body)
+    assert response.status_code == 400 and "item_id" in response.json()["message"]
+    assert packages.reviewed == []
+
+
+@pytest.mark.parametrize("content", [None, [], "text", 3, True])
+def test_an_edit_without_a_new_item_is_refused(
+    client: TestClient, packages: DraftingPackages, content: Any
+) -> None:
+    response = review(client, "edit", body={"item_id": "i1", "content": content})
+    assert response.status_code == 400 and "content" in response.json()["message"]
+    response = review(client, "edit", body={"item_id": "i1"})
+    assert response.status_code == 400 and packages.reviewed == []
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+@pytest.mark.parametrize("raw", [b"", b"not json", b"{", b'{"item_id": NaN}x'])
+def test_a_review_body_that_is_not_json_is_refused(
+    client: TestClient, packages: DraftingPackages, action: str, raw: bytes
+) -> None:
+    assert review(client, action, body=raw).status_code == 400
+    assert packages.reviewed == []
+
+
+def test_the_body_of_a_choice_is_small_and_an_edited_item_may_be_larger(
+    client: TestClient, packages: DraftingPackages
+) -> None:
+    padded = {"item_id": "i1", "padding": "x" * 10_000}
+    assert review(client, "keep", body=padded).status_code == 413
+    assert review(client, "drop", body=padded).status_code == 413
+    roomy = {"item_id": "i1", "content": {**NEW, "explanation": "y" * 10_000}}
+    assert (
+        review(client, "edit", body=roomy).status_code == 200
+    )  # the route passes it on
+    huge = {"item_id": "i1", "content": {**NEW, "explanation": "y" * 40_000}}
+    assert review(client, "edit", body=huge).status_code == 413
+    assert len(packages.reviewed) == 1
+
+
+@pytest.mark.parametrize(
+    ("refusal", "status"),
+    [
+        (PracticeNotFound("There is no item i9 in this draft."), 404),
+        (PracticeConflict("This draft is approved, so it cannot be changed."), 409),
+        (PracticeError("Your change does not fit the question_set format."), 400),
+    ],
+)
+@pytest.mark.parametrize("action", ACTIONS)
+def test_a_refusal_of_the_store_is_an_answer_with_its_sentence(
+    client: TestClient,
+    packages: DraftingPackages,
+    action: str,
+    refusal: PracticeError,
+    status: int,
+) -> None:
+    packages.refusal = refusal
+    response = review(client, action)
+    assert response.status_code == status
+    assert response.json()["message"] == str(refusal)
+
+
+@pytest.mark.parametrize(
+    ("code", "status"), [("database_unavailable", 503), ("audit_failed", 503)]
+)
+def test_a_store_that_cannot_write_is_an_answer_with_a_sentence(
+    client: TestClient, packages: DraftingPackages, code: str, status: int
+) -> None:
+    packages.review_error = PackageStoreError(code, "A sentence.")
+    response = review(client, "keep")
+    assert (response.status_code, response.json()["error"]) == (status, code)
+    assert response.json()["message"] == "A sentence." and packages.reviewed == []
+
+
+def test_a_source_that_cannot_review_is_a_503(log_stream: io.StringIO) -> None:  # noqa: F811
+    from test_studio_packages_web import FakePackages
+
+    client = make_client(FakePackages(), FakeLinks(), ON)  # type: ignore[arg-type]
+    for action in ACTIONS:
+        response = review(client, action)
+        assert (response.status_code, response.json()["error"]) == (
+            503,
+            "practice_not_configured",
+        )
+
+
+def test_a_review_logs_no_item_text(
+    client: TestClient,
+    log_stream: io.StringIO,  # noqa: F811
+) -> None:
+    review(client, "edit")
+    review(client, "keep")
+    assert "better question" not in log_stream.getvalue()
+    assert "An answer" not in log_stream.getvalue()

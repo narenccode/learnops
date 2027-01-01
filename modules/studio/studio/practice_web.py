@@ -1,9 +1,13 @@
-"""`POST /api/packages/{id}/practice-drafts` and its reads (FR-S-12, design 15.5; PRD OPS-10, SEC-02, SEC-09).
+"""`POST /api/packages/{id}/practice-drafts`, its reads and the mentor's review (FR-S-12, design 15.5; PRD OPS-10, SEC-02, SEC-09).
 
 A request only queues a draft: asking a model takes seconds to minutes and must not hold a web request, so the
 worker does it (`studio.practice.queue`) and the mentor reads the draft when it is ready. The checks and
 their order are those of the other write routes: practice switched on, session, role, CSRF token and Origin,
 the package and its course, then the body.
+
+A mentor then reviews one item at a time: `POST .../{draft_id}/keep` and `/drop` (body `{"item_id": "i1"}`) and
+`PATCH .../{draft_id}` (body `{"item_id": "i1", "content": {...}}`, the whole new item, checked as a model answer is).
+Each writes an audit entry with the choice (`practice.keep`, `.drop`, `.edit`: the item's id, never its text).
 
 With practice off (`STUDIO_PRACTICE_ENABLED`, the default) every route here answers 404, as if the feature did
 not exist (EXT-05). A learner is refused as everywhere else (EXT-07). Nothing a model wrote is logged.
@@ -12,6 +16,7 @@ not exist (EXT-05). A learner is refused as everywhere else (EXT-07). Nothing a 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any, Final, Protocol, runtime_checkable
 from uuid import UUID
@@ -35,9 +40,22 @@ from studio.packages_web import (
     _write_refusal,
 )
 from studio.practice.store import Draft
-from studio.practice.tasks import MAX_ITEMS, MIN_NODES, TASKS
+from studio.practice.tasks import (
+    MAX_ITEMS,
+    MIN_NODES,
+    TASKS,
+    PracticeConflict,
+    PracticeError,
+    PracticeNotFound,
+)
 
 MAX_BODY_BYTES: Final = 4096  # a request is two short words and a number
+EDIT_BODY_BYTES: Final = (
+    32768  # a whole scenario of twelve scenes, as text, with room to spare
+)
+_ITEM_ID = re.compile(
+    r"i[0-9]{1,2}"
+)  # the ids `card.card_from_output` makes: i1 ... i10
 
 
 @runtime_checkable
@@ -55,6 +73,20 @@ class PracticeSource(Protocol):
         context_id: str,
     ) -> UUID:
         """Queue a draft of the package's current version, with the audit entry (OPS-06); its id."""
+
+    def review_practice_item(
+        self,
+        package: Package,
+        draft_id: UUID,
+        item_id: str,
+        action: str,
+        reviewer: Author,
+        *,
+        context_id: str,
+        content: Any = None,
+    ) -> Draft:
+        """Keep, drop or edit one item of a draft (`action` is `keep`, `drop` or `edit`), with the audit
+        entry (OPS-06) in the same transaction; the draft as it is afterwards."""
 
     def list_practice_drafts(self, package_id: UUID) -> list[Draft]: ...
 
@@ -98,28 +130,49 @@ def _detail(draft: Draft) -> dict[str, object]:
     }
 
 
-async def _body(request: Request) -> dict[str, Any]:
+async def _body(
+    request: Request,
+    *,
+    limit: int = MAX_BODY_BYTES,
+    bad: str = messages.PRACTICE_BAD_BODY,
+    too_large: str = messages.PRACTICE_BODY_TOO_LARGE,
+) -> dict[str, Any]:
     announced = request.headers.get("content-length", "")
-    if announced.isdigit() and int(announced) > MAX_BODY_BYTES:
-        raise _too_large()
+    if announced.isdigit() and int(announced) > limit:
+        raise _too_large(limit, too_large)
     raw = await request.body()
-    if len(raw) > MAX_BODY_BYTES:
-        raise _too_large()
+    if len(raw) > limit:
+        raise _too_large(limit, too_large)
     try:
         data = json.loads(raw)
     except ValueError:
-        raise AccessRefused(400, "bad_request", messages.PRACTICE_BAD_BODY) from None
+        raise AccessRefused(400, "bad_request", bad) from None
     if not isinstance(data, dict):
-        raise AccessRefused(400, "bad_request", messages.PRACTICE_BAD_BODY)
+        raise AccessRefused(400, "bad_request", bad)
     return data
 
 
-def _too_large() -> AccessRefused:
-    return AccessRefused(
-        413,
-        "body_too_large",
-        messages.PRACTICE_BODY_TOO_LARGE.format(limit=MAX_BODY_BYTES),
-    )
+def _too_large(limit: int, message: str) -> AccessRefused:
+    return AccessRefused(413, "body_too_large", message.format(limit=limit))
+
+
+def _reviewed(data: dict[str, Any], action: str) -> tuple[str, Any]:
+    """The item a review is about and, for an edit, its new content. The content's own fit is the store's
+    to judge (`card.edit`); here it only has to be an object."""
+    item = data.get("item_id")
+    content = data.get("content")
+    editing = action == "edit"
+    if not (isinstance(item, str) and _ITEM_ID.fullmatch(item)) or (
+        editing and not isinstance(content, dict)
+    ):
+        raise AccessRefused(
+            400,
+            "bad_request",
+            messages.PRACTICE_BAD_REVIEW_BODY.format(
+                content=messages.PRACTICE_REVIEW_CONTENT if editing else ""
+            ),
+        )
+    return item, (content if editing else None)
 
 
 def _asked(data: dict[str, Any], settings: Settings) -> tuple[str, str, int]:
@@ -250,3 +303,86 @@ def add_practice_routes(
         if draft is None or draft.package_id != package.id:
             raise _not_found()  # another package's draft is as good as none
         return _answer(_detail(draft))
+
+    async def review(
+        action: str,
+        package_id: str,
+        draft_id: str,
+        request: Request,
+        principal: Principal,
+    ) -> JSONResponse:
+        """Keep, drop or edit one item of a draft of a package of the mentor's own course."""
+        switched_on()
+        _staff_only(principal)
+        _same_site(principal, request, settings)
+        source = _practice(request)
+        package = await run_in_threadpool(
+            _package_of, request, principal, package_id, source
+        )
+        if not CANONICAL_ID.fullmatch(draft_id):
+            raise _not_found()
+        item_id, content = _reviewed(
+            await _body(
+                request,
+                limit=EDIT_BODY_BYTES if action == "edit" else MAX_BODY_BYTES,
+                bad=messages.PRACTICE_BAD_REVIEW_BODY.format(
+                    content=messages.PRACTICE_REVIEW_CONTENT if action == "edit" else ""
+                ),
+                too_large=messages.PRACTICE_REVIEW_BODY_TOO_LARGE,
+            ),
+            action,
+        )
+        try:
+            found = await run_in_threadpool(source.find_practice_draft, UUID(draft_id))
+        except PackageStoreError as error:
+            raise _refusal(error) from None
+        if found is None or found.package_id != package.id:
+            raise _not_found()  # another package's draft is as good as none
+        try:
+            done = await run_in_threadpool(
+                lambda: source.review_practice_item(
+                    package,
+                    found.id,
+                    item_id,
+                    action,
+                    Author(iss=principal.iss, sub=principal.sub),
+                    context_id=principal.context_id,
+                    content=content,
+                )
+            )
+        except PackageStoreError as error:
+            raise _write_refusal(error) from None
+        except PracticeNotFound as error:
+            raise AccessRefused(404, "not_found", str(error)) from None
+        except PracticeConflict as error:
+            raise AccessRefused(409, "draft_state", str(error)) from None
+        except PracticeError as error:
+            raise AccessRefused(400, "bad_content", str(error)) from None
+        return _answer(_detail(done))
+
+    @app.patch("/api/packages/{package_id}/practice-drafts/{draft_id}")
+    async def edit_route(
+        package_id: str,
+        draft_id: str,
+        request: Request,
+        principal: Principal = Depends(require_principal),
+    ) -> JSONResponse:
+        return await review("edit", package_id, draft_id, request, principal)
+
+    @app.post("/api/packages/{package_id}/practice-drafts/{draft_id}/keep")
+    async def keep_route(
+        package_id: str,
+        draft_id: str,
+        request: Request,
+        principal: Principal = Depends(require_principal),
+    ) -> JSONResponse:
+        return await review("keep", package_id, draft_id, request, principal)
+
+    @app.post("/api/packages/{package_id}/practice-drafts/{draft_id}/drop")
+    async def drop_route(
+        package_id: str,
+        draft_id: str,
+        request: Request,
+        principal: Principal = Depends(require_principal),
+    ) -> JSONResponse:
+        return await review("drop", package_id, draft_id, request, principal)

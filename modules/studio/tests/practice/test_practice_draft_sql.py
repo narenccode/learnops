@@ -458,6 +458,91 @@ def test_a_scenario_is_kept_whole(world: World) -> None:
     assert after.state == "kept" and len(after.card) == 1
 
 
+# --- editing one item (slice 3b-ii) -----------------------------------------------------------
+
+
+def test_an_edit_replaces_the_item_and_puts_only_it_back_to_pending(
+    world: World,
+) -> None:
+    draft_id = world.ready()
+    store.mark_item(world.db, draft_id, "i1", "kept", MENTOR)
+    store.mark_item(world.db, draft_id, "i2", "kept", MENTOR)
+    new = question(question="A better question?")
+    after = store.edit_item(world.db, draft_id, "i2", new, OTHER)
+    assert [item["state"] for item in after.card] == ["kept", "pending", "pending"]
+    assert after.card[1]["content"] == new
+    assert after.card[0]["content"]["question"] == "Question 1?"
+    assert after.state == "kept"  # the first item is still kept
+    assert after.reviewed_by == OTHER and after.reviewed_at is not None
+
+
+def test_editing_the_only_kept_item_sends_the_set_back_to_ready(world: World) -> None:
+    draft_id = world.ready()
+    store.mark_item(world.db, draft_id, "i1", "kept", MENTOR)
+    assert (
+        store.edit_item(world.db, draft_id, "i1", question(), MENTOR).state == "ready"
+    )
+
+
+def test_an_edit_in_a_dropped_set_brings_the_set_back(world: World) -> None:
+    draft_id = world.ready()
+    for item in ("i1", "i2", "i3"):
+        store.mark_item(world.db, draft_id, item, "dropped", MENTOR)
+    after = store.edit_item(world.db, draft_id, "i3", question(), MENTOR)
+    assert after.state == "ready"
+    assert [i["state"] for i in after.card] == ["dropped", "dropped", "pending"]
+
+
+def test_an_edit_that_does_not_fit_changes_nothing(world: World) -> None:
+    draft_id = world.ready()
+    before = store.get_draft(world.db, draft_id)
+    with pytest.raises(tasks.PracticeError, match="question"):
+        store.edit_item(world.db, draft_id, "i2", question(question="x" * 400), OTHER)
+    assert store.get_draft(world.db, draft_id) == before
+    assert before is not None and before.reviewed_by is None
+
+
+def test_an_edit_may_not_make_a_scenario_longer_than_was_asked_for(
+    world: World,
+) -> None:
+    draft_id = world.draft(kind="branching", max_items=3)
+    store.begin_drafting(world.db, draft_id)
+    store.save_answer(world.db, draft_id, scenario(), **META)
+    bigger = scenario()
+    bigger["nodes"].append(bigger["nodes"][1] | {"id": "extra"})
+    with pytest.raises(tasks.PracticeError, match="3"):
+        store.edit_item(world.db, draft_id, "i1", bigger, MENTOR)
+
+
+def test_an_edit_of_an_unknown_draft_or_item_is_not_found(world: World) -> None:
+    with pytest.raises(tasks.PracticeNotFound):
+        store.edit_item(world.db, uuid4(), "i1", question(), MENTOR)
+    draft_id = world.ready()
+    with pytest.raises(tasks.PracticeNotFound, match="i9"):
+        store.edit_item(world.db, draft_id, "i9", question(), MENTOR)
+
+
+def test_an_edit_works_only_on_a_draft_that_can_be_reviewed(world: World) -> None:
+    queued = world.draft()
+    with pytest.raises(tasks.PracticeConflict, match="queued"):
+        store.edit_item(world.db, queued, "i1", question(), MENTOR)
+    approved = world.ready()
+    world.db.execute(
+        "UPDATE studio.practice_draft SET state = 'approved' WHERE id = %s", (approved,)
+    )
+    with pytest.raises(tasks.PracticeConflict, match="approved"):
+        store.edit_item(world.db, approved, "i1", question(), MENTOR)
+
+
+def test_a_review_of_an_unknown_draft_is_not_found_and_of_a_queued_one_a_conflict(
+    world: World,
+) -> None:
+    with pytest.raises(tasks.PracticeNotFound):
+        store.mark_item(world.db, uuid4(), "i1", "kept", MENTOR)
+    with pytest.raises(tasks.PracticeConflict):
+        store.mark_item(world.db, world.draft(), "i1", "kept", MENTOR)
+
+
 # --- listing and the 30-day clean-up -----------------------------------------------------------
 
 

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from studio import messages
 from studio.practice import card, tasks
 
 from test_practice_tasks import matching, ordering, question, scenario
@@ -134,3 +135,97 @@ def test_a_set_is_kept_when_one_item_is_kept_and_dropped_only_when_all_are(
 def test_the_kept_items_are_the_ones_a_build_would_pack() -> None:
     items = card.mark(card.mark(pending_card(), "i1", "kept"), "i3", "kept")
     assert [item["id"] for item in card.kept_items(items)] == ["i1", "i3"]
+
+
+# --- editing one item (slice 3b-ii) -------------------------------------------------------------
+
+
+def reviewed_questions() -> list[dict[str, Any]]:
+    items = card.card_from_output("question_set", three_questions(), 3)
+    return card.mark(card.mark(items, "i1", "kept"), "i2", "kept")
+
+
+def test_an_edit_replaces_one_item_and_puts_only_that_item_back_to_pending() -> None:
+    items = reviewed_questions()
+    new = question(question="A better question?")
+    edited = card.edit("question_set", items, "i2", new, 3)
+    assert [item["state"] for item in edited] == ["kept", "pending", "pending"]
+    assert edited[1]["content"] == new
+    assert edited[0] == items[0] and edited[2] == items[2]
+
+
+def test_an_edit_leaves_the_card_it_was_given_and_the_new_content_alone() -> None:
+    items = reviewed_questions()
+    before = copy.deepcopy(items)
+    new = question(question="A better question?")
+    edited = card.edit("question_set", items, "i2", new, 3)
+    new["question"] = "changed afterwards"
+    assert items == before
+    assert edited[1]["content"]["question"] == "A better question?"
+
+
+def test_an_edit_of_an_item_that_is_not_there_is_not_found() -> None:
+    with pytest.raises(tasks.PracticeNotFound, match="i9"):
+        card.edit("question_set", reviewed_questions(), "i9", question(), 3)
+
+
+def test_an_exercise_may_change_from_matching_to_ordering() -> None:
+    items = card.card_from_output(
+        "drag_and_drop", {"exercises": [matching(), ordering()]}, 2
+    )
+    edited = card.edit("drag_and_drop", items, "i1", ordering(), 2)
+    assert edited[0]["content"]["kind"] == "ordering"
+
+
+def test_an_edited_scenario_is_checked_as_a_whole() -> None:
+    items = card.card_from_output("branching", scenario(), 5)
+    longer = scenario(title="A longer scenario")
+    assert card.edit("branching", items, "i1", longer, 5)[0]["content"] == longer
+    broken = scenario(start="nowhere")
+    with pytest.raises(tasks.PracticeError):
+        card.edit("branching", items, "i1", broken, 5)
+
+
+def test_an_edited_scenario_may_not_have_more_scenes_than_were_asked_for() -> None:
+    items = card.card_from_output("branching", scenario(), 3)
+    bigger = scenario()
+    bigger["nodes"].append(bigger["nodes"][1] | {"id": "extra"})
+    with pytest.raises(tasks.PracticeError, match="3"):
+        card.edit("branching", items, "i1", bigger, 3)
+
+
+@pytest.mark.parametrize(
+    ("content", "field"),
+    [
+        ({k: v for k, v in question().items() if k != "explanation"}, "explanation"),
+        (question(question="x" * 400), "question"),
+        (question(distractors=["only one"]), "distractors"),
+        (question(correct_answer="See https://example.invalid"), "correct_answer"),
+        ({**question(), "extra": "not allowed"}, "questions"),
+    ],
+)
+def test_an_edit_that_does_not_fit_is_refused_and_names_the_field_not_the_text(
+    content: dict[str, Any], field: str
+) -> None:
+    items = reviewed_questions()
+    before = copy.deepcopy(items)
+    with pytest.raises(tasks.PracticeError) as caught:
+        card.edit("question_set", items, "i2", content, 3)
+    message = str(caught.value)
+    assert field in message and "Nothing was saved" in message
+    assert "xxxx" not in message and "example.invalid" not in message
+    assert "not allowed" not in message
+    assert items == before
+
+
+@pytest.mark.parametrize("content", [None, "text", ["a"], 3])
+def test_content_that_is_not_an_object_is_refused(content: Any) -> None:
+    with pytest.raises(tasks.PracticeError):
+        card.edit("question_set", reviewed_questions(), "i2", content, 3)
+
+
+def test_an_edit_that_repeats_an_answer_is_refused_like_a_draft_would_be() -> None:
+    same = question(correct_answer="A snapshot", distractors=["a  snapshot", "B"])
+    with pytest.raises(tasks.PracticeError) as caught:
+        card.edit("question_set", reviewed_questions(), "i2", same, 3)
+    assert str(caught.value) == messages.PRACTICE_QUESTION_REPEATS.format(number=2)

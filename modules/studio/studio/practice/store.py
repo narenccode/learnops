@@ -1,9 +1,9 @@
 """The practice drafts in the database (FR-S-12, slice 3; design 15.4).
 
 One draft is one set of items of one kind for one week. It is queued, drafted by the model, then
-reviewed item by item; the card of items lives in the row (card.py). Nothing calls this yet: the queue
-step and the routes arrive in slice 3b, which also writes the audit entries (OPS-06) and grants the
-accounts their rights.
+reviewed item by item; the card of items lives in the row (card.py). The worker's queue step (queue.py)
+and the routes (practice_web.py) use it; the audit entries (OPS-06) are written by the caller in the same
+transaction (db.py), and the accounts' rights are in the README.
 
 Every function takes an open psycopg connection in autocommit mode. A step works only from the state
 before it, and a refusal says which state it needs. Nothing here logs, and no message repeats model text.
@@ -22,7 +22,14 @@ from psycopg.types.json import Jsonb
 from studio import messages
 from studio.package_store import Author
 from studio.practice import card
-from studio.practice.tasks import MAX_ITEMS, MIN_NODES, TASKS, PracticeError
+from studio.practice.tasks import (
+    MAX_ITEMS,
+    MIN_NODES,
+    TASKS,
+    PracticeConflict,
+    PracticeError,
+    PracticeNotFound,
+)
 
 REVIEWABLE = (
     "ready",
@@ -147,8 +154,8 @@ def _wrong_state(
         "SELECT state FROM studio.practice_draft WHERE id = %s", (draft_id,)
     ).fetchone()
     if row is None:
-        return PracticeError(messages.PRACTICE_NO_DRAFT)
-    return PracticeError(
+        return PracticeNotFound(messages.PRACTICE_NO_DRAFT)
+    return PracticeConflict(
         messages.PRACTICE_DRAFT_STATE.format(state=row[0], needed=" or ".join(needed))
     )
 
@@ -254,6 +261,24 @@ def save_answer(
     return items
 
 
+def _save_review(
+    connection: psycopg.Connection[Any],
+    draft_id: UUID,
+    items: list[dict[str, Any]],
+    reviewer: Author,
+) -> Draft:
+    """Write a reviewed card: the set's own state follows from its items, and the reviewer and the time are
+    recorded. The caller holds the row's lock."""
+    connection.execute(
+        "UPDATE studio.practice_draft SET card = %s, state = %s, "
+        "reviewed_by_iss = %s, reviewed_by_sub = %s, reviewed_at = now() WHERE id = %s",
+        (Jsonb(items), card.set_state(items), reviewer.iss, reviewer.sub, draft_id),
+    )
+    found = get_draft(connection, draft_id)
+    assert found is not None
+    return found
+
+
 def mark_item(
     connection: psycopg.Connection[Any],
     draft_id: UUID,
@@ -271,15 +296,32 @@ def mark_item(
         ).fetchone()
         if row is None or row[1] not in REVIEWABLE:
             raise _wrong_state(connection, draft_id, REVIEWABLE)
-        items = card.mark(row[0], item_id, state)
-        connection.execute(
-            "UPDATE studio.practice_draft SET card = %s, state = %s, "
-            "reviewed_by_iss = %s, reviewed_by_sub = %s, reviewed_at = now() WHERE id = %s",
-            (Jsonb(items), card.set_state(items), reviewer.iss, reviewer.sub, draft_id),
+        return _save_review(
+            connection, draft_id, card.mark(row[0], item_id, state), reviewer
         )
-    found = get_draft(connection, draft_id)
-    assert found is not None
-    return found
+
+
+def edit_item(
+    connection: psycopg.Connection[Any],
+    draft_id: UUID,
+    item_id: str,
+    content: Any,
+    reviewer: Author,
+) -> Draft:
+    """A mentor replaces one item with her own version, which puts it back to pending.
+
+    The new content is checked as a model answer is (`card.edit`), against the draft's own kind and
+    `max_items`; one that does not fit is refused and nothing changes. The row is locked as in `mark_item`."""
+    with connection.transaction():
+        row = connection.execute(
+            "SELECT card, state, kind, max_items FROM studio.practice_draft "
+            "WHERE id = %s FOR UPDATE",
+            (draft_id,),
+        ).fetchone()
+        if row is None or row[1] not in REVIEWABLE:
+            raise _wrong_state(connection, draft_id, REVIEWABLE)
+        items = card.edit(row[2], row[0], item_id, content, row[3])
+        return _save_review(connection, draft_id, items, reviewer)
 
 
 def purge_expired(connection: psycopg.Connection[Any], days: int) -> int:
@@ -301,6 +343,7 @@ __all__ = [
     "Draft",
     "begin_drafting",
     "create_draft",
+    "edit_item",
     "fail_draft",
     "get_draft",
     "list_drafts",
