@@ -35,6 +35,14 @@ class PracticeError(Exception):
     """A draft or a kind cannot be used; the message says what to do and holds no model text."""
 
 
+class PracticeNotFound(PracticeError):
+    """There is no such draft or item (an answer of 404 on the web)."""
+
+
+class PracticeConflict(PracticeError):
+    """The draft is in a state this step cannot work from (an answer of 409 on the web)."""
+
+
 def _text(longest: int) -> dict[str, Any]:
     return {"type": "string", "pattern": TEXT_PATTERN, "maxLength": longest}
 

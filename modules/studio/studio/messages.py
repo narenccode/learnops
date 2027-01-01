@@ -824,6 +824,21 @@ PRACTICE_REQUEST_AUDIT_FAILED = (
     "The request was not queued because it could not be recorded in the audit log. Ask again; if it "
     "keeps failing, tell the LearnOps administrator."
 )
+PRACTICE_EDIT_NOT_VALID = (
+    "Your change does not fit the {kind} format (see: {where}). Nothing was saved. Fix that part and "
+    "save again."
+)
+PRACTICE_BAD_REVIEW_BODY = (
+    'Send the id of the item as "item_id" (for example "i1"){content}.'
+)
+PRACTICE_REVIEW_CONTENT = ' and the whole new item as "content", an object'
+PRACTICE_REVIEW_BODY_TOO_LARGE = (
+    "That item is larger than {limit} bytes. Make it shorter and save again."
+)
+PRACTICE_REVIEW_AUDIT_FAILED = (
+    "Your choice was not saved because it could not be recorded in the audit log. Try again; if it "
+    "keeps failing, tell the LearnOps administrator."
+)
 PRACTICE_GAVE_UP = (
     "The draft was started {attempts} times and the worker stopped each time, so it was given up. Ask "
     "again; if it keeps failing, tell the LearnOps administrator."

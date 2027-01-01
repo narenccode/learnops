@@ -4968,7 +4968,7 @@ reported (gate 2), so FR-X-13 is not met. Demo step: none yet. Bloom level: Appl
 
 Tests in `modules/studio/tests/practice/` (and `test_studio_compose.py`, `test_studio_migration.py`). Slice 3b-i of design 15.9,
 worker side: a step that drafts one set from one week's text and one setting. The routes that queue and read drafts are the next
-pull request, and editing, keeping, dropping and approving are slices 3b-ii and 3b-iii, so FR-S-12 itself is not met. Demo step: a later slice (the review
+pull request, and keeping, dropping, editing and approving follow (slices 3b-ii and 3b-iii), so FR-S-12 itself is not met. Demo step: a later slice (the review
 page). Bloom level: Apply. The SQL tests run only with `TEST_DATABASE_URL` (CI's database job runs them with no skips allowed).
 **NOT VERIFIED:** migrations `0006` and `0007` are not applied to any lab database and no real model has drafted a set; every test
 uses the fake model.
@@ -4990,8 +4990,8 @@ uses the fake model.
 ## FR-S-12 practice drafts (part): the routes that ask for and read drafts, Release 5
 
 Tests in `modules/studio/tests/practice/`. Slice 3b-i of design 15.9, routes side, on top of the worker step of the previous
-section. A mentor queues a draft and reads drafts; editing, keeping, dropping and approving are slices 3b-ii and 3b-iii, so
-FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply. The SQL tests run only with
+section. A mentor queues a draft and reads drafts; keeping, dropping and editing are the next section and approving is slice
+3b-iii, so FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply. The SQL tests run only with
 `TEST_DATABASE_URL`. **NOT VERIFIED:** nothing here has run on a lab; every test uses fakes or a throwaway database.
 
 | What is checked | PRD | Test |
@@ -5003,6 +5003,24 @@ FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom lev
 | A request is queued with its audit entry in one transaction, and if the entry cannot be written nothing is queued | OPS-06 | `test_practice_requests_sql.py`: `test_the_audit_entry_is_written_with_the_draft`, `test_an_audit_entry_that_cannot_be_written_queues_nothing` |
 | The question-count setting defaults to 3 and stops the service outside 1 to 10, naming the variable; compose passes it to both services | OPS-02, OPS-01 | `test_practice_settings.py`; `test_studio_compose.py`: `test_the_practice_settings_reach_both_services_with_their_defaults` |
 | The web account asks and reads with the two grants the README lists, and each is needed | SEC-09 | `test_practice_grants_sql.py` (the web cases) |
+
+## FR-S-12 practice drafts (part): a mentor keeps, drops and edits an item, Release 5
+
+Tests in `modules/studio/tests/practice/`. Slice 3b-ii of design 15.9, on top of the routes of the previous section. A mentor
+goes through a draft one item at a time; approving (which makes a new package version) is slice 3b-iii and regenerating needs
+a prompt change, so FR-S-12 itself is not met. Demo step: a later slice (the review page). Bloom level: Apply. The SQL tests run
+only with `TEST_DATABASE_URL`. **NOT VERIFIED:** nothing here has run on a lab, no page calls these routes yet, and every test
+uses fakes or a throwaway database.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| An edit replaces one item and puts only that item back to pending; the card given and the new content are left alone; a drag-and-drop exercise may change kind | design 15.4, 15.5 | `test_practice_card.py`: `test_an_edit_replaces_one_item_and_puts_only_that_item_back_to_pending`, `test_an_edit_leaves_the_card_it_was_given_and_the_new_content_alone`, `test_an_exercise_may_change_from_matching_to_ordering` |
+| An edit is checked as a model answer is (schema, repeated answers, a scenario as a whole, no more scenes than were asked for); a refusal names the field and never the text | design 15.5, 15.7 | `test_an_edit_that_does_not_fit_is_refused_and_names_the_field_not_the_text`, `test_content_that_is_not_an_object_is_refused`, `test_an_edit_that_repeats_an_answer_is_refused_like_a_draft_would_be`, `test_an_edited_scenario_is_checked_as_a_whole`, `test_an_edited_scenario_may_not_have_more_scenes_than_were_asked_for` |
+| The store saves an edit with the reviewer and the time, and the set's state follows from its items; an edit that does not fit changes nothing; an unknown draft or item is not found and a draft in the wrong state is a conflict | design 15.4 | `test_practice_draft_sql.py`: `test_an_edit_replaces_the_item_and_puts_only_it_back_to_pending`, `test_editing_the_only_kept_item_sends_the_set_back_to_ready`, `test_an_edit_in_a_dropped_set_brings_the_set_back`, `test_an_edit_that_does_not_fit_changes_nothing`, `test_an_edit_of_an_unknown_draft_or_item_is_not_found`, `test_an_edit_works_only_on_a_draft_that_can_be_reviewed`, `test_a_review_of_an_unknown_draft_is_not_found_and_of_a_queued_one_a_conflict` |
+| A choice is saved with its audit entry in one transaction (the item's id, never its text), and if the entry cannot be written nothing is saved; a refused choice writes no entry | OPS-06 | `test_practice_review_sql.py`: `test_a_choice_is_saved_and_recorded_in_the_audit_log`, `test_an_edit_is_saved_and_recorded_without_its_text`, `test_a_choice_whose_audit_entry_cannot_be_written_is_not_saved`, `test_an_edit_whose_audit_entry_cannot_be_written_is_not_saved`, `test_a_refused_choice_writes_no_audit_entry`, `test_without_a_connection_that_can_write_nothing_is_saved` |
+| `keep`, `drop` and `edit` answer with the draft; the reviewer is the session's user, never the body; a body that names no item, is not JSON or is too large is refused with a sentence | design 15.5, SEC-09 | `test_practice_web.py`: `test_a_mentor_reviews_an_item_and_gets_the_draft_back`, `test_the_reviewer_is_the_session_never_the_body`, `test_a_review_that_names_no_item_is_refused_in_words`, `test_an_edit_without_a_new_item_is_refused`, `test_a_review_body_that_is_not_json_is_refused`, `test_the_body_of_a_choice_is_small_and_an_edited_item_may_be_larger` |
+| A learner, a missing CSRF token, a wrong Origin, a mentor of another course and no session are refused; another package's draft is 404; with practice off every review is 404; the store's refusals are 404, 409 and 400 with their sentences | SEC-02, EXT-07, EXT-05 | `test_who_may_not_review`, `test_without_a_session_nothing_is_reviewed`, `test_a_draft_of_another_package_or_an_unknown_one_cannot_be_reviewed`, `test_with_practice_off_a_review_is_404`, `test_a_refusal_of_the_store_is_an_answer_with_its_sentence`, `test_a_store_that_cannot_write_is_an_answer_with_a_sentence`, `test_a_source_that_cannot_review_is_a_503`, `test_a_review_logs_no_item_text` |
+| The web account may update only the five review columns, and every listed grant is still needed (each is taken away in turn and the flow then fails) | SEC-09 | `test_practice_grants_sql.py`: `test_the_web_account_updates_only_the_review_columns` and the web cases |
 
 ## Player phone layout and accessibility (FR-X-10, FR-X-14, part), Release 6
 

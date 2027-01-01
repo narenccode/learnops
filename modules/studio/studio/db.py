@@ -355,6 +355,65 @@ class PostgresPackages:
                     ) from None
         return draft_id
 
+    def review_practice_item(
+        self,
+        package: Package,
+        draft_id: uuid.UUID,
+        item_id: str,
+        action: str,
+        reviewer: Author,
+        *,
+        context_id: str,
+        content: Any = None,
+    ) -> Draft:
+        """A mentor keeps, drops or edits one item of a draft, with its audit entry (`practice.keep`,
+        `practice.drop`, `practice.edit`; PRD OPS-06) in the same transaction: if the entry cannot be written,
+        the choice is not saved. The entry names the item, never its text. A refusal of the draft or the item
+        is a `PracticeError` (`PracticeNotFound`, `PracticeConflict`) and writes nothing."""
+        if action not in ("keep", "drop", "edit"):
+            raise ValueError(f"not a review action: {action}")
+        if (content is not None) and action != "edit":
+            raise ValueError("only an edit takes content")
+        if self._connect_write is None:
+            raise PackageStoreError(
+                "database_unavailable", messages.STORE_DATABASE_FAILED
+            )
+        with self._open(self._connect_write) as connection:
+            with connection.transaction():
+                if action == "edit":
+                    draft = practice_store.edit_item(
+                        connection, draft_id, item_id, content, reviewer
+                    )
+                else:
+                    draft = practice_store.mark_item(
+                        connection,
+                        draft_id,
+                        item_id,
+                        "kept" if action == "keep" else "dropped",
+                        reviewer,
+                    )
+                entry = AuditEntry(
+                    module="studio",
+                    actor=reviewer.sub,
+                    action=f"practice.{action}",
+                    iss=reviewer.iss,
+                    lti_context_id=context_id,
+                    object_ids={
+                        "package_id": str(package.id),
+                        "draft_id": str(draft.id),
+                        "item": item_id,
+                        "kind": draft.kind,
+                        "week": draft.week_slug,
+                    },
+                )
+                try:
+                    record(connection, entry)
+                except AuditError:
+                    raise PackageStoreError(
+                        "audit_failed", messages.PRACTICE_REVIEW_AUDIT_FAILED
+                    ) from None
+        return draft
+
     def list_practice_drafts(self, package_id: uuid.UUID) -> list[Draft]:
         with self._open() as connection:
             return practice_store.list_drafts(connection, package_id)

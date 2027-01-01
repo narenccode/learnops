@@ -23,12 +23,13 @@ import psycopg
 import pytest
 from psycopg import sql
 from test_practice_queue_sql import THREE, World
+from test_practice_tasks import question
 from test_studio_migration import URL, needs_database, one
 
 from studio.config import Settings
 from studio.db import PostgresPackages
 from studio.package_store import Author, find_package
-from studio.practice import queue
+from studio.practice import queue, store
 
 README = Path(__file__).resolve().parents[2] / "README.md"
 WEB, WORKER = "studio_app", "studio_worker"
@@ -87,7 +88,7 @@ class Account:
 
 
 def web_flow(account: Account, world: World) -> str:
-    """Ask for a draft, list the package's drafts, read one: as the web service does."""
+    """Ask for a draft, list the package's drafts, read one, then keep, drop and edit its items: as the web service does."""
 
     def connect() -> Any:
         return psycopg.connect(account.url, autocommit=True)
@@ -106,7 +107,41 @@ def web_flow(account: Account, world: World) -> str:
         world.db,
         "SELECT count(*) FROM shared.audit_log WHERE action = 'practice.request'",
     )
-    return "ok" if audit == 1 else "no audit entry"
+    if audit != 1:
+        return "no audit entry"
+    # The worker's part is done as the owner: the draft is ready for review.
+    store.begin_drafting(world.db, draft_id)
+    store.save_answer(
+        world.db,
+        draft_id,
+        THREE,
+        prompt_version="studio_practice_question_set/v1",
+        provider="lab",
+        model="m-1",
+    )
+    for item, action in (("i1", "keep"), ("i2", "drop"), ("i3", "edit")):
+        packages.review_practice_item(
+            package,
+            draft_id,
+            item,
+            action,
+            AUTHOR,
+            context_id="42",
+            content=question(question="Edited?") if action == "edit" else None,
+        )
+    reviewed = store.get_draft(world.db, draft_id)
+    if reviewed is None or reviewed.reviewed_by != AUTHOR:
+        return "the reviewer was not recorded"
+    if [i["state"] for i in reviewed.card] != ["kept", "dropped", "pending"]:
+        return "the choices were not saved"
+    if reviewed.card[2]["content"]["question"] != "Edited?":
+        return "the edit was not saved"
+    recorded = one(
+        world.db,
+        "SELECT count(*) FROM shared.audit_log WHERE action IN "
+        "('practice.keep', 'practice.drop', 'practice.edit')",
+    )
+    return "ok" if recorded == 3 else "no audit entry for a review"
 
 
 @contextmanager
@@ -183,6 +218,23 @@ def test_the_web_account_can_insert_only_named_columns_and_the_worker_never_inse
     assert not any(
         "INSERT" in g.upper() for g in drafts
     ), "the worker never makes a draft"
+
+
+def test_the_web_account_updates_only_the_review_columns() -> None:
+    updates = [g for g in practice(WEB) if "UPDATE" in g.upper()]
+    assert (
+        len(updates) == 1 and "UPDATE (" in updates[0]
+    ), "a table-wide UPDATE is too much"
+    columns = {
+        c.strip() for c in updates[0].split("(", 1)[1].split(")", 1)[0].split(",")
+    }
+    assert columns == {
+        "card",
+        "state",
+        "reviewed_by_iss",
+        "reviewed_by_sub",
+        "reviewed_at",
+    }
 
 
 def test_the_worker_reaches_the_shared_schema_only_for_the_call_log() -> None:
