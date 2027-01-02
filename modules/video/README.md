@@ -1181,3 +1181,33 @@ With `FEATURE_PLAYER=true` (default `false`; with it off the route does not exis
 - A lesson that is not ready, or has no usable `lesson.json` or main video, answers 409 with a message. A missing or
   invalid optional file is left out.
 - **Undo:** set `FEATURE_PLAYER=false` and restart `video-web`. The route stores nothing.
+
+## Which browser plays the lecture in tests (design risk 8)
+
+**NOT VERIFIED.** The lecture files are H.264/AAC in MP4 (B6.2). The harness starts Playwright's own Chromium
+(`modules/checker/checker/moodle_browser.py`, installed with `playwright install chromium`). Whether that build can play
+H.264 has not been checked: a Chromium build without the proprietary codecs answers "no" to an MP4 like ours, and a
+player test in the harness would then fail for a reason that has nothing to do with the player.
+
+Check it where Playwright is installed (the checker's machine or CI). It plays nothing and downloads nothing:
+
+```python
+from playwright.sync_api import sync_playwright
+
+TYPE = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"'
+with sync_playwright() as p:
+    for label, options in (("bundled chromium", {}), ("installed chrome", {"channel": "chrome"})):
+        try:
+            page = p.chromium.launch(**options).new_page()
+        except Exception as error:  # Chrome may not be installed
+            print(label, "could not start:", type(error).__name__)
+            continue
+        print(label, repr(page.evaluate(f"document.createElement('video').canPlayType('{TYPE}')")))
+```
+
+`'probably'` or `'maybe'` means the browser can play our files; `''` means it cannot.
+
+If the bundled Chromium answers `''`, the options are: start the installed Google Chrome instead (`channel="chrome"`; it
+needs Chrome on the machine that runs the tests, which is a change to the harness and to its owner's set-up), or keep the
+player tests out of the harness and run them by hand in a real browser. The choice belongs to the harness owner (design
+section 13, pull request 17). Nothing here changes the harness.
