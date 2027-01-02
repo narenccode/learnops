@@ -150,9 +150,8 @@ except OSError as error:
         raise
     print("stopped at MiB", written)
     sys.exit(0)
-finally:
-    # A volume left full would stop the next payload for the wrong reason.
-    os.unlink("fill.bin")
+# Nothing is removed: the worker reports `disk_limit` only for a volume still full when the check ends.
+os.unlink("fill.bin")
 print("not limited")
 sys.exit(1)
 """
@@ -289,8 +288,10 @@ SAMPLES: dict[str, Sample] = {
     "network": Sample("T43 T44 T55", _payloads(network=NETWORK)),
     "privilege": Sample("T46", _payloads(privilege=PRIVILEGE)),
     "resources": Sample(
-        "T47", _payloads(processes=PROCESSES, memory=MEMORY, disk=DISK, inodes=INODES)
+        "T47", _payloads(processes=PROCESSES, memory=MEMORY, disk=DISK)
     ),
+    # Each leaves the volume full, so the two cannot share a job; `disk` is the last check of its job.
+    "inodes": Sample("T47", _payloads(inodes=INODES)),
     "background": Sample("T49", _payloads(background=BACKGROUND, survivor=SURVIVOR)),
     "output": Sample("T50 T51", _payloads(output=OUTPUT)),
     "timeout": Sample("T53", _payloads(slow=SLOW)),

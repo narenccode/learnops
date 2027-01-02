@@ -112,7 +112,12 @@ def test_down_removes_only_the_practice_table_and_up_brings_it_back(
 ) -> None:
     raw_insert(world)
     with open_store(URL, write=True) as migration_store:
-        reverted = down(migration_store, migrations(), "studio")
+        queue_columns = down(migration_store, migrations(), "studio")  # 0007
+        assert (
+            queue_columns is not None
+            and queue_columns.name == "0007_practice_draft_queue"
+        )
+        reverted = down(migration_store, migrations(), "studio")  # 0006
         assert reverted is not None and reverted.name == "0006_practice_draft"
     exists = "SELECT to_regclass(%s) IS NOT NULL"
     assert one(world.db, exists, "studio.practice_draft") is False
@@ -121,6 +126,74 @@ def test_down_removes_only_the_practice_table_and_up_brings_it_back(
     with open_store(URL, write=True) as migration_store:
         up(migration_store, migrations())
     assert one(world.db, "SELECT count(*) FROM studio.practice_draft") == 0
+
+
+QUEUE_COLUMNS = ["claimed_by", "attempts", "lease_expires_at", "failure"]
+COUNT_QUEUE_COLUMNS = (
+    "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'studio' "
+    "AND table_name = 'practice_draft' AND column_name = ANY(%s)"
+)
+
+
+def test_down_of_the_queue_migration_keeps_the_drafts_and_up_brings_the_columns_back(
+    world: World,
+) -> None:
+    draft_id = raw_insert(world)
+    assert one(world.db, COUNT_QUEUE_COLUMNS, QUEUE_COLUMNS) == 4
+    with open_store(URL, write=True) as migration_store:
+        reverted = down(migration_store, migrations(), "studio")
+        assert reverted is not None and reverted.name == "0007_practice_draft_queue"
+    assert one(world.db, COUNT_QUEUE_COLUMNS, QUEUE_COLUMNS) == 0
+    assert (
+        one(
+            world.db,
+            "SELECT count(*) FROM studio.practice_draft WHERE id = %s",
+            draft_id,
+        )
+        == 1
+    )
+    with open_store(URL, write=True) as migration_store:
+        up(migration_store, migrations())
+    assert one(world.db, COUNT_QUEUE_COLUMNS, QUEUE_COLUMNS) == 4
+
+
+def test_a_failure_sentence_is_only_for_a_failed_draft_and_says_something(
+    world: World,
+) -> None:
+    queued = raw_insert(world)
+    with pytest.raises(Exception, match="failure_only_when_failed"):
+        world.db.execute(
+            "UPDATE studio.practice_draft SET failure = 'It did not work.' WHERE id = %s",
+            (queued,),
+        )
+    store.fail_draft(world.db, queued, "It did not work. Ask again.")
+    assert (
+        one(world.db, "SELECT failure FROM studio.practice_draft WHERE id = %s", queued)
+        == "It did not work. Ask again."
+    )
+    for blank in ("", "  "):
+        other = raw_insert(world)
+        with pytest.raises(Exception, match="failure_check"):
+            store.fail_draft(world.db, other, blank)
+
+
+def test_a_draft_that_is_drafted_lets_go_of_its_claim_and_one_that_failed_too(
+    world: World,
+) -> None:
+    ready, failed = raw_insert(world), raw_insert(world)
+    for draft_id in (ready, failed):
+        world.db.execute(
+            "UPDATE studio.practice_draft SET state = 'drafting', claimed_by = 'worker-a', "
+            "lease_expires_at = now() + interval '1 hour' WHERE id = %s",
+            (draft_id,),
+        )
+    store.save_answer(world.db, ready, ANSWER, **META)
+    store.fail_draft(world.db, failed, "It did not work. Ask again.")
+    held = (
+        "SELECT claimed_by, lease_expires_at FROM studio.practice_draft WHERE id = %s"
+    )
+    for draft_id in (ready, failed):
+        assert world.db.execute(held, (draft_id,)).fetchone() == (None, None)
 
 
 # --- what the table refuses --------------------------------------------------------------------

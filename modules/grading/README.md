@@ -565,10 +565,20 @@ PYTHONPATH=../../libs python -m grading.worker draft --check     # model setting
   a check failed or errored, the excerpt it was given was cut: `excerpt_truncated`, or it is judgement only:
   `judgement_not_checked`), or `unavailable` with the validation's reason. Excerpts go to judgement-only criteria
   (proposed); a criterion with checks is judged on them.
-- **When the model does not help:** a provider that is down tries the job again (`model_unavailable`); invalid
+- **When the model does not help:** a provider that is down tries the job again (`model_unavailable`); the spend guard's refusals have their
+  own reasons (`budget_exceeded` fails the job, `spend_unreconciled` is tried again while attempts remain, and each try is refused until an administrator records
+  the reconciliation; once the attempts run out the job stays `failed`, and recording the reconciliation does **not** put it back in the queue (see
+  "Putting a failed draft job back" below), `cost_ceiling_unknown` fails it: the prices are not set), and `model_log_unavailable` is left
+  for a call record or spend figure that cannot be read; invalid
   output after the library's retry stores an `unavailable` draft set (`model_output_invalid`), not retried; a
   stale version is never drafted, and a draft set already made for the same check run and prompt is not made
   again. Nothing from inputs, prompts or model output is logged.
+- **Putting a failed draft job back (by hand, owner only).** The queue retries only while attempts remain, and the pages have no Retry for a draft job
+  that ended `failed`. There is no command for it. After the cause is fixed (for `spend_unreconciled`: the reconciliation is recorded and
+  `SELECT shared.hosted_unreconciled_attempts();` returns 0; see the model interface README), the database owner puts the job back, one job at a time:
+  `UPDATE grading.job SET status='queued', attempts=0, error_code=NULL, lease_owner=NULL, lease_expires_at=NULL, started_at=NULL, finished_at=NULL
+  WHERE id='<job id>' AND type='draft' AND status='failed';` It should answer `UPDATE 1`; the draft worker then takes it. If a provider error
+  happens again, the guard is shut again and the job fails again until a new reconciliation. This was done on the lab on 28 December 2026.
 - **Fences** (review on #485): only a `fetched` or `checked` version is drafted (any other state fails the job:
   `version_not_draftable`); a check run must be the version's own (`check_run_mismatch`, `check_run_not_found`).
   The job's lease is checked right before the model call and again, with the job's and the version's rows
@@ -1321,6 +1331,11 @@ Set up, as a database superuser after the migrations, then set the password at t
 ```
 psql "<owner connection>" -v ON_ERROR_STOP=1 -f modules/grading/db/grading_sandbox_role.sql
 ```
+
+The role file also revokes `TEMPORARY` on the database from `PUBLIC`. The undo file grants it back only if the role
+file took it away; a revoke made by hand before the first run stays. A module that later needs temporary tables asks
+the guide first: every role that had the right only through `PUBLIC` has lost it (the owner, superusers and roles
+granted it directly keep it).
 
 The cap (`GRADING_SANDBOX_MAX_CONCURRENT` in the design, default 2) and the lease length (120 s) are
 kept in the database, not in the environment. The owner changes them with

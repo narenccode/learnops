@@ -1,6 +1,6 @@
 // Moving through the lecture by slide (FR-X-06) and by chapter (FR-X-07). Titles and slide text are
 // shown as plain text.
-import type { KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 
 import { time as clock } from "../pages/Chapters";
 import { fill, strings } from "../strings";
@@ -27,30 +27,38 @@ function arrows(event: KeyboardEvent<HTMLButtonElement>): void {
 }
 
 export function SlideStrip({ slides, now, seek }: Props & { slides: PlayerSlide[] }) {
+  const [open, setOpen] = useState(true);
   if (slides.length === 0) return null;
   const at = present(
     slides.map((s) => s.t),
     now,
   );
   return (
-    <ul className="player-slides" aria-label={strings.playerSlides}>
-      {slides.map((s, i) => (
-        <li key={s.url}>
-          <button
-            type="button"
-            aria-current={i === at ? "true" : undefined}
-            onClick={() => seek(s.t)}
-            onKeyDown={arrows}
-          >
-            <img
-              src={s.url}
-              alt={s.text || fill(strings.playerSlideAt, { time: clock(s.t) })}
-              loading="lazy"
-            />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? strings.playerHideSlides : strings.playerShowSlides}
+      </button>
+      {open && (
+        <ul className="player-slides" aria-label={strings.playerSlides}>
+          {slides.map((s, i) => (
+            <li key={s.url}>
+              <button
+                type="button"
+                aria-current={i === at ? "true" : undefined}
+                onClick={() => seek(s.t)}
+                onKeyDown={arrows}
+              >
+                <img
+                  src={s.url}
+                  alt={s.text || fill(strings.playerSlideAt, { time: clock(s.t) })}
+                  loading="lazy"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

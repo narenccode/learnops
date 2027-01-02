@@ -236,8 +236,18 @@ def draft_version(
         return unavailable("model_output_invalid")
     except model.InvalidInput:
         return unavailable("model_input_invalid")
+    except model.BudgetExceeded:
+        # The spend cap is used up (design section 10): trying again changes nothing.
+        raise Failed("budget_exceeded") from None
+    except model.UnreconciledSpend:
+        # Attempts of unknown cost wait for the owner's reconciliation, so the job is tried again.
+        raise Retry("spend_unreconciled") from None
+    except model.CostCeilingUnknown:
+        # No prices are set for the hosted model: a settings problem, not a transient one.
+        raise Failed("cost_ceiling_unknown") from None
     except model.ModelError:
-        # The call could not be logged (shared.model_calls): its result is not used.
+        # The call could not be logged (shared.model_calls) or the spend could not be read: its
+        # result is not used.
         raise Retry("model_log_unavailable") from None
     return store(run, run.call_id, None)
 

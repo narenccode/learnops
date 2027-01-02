@@ -103,6 +103,7 @@ class FakeBackend:
         self.cloned = ExecResult(0, '{"ok": true}')
         self.removed = self.alone = self.no_network = self.destroyed = True
         self.wait = 0.0
+        self.full: bool | None = False
         self.__dict__.update(changes)
 
     def create_volume(self, job_id: str) -> None:
@@ -139,6 +140,10 @@ class FakeBackend:
     def kill_processes(self, job_id: str) -> bool:
         self.calls.append("kill")
         return self.alone
+
+    def volume_full(self, job_id: str) -> bool | None:
+        assert self.calls[-2:] == ["kill", "isolated"]  # after nothing can still write
+        return self.full
 
     def destroy(self, job_id: str) -> bool:
         self.calls.append("destroy")
@@ -327,6 +332,29 @@ def test_a_lost_lease_submits_nothing() -> None:
     database.extends = False
     assert run_once(database, backend, SETTINGS) == "lease_lost"  # type: ignore[arg-type]
     assert database.submitted is None and "command" not in backend.calls
+
+
+@pytest.mark.parametrize(
+    ("full", "reason"), [(True, "disk_limit"), (None, "limits_unknown")]
+)
+def test_a_volume_left_full_voids_a_pass_and_a_fail(
+    full: bool | None, reason: str
+) -> None:
+    results = _run(FakeBackend(full=full))
+    assert [r for r in results.values()].count(("error", reason)) == 2
+
+
+def test_cut_output_is_marked_and_the_result_is_unchanged() -> None:
+    database = FakeDatabase()
+    long = ExecResult(0, "x" * 600 + "END", truncated=True)
+    _run(FakeBackend(commands=[long, ExecResult(1, "short")]), database)
+    assert database.submitted
+    cut, whole = [
+        r for r in database.submitted[0] if r["evidence"].endswith(("END", "short"))
+    ]
+    assert cut["result"] == "pass" and len(cut["evidence"]) == 500
+    assert cut["evidence"].startswith("[output_truncated] ")
+    assert "output_truncated" not in whole["evidence"]
 
 
 def test_the_fixed_helpers_run_in_isolated_mode() -> None:

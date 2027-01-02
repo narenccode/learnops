@@ -38,6 +38,8 @@ DEFAULT_DATABASE_TIMEOUT_SECONDS = 5.0
 _MB = 1024 * 1024
 DEFAULT_MAX_UPLOAD_MB = Limits().max_upload_bytes // _MB
 DEFAULT_MAX_UNZIPPED_MB = Limits().max_unzipped_bytes // _MB
+DEFAULT_PRACTICE_QUESTIONS = 3
+DEFAULT_PRACTICE_RETENTION_DAYS = 30
 DEFAULT_MAX_ZIP_ENTRIES = Limits().max_entries
 _MAX_LIMIT = (
     100_000  # far above any sensible value; stops a typo from setting no limit at all
@@ -117,6 +119,24 @@ def _flag(env: Mapping[str, str], name: str) -> bool:
     if raw.lower() == "true":
         return True
     raise ConfigError(messages.CONFIG_BAD_FLAG.format(name=name, value=raw))
+
+
+def _bounded(
+    env: Mapping[str, str], name: str, default: int, low: int, high: int
+) -> int:
+    """A whole number from `low` to `high`; empty or missing is `default`. `1.5`, `1e1`, signs and
+    digits of other scripts are refused, and the sentence names the variable and the range."""
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else low - 1
+    if not low <= value <= high:
+        raise ConfigError(
+            messages.CONFIG_BAD_PRACTICE_NUMBER.format(
+                name=name, value=raw, low=low, high=high, default=default
+            )
+        )
+    return value
 
 
 def split_idnumbers(raw: str) -> tuple[str, ...]:
@@ -231,6 +251,10 @@ class Settings:
     # FR-S-12 (Release 5, design 15.5): off unless a site turns practice on. While it is off an `h5p`
     # entry in a package is refused by name, as in Release 2.
     practice_enabled: bool = False
+    # Questions, exercises or scenes a draft asks the model for (design 15.5, question A5), and how many
+    # days a draft that was not approved is kept before it is deleted (design 15.7).
+    practice_questions: int = DEFAULT_PRACTICE_QUESTIONS
+    practice_retention_days: int = DEFAULT_PRACTICE_RETENTION_DAYS
 
     def validation_config(self) -> ValidationConfig:
         """The B1 checks as this site sets them."""
@@ -296,6 +320,16 @@ class Settings:
             protected_idnumbers=_protected_idnumbers(env, "STUDIO_PROTECTED_IDNUMBERS"),
             protected_section=_protected_section(env, "STUDIO_PROTECTED_SECTION"),
             practice_enabled=_flag(env, "STUDIO_PRACTICE_ENABLED"),
+            practice_questions=_bounded(
+                env, "STUDIO_PRACTICE_QUESTIONS", DEFAULT_PRACTICE_QUESTIONS, 1, 10
+            ),
+            practice_retention_days=_bounded(
+                env,
+                "STUDIO_PRACTICE_RETENTION_DAYS",
+                DEFAULT_PRACTICE_RETENTION_DAYS,
+                1,
+                365,
+            ),
         )
 
 

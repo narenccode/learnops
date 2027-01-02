@@ -406,6 +406,10 @@ that route answers (it exists only with `FEATURE_PLAYER=true`).
 - Low-data mode plays the `360p` copy (`main-low`) alone, or without one turns the camera off; a lesson with one video and no copy says reduced quality is not
   available. The page offers it
   after two stalls within a minute. How much data it saves has not been measured.
+- Each shown pane has a **Full screen** button. A cue leaves full screen so that its question can be seen. At phone
+  width the panes stack and the controls are larger.
+- A divider between the two panes is dragged or moved with the arrow keys; chapters and transcript sit beside the
+  panes on a wide screen; the thumbnail strip can be closed.
 - If the camera fails the slides play on; if the screen track fails the `main` video is shown.
 
 ## Lesson of a Moodle activity (FR-X-01, part; Release 6)
@@ -431,8 +435,19 @@ snippets use plain addresses, so the check must not cover the paths they read.
 ## Watch progress (FR-X-13, part; Release 6)
 
 With `FEATURE_PLAYER=true` and `FEATURE_PLAYER_PROGRESS=true`, `GET` and `PUT /lessons/{id}/progress` read and save the
-signed-in person's watched time ranges. **The player page does not save them yet**, and learners cannot use it.
-Migration `0008` adds the tables.
+signed-in person's watched time ranges. The player page saves them every 15 seconds and on pause, and starts where
+the person stopped. What is not yet saved is sent when the tab is closed, though a browser may still drop it. If the
+session has ended the page says to open the lecture again from Moodle, and keeps the place in the browser for that person only (issuer and subject, so two people on one browser never
+resume at each other's place). Each save carries an `order`, higher than the one before:
+the tabs of one browser share the count, and it starts from the stored one, so a device with a slow clock is not
+ignored. One save is on its way at a time, except the one sent as the tab is left, which cannot wait and also sends
+again what an unanswered save carried. The server keeps the position and layout of the save with the highest `order`;
+a save arriving late only adds its ranges (a save with no `order` still overwrites). Two tabs that count the same
+at once are settled by a random name each page sends (`writer`), whichever arrives first. A page whose save lost
+sends its position and layout once more with a higher `order`, so the page that saved something last holds the position. What is done before the first read is answered is kept and sent when the answer says progress is on;
+a page being left sends at once. Leaving the tab saves also a seek
+made while paused. Learners cannot use it.
+Migration `0008` adds the tables and `0009` the `order` column (undo: its `.down.sql`).
 
 Delete the progress of one lesson or one person (`--check` and `--dry-run` change nothing; a real run asks for `yes`):
 

@@ -2,7 +2,7 @@
 // video elements, which then take the place of the shown ones, so playback does not stop.
 import { useEffect, useRef, useState } from "react";
 
-import { getJson } from "../api";
+import { ApiError, getJson } from "../api";
 import type { PlayerData } from "../types";
 
 const EARLY_MS = 60_000;
@@ -14,6 +14,7 @@ export function useRenewal(id: string, first: PlayerData) {
   const [next, setNext] = useState<PlayerData | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ready = useRef(new Set<string>());
+  const [ended, setEnded] = useState(false);
   // Whether new addresses were asked for, and the addresses whose time has run out.
   const [asked, setAsked] = useState(false);
   const [expired, setExpired] = useState<string | null>(null);
@@ -39,7 +40,11 @@ export function useRenewal(id: string, first: PlayerData) {
           ready.current.clear();
           setNext(found);
         })
-        .catch(() => live && setAttempt((n) => n + 1));
+        .catch((error: unknown) => {
+          if (!live) return;
+          if (error instanceof ApiError && error.status === 401) setEnded(true);
+          setAttempt((n) => n + 1);
+        });
     }, delay);
     return () => {
       live = false;
@@ -51,6 +56,8 @@ export function useRenewal(id: string, first: PlayerData) {
     data,
     next,
     ready,
+    /** The session is over, so no new address will come. */
+    ended,
     /** The addresses have run out and no new ones have arrived; it keeps asking. */
     lost: asked && !!until && expired === until,
     isExpired,

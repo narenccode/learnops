@@ -346,6 +346,32 @@ def test_a_provider_that_is_down_tries_the_job_again_and_stores_nothing(
     assert db.execute("SELECT count(*) FROM grading.draft_set").fetchone() == (0,)
 
 
+# Each refusal of the spend guard has its own reason, so the mentor is not told that the model log
+# is down when the problem is the budget (design section 10). Nothing is stored in any of them.
+GUARD_REASONS = [
+    (model.BudgetExceeded("cap"), Failed, "budget_exceeded"),
+    (model.UnreconciledSpend("unreconciled"), Retry, "spend_unreconciled"),
+    (model.CostCeilingUnknown("no prices"), Failed, "cost_ceiling_unknown"),
+    # Not a guard refusal of its own: the spend could not be read, so it stays the log reason.
+    (model.SpendUnavailable("unreadable"), Retry, "model_log_unavailable"),
+    (model.SpendSourceMissing("none"), Retry, "model_log_unavailable"),
+]
+
+
+@pytest.mark.parametrize(("error", "kind", "code"), GUARD_REASONS)
+def test_a_spend_guard_refusal_has_its_own_reason_and_stores_nothing(
+    db: Any, fake: FakeProvider, error: model.ModelError, kind: type, code: str
+) -> None:
+    v = version(db)
+    run = checked(db, v)
+    excerpt(db, v)
+    fake.fail_next(error)
+    with pytest.raises(kind) as raised:
+        draft_job.draft_version(db, v, run)
+    assert raised.value.code == code
+    assert db.execute("SELECT count(*) FROM grading.draft_set").fetchone() == (0,)
+
+
 def test_a_stale_version_is_never_drafted(db: Any, fake: FakeProvider) -> None:
     v = version(db, state="stale")
     assert draft_job.draft_version(db, v, None) == "stale"

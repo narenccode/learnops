@@ -51,6 +51,33 @@ def test_the_practice_switch_reaches_both_services_and_is_off_unless_set() -> No
         )
 
 
+def test_the_practice_settings_reach_both_services_with_their_defaults() -> None:
+    """FR-S-12 (slice 3b): both services read the settings, so a value in `.env` must reach both."""
+    for name in ("studio-web", "studio-worker"):
+        environment = service(name)["environment"]
+        assert (
+            environment["STUDIO_PRACTICE_QUESTIONS"]
+            == "${STUDIO_PRACTICE_QUESTIONS:-3}"
+        )
+        assert (
+            environment["STUDIO_PRACTICE_RETENTION_DAYS"]
+            == "${STUDIO_PRACTICE_RETENTION_DAYS:-30}"
+        )
+
+
+def test_only_the_worker_gets_the_model_settings_and_none_has_a_value_written_in() -> (
+    None
+):
+    web, worker = (
+        service("studio-web")["environment"],
+        service("studio-worker")["environment"],
+    )
+    names = ("MODEL_PROVIDER", "MODEL_NAME", "MODEL_LOCAL_URL", "MODEL_TIMEOUT_S")
+    for name in names:
+        assert worker[name] == f"${{{name}:-}}"  # empty unless the site sets it
+        assert name not in web  # the web service never calls a model
+
+
 def test_each_service_gets_its_own_settings() -> None:
     web, worker = (
         service("studio-web")["environment"],

@@ -25,6 +25,7 @@ NO_STORE = {"Cache-Control": "no-store"}
 ROLES = frozenset({"mentor", "administrator"})
 MAX_SECONDS = 24 * 3600
 MAX_RANGES = 2000
+MAX_ORDER = 2**53  # what a browser number holds exactly
 
 Range = tuple[float, float]
 
@@ -52,6 +53,14 @@ class Progress(BaseModel):
     segments: list[Range] = Field(default_factory=list, max_length=MAX_RANGES)
     position_s: float = Field(default=0, ge=0, le=MAX_SECONDS)
     mode: Literal["dual", "side", "pip", "pipSwapped", "camera", "slides"] | None = None
+    # The page's own count of its saves, higher for a later one, and a random name for the page that
+    # sent it. The pair decides which save is newest: a save whose pair is not higher than the stored
+    # one is a late arrival and leaves the position and layout alone. The name breaks a tie between
+    # two tabs that counted the same, so the outcome does not depend on which arrives first.
+    order: int | None = Field(
+        default=None, ge=0, le=MAX_ORDER, strict=True, exclude=True
+    )
+    writer: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,36}$", exclude=True)
 
     @model_validator(mode="after")
     def _ranges_make_sense(self) -> Progress:
@@ -102,13 +111,16 @@ class PostgresProgress:
 
     def _row(self, db: Any, who: Principal, lesson_id: str, lock: str = "") -> Progress:
         row = db.execute(
-            "SELECT segments, position_s, mode FROM video.watch "  # noqa: S608
+            "SELECT segments, position_s, mode, position_order, position_writer "  # noqa: S608
+            "FROM video.watch "
             f"WHERE lesson = %s AND iss = %s AND sub = %s {lock}",
             (lesson_id, who.iss, who.sub),
         ).fetchone()
         if row is None:
             return Progress()
-        return Progress(segments=row[0], position_s=row[1], mode=row[2])
+        return Progress(
+            segments=row[0], position_s=row[1], mode=row[2], order=row[3], writer=row[4]
+        )
 
     def answer(
         self, who: Principal, lesson_id: str, ref: str, chosen: list[str]
@@ -167,18 +179,36 @@ class PostgresProgress:
             )
             # Locked, so that two tabs saving at once do not lose each other's ranges.
             stored = self._row(db, who, lesson_id, "FOR UPDATE")
+            late = (
+                sent.order is not None
+                and stored.order is not None
+                and (sent.order, sent.writer or "")
+                <= (stored.order, stored.writer or "")
+            )
             union = merge(stored.segments, sent.segments)
             if len(union) > MAX_RANGES:
                 raise TooManyRanges  # leaves the transaction, so nothing changes
+            # The ranges are always joined; the position and layout only by the newest save.
+            newest = stored if late or sent.order is None else sent
             saved = Progress(
+                order=newest.order,
+                writer=newest.writer,
                 segments=union,
-                position_s=sent.position_s,
-                mode=sent.mode or stored.mode,
+                position_s=stored.position_s if late else sent.position_s,
+                mode=stored.mode if late else (sent.mode or stored.mode),
             )
             db.execute(
                 "UPDATE video.watch SET segments = %s::jsonb, position_s = %s, mode = %s, "
-                "updated_at = now() WHERE lesson = %s AND iss = %s AND sub = %s",
-                (json.dumps(saved.segments), saved.position_s, saved.mode, *key),
+                "position_order = %s, position_writer = %s, updated_at = now() "
+                "WHERE lesson = %s AND iss = %s AND sub = %s",
+                (
+                    json.dumps(saved.segments),
+                    saved.position_s,
+                    saved.mode,
+                    saved.order,
+                    saved.writer,
+                    *key,
+                ),
             )
             return saved
 
@@ -214,7 +244,11 @@ def add_progress_routes(
     def answer(found: Progress | None) -> JSONResponse:
         if found is None:
             return _answer(404, "lesson_not_found", messages.LESSON_NOT_FOUND)
-        return JSONResponse(found.model_dump(mode="json"), headers=NO_STORE)
+        body = found.model_dump(mode="json")
+        # The page counts on from the stored order, so a device with a slow clock is not ignored.
+        if found.order is not None:
+            body["order"] = found.order
+        return JSONResponse(body, headers=NO_STORE)
 
     router = APIRouter()
 
