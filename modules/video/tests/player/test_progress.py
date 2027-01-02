@@ -117,6 +117,76 @@ def test_too_many_ranges_are_refused_not_dropped() -> None:
     assert (answer.status_code, answer.json()["error"]) == (409, "too_many_ranges")
 
 
+class Answers(Store):
+    def __init__(self, found: bool | None = True) -> None:
+        super().__init__()
+        self.found = found
+        self.answers: list[tuple[str, str, list[str]]] = []
+
+    def answer(
+        self, who: Principal, lesson_id: str, ref: str, chosen: list[str]
+    ) -> bool | None:
+        if self.found:
+            self.answers.append((who.sub, ref, chosen))
+        return self.found
+
+
+def post(
+    api: TestClient, body: Any, *, csrf: bool = True, ref: str = "check-01"
+) -> Any:
+    headers = {"Origin": BASE, CSRF_HEADER: csrf_token(COOKIE)} if csrf else {}
+    return api.post(f"/lessons/{LESSON}/activities/{ref}", json=body, headers=headers)
+
+
+def test_a_persons_quiz_answer_is_recorded() -> None:
+    store = Answers()
+    assert post(client(store), {"answers": ["A loop"]}).status_code == 200
+    assert store.answers == [("7", "check-01", ["A loop"])]
+
+
+@pytest.mark.parametrize(
+    ("found", "body", "status"),
+    [
+        (None, {"answers": ["A loop"]}, 404),  # no approved quiz here
+        (False, {"answers": ["Something else"]}, 422),
+        (True, {"answers": []}, 422),
+        (True, {"answers": [1]}, 422),
+        (True, {"answers": ["A loop"], "score": 1}, 422),
+    ],
+)
+def test_an_answer_that_does_not_fit_is_refused(
+    found: bool | None, body: Any, status: int
+) -> None:
+    store = Answers(found)
+    assert post(client(store), body).status_code == status
+    assert store.answers == []
+
+
+def test_recording_needs_our_page_and_a_mentor() -> None:
+    store = Answers()
+    assert post(client(store), {"answers": ["x"]}, csrf=False).status_code == 403
+    assert post(client(store, "learner"), {"answers": ["x"]}).status_code == 403
+    assert post(client(store), {"answers": ["x"]}, ref="Bad_Ref").status_code == 404
+    assert store.answers == []
+
+
+class Finished(Store):
+    def answered(self, who: Principal, lesson_id: str) -> list[str] | None:
+        return ["check-01"] if lesson_id == LESSON else None
+
+
+def test_a_person_reads_which_quizzes_they_finished() -> None:
+    answer = client(Finished()).get(f"/lessons/{LESSON}/answers")
+    assert answer.json() == {"answered": ["check-01"]}
+    assert answer.headers["cache-control"] == "no-store"
+    assert (
+        client(Finished(), "learner").get(f"/lessons/{LESSON}/answers").status_code
+        == 403
+    )
+    other = LESSON.replace("1", "2")
+    assert client(Finished()).get(f"/lessons/{other}/answers").status_code == 404
+
+
 def test_a_save_may_carry_an_order_and_it_is_answered_back_without_the_writer() -> None:
     store = Store()
     sent = post_put({**BODY, "order": 1_700_000_000_000_001, "writer": "a1-b2"}, store)

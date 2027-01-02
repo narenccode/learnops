@@ -4939,6 +4939,16 @@ backup from the lab, design 15.6), and the lab restore of a built `.mbz` (slice 
 | A file whose real size is not the size the backup lists is left out and named | SEC-05, FR-S-08 | `test_a_listed_size_that_is_not_the_files_size_leaves_the_activity_out` |
 | `studio import-mbz` lists and writes the file as bytes and the written package validates; the import queue writes it into the package folder | FR-S-11, FR-S-08 | `test_the_command_line_writes_the_file_as_bytes_and_lists_it`, `test_the_queue_writes_the_file_into_the_package_folder` |
 
+## Player records quiz answers (FR-X-12, part), Release 6
+
+Made-up answers. Not seen in a browser, so FR-X-12 is not met. Demo step: none yet. Bloom level: Apply.
+
+| What is checked | PRD | Test |
+|---|---|---|
+| A quiz finished before no longer holds the viewer back | FR-X-12 | `a quiz finished before can be passed, and skipped when it comes up`, `test_a_person_reads_which_quizzes_they_finished` |
+| A finished quiz is recorded, a skipped one is not | FR-X-12 | `the answers are recorded when the quiz is finished, not when it is skipped` |
+| Only from our page, by a mentor, for an approved checkpoint of this course, with offered options | FR-X-12, SEC-02, SEC-09 | `modules/video/tests/player/test_progress.py`, `test_an_answer_is_kept_once_for_each_person_and_cue` (database) |
+
 ## Player page saves watch progress (FR-X-13, part), Release 6
 
 Tests in `modules/video/frontend/src/pages/player-progress.test.tsx`. Not seen in a browser, and completion is not
