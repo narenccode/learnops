@@ -1255,7 +1255,7 @@ as a horizontal scroller. Meets A14. The layout follows the reference sketch: ca
 pane, slide thumbnail strip, mode buttons, speed selector.
 
 ### C6.5 Technical requirements
-- Player is a static React + TypeScript build served by the video service; LTI launch issues a short-lived player session.
+- Player is a static React + TypeScript build served by the video service. It uses the gateway session of the LTI launch (2 hours idle, shared by the tools); no separate player session is issued (decided by the guide on issue #112, 30 December 2026).
 - Synchronised playback of two HTML5 video elements (or one media source per track) with a shared clock.
 - Adaptive delivery optional (HLS) behind the storage adapter; MP4 progressive download is the baseline.
 - F-2 reads BigBlueButton's published presentation-recording files; their layout is not a formal API, so F-2 must isolate it behind one adapter and test it against each BigBlueButton version used.
